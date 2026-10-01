@@ -248,13 +248,14 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
     /**
      *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
      *
-     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
+     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
      * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değerin anahtarı.
-     * @return mixed|\Gek\Collections\Utils\KeyValuePair kaynak boşsa veya hiçbir öğe koşul tarafından belirtilen testi geçemezse defaultValue; aksi takdirde, koşul tarafından belirtilen testi geçen dizideki ilk öğe.
+     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
-    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = null, mixed $defaultKey = null): mixed
+    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
     {
         if($whereFn === null){
             if(!empty($this->elements)){
@@ -315,11 +316,12 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
     /**
      * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
      *
-     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
+     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
      * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değer,m anahtarı.
-     * @return mixed|KeyValuePair dizi boşsa veya hiçbir öğe yüklem işlevinde testi geçemezse $defaultValue ; aksi takdirde, yüklem işlevinde testi geçen son öğe.
+     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
     public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
     {

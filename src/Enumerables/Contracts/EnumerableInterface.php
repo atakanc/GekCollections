@@ -175,11 +175,12 @@ interface EnumerableInterface extends Countable
     /**
      * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa verilen varsayılan ($default) değeri döndürür.
      *
+     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
      * @param mixed $key alınacak öğenin anahtarı
-     * @param mixed $default öğe bulunamamsı durumunda döndürülecek varsayılan değer.
+     * @param TDefault $default öğe bulunamamsı durumunda döndürülecek varsayılan değer.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @param mixed|null $defaultKey öğe bulunamamsı durumunda döndürülecek varsayılan değerin anahtarı.
-     * @return mixed|KeyValuePair Dizide belirtilen konumdaki öğe, bulunamaması halinde  varsayılan değer.
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
     public function elementAtOrDefault(mixed $key, mixed $default, bool $includeKey = false, mixed $defaultKey = null,): mixed;
 
@@ -232,13 +233,14 @@ interface EnumerableInterface extends Countable
     /**
      *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
      *
-     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
+     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
      * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değerin anahtarı.
-     * @return mixed|KeyValuePair kaynak boşsa veya hiçbir öğe koşul tarafından belirtilen testi geçemezse defaultValue; aksi takdirde, koşul tarafından belirtilen testi geçen dizideki ilk öğe.
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
-    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = null, mixed $defaultKey = null): mixed;
+    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed;
 
 
     /**
@@ -326,11 +328,12 @@ interface EnumerableInterface extends Countable
     /**
      * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
      *
-     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
+     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
      * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değer,m anahtarı.
-     * @return mixed|KeyValuePair dizi boşsa veya hiçbir öğe yüklem işlevinde testi geçemezse $defaultValue ; aksi takdirde, yüklem işlevinde testi geçen son öğe.
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
     public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed;
 
@@ -519,11 +522,12 @@ interface EnumerableInterface extends Countable
     /**
      * Belirli bir koşulu karşılayan bir dizinin tek öğesini veya böyle bir öğe yoksa belirtilen bir varsayılan değeri döndürür; birden fazla öğe koşulu karşılıyorsa bu yöntem bir istisna atar.
      *
-     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param mixed|null $defaultValueKeu Dizi boşsa döndürülecek varsayılan değerim anahtarı..
+     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
+     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @param mixed|null $defaultValueKeu Dizi boşsa döndürülecek varsayılan değerim anahtarı.. [sic: parametre adı tarihsel; BC kırılmadı]
      * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|KeyValuePair Koşulu karşılayan girdi dizisinin tek öğesi veya defaultValue
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
      */
     public function singleOrDefault(mixed $defaultValue, mixed $defaultValueKeu = null, ?callable $whereFn = null, bool $includeKey = false): mixed;

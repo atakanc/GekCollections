@@ -273,6 +273,13 @@ runtime guard (F.5'te README'ye örnek).
 2. `OrDefault` ailesi (`elementAt/first/last/singleOrDefault`) conditional'a
    taşınmadı: dönüşe `$defaultValue` karışıyor → `TValue|TDefault` union'lu
    conditional gerekir, ayrı faz.
+   **ÇALIŞIYOR (bu oturum) — önceki durum:** 4 metot (elementAtOrDefault,
+   firstOrDefault, lastOrDefault, singleOrDefault) arayüzde VE somutta
+   `@return mixed|KeyValuePair` (sade union) taşıyordu; Grouping'in kendi
+   firstOrDefault/lastOrDefault'i de aynı union'da. `firstOrDefault`'nin
+   native imzası arayüz+somut+Grouping üçünde de `bool $includeKey = null`
+   (8.4'te deprecation; null zaten kabul ediliyordu). Geri alma: commit
+   `80240e5` (F.4-4 son hali) üzerinden `git checkout`.
 
 
 ### F.5 — README + yayın

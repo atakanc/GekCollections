@@ -258,4 +258,72 @@ final class TypeFlowProbe
 
         return $v === null ? 0 : $v + 1;
     }
+
+    /**
+     * OR-DEFAULT (F.4-2): `firstOrDefault(0)` int kaynaga int default
+     * verildiginde donus `int|int = int` olmali (TDefault template'i degeri
+     * tasimali; mixed olursa ghost hata uretmez ve muhafi KIRMIZI).
+     */
+    public function orDefaultIntFlow(): void
+    {
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrDefault(0);
+        // @flow-expect ghostOrDefaultInt
+        $v->ghostOrDefaultInt();
+    }
+
+    /**
+     * OR-DEFAULT (F.4-2): farkli tipteki default (`string`) donuse
+     * `TValue|TDefault = int|string` union olarak karismali. Union olursa
+     * ghost hata mesajinda `int|string` gorunur; mixed'e duserse mesaj
+     * degisir ve etiket eslesmez -> KIRMIZI.
+     */
+    public function orDefaultUnionFlow(): void
+    {
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrDefault('x');
+        // @flow-expect ghostOrDefaultUnion
+        $v->ghostOrDefaultUnion();
+    }
+
+    /**
+     * OR-DEFAULT (F.4-2): includeKey=true iken donus `KeyValuePair` olmali
+     * (G4 conditionali + TDefault birlikte).
+     */
+    public function orDefaultKeyFlow(): void
+    {
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrDefault(0, null, true);
+        // @flow-expect ghostOrDefaultKey
+        $v->ghostOrDefaultKey();
+    }
+
+    /**
+     * OR-DEFAULT (F.4-2): singleOrDefault + lastOrDefault + elementAtOrDefault
+     * ayni TDefault template semasini tasimali.
+     */
+    public function orDefaultFamilyFlow(): void
+    {
+        $e = new \Gek\Collections\Enumerables\Enumerable([10, 20, 30]);
+
+        $s = $e->singleOrDefault('s');
+        // @flow-expect ghostSingleDefault
+        $s->ghostSingleDefault();
+
+        $l = $e->lastOrDefault('l');
+        // @flow-expect ghostLastDefault
+        $l->ghostLastDefault();
+
+        $x = $e->elementAtOrDefault(99, 'x');
+        // @flow-expect ghostElemDefault
+        $x->ghostElemDefault();
+    }
+
+    /**
+     * OR-DEFAULT NEGATIF (F.4-2): ayni tipte default + includeKey=false iken
+     * sonuc saf `int` kalmali; `$v + 1` TEMIZ (hata OLMAMALI).
+     */
+    public function cleanOrDefault(): int
+    {
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrDefault(0);
+
+        return $v + 1;
+    }
 }
