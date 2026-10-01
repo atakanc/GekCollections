@@ -1,8 +1,8 @@
 parameters:
     # Adim E (F.3 sonrasinda): ana kapi level 6. Bilincli ignore'lar
     # asagidaki 7 desen (IntBackedEnum x2, StackAllocThreshold,
-    # SortedSetNode x3, Str strict-comparison). Kanit: _l6_test.neon
-    # (ayni ignore seti + level 6 = 0 hata).
+    # SortedSetNode x3, Str strict-comparison). Kanit: ignore'siz ham
+    # level-6 tablo 12 hataydi, bu ignore setiyle 0 (REFACTOR-PLAN 8.1).
     level: 6
     phpVersion: 80200
     paths:

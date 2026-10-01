@@ -1,9 +1,0 @@
-parameters:
-	level: 6
-	paths:
-		- src
-	treatPhpDocTypesAsCertain: false
-	# Ham level-6 tablosu icin: mevcut ignore'lar UYGULANMIYOR,
-	# unmatched-ignore kontrolu KAPALI (guruylu olmasin).
-	reportUnmatchedIgnoredErrors: false
-	ignoreErrors: []

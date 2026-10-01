@@ -251,8 +251,9 @@ runtime guard (F.5'te README'ye örnek).
   + `LinkedListNode<TValue>` (14 metot), `Stack`/`Queue`/`FixedArrayList`
   (list<TValue>), 9 Spl sarmalayıcıya `@extends`, `EnumHelper`/`EnumTrait`/
   `CollectionHelper`/`Str`/`BitHelper`/`HashCodeHelper`/`BoolArray`.
-- **Sonuç: level 6 (ignore'lı) = 0 hata** → `_l6.neon` (ignore'sız ham
-  tablo) ile doğrulandı, ardından ignore'lar ana `phpstan.neon`'a taşınarak
+- **Sonuç: level 6 (ignore'lı) = 0 hata** → geçici ignore'sız ham
+  config ile doğrulandı (geçici dosya sonraki oturumlarda kaldırıldı),
+  ardından ignore'lar ana `phpstan.neon`'a taşınarak
   **Adım E uygulandı** (level 6 ana kapı).
   Ignore'lar (7): IntBackedEnum ×2, HashSet::StackAllocThreshold,
   SortedSetNode ×3, Str strict-comparison. (`LinkedListIterator::getInnerIterator`
@@ -372,6 +373,11 @@ runtime guard (F.5'te README'ye örnek).
 - Kör regex ile toplu dönüşüm YAPILMAZ: önce **dry-run raporu**, tip kanıtı
   (reflection), sonra `--apply`. Replacement hep callback.
 - Script'lere **benzersiz-string + çakışma sayacı** koy.
+- **Gereksiz dosya KALDIRILMAZ.** Kök dizin yalnız yaşayan dosyaları taşır;
+  görevini bitiren referans/kanıt dosyası (örn. `_l6.neon`) aynı adımda
+  silinir, ona yapılan referanslar (config yorumu, plan notu) aynı adımda
+  güncellenir. Geçici çalışma scriptleri her zaman `C:\gekasistan\workspace`
+  altında kalır, asla proje dizinine girmez.
 - **Git artık var (lokal, main):** geri alma ağı commit'ler. Riskli adımda
   önce bu dosyaya "önceki durum" notu düş, faz bitince üçlü kapı YEŞİL ise commit.
   Kötü gitmiş iş: `git status` + `git diff` ile gör, gerekirse `git checkout -- <dosya>`.
@@ -450,13 +456,14 @@ Negatif kontroller (hata ÜRETMEMELİ): `cleanChain`, `cleanDict`,
 `C:\gekasistan\workspace\` altında bu oturumun scriptleri: `hashset_generic.php`,
 `objstorage_generic.php`, `linkedlist_node_generic.php`, `ddll_fix.php`,
 `lint_all.php` (tüm src parse kontrolü), `l6_raw/l6_after*.txt` (level 6
-önce/sonra tabloları). Proje dizinine script BIRAKILMADI. Proje dizininde
-kalıcı referans: `_l6.neon` (ignore'sız ham tablo; ignore'lı set artık ana
-`phpstan.neon`'da).
+önce/sonra tabloları). Proje dizinine script BIRAKILMADI.
+(Git baseline oturumunda kök dizin temizlendi: `_l6.neon` silindi; ham tablo
+bilgisi `phpstan.neon` yorumuna ve 8.6'ya taşındı.)
 
 ### 8.6 Bekleyen temizlik
-- `_l6.neon` ham tablo: ignore'sız 12 hata (7'si ana `phpstan.neon`'daki
-  bilinçli ignore'lar, 5'i IntBackedEnum varyantları). Sadece seviye atlamaları
-  için referans; silinebilir.
+- ~~`_l6.neon` ham tablo (ignore'sız 12 hata: 7'si ana `phpstan.neon`'daki
+  bilinçli ignore'lar + 5 IntBackedEnum varyantı) — seviye atlaması referansı~~
+  **SILINDI** (git baseline oturumu): bilgi `phpstan.neon` yorumuna taşındı;
+  kök dizinde yalnız yaşayan dosyalar var.
 - `src/Spl/DoublyLinkedList.php` bir regex kazasında boşaldı, `write_file` ile
   yeniden yazıldı; `php -l` + phpstan + phpunit ile doğrulandı.
