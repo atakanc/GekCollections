@@ -260,7 +260,27 @@ runtime guard (F.5'te README'ye örnek).
   ve `Lookup::offsetGet` ignore'ları bu oturumda TÜKETİLDİ, kaldırıldı.)
 
 ### F.4 — küçük temizlik
-1. `Grouping` / `RangeIterator` / `Spl\*` gereksiz `asEnumerable()` override'ları.
+1. ~~`Grouping` / `RangeIterator` / `Spl\*` gereksiz `asEnumerable()`
+   override'ları~~ **KAPANDI — gereksiz DEĞİL, hepsi KALDIRILAMAZ
+   (2026-06-15 tarama, kanıtlı).** İki ayrı inceleme:
+   a) **`asEnumerable()`:** `AsEnumerableInterface::asEnumerable()` SOYUT
+   metottur (default implementasyon yok; arayüz dosyası okundu). Somut
+   sınıftan (Grouping, RangeIterator, LinkedList, ObjectStorageSet, QueueSpl,
+   Spl\{Stack,Queue,DoublyLinkedList,Heap,MaxHeap,MinHeap,PriorityQueue})
+   kaldırılırsa sınıf arayüzü implement etmemiş sayılır → **fatal error**.
+   Body'nin `new Enumerable($this)` olması "parent zaten yapar" ANLAMINA
+   GELMEZ; burada parent SPL'dir ve `asEnumerable` metodu YOKTUR.
+   `Spl\FixedArray`/`Spl\ObjectStorage` zaten @var bridge içeriyordu (5.27).
+   **Plan ifadesi "gereksiz"di; gerçek: gereklidir.**
+   b) **Yan bulgu — 7 `Spl\*`'de tıpatıp `count() { return parent::count(); }`
+   override'ı:** ilk bakışta gereksiz göründü; silme denemesi
+   `SplWrapperRegressionTest::testAllSplWrappersOverrideCount`'u KIRDI.
+   Bu override'lar ESKI EnumerableTrait mimarisindeki sonsuz-özyineleme
+   döngüsüne (count → asEnumerable → Countable fast-path → count) karşı
+   konan **bilinçli sigaralardır** ve regression test tarafından sözleşme
+   olarak ZORUNLU tutuluyor. **KALDIRILDI-GERİ ALINDI (git checkout);**
+   dokunulmaz. Ders: SPL wrapper'da parent ile birebir aynı gövdeli
+   override, gereksiz değil — kaybolma kontratı olabilir (test dokümanı).
 2. `OrDefault` ailesi (`elementAt/first/last/singleOrDefault`) conditional'a
    taşınmadı: dönüşe `$defaultValue` karışıyor → `TValue|TDefault` union'lu
    conditional gerekir, ayrı faz.
@@ -360,6 +380,14 @@ runtime guard (F.5'te README'ye örnek).
 28. **`self<TValue> $param` PHP imzasında GEÇERSİZ** (parse error).
     Native parametre tipinde generic kullanılamaz → docblock `@param
     self<TValue> $x` + native `self $x`. (HashSet::equalityComparersAreEqual.)
+29. **"Tıpatıp parent override'ı gereksizdir" genellemesi SPL wrapper'da
+    GEÇERSİZ.** (a) `AsEnumerableInterface` soyut metot → somut sınıfın
+    `asEnumerable()` override'ı SİLİNİRSE sınıf fatal (arayüz implement
+    edilmedi). (b) 7 `Spl\*`'deki `count() { return parent::count(); }`
+    silinince regression test kırıldı: bu override'lar eski EnumerableTrait
+    sonsuz-döngüsüne karşı bilinçli sigara + test sözleşmesi. Kural: SPL
+    wrapper'ında parent ile aynı gövdeli override'ları silmeden ÖNCE test
+    dokümanını (regression) ve arayüzün soyut/default durumunu kontrol et.
 
 ---
 

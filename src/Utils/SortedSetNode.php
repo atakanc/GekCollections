@@ -98,8 +98,9 @@ class SortedSetNode
 
         while ($pendingNodes->tryPop($next)) {
 
-            /** @var self $clonedNode */
             $clonedNode = null;
+
+            /** @var self|null $clonedNode */
 
             if ($next[0]->left instanceof self) {
                 $clonedNode = $next[0]->left->shallowClone();
@@ -140,7 +141,9 @@ class SortedSetNode
     public function getSibling(?self $node): ?self
     {
         assert($node !== null);
-        assert($node === $this->left ^ $node === $this->right);
+        // PHPStan: XOR ifadesi int doner; assert bool|string bekliyor
+        // ("expects bool|string, int given"; F.4-4). Bool'e cevirildi.
+        assert(($node === $this->left) !== ($node === $this->right));
         return $node === $this->left ? $this->right : $this->left;
     }
 
@@ -283,14 +286,7 @@ class SortedSetNode
 
     #region utils
 
-    /**
-     * @return int
-     * @noinspection PhpUnused
-     */
-    private function getCount(): int
-    {
-        return 1 + ($this->left?->getCount() ?? 0) + ($this->right?->getCount() ?? 0);
-    }
+
 
     /**
      * @param SortedSetNode|null $child

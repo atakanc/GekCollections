@@ -5,7 +5,6 @@ namespace Gek\Collections\Utils;
 use BackedEnum;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Contracts\Integerable;
-use IntBackedEnum;
 use ReflectionEnum;
 use UnitEnum;
 
@@ -149,7 +148,11 @@ class EnumHelper
         if(array_key_exists($key,self::$enumIntVals)){
             return self::$enumIntVals[$key];
         }
-        if($enum instanceof IntBackedEnum){
+        // PHPStan 2.2 bug: UnitEnum daraliminda `instanceof IntBackedEnum`
+        // "Class IntBackedEnum not found" yapiyordu (F.4-4). Equivant yol:
+        // BackedEnum + is_int(value). Davranis birebir ayni (IntBackedEnum
+        // tanimi: BackedEnum ve value int).
+        if($enum instanceof BackedEnum && is_int($enum->value)){
             self::$enumIntVals[$key] = $enum->value;
             return $enum->value;
         }

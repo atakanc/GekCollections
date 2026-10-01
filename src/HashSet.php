@@ -32,9 +32,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
 
     #region consts
 
-    /** @noinspection PhpUnusedConstantInspection */
-    private const StackAllocThreshold = 100;
-
     private const ShrinkThreshold = 3;
     private const  StartOfFreeList = -3;
 

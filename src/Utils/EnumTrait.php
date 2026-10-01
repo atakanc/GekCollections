@@ -5,7 +5,6 @@ namespace Gek\Collections\Utils;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Utils\KeyValuePair;
-use IntBackedEnum;
 use UnitEnum;
 
 /**
@@ -71,7 +70,9 @@ trait EnumTrait
     }
 
     public function toInt():int{
-        if($this instanceof IntBackedEnum){
+        // PHPStan 2.2 bug: `instanceof IntBackedEnum` "Class IntBackedEnum
+        // not found" yapiyordu (F.4-4). Equivant: BackedEnum + is_int(value).
+        if($this instanceof \BackedEnum && is_int($this->value)){
             return $this->value;
         }
         return EnumHelper::convertToInt($this);

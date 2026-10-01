@@ -195,7 +195,9 @@ class Str
      */
     public static function fixSpaces(string $str, string $space = " ", bool $onyOneSpace = true, string $convertChars = " \t\n\r\0\x0B")
     {
-        if ($convertChars !== '' && $convertChars !== null) {
+        // `string` parametre null olamaz; `!== null` kolu PHPStan'de
+        // "always true" strict-comparison hatasiydi (F.4-4) — kaldi.
+        if ($convertChars !== '') {
             $searchChars = self::toArray($convertChars);
             $str = str_replace($searchChars, $space, $str);
         }
