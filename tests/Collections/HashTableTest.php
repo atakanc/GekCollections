@@ -44,6 +44,20 @@ class HashTableTest extends TestCase
         $this->assertSame(1, $ht['k']);
     }
 
+    /**
+     * Regresyon (F.5b): cift anahtar eklenmeye calisildiginda insert() eski
+     * halde \http\Exception\InvalidArgumentException atacakti — bu sinif
+     * "http" uzantisi yoksa hic yuklenemez (Class not found FATAL,
+     * InvalidArgumentException DEGIL). artik Gek InvalidArgumentException.
+     */
+    public function testAddDuplicateKeyThrowsGekInvalidArgument(): void
+    {
+        $ht = new HashTable();
+        $ht->addKeyValue('a', 1);
+        $this->expectException(\Gek\Collections\Exceptions\InvalidArgumentException::class);
+        $ht->addKeyValue('a', 2);
+    }
+
     public function testAddKeyValuePair(): void
     {
         $ht = new HashTable();

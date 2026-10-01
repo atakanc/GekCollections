@@ -22,10 +22,13 @@ use IteratorAggregate;
 use Traversable;
 
 /**
- * @template TKey   Anahtarin turu.
- * @template TValue Degerin turu.
- * @implements DictionaryInterface<TKey, TValue>
- * @implements IteratorAggregate<TKey, TValue>
+ * .NET `Hashtable` portu: .NET'te NON-GENERIC (degerler `object`).
+ * Bu sadakat icin PHPStan generic beyani YAPILMADI; tum akislar `mixed`
+ * ile sabitlendi (F.5b, 2026-10-01). Tip akisi isteniyorsa
+ * `Dictionary<TKey,TValue>` (generic; .NET `Dictionary<TKey,TValue>`) kullanilir.
+ *
+ * @implements DictionaryInterface<mixed, mixed>
+ * @implements IteratorAggregate<mixed, mixed>
  */
 class HashTable implements DictionaryInterface, IteratorAggregate
 {
@@ -37,7 +40,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
 
     #region fields
 
-    /** @var array<int, array{k: TKey|null, v: TValue|null, hc: int}>|null */
+    /** @var array<int, array{k: mixed, v: mixed, hc: int}>|null */
     protected ?array $_buckets = null;
 
     protected int $_count = 0;
@@ -65,7 +68,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @throws InvalidOperationException
      */
     /**
-     * @param iterable<TKey, TValue>|null $collection
+     * @param iterable<mixed, mixed>|null $collection
      */
     public function __construct(?iterable $collection = null, int $capacity = 0, float $loadFactor = 1.0, ?EqualityComparerInterface $equalityComparer = null)
     {
@@ -137,7 +140,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
 
         $this->_occupancy = 0;
 
-        /** @var array<int, array{k: TKey|null, v: TValue|null, hc: int}> $newBuckets */
+        /** @var array<int, array{k: mixed, v: mixed, hc: int}> $newBuckets */
         $newBuckets = array_fill(0,$newsize,["k" => null,"v" => null,"hc" => 0]);
 
 
@@ -229,7 +232,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
              if ((($this->_buckets[$bucketNumber]["hc"] & 0x7FFFFFFFFFFFFFFF) == $hashcode) &&
                 $this->_keycomparer->equalsObjects($this->_buckets[$bucketNumber]["k"], $key)) {
                 if ($add) {
-                    throw new \http\Exception\InvalidArgumentException("kry daha önce eklenmiş.");
+                    throw new InvalidArgumentException("key daha önce eklenmiş.");
                 }
 
                 $this->_buckets[$bucketNumber]["v"] = $nvalue;
@@ -355,7 +358,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return array|null
      */
     /**
-     * @return array<int, array{k: TKey|null, v: TValue|null, hc: int}>|null
+     * @return array<int, array{k: mixed, v: mixed, hc: int}>|null
      */
     public function getBuckets(): ?array
     {
@@ -399,7 +402,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @param iterable<TKey, TValue> $items
+     * @param iterable<mixed, mixed> $items
      * @return void
      * @throws InvalidOperationException
      */
@@ -411,7 +414,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @return EnumerableInterface<TKey|TValue>
+     * @return EnumerableInterface<mixed>
      * @throws Exception
      */
     public function asEnumerable(): EnumerableInterface
@@ -616,7 +619,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @return EnumerableInterface<TKey>
+     * @return EnumerableInterface<mixed>
      */
     public function getKeys(): iterable|EnumerableInterface
     {
@@ -627,7 +630,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @return EnumerableInterface<TValue>
+     * @return EnumerableInterface<mixed>
      */
     public function getValues(): iterable|EnumerableInterface
     {
@@ -638,7 +641,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @return ListInterface<KeyValuePair<mixed, TKey|TValue>>
+     * @return ListInterface<KeyValuePair<mixed, mixed>>
      */
     public function toList(): ListInterface
     {
@@ -682,7 +685,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     /**
      * Retrieve an external iterator
      * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
-     * @return HashTableIterator<TKey, TValue>
+     * @return HashTableIterator<mixed, mixed>
      * @throws Exception on failure.
      */
     public function getIterator(): Traversable|Iterator

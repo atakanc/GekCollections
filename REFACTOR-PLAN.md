@@ -3,11 +3,11 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.5a TAMAMEN KAPANDI (ölçüm + karar + uygulama).**
-> `Gek\Queue` artık SPL tabanlı (`QueueSpl` isim devri); array sürüm silindi.
+> Son güncelleme: **F.5b TAMAM (HashTable mixed sabitleme + exception düzeltmesi)
+> + F.5a TAMAM (Queue yeniden mimarisi: SPL tabanlı tek `Queue`).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 22/22 YEŞİL`, `phpunit = 490 test / 14321 assertion`.
+> `flow-check = 22/22 YEŞİL`, `phpunit = 491 test / 14322 assertion`.
 >
 > Kalan: **F.5** (README + yayınlama; Typed kaldırma nedeniyle kompozisyon
 > ÖRNEĞİ README'ye yazılacak).
@@ -23,7 +23,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 490 test / 14321 assertion  OLMALI
+#  → 491 test / 14322 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -193,7 +193,8 @@ CollectionTrait(Utils)  → TEK metot: containsItem (arayuz dolgu)
 `Dictionary<TKey,TValue>`, 9 Spl sarmalayıcı (`<TValue = mixed>` — yalnızca
 adlandırma, 5.12).
 
-**Generic beyanı OLMAYAN:** `BoolArray`, `Comparer`/`EqualityComparer` ailesi.
+**Generic beyanı OLMAYAN:** `BoolArray`, `HashTable` (F.5b: .NET `Hashtable`
+non-generic sadakat; `mixed`), `Comparer`/`EqualityComparer` ailesi.
 (Iterator motorları F.3'te genericleştirildi.)
 
 **Typed ailesi YOK** (F.2). Kullanıcı-taraflı tip koruması: kompozisyon +
@@ -265,6 +266,38 @@ runtime guard (F.5'te README'ye örnek).
     platformda aynı hız sınıfında.
 - **Raporlar:** `bench/bench-WINNT-php-8-2-4-*.txt` (gitignore; çalışma
   makinesinde) + Linux çıktısı oturum transkriptinde (ro mount).
+
+### F.5b — HashTable mixed sabitlemesi + exception düzeltmesi — KAPANDI (2026-10-01)
+
+- **KARAR (kullanıcı): `HashTable` NON-GENERIC sadakat.** .NET'te `Hashtable`
+  non-generic (değerler `object`). PHPStan generic beyanları
+  (`@template TKey/TValue`) KALDIRILDI; tüm akışlar `mixed` ile sabitlendi:
+  - `HashTable`: `@implements DictionaryInterface<mixed,mixed>` +
+    `IteratorAggregate<mixed,mixed>`; `_buckets`, ctor param, `getBuckets`,
+    `getKeys/getValues`, `toList`, `asEnumerable`, `addRange`, `getIterator`.
+  - `HashTableIterator`: `@template` KALDIRILDI → `Iterator<mixed,mixed>`.
+  - Gerekçe: generic tip akışı isteniyorsa `Dictionary<TKey,TValue>`
+    (generic; .NET `Dictionary<TKey,TValue>`) kullanılır. **Not:** `HashTable`
+    generic iken level-6'da 8 hataya neden oluyordu (phantom `Gek\
+    Collections\TKey` class.notFound + `Enumerable` ctor arg mismatch);
+    `mixed` ile 0. `Dictionary` generic KALDI (onun .NET karşılığı generic).
+- **Exception düzeltmesi:** `HashTable::insert()` çift-anahtar yolunda
+  `\http\Exception\InvalidArgumentException` atıyordu — `http` uzantısı
+  olmayan ortamda **FATAL** ("Class not found"), `InvalidArgumentException`
+  DEĞİL. Reprodüksiyon: `$t->addKeyValue('a',1); $t->addKeyValue('a',2)` →
+  `Error: Class "http\Exception\InvalidArgumentException" not found`.
+  Düzeltme: `Gek\Collections\Exceptions\InvalidArgumentException` (aynı
+  dosyada importlu) + typo `"kry"` → `"key"`.
+  Regresyon: `HashTableTest::testAddDuplicateKeyThrowsGekInvalidArgument`.
+- **Karşılaştırma özeti (Dictionary vs HashTable):** aynı
+  `DictionaryInterface`; farklı motor. `Dictionary` = .NET `Dictionary`
+  (chaining + free list + ekleme-sırası gezinti + `offsetGet` yoksa
+  istisna, zengin API: tryGetValue/removeAndOutValue/containsValue(?comparer)).
+  `HashTable` = .NET `Hashtable` (open addressing + çift hashing +
+  tombstone sentinel + **fiziksel kova tersi** gezinti + `offsetGet` yoksa
+  `null`). Varsayılan `Dictionary`; `HashTable` sıralaması önemli olmayan /
+  .NET `Hashtable` sadakati istenen yerde.
+- **Kanit (üçlü kapı):** analyse 0 hata + flow 22/22 + phpunit 491/14322.
 
 ### Donan/ertelenen
 - **Adım E (level 6 ana kapı):** UYGULANDI + F.4-4 ile ignore'lar da sıfırlandı.

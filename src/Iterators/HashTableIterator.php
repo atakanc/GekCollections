@@ -8,9 +8,10 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 use Iterator;
 
 /**
- * @template TKey
- * @template TValue
- * @implements Iterator<TKey|TValue, TKey|TValue>
+ * .NET `Hashtable` non-generic oldugu icin (F.5b) bu iterator da generic
+ * degil; tum akislar mixed.
+ *
+ * @implements Iterator<mixed, mixed>
  */
 class HashTableIterator implements Iterator, Countable
 {
@@ -22,7 +23,7 @@ class HashTableIterator implements Iterator, Countable
 
     #region fields
 
-    /** @var HashTable<TKey, TValue> */
+    /** @var HashTable<mixed, mixed> */
     protected HashTable $_hashtable;
 
     protected int $_bucket;
@@ -40,7 +41,7 @@ class HashTableIterator implements Iterator, Countable
     #region ctor
 
     /**
-     * @param HashTable<TKey, TValue> $hashtable
+     * @param HashTable<mixed, mixed> $hashtable
      * @param int $getObjRetType
      */
     public function __construct(HashTable $hashtable, int $getObjRetType = self::Normal)
@@ -58,7 +59,7 @@ class HashTableIterator implements Iterator, Countable
     /**
      * Return the current element
      * @link https://php.net/manual/en/iterator.current.php
-     * @return TKey|TValue
+     * @return mixed
      */
     public function current(): mixed
     {
@@ -97,7 +98,7 @@ class HashTableIterator implements Iterator, Countable
     /**
      * Return the key of the current element
      * @link https://php.net/manual/en/iterator.key.php
-     * @return TKey|int
+     * @return mixed
      */
     public function key(): mixed
     {
