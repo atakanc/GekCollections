@@ -3,13 +3,7 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.3 (iç iterator generics) KAPANDI + ADIM E UYGULANDI.**
-> Ana kapı `phpstan.neon` artık **level 6** (7 bilinçli ignore ile 0 hata).
-> Bu bir YEŞİL checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 16/16 YEŞİL`, `phpunit = 495 test / 14330 assertion`.
->
-> Kalan: **F.4** (küçük temizlik) + **F.5** (README + yayınlama; Typed
-> kaldırma nedeniyle kompozisyon/decorator ÖRNEĞİ README'ye yazılacak).
+
 
 ---
 
@@ -18,7 +12,7 @@
 ```powershell
 cd C:\works\Projeler\GekCollections
 & cmd /c "php vendor\bin\phpstan.phar analyse --no-progress --error-format=raw --memory-limit=1G"
-#  → 0 hata OLMALI  (level 6, src, 7 bilincli ignore)
+
 & cmd /c "php tools\flow-check.php"
 #  → "[YESIL] ... 16 akis dogrulandi." OLMALI  (level 8, sadece probe)
 & cmd /c "php vendor\bin\phpunit --no-coverage"
@@ -50,11 +44,7 @@ yayını daha sonra — şimdilik lokal yeterli. Kurallar:
 - Testler: 495 test, ~14.300 assertion, ~38 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6** (Adim E, F.3 sonrasinda), `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
-- **İki PHPStan config'i var:**
-  - `phpstan.neon` → level 6, `paths: [src]`. Ana kapı. 7 bilinçli ignore
-    (IntBackedEnum ×2, HashSet::StackAllocThreshold, SortedSetNode ×3,
-    Str strict-comparison).
-  - `phpstan-flow.neon` → level 8, `paths: [FlowProbes]`. **Ayrı dosya olmak
+
     ZORUNDA**: PHPStan 2.x neon'da `includes:` desteklemiyor ve ana config'e
     `tests` eklemek level 6'yı gürültüye boğar.
 - `composer.json` scriptleri: `analyse`, `flow:check`, `check` (üçlü kapı),
@@ -259,8 +249,7 @@ runtime guard (F.5'te README'ye örnek).
   SortedSetNode ×3, Str strict-comparison. (`LinkedListIterator::getInnerIterator`
   ve `Lookup::offsetGet` ignore'ları bu oturumda TÜKETİLDİ, kaldırıldı.)
 
-### F.4 — küçük temizlik
-1. ~~`Grouping` / `RangeIterator` / `Spl\*` gereksiz `asEnumerable()`
+
    override'ları~~ **KAPANDI — gereksiz DEĞİL, hepsi KALDIRILAMAZ
    (2026-06-15 tarama, kanıtlı).** İki ayrı inceleme:
    a) **`asEnumerable()`:** `AsEnumerableInterface::asEnumerable()` SOYUT
@@ -284,9 +273,7 @@ runtime guard (F.5'te README'ye örnek).
 2. `OrDefault` ailesi (`elementAt/first/last/singleOrDefault`) conditional'a
    taşınmadı: dönüşe `$defaultValue` karışıyor → `TValue|TDefault` union'lu
    conditional gerekir, ayrı faz.
-3. `aggregate` bilinçli argsız `callable` kalmaya devam (referans-mutasyon
-   semantiği; gerekçe hem arayüz hem somut PHPDoc'ta yorumlu).
-4. Kalan ~9 PHPStan ignore satırının takibi.
+
 
 ### F.5 — README + yayın
 1. README yok. İçerik: kurulum, `asEnumerable()` felsefesi, LINQ tablosu,
@@ -296,10 +283,7 @@ runtime guard (F.5'te README'ye örnek).
    dürüst uyarısı (5.12).
 2. `composer.json` yayın alanları, LICENSE.
 
-### Donan/ertelenen
-- ~~**Adım E (level 6 ana kapı)** — F.3 bitmeden hayır.~~ **UYGULANDI**
-  (bu oturum): `phpstan.neon` level 5 → 6; 7 bilinçli ignore ana config'te;
-  `reportUnmatchedIgnoredErrors: true` korunuyor. Baseline YOK.
+
 
 ---
 
@@ -388,6 +372,17 @@ runtime guard (F.5'te README'ye örnek).
     sonsuz-döngüsüne karşı bilinçli sigara + test sözleşmesi. Kural: SPL
     wrapper'ında parent ile aynı gövdeli override'ları silmeden ÖNCE test
     dokümanını (regression) ve arayüzün soyut/default durumunu kontrol et.
+30. **PHPStan 2.2 (bu phar) `instanceof IntBackedEnum` + `->value`'ı
+    "Class IntBackedEnum not found" ile BOZAR** (F.4-4'te minimal repro ile
+    kanıtlandı: `UnitEnum` param + daralma, `mixed` param, FQCN — üçünde de
+    aynı hata). Eşdeğer ve daha açık kalıp: `instanceof BackedEnum &&
+    is_int($x->value)`. `IntBackedEnum`'a `use` bile yazma.
+31. **Ham (ignore'sız) tablo ile "kaç gerçek hata var" say:** ignore
+    listesini tasfiye etmeden önce geçici bir ignore'sız config ile (workspace
+    altında!) ham tabloyu çıkar; ignore'ların hepsinin HÂLÂ canlı hataya
+    karşılık geldiğini teyit et. F.4-4'te bu sayım 7 ignore → 12 ham hata
+    veriyordu: 7'si ignore'lı hata, 5'i IntBackedEnum varyantı — yani ignore
+    "gürültü maskesi" değil, gerçekten hatanın üstünü örtebiliyordu.
 
 ---
 
@@ -419,22 +414,38 @@ runtime guard (F.5'te README'ye örnek).
 
 ---
 
-## 7. Tahmini kalan iş
 
-Mimari kararların en ağır üçü (Typed'ın akıbeti, terminal sözleşmesi, **iç
-iterator generics = F.3**) karara bağlandı ve kodlandı. Sırada:
-**F.4** küçük temizlik ve **F.5** README/yayın (Typed'a veda eden API'nin
-belgesi + kompozisyon örneği).
 
 ---
 
-## 8. Oturum kapanış notları (son kapanış: F.3 — iç iterator generics)
+## 8. Oturum kapanış notları (son kapanış: F.4-1 + F.4-4 — git baseline oturumu)
 
 ### 8.1 Bu oturumda ne yapıldı (tek cümle)
-**F.3 tamamlandı + Adım E uygulandı:** 33 iterator sınıfı + `HashTable` +
-6 çekirdek koleksiyon + 9 Spl sarmalayıcı genericleştirildi; level 6,
-7 bilinçli ignore ile **0 hataya** düştü ve ana kapı (`phpstan.neon`)
-**level 6'ya yükseltildi**. Üçlü kapı YEŞİL.
+**Git kuruldu (lokal, main) + F.4-1 kapatıldı (gereksiz override YOK, kanıtlı)
++ F.4-4 kapatıldı (7 ignore TAMAMEN tüketildi, level 6 artık ignoreSIZ 0 hata)
++ `_l6.neon`/gereksiz dosyalar temizlendi + LICENSE (MIT) eklendi.**
+Üçlü kapı YEŞİL (495/14330).
+
+### 8.1a Bu oturumda değişen dosyalar
+- **Yeni:** `LICENSE` (MIT), lokal git (`main`, 4 commit: baseline,
+  plan-güncelleme, _l6.neon temizliği, F.4-4).
+- **Silinen:** `_l6.neon` (proje kökü).
+- **F.4-4 (ignore tüketimi):** `src/HashSet.php` (StackAllocThreshold const
+  silindi), `src/Utils/EnumHelper.php` (IntBackedEnum → BackedEnum+is_int),
+  `src/Utils/EnumTrait.php` (aynı), `src/Utils/SortedSetNode.php` (getCount
+  silindi, assert XOR → bool, @var self|null), `src/Utils/Str.php`
+  (fixSpaces dead null-check), `phpstan.neon` (ignoreErrors bloğu KALKTI).
+- **F.4-1 (denenen GERİ ALINDI):** 7 `Spl\*` dosyasında `count()` override
+  deneme → `git checkout --` ile geri alındı (regression testi sözleşme).
+- **REFACTOR-PLAN.md:** F.4-1/F.4-4 kapanış notları, yeni hata-defteri
+  maddeleri 29 (SPL override tuzağı), kompozisyon kuralı, bölüm 7 güncel.
+- **Test/Probe:** dokunulmadı (495 test / 14330 assertion, 16 ghost YEŞİL).
+
+### 8.1b Önceki kapanış (F.3 — iç iterator generics)
+F.3 tamamlandı + Adım E uygulandı: 33 iterator + `HashTable` + çekirdek
+koleksiyonlar genericleştirildi; level 6 ana kapı oldu (7 bilinçli ignore;
+F.4-4 ile bu ignore'lar da tükendi). Detay: git commit geçmişi
+(`2235d94` baseline) + bu dosyanın 4. F.3 maddesi.
 
 ### 8.2 Yeni oturumda ilk okunacaklar sırası
 1. Bu dosyanın tamamı (özellikle Bölüm 5: 21–25 yeni taşlar).
@@ -481,17 +492,20 @@ Negatif kontroller (hata ÜRETMEMELİ): `cleanChain`, `cleanDict`,
 (Çıkarılan: `ghostTyped`, `ghostExtPoint` — Typed ailesiyle birlikte.)
 
 ### 8.5 Geçici dosyalar
-`C:\gekasistan\workspace\` altında bu oturumun scriptleri: `hashset_generic.php`,
-`objstorage_generic.php`, `linkedlist_node_generic.php`, `ddll_fix.php`,
-`lint_all.php` (tüm src parse kontrolü), `l6_raw/l6_after*.txt` (level 6
-önce/sonra tabloları). Proje dizinine script BIRAKILMADI.
-(Git baseline oturumunda kök dizin temizlendi: `_l6.neon` silindi; ham tablo
-bilgisi `phpstan.neon` yorumuna ve 8.6'ya taşındı.)
+`C:\gekasistan\workspace\` altında BU oturumun scriptleri: `f4_scan_asen.php`
+(12-aday dry-run), `f4_parent_check2.php` (parent zincir analizi),
+`f4_scope_check.php` (kullanıcı+tarama), `f4_ignore_sources.php` (7 ignore
+kaynağı), `f4_intenum_repro*.php` + `f4_intenum*.neon` (PHPStan 2.2
+IntBackedEnum bug'ı reproduksiyonu), `f4_raw_l6.neon` (ham level-6 kanıt
+config'i), `f4_lint*.php` (php -l), `f4_phpunit*.txt` (çıkışlar).
+Önceki oturumlar: `hashset_generic.php`, `objstorage_generic.php`,
+`linkedlist_node_generic.php`, `ddll_fix.php`, `lint_all.php`,
+`l6_raw/l6_after*.txt`. Proje dizinine script BIRAKILMADI.
+(Git baseline oturumunda kök dizin temizlendi: `_l6.neon` silindi.)
 
 ### 8.6 Bekleyen temizlik
-- ~~`_l6.neon` ham tablo (ignore'sız 12 hata: 7'si ana `phpstan.neon`'daki
-  bilinçli ignore'lar + 5 IntBackedEnum varyantı) — seviye atlaması referansı~~
-  **SILINDI** (git baseline oturumu): bilgi `phpstan.neon` yorumuna taşındı;
-  kök dizinde yalnız yaşayan dosyalar var.
-- `src/Spl/DoublyLinkedList.php` bir regex kazasında boşaldı, `write_file` ile
-  yeniden yazıldı; `php -l` + phpstan + phpunit ile doğrulandı.
+- Proje kökü TEMİZ: yalnız yaşayan dosyalar (F.5'te README eklenecek).
+- `src/Spl/DoublyLinkedList.php` daha önce bir regex kazasında boşalmıştı,
+  `write_file` ile yeniden yazılmış; `php -l` + phpstan + phpunit ile
+  doğrulanmış (bu oturumda F.4-1 denemesi de bu dosyaya değdi ve
+  `git checkout` ile geri alındı).
