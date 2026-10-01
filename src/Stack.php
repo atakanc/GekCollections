@@ -1,0 +1,314 @@
+<?php
+
+namespace Gek\Collections;
+
+use Exception;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Contracts\CollectionInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Utils\CollectionTrait;
+use Gek\Collections\Iterators\StackIterator;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use Iterator;
+use IteratorAggregate;
+use JsonSerializable;
+use Serializable;
+use Traversable;
+
+/**
+ * LIFO yigin (dizi tabanli).
+ *
+ * @template TValue
+ *
+ * @implements CollectionInterface<TValue>
+ * @implements IteratorAggregate<int, TValue>
+ */
+class Stack implements CollectionInterface, IteratorAggregate, Serializable, JsonSerializable
+{
+    use CollectionTrait;
+
+    #region fields
+    /** @var list<TValue> */
+    protected array $_array;
+
+    #endregion fields
+
+    #region ctor
+
+    /**
+     * @param iterable<TValue>|null $collection
+     */
+    public function __construct(?iterable $collection = null)
+    {
+        if ($collection !== null) {
+            $this->_array = is_array($collection) ? array_values($collection) : iterator_to_array($collection, false);
+        } else {
+            $this->_array = [];
+        }
+    }
+
+    #endregion ctor
+
+    #region methods
+
+    /**
+     * @return TValue
+     * @throws InvalidOperationException
+     */
+    public function peek(): mixed
+    {
+        if (empty($this->_array)) {
+            throw new InvalidOperationException();
+        }
+        $size = count($this->_array) - 1;
+        return $this->_array[$size];
+    }
+
+    /**
+     * @param TValue|null $result
+     * @return bool
+     */
+    public function tryPeek(&$result): bool
+    {
+        if (empty($this->_array)) {
+            $result = null;
+            return false;
+        }
+        $size = count($this->_array) - 1;
+        $result = $this->_array[$size];
+        return true;
+    }
+
+    /**
+     * @return TValue
+     * @throws InvalidOperationException
+     */
+    public function pop(): mixed
+    {
+        if (empty($this->_array)) {
+            throw new InvalidOperationException();
+        }
+        return array_pop($this->_array);
+    }
+
+    /**
+     * @param TValue|null $result
+     * @return bool
+     */
+    public function tryPop(&$result): bool
+    {
+        if (empty($this->_array)) {
+            $result = null;
+            return false;
+        }
+        $result = array_pop($this->_array);
+        return true;
+    }
+
+    /**
+     * @param TValue $item
+     * @return void
+     */
+    public function push(mixed $item): void
+    {
+        $this->_array[] = $item;
+    }
+
+    /**
+     * @param bool $preserveKeys
+     * @return array<array-key, TValue>
+     */
+    public function toArray(bool $preserveKeys = false): array
+    {
+        if ($preserveKeys) {
+            return $this->_array;
+        }
+        return array_values($this->_array);
+
+    }
+
+    #endregion methods
+
+    #region Internal
+
+    /**
+     * @return Iterator
+     * @internal
+     */
+    public function createIterator(): Iterator
+    {
+
+        for ($i = count($this->_array) - 1; $i >= 0; $i--) {
+            yield $i => $this->_array[$i];
+        }
+    }
+
+    #endregion Internal
+
+    #region CollectionInterface
+
+    /**
+     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
+     *
+     * @return int Testi geçen öğe sayısı
+     */
+    public function count(): int
+    {
+        return count($this->_array);
+    }
+
+    /**
+     * @return void
+     */
+    public function clear(): void
+    {
+        $this->_array = [];
+    }
+
+    /**
+     * @param TValue                                    $item
+     * @param EqualityComparerInterface|callable|null   $equalityComparer
+     * @return bool
+     */
+    public function contains(mixed $item, EqualityComparerInterface|callable|null $equalityComparer = null): bool
+    {
+        if ($equalityComparer === null) {
+            $equalityComparer = EqualityComparer::Default();
+        }
+        foreach ($this->_array as $value) {
+            if ($equalityComparer($item, $value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * @return EnumerableInterface<TValue>
+     */
+    public function asEnumerable(): EnumerableInterface
+    {
+        return new Enumerable($this->getIterator());
+    }
+
+    /**
+     * @param TValue $item
+     * @return void
+     */
+    public function add(mixed $item): void
+    {
+        $this->push($item);
+    }
+
+    /**
+     * @param iterable<TValue> $items
+     * @return void
+     */
+    public function addRange(iterable $items): void
+    {
+        array_push($this->_array, ...$items);
+    }
+
+    /**
+     * @param TValue $item
+     * @return bool
+     */
+    public function remove(mixed $item): bool
+    {
+        $eq = EqualityComparer::Default();
+        $arr = $this->_array;
+        for ($i = 0; $i < count($arr); $i++) {
+            if ($eq($item, $arr[$i])) {
+                unset($arr[$i]);
+                $this->_array = array_values($arr);
+                return true;
+            }
+        }
+        return false;
+
+
+    }
+
+    #endregion CollectionInterface
+
+    #region IteratorAggregate
+
+    /**
+     * Retrieve an external iterator
+     * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
+     * @return Traversable<int, TValue>
+     * @throws Exception on failure.
+     */
+    public function getIterator(): Traversable
+    {
+        return new StackIterator($this);
+    }
+
+    #endregion IteratorAggregate
+
+    #region Serializable
+
+    /**
+     * String representation of object.
+     * @link https://php.net/manual/en/serializable.serialize.php
+     * @return string|null The string representation of the object or null
+     * @throws Exception Returning other type than string or null
+     */
+    public function serialize()
+    {
+        return serialize($this->__serialize());
+    }
+
+    /**
+     * Constructs the object.
+     * @link https://php.net/manual/en/serializable.unserialize.php
+     * @param string $data The string representation of the object.
+     * @return void
+     */
+    public function unserialize(string $data)
+    {
+        $this->__unserialize(unserialize($data));
+    }
+
+    /**
+     * Returns array containing all the necessary state of the object.
+     * @since 7.4
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        return ["d" => $this->_array];
+    }
+
+    /**
+     * Restores the object state from the given data array.
+     * @param array<string, mixed> $data
+     * @since 7.4
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __unserialize(array $data): void
+    {
+        $this->_array = $data["d"];
+    }
+
+    #endregion Serializable
+
+    #region JsonSerializable
+
+    /**
+     * Specify data which should be serialized to JSON
+     * @link https://php.net/manual/en/jsonserializable.jsonserialize.php
+     * @return mixed data which can be serialized by <b>json_encode</b>,
+     * which is a value of any type other than a resource.
+     * @since 5.4
+     */
+    public function jsonSerialize(): mixed
+    {
+        return $this->_array;
+    }
+
+    #endregion JsonSerializable
+
+}

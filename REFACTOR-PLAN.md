@@ -1,0 +1,456 @@
+# GekCollections — Refactoring Devam Dosyası
+
+> Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
+> dosyayı oku.**
+>
+> Son güncelleme: **F.3 (iç iterator generics) KAPANDI + ADIM E UYGULANDI.**
+> Ana kapı `phpstan.neon` artık **level 6** (7 bilinçli ignore ile 0 hata).
+> Bu bir YEŞİL checkpoint: `phpstan (level 6, src) = 0 hata`,
+> `flow-check = 16/16 YEŞİL`, `phpunit = 495 test / 14330 assertion`.
+>
+> Kalan: **F.4** (küçük temizlik) + **F.5** (README + yayınlama; Typed
+> kaldırma nedeniyle kompozisyon/decorator ÖRNEĞİ README'ye yazılacak).
+
+---
+
+## 0. Yeni oturumun ilk yapacağı şey (tek komut bloğu)
+
+```powershell
+cd C:\works\Projeler\GekCollections
+& cmd /c "php vendor\bin\phpstan.phar analyse --no-progress --error-format=raw --memory-limit=1G"
+#  → 0 hata OLMALI  (level 6, src, 7 bilincli ignore)
+& cmd /c "php tools\flow-check.php"
+#  → "[YESIL] ... 16 akis dogrulandi." OLMALI  (level 8, sadece probe)
+& cmd /c "php vendor\bin\phpunit --no-coverage"
+#  → 495 test / 14330 assertion  OLMALI
+```
+
+PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
+→ `src/`); yeni dosya/silme sonrası `composer dump-autoload` gerekmez.
+Projede **git yok** — geri alma ağı bu dosya + adım adım çalışma.
+
+> `composer` CLI bu makinede PATH'te YOK. `composer.json` scriptleri tanımlı
+> (`analyse`, `flow:check`, `check`, `test`, `coverage`) ama koşum için yukarıdaki
+> `& cmd /c "php vendor\bin\..."` formu kullanılıyor.
+
+> **Temizlik tamam:** `src\Typed\` dizini (içi boştu) bu oturumun sonunda
+> silindi. Projede Typed ailesinden hiçbir kalıntı yok.
+
+---
+
+## 1. Proje bağlamı
+
+- Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
+  .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
+- Testler: 495 test, ~14.300 assertion, ~38 sn. PHPUnit 10.5.
+- PHPStan 2.2, **level 6** (Adim E, F.3 sonrasinda), `treatPhpDocTypesAsCertain: false`,
+  `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
+- **İki PHPStan config'i var:**
+  - `phpstan.neon` → level 6, `paths: [src]`. Ana kapı. 7 bilinçli ignore
+    (IntBackedEnum ×2, HashSet::StackAllocThreshold, SortedSetNode ×3,
+    Str strict-comparison).
+  - `phpstan-flow.neon` → level 8, `paths: [FlowProbes]`. **Ayrı dosya olmak
+    ZORUNDA**: PHPStan 2.x neon'da `includes:` desteklemiyor ve ana config'e
+    `tests` eklemek level 6'yı gürültüye boğar.
+- `composer.json` scriptleri: `analyse`, `flow:check`, `check` (üçlü kapı),
+  `test`, `coverage`.
+
+---
+
+## 2. Yapılan refactor'ların hikâyesi
+
+### Faz 1: Base katmanı + EnumerableTrait temizliği (A → D) — KAPANDI
+
+1. ✅ Bug-fix'ler + `ApiContractRegressionTest` (12 test).
+2. ✅ Deprecation temizliği → 0 deprecation.
+3. ✅ `phpstan.neon` delimiter düzeltmeleri + `treatPhpDocTypesAsCertain: false`.
+4. ✅ `BaseComparerInterface`, `BaseEqualityComparerInterface`, `BaseSetInterface`,
+   `BaseQueueInterface` silindi. `QueueInterface` →
+   `AsEnumerableInterface + enqueue/dequeue/peek` (CollectionInterface DEĞİL —
+   `SplDoublyLinkedList::add(int,mixed)` LSP).
+5. ✅ `AsEnumerableInterface extends EnumerableInterface` bağı KESİLDİ → saf
+   işaret arayüzü (`asEnumerable()`).
+6. ✅ **Adım A: `EnumerableTrait` TAMAMEN SİLİNDİ** (76 metot). Yerine
+   `src/Utils/CollectionTrait.php`: **tek metot** `containsItem`.
+7. ✅ **count sadeleştirmesi:** 19 koleksiyonda `count(?callable $fn = null)` →
+   `count(): int`. SPL-modlu iki istisna: `ObjectStorageSet::count($mode)`,
+   `Spl\ObjectStorage::count(int $flags)`.
+8. ✅ src içi self-call'lar `asEnumerable()` üzerinden.
+9. ✅ **Adım B:** ~31 test çağrısı çevrildi.
+10. ✅ **Adım C: Base arayüzleri silindi.** (`BaseCollectionInterface` →
+    `CollectionInterface` vb.)
+11. ✅ **Adım D: ignore temizliği.** `reportUnmatchedIgnoredErrors: true`.
+    Kalan ~9 canlı ignore / 6 kategori (IntBackedEnum ×2,
+    `LinkedListIterator::getInnerIterator`, `Lookup::offsetGet`,
+    `HashSet::StackAllocThreshold`, `SortedSetNode` ×3, `Str` strict-comparison).
+
+### Faz 2: Tip akışı hattı (G2 → G4) — KAPANDI
+
+12. ✅ **G2:** `EnumerableInterface` içinde 70+ metot generic callable/@return
+    imzalarına taşındı (`@template TSelected/TResult/TKey/TOf...`).
+13. ✅ **G3a:** `TypedList` çocuklarına `@extends` (artık G5'te silindi).
+14. ✅ **G3b:** Çekirdek koleksiyonlar `@template TValue` + `@implements`.
+15. ✅ **G3c (EN KRİTİK):** Somut `Enumerable` motorunun 64 metot PHPDoc'u
+    arayüzle senkron. Kök neden: somuttaki argsız PHPDoc parent generic'ini
+    EZİYORDU (bkz. 5.13).
+16. ✅ **G3d:** 9 Spl sarmalayıcı + `OrderedEnumerable`. Spl'de `@template`
+    yalnızca adlandırma (5.12).
+17. ✅ **G4:** `includeKey` bayraklı 10 metotta conditional `@return`
+    `($includeKey is true ? KeyValuePair<array-key,TValue> : TValue)`.
+18. ✅ **Kalıcı muhafız:** `tests/FlowProbes/TypeFlowProbe.php` +
+    `tools/flow-check.php` (iki yönlü assert) + `phpstan-flow.neon`.
+
+### Faz 3: Adım F mimari kararları (F.2 + F.1) — KAPANDI (bu son oturum)
+
+19. ✅ **F.2 — Typed ailesi TAMAMEN KALDIRILDI.** Kullanıcı kararı; gerekçeler
+    koda dayanıyordu: (a) varlık nedeni PHP'de LSP duvarına çarpıyor
+    (`IntegerList::add(int)` ≠ `CollectionInterface::add(mixed)` → arayüze
+    bağlanamıyordu), (b) aile içi kopukluk (iki ayrı taban: `TypedList` →
+    `TypedListInterface`, `TypedCollection` → neredeyse boş), (c) yayınlanmamış
+    → BC-break serbest.
+    - Silinen src: `src/Typed/` (6 dosya: `TypedList`, `TypedCollection`,
+      `IntegerList`, `FloatList`, `NumberList`, `StringList`) +
+      `src/Contracts/TypedListInterface.php`.
+    - Silinen test: `tests/Typed/TypedListDeepTest.php` +
+      `tests/Regression/TypedListSignatureTest.php` (dataProvider'larla birlikte
+      70 çalıştırma) + `IntegrationTest` Senaryo 9 (1 çalıştırma).
+    - `EnumerableInterface::toTypedList()` + `Enumerable::toTypedList()`
+      (reflection tabanlı) silindi; `Typed\TypedList` import'ları temizlendi.
+    - `IntegrationTest` Senaryo 9 silindi; probe'dan `ghostTyped` ve
+      `ghostExtPoint` çıktı.
+    - **Test sayısı 551 → 480** (silinenlerle; F.1'deki 15 yeni testle 495).
+    - **YERİNE BİR ŞEY KOYMA KARARI.** Ne arayüz ne abstract decorator:
+      sıfır kullanıcılı abstract taban Speculative Generics çukuruna döner
+      (TypedCollection'ın düştüğü çukur). Tip korumalı koleksiyon isteyen
+      kullanıcı **kompozisyon + runtime guard** yazar; arayüzü
+      `add(mixed $item): void` imzasıyla **olduğu gibi** uygular (LSP'ye
+      uygun — sorun sarmalamada değil, imzayı daraltmaktaydı). Örnek README
+      görevine (F.5) yazılacak:
+      ```php
+      final class UserIdList implements CollectionInterface
+      {
+          /** @param ArrayList<int> $inner */
+          public function __construct(private ArrayList $inner = new ArrayList()) {}
+          public function add(mixed $item): void {
+              if (!is_int($item)) { throw new InvalidArgumentException(); }
+              $this->inner->add($item);
+          }
+          // ... delegasyon; arayüz imzası add(mixed) KALIR, içte guard.
+      }
+      ```
+    - **Korunanlar:** `Contracts\Integerable` ve `Contracts\Floatable`
+      Typed'ın değil `EnumHelper::getFlagCases(int|Integerable, ...)` ve
+      `EnumTrait::toInt()` parçası — taramayla doğrulandı, silinmedi.
+    - Boş `src\Typed\` dizini de oturum sonunda silindi (kilit serbest bıraktı).
+
+20. ✅ **F.1 — Terminal/convert sözleşmesi.** Karar: **array tek evrensel
+    çıkış kapısı.** `CollectionInterface`'e `toArray(): array` eklendi; diğer
+    tüm dönüşümler `asEnumerable()->toX()` olarak kalıyor (bir koleksiyon başka
+    her koleksiyona dönüşemez; sürtünme bilinçli).
+    - **Anahtar semantiği kuralı (yazılı, arayüz PHPDoc'unda):**
+      - Liste/kume/yigin (`ArrayList`, `FixedArrayList`, `LinkedList`,
+        `Stack`, `HashSet`, `ObjectStorageSet`): `TValue` değerlerinden liste;
+        kumelerde hash/SPL anahtarları Daima düşürülür.
+      - Sozluk (`Dictionary`, `HashTable`): PHP array anahtarı yalnızca
+        `int|string` taşır; sozluk object/float/resource anahtar da
+        tutabildiği için anahtarlar KORUNAMAZ → her girdi
+        `KeyValuePair<TKey, TValue>`, sıralı `int` anahtarlı dizi
+        (.NET `KeyValuePair<K,V>[]` seması). Anahtara `getKey()` ile erişilir.
+    - **Arayüz dönüş tipi sade `array`** (generic daraltma somut sınıflarda):
+        arayüzde `array<array-key,TValue>` denendi → `Dictionary`'nin
+        `KeyValuePair` dönüşü covariance ihlaline düşüyor. Somut `@return
+        list<TValue>` / `list<KeyValuePair<TKey,TValue>>` doğru çalışıyor
+        (probe ile doğrulandı).
+    - **İmza çakışması yok:** `ArrayList/Stack/LinkedList` zaten
+      `toArray(bool $preserveKeys = false)` taşıyordu — arayüz `toArray():
+      array` ile **LSP-uyumlu** (implement eden opsiyonel parametre ekleyebilir).
+    - **`FixedArrayList` tuzağı:** `splFixedArray->toArray()` kapasite kadar
+      `null` slot döndürürdü → implementasyon `iterator_to_array(
+      $this->getIterator(), false)` (yalnızca `listCount`).
+    - **Queue/QueueSpl:** `QueueInterface` bilinçli dar (`CollectionInterface`
+      değil), dolayısıyla `toArray` sözleşme gereği DEĞİL. Pratik konfor olarak
+      eklendi; `QueueSpl`'de `iterator_to_array($this, false)` SplQueue'ı
+      tüketmeden FIFO sıra verir (test edildi). `Spl\*` sarmalayıcılarına
+      dokunulmadı.
+    - **Sözleşme testi:** `tests/Collections/ToArrayContractTest.php`
+      (15 test / 36 assertion) — liste/kume seması, `FixedArrayList` boş
+      slotlarının düşmesi, `Dictionary` + object anahtar testi, `HashTable`,
+      FIFO Queue sırası, arayüzün reflection kontrolü. **495 test.**
+    - **Probe genişledi:** `collectionToArrayFlow` (`ghostCollToArray`,
+      `ghostCollSetToArray`), `dictionaryToArrayFlow` (`ghostDictToArray`) +
+      negatif `cleanDictionaryToArray`, `cleanCollectionToArray`. Muhaftız
+      ghost sayısı 13 → **16**.
+
+---
+
+## 3. Şu anki mimari (doğrulanmış, yeşil)
+
+```
+AsEnumerableInterface   → yalnizca asEnumerable() (saf isaret arayuzu)
+EnumerableInterface     → Countable + 70+ LINQ, @template TValue.
+                          Tum callable/@return generic (G2+G3c).
+                          Terminal zincir: toArray/toX/first/count/sum...
+CollectionInterface     → Countable + AsEnumerableInterface
+                        + count():int + clear():void + containsItem(mixed,?comparer)
+                        + add/addRange/contains/remove
+                        + toArray():array        ← F.1 (evrensel cikis kapisi)
+ListInterface           → CollectionInterface + ArrayAccess
+                        + indexOf/insert/insertRange + removeAt/removeRange/removeAll
+DictionaryInterface     → CollectionInterface + ArrayAccess + @template TKey,TValue
+                        + addKeyValue/tryAddKeyValue/containsKey/removeByKey
+                        + getKeys/getValues/toList
+                        (toArray listede KVP tasir — arayuzde sade array)
+SetInterface            → CollectionInterface + addSet/unionWith/exceptWith/...
+QueueInterface          → AsEnumerableInterface + enqueue/dequeue/peek (DAR)
+OrderedEnumerableInterface→ @template TValue; thenBy/thenByDescending
+CollectionTrait(Utils)  → TEK metot: containsItem (arayuz dolgu)
+```
+
+**`toArray` sahibi sınıflar:** `ArrayList` (+preserveKeys), `FixedArrayList`,
+`LinkedList` (+useKeys), `Stack` (+preserveKeys), `HashSet`, `ObjectStorageSet`,
+`Dictionary`, `HashTable` (KVP seması); sözleşme-dışı: `Queue`, `QueueSpl`.
+
+**Generic beyanı olan somut sınıflar:** `Enumerable<TValue>`,
+`OrderedEnumerable<TValue>`, `ArrayList`, `LinkedList`, `FixedArrayList`,
+`Stack`, `Queue`, `HashSet` (+ `IteratorAggregate<int,TValue>`),
+`Dictionary<TKey,TValue>`, 9 Spl sarmalayıcı (`<TValue = mixed>` — yalnızca
+adlandırma, 5.12).
+
+**Generic beyanı OLMAYAN:** `HashTable` (argsız `DictionaryInterface` +
+argsız `IteratorAggregate`; F.3 kapsamında), `BoolArray`,
+`Comparer`/`EqualityComparer` ailesi, `Iterators\*` +
+`Enumerables\Iterators\*` (iç iterator motorları — F.3'ün kendisi).
+
+**Typed ailesi YOK** (F.2). Kullanıcı-taraflı tip koruması: kompozisyon +
+runtime guard (F.5'te README'ye örnek).
+
+---
+
+## 4. KALAN PLAN
+
+### F.3 — iç iterator sınıflarının genericleştirilmesi — **KAPANDI (bu oturum)**
+- `src/Iterators/` (9): StringIterator, StreamIterator, ArrayListIterator,
+  HashSetIterator, StackIterator, LinkedListIterator, ListIterator,
+  DictionaryIterator (`Iterator<array-key, mixed>` — 3 modlu),
+  HashTableIterator (`Iterator<TKey|TValue, TKey|TValue>`).
+- `src/Enumerables/Iterators/` (24): hepsi `@template TKey, TValue` +
+  `@implements OuterIterator<TKey, TValue>` (değer tipi runtime
+  selector/bayrağa bağlı olanlarda `mixed`: Chunk/Grouped/OfType/
+  NormalizeKeys/KvpArray vb.). `Lookup<TKey,TValue>` + `Grouping<TKey,TValue>`
+  + `IterableSorter` + `SortIterator` + `RangeIterator<int,int>` +
+  `RepeatIterator<TValue>` + `KvpArrayIterator<TKey,TValue>`.
+- `HashTable` `@template TKey,TValue` + `@implements` (tutarlılık).
+- Yan dalga: `HashSet` (`$_entries` shape `{h,n,v:TValue|null}`, `iterable<TValue>`
+  ×13), `Dictionary` (`$_entries` shape `{h,n,k: TKey|null, v: TValue|null}`),
+  `ObjectStorageSet` (`@extends SplObjectStorage<TValue,mixed>`), `LinkedList`
+  + `LinkedListNode<TValue>` (14 metot), `Stack`/`Queue`/`FixedArrayList`
+  (list<TValue>), 9 Spl sarmalayıcıya `@extends`, `EnumHelper`/`EnumTrait`/
+  `CollectionHelper`/`Str`/`BitHelper`/`HashCodeHelper`/`BoolArray`.
+- **Sonuç: level 6 (ignore'lı) = 0 hata** → `_l6.neon` (ignore'sız ham
+  tablo) ile doğrulandı, ardından ignore'lar ana `phpstan.neon`'a taşınarak
+  **Adım E uygulandı** (level 6 ana kapı).
+  Ignore'lar (7): IntBackedEnum ×2, HashSet::StackAllocThreshold,
+  SortedSetNode ×3, Str strict-comparison. (`LinkedListIterator::getInnerIterator`
+  ve `Lookup::offsetGet` ignore'ları bu oturumda TÜKETİLDİ, kaldırıldı.)
+
+### F.4 — küçük temizlik
+1. `Grouping` / `RangeIterator` / `Spl\*` gereksiz `asEnumerable()` override'ları.
+2. `OrDefault` ailesi (`elementAt/first/last/singleOrDefault`) conditional'a
+   taşınmadı: dönüşe `$defaultValue` karışıyor → `TValue|TDefault` union'lu
+   conditional gerekir, ayrı faz.
+3. `aggregate` bilinçli argsız `callable` kalmaya devam (referans-mutasyon
+   semantiği; gerekçe hem arayüz hem somut PHPDoc'ta yorumlu).
+4. Kalan ~9 PHPStan ignore satırının takibi.
+
+### F.5 — README + yayın
+1. README yok. İçerik: kurulum, `asEnumerable()` felsefesi, LINQ tablosu,
+   **terminal/convert sözleşmesi** (F.1: `toArray` tek evrensel kapı, diğerleri
+   zincirde), **kendi tip korumalı koleksiyonunu yazmak** (F.2 sonrası:
+   kompozisyon + guard örneği, §2.19'daki kod parçası), Spl sınırlaması
+   dürüst uyarısı (5.12).
+2. `composer.json` yayın alanları, LICENSE.
+
+### Donan/ertelenen
+- ~~**Adım E (level 6 ana kapı)** — F.3 bitmeden hayır.~~ **UYGULANDI**
+  (bu oturum): `phpstan.neon` level 5 → 6; 7 bilinçli ignore ana config'te;
+  `reportUnmatchedIgnoredErrors: true` korunuyor. Baseline YOK.
+
+---
+
+## 5. Kritik teknik notlar (hata defteri — aynı taşlara çarpma)
+
+1. **SPL Iterator tuzağı:** `SplQueue/SplStack/SplObjectStorage/SplHeap` =
+   `Iterator` (IteratorAggregate DEĞİL). `SplDoublyLinkedList::add(int,mixed)`
+   → koleksiyon `add(mixed)` LSP uyumsuz. Queue arayüzü bilinçli DAR.
+2. **`AsEnumerableInterface`'i IteratorAggregate yapma** — 8 SPL wrapper patlar.
+3. `Enumerable::convertToIterator(mixed): Iterator` public static.
+4. `EnumerableInterface`'e `extends IteratorAggregate` denendi → patladı.
+5. PowerShell: `php -r "..."`, `Select-String` pipeline format-string
+   (`"$($_.Path):$($_.LineNumber)"` parse hatası), `echo === x ===` kaçış
+   sorunları çıkarıyor; işleri `C:\gekasistan\workspace\*.php` scriptleri veya
+   `& cmd /c "findstr /s /n /c:\"metin\" src\*.php"` ile yap.
+6. **BULK METİN DÖNÜŞÜMÜNDE `preg_replace` replacement string KULLANMA —
+   `preg_replace_callback` KULLAN.** (`$` öneki `$list` → `$$list` felaketi.)
+7. `failOnRisky/failOnWarning` phpunit.xml'de AÇIK — warning/deprecation
+   üretme. `assert()` PHPStan'de hata üretiyor; if/throw tercih et.
+8. `assertNotInstanceOf(EnumerableInterface::class, $coll)` testleri KASTEN.
+9. `ObjectStorageSet::count($mode)` ve `Spl\ObjectStorage::count(int $flags)`
+   SPL-modlu imzalardır; callable YOK.
+10. `containsItem` imzası `mixed $value, ?EqualityComparerInterface $comparer
+    = null` — Typed alt sınıflar darsatamazdı (contravariance). (Typed gitti;
+    kural hâlâ geçerli.)
+11. ~~`TypedList`'i `ListInterface` yapma.~~ (Sınıf yok; ama **ders sabit**:
+    dar tip-imza = LSP ihlali = sınıf hiç yüklenemez.)
+12. **Spl'de `@template` yalnızca isimlendirme.** SPL PHPStan'e generic tipi
+    vermiyor; `@template TValue = mixed` çalışma zamanında tip taşımaz.
+13. **Somut override'daki argsız PHPDoc parent generic'İ EZİYOR.** PHPStan
+    override'un kendi `@param`/`@return`'unu öncelikli sayar. Yeni metot
+    eklerken arayüz ve somut **aynı generic imzayı** taşımalı.
+14. **PHPStan'de generic callable tipte parantez zorunlu:**
+    `(callable(TValue): int|float)|null`; parantezsiz `(callable)|float|null`
+    diye ayrışıyor.
+15. **`@template` default'ları sıralı olmak zorunda** (default'ludan sonra
+    default'suz gelemez). `zip`'te `TThird` ve `TResult`'ın ikisi de default'lu
+    olmalıydı.
+16. **PHPStan 2.x CLI:** `-o`/`--output` yok; `--error-format=json` stdout'a
+    yazar. `neon` `includes:` desteklemiyor → ayrı config dosyası.
+17. **Generic sayısını SPL belirleyen yerlerde abartma:** `SplFixedArray` TEK
+    template alır.
+18. **`TValue|KeyValuePair` union'unu PHPStan `Iterable`'a daraltabiliyor** →
+    `asIterable` hataları. Conditional `@return` bunu keser (G4).
+19. Probe dosyaları level 8'de kasıtlı hata üretir; **`src` dışında** ve **ayrı
+    config**'te. Ana config'e `tests` ekleme — level 6 patlar.
+20. probe/etiket parse'ında CRLF tuzağı: `/\r?$/` kullan; docblock içindeki
+    kelimeleri etiket sanma (satır sonu odaklı regex).
+21. **SOMUT SINIFA OLMAYAN METODU `@method` İLE VAAT ETME.** G4'te
+    `TypedCollection` `@method add/addRange/remove` taşıyordu ama `__call` ve
+    delegate yoktu → çağrılsa fatal error. PHPDoc, runtime davranışı yaratmaz.
+    (Sınıf silindi; kural kalıcı.)
+22. **Arayüzde generic `@return`, covariance tuzağı.** `CollectionInterface`'e
+    `@return array<array-key,TValue>` konursa `Dictionary`'nin
+    `KeyValuePair[]` dönüşü uyumsuz sayılıyor. Çözüm: arayüzde sade `array`,
+    generics'i somut sınıf PHPDoc'u taşır (flow-probe ile kanıtlandı).
+23. **Dosyası silinen sınıfın dizini boş kalabilir.** Boş dizin PSR-4'ü
+    kırmez. Windows'ta IDE/indexer kilidi `rmdir`'i engeller (WinError 32) —
+    boşsa sorun değil, IDE kapanınca silinir.
+24. **Editör/script ile büyük blok silerken arama bloğunun tamamı dosyada
+    birebir olmalı.** F.1'de `Dictionary::toList` silinirken eksik arama bloğu
+    dosyayı parse-hatalı bıraktı. Ders: **her dosya değişikliğinden sonra
+    `php -l <dosya>`** (artık refleks olacak).
+25. **`SplFixedArray::toArray()` kapasite kadar `null` slot döndürür.**
+    Sabit-liste terminallerinde `iterator_to_array(getIterator(), false)`
+    kullan (`FixedArrayList::toArray` örneği).
+26. **Script replacement string'inde `\n` yazarsan LİTERAL `\n` basılır**
+    (PHP double-quoted string içinde `\n` newline'dır, ama edit tool /
+    JSON'dan giden blok bazen tek-quoted gibi davranır). Multi-line docblock
+    injection'ında en güvenli yol: `edit_file` ile blok ekle, script sadece
+    tek satır swap yapsın. (Bu oturumda 3 dosya parse-hatalı kaldı, 5.24
+    refleksi `php -l` kurtardı.)
+27. **Spl wrapper'da `@extends SplX<TValue>` + iç `new Enumerable($this)`**
+    → `Enumerable<TValue>` akıyor; ama `SplFixedArray` `TValue|null` taşır
+    (boş slot null) → covariance hatası. Çıkış: `@extends SplFixedArray<TValue|null>`
+    + `asEnumerable()` içinde `/** @var Enumerable<TValue> $e */` bridge
+    (bkz. `Spl\FixedArray`, `Spl\ObjectStorage` deseni).
+28. **`self<TValue> $param` PHP imzasında GEÇERSİZ** (parse error).
+    Native parametre tipinde generic kullanılamaz → docblock `@param
+    self<TValue> $x` + native `self $x`. (HashSet::equalityComparersAreEqual.)
+
+---
+
+## 6. İletişim / çalışma kararı (kullanıcı tercihi — asla unutma)
+
+- **Türkçe iletişim.**
+- `asEnumerable()->where(...)` açık geçişi resmî API; `toArray()` tek
+  yapısal terminal (F.1).
+- Fazlar halinde ilerle; **her faz sonunda `analyse (0 hata) + flow:check
+  (YEŞİL) + phpunit` kanıtı gösterilmeden "bitti" denmez.**
+- Kör regex ile toplu dönüşüm YAPILMAZ: önce **dry-run raporu**, tip kanıtı
+  (reflection), sonra `--apply`. Replacement hep callback.
+- Script'lere **benzersiz-string + çakışma sayacı** koy.
+- Geri alma ağı yok (git yok) → riskli adımda önce bu dosyaya "önceki durum"
+  notu düş.
+- Yeni metot/generik eklerken **tip akışını probe ile doğrula**; "PHPStan
+  yeşil" tek başına hiçbir şey kanıtlamaz (5.13).
+- **Somut karar örnekleri:** kullanıcı "kaldır" dedi mi yerine dolgu koyma;
+  boş soyutlama çukuruna (TypedCollection) düşme — dokümantasyon + kompozisyon
+  öner (F.2/F.5).
+- **Dosya işlemlerinde (silme/taşıma) arama bloklarını tam ve birebir ver;
+  her sonrası `php -l`.**
+
+---
+
+## 7. Tahmini kalan iş
+
+Mimari kararların en ağır üçü (Typed'ın akıbeti, terminal sözleşmesi, **iç
+iterator generics = F.3**) karara bağlandı ve kodlandı. Sırada:
+**F.4** küçük temizlik ve **F.5** README/yayın (Typed'a veda eden API'nin
+belgesi + kompozisyon örneği).
+
+---
+
+## 8. Oturum kapanış notları (son kapanış: F.3 — iç iterator generics)
+
+### 8.1 Bu oturumda ne yapıldı (tek cümle)
+**F.3 tamamlandı + Adım E uygulandı:** 33 iterator sınıfı + `HashTable` +
+6 çekirdek koleksiyon + 9 Spl sarmalayıcı genericleştirildi; level 6,
+7 bilinçli ignore ile **0 hataya** düştü ve ana kapı (`phpstan.neon`)
+**level 6'ya yükseltildi**. Üçlü kapı YEŞİL.
+
+### 8.2 Yeni oturumda ilk okunacaklar sırası
+1. Bu dosyanın tamamı (özellikle Bölüm 5: 21–25 yeni taşlar).
+2. Bölüm 0'daki üç doğrulama komutu → yeşil mi (olmalı).
+3. Bölüm 4 "F.3" — sıradaki iş; aynı G3c disiplini gerekiyor.
+4. `CollectionInterface::toArray()` PHPDoc'u — anahtar semantiği kuralı orada.
+
+### 8.3 Bu oturumda değişen dosyalar
+- **Genericleştirilen (33 iterator):** `src/Iterators/` 9 dosya (String/Stream/
+  ArrayList/HashSet/Stack/LinkedList/List/Dictionary/HashTableIterator) +
+  `src/Enumerables/Iterators/` 24 dosya (Cached, Cast, DefaultIfEmpty, Distinct,
+  DistinctBy, Except, ExceptBy, Intersect, IntersectBy, Union, UnionBy, Chunk,
+  OfType, Select, SelectMany, Skip, SkipLast, SkipWhile, Take, TakeLast,
+  TakeWhile, Reverse, Repeat, KvpArray, Range, NormalizeKeys, Ordered, Grouping,
+  Grouped, Zip, Join, GroupJoin, Lookup, IterableSorter, Sort).
+- **Çekirdek koleksiyonlar:** `HashTable` (@template TKey,TValue + 13 metot/property),
+  `HashSet` (`$_entries` shape `{h,n,v:TValue|null}` + 20 PHPDoc), `Dictionary`
+  (`$_entries` shape `{h,n,k,v}` + 7 metot), `ObjectStorageSet` (@extends + 16),
+  `LinkedList` (14 metot + `$head`), `LinkedListNode<TValue>` (6 grup),
+  `Stack`/`Queue`/`FixedArrayList` (list<TValue>), `ArrayList`/`BoolArray`.
+- **Spl sarmalayıcılar (9):** `@extends SplX<...>` eklendi. **NOT:**
+  `src/Spl/DoublyLinkedList.php` bir regex kazasında BOŞALTILDI ve `write_file`
+  ile yeniden yazıldı (davranış aynı).
+- **Utils:** CollectionHelper, EnumHelper, EnumTrait, Str::toArray, BitHelper,
+  HashCodeHelper. **Enumerable/Interface:** `wrap()` @template WValue,
+  `concatAll` iterable<TValue>, `tryCountCalculate`.
+- **Config:** `phpstan.neon` — level 5 → **6** (Adım E), 2 tüketilen ignore
+  KALDIRILDI, 7 bilinçli ignore korundu. Kanıt config'i `_l6_test.neon`
+  görevini tamamladı, **silindi**.
+- **Test/Probe:** bu oturumda dokunulmadı (495 test / 14330 assertion,
+  16 ghost YEŞİL korunuyor).
+
+### 8.4 Probe akışlarının tam listesi (16 ghost) — DEĞİŞMEDİ
+(Bu oturumda probe'a dokunulmadı; 16/16 YEŞİL korundu.)
+`ghostSum`, `ghostWhere`, `ghostSelectChain`, `ghostAny`, `ghostAll`,
+`ghostCountCall`, `ghostThenBy`, `ghostToArray`, `ghostToList`,
+`ghostDictVal`, `ghostTerminal`, `ghostCondNoKey`, `ghostCondWithKey`,
+**`ghostCollToArray`** (ArrayList::toArray), **`ghostCollSetToArray`**
+(HashSet::toArray), **`ghostDictToArray`** (Dictionary::toArray → KVP::getKey).
+Negatif kontroller (hata ÜRETMEMELİ): `cleanChain`, `cleanDict`,
+**`cleanDictionaryToArray`** (KVP->getValue() int akışı),
+**`cleanCollectionToArray`** (ArrayList+HashSet aritmetiği),
+`condMathFlow`.
+(Çıkarılan: `ghostTyped`, `ghostExtPoint` — Typed ailesiyle birlikte.)
+
+### 8.5 Geçici dosyalar
+`C:\gekasistan\workspace\` altında bu oturumun scriptleri: `hashset_generic.php`,
+`objstorage_generic.php`, `linkedlist_node_generic.php`, `ddll_fix.php`,
+`lint_all.php` (tüm src parse kontrolü), `l6_raw/l6_after*.txt` (level 6
+önce/sonra tabloları). Proje dizinine script BIRAKILMADI. Proje dizininde
+kalıcı referans: `_l6.neon` (ignore'sız ham tablo; ignore'lı set artık ana
+`phpstan.neon`'da).
+
+### 8.6 Bekleyen temizlik
+- `_l6.neon` ham tablo: ignore'sız 12 hata (7'si ana `phpstan.neon`'daki
+  bilinçli ignore'lar, 5'i IntBackedEnum varyantları). Sadece seviye atlamaları
+  için referans; silinebilir.
+- `src/Spl/DoublyLinkedList.php` bir regex kazasında boşaldı, `write_file` ile
+  yeniden yazıldı; `php -l` + phpstan + phpunit ile doğrulandı.

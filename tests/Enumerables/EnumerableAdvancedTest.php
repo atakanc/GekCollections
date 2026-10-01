@@ -1,0 +1,681 @@
+<?php
+
+namespace Gek\Collections\Tests\Enumerables;
+
+use Gek\Collections\Comparer;
+use Gek\Collections\Dictionary;
+use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\Iterators\Grouping;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use Gek\Collections\Utils\KeyValuePair;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Enumerable ileri seviye: groupBy, join, groupJoin, selectMany, zip,
+ * sequenceEqual, single, cast, order/orderBy/thenBy, toDictionary,
+ * toGroupedArray, toGroupedDictionary, normalizeKeys, cache.
+ */
+class EnumerableAdvancedTest extends TestCase
+{
+    // ---- groupBy ---------------------------------------------------------
+
+    public function testGroupByBasic(): void
+    {
+        $data = [
+            ['name' => 'Ali', 'dept' => 'IT'],
+            ['name' => 'Ayşe', 'dept' => 'IT'],
+            ['name' => 'Mehmet', 'dept' => 'HR'],
+            ['name' => 'Fatma', 'dept' => 'HR'],
+        ];
+
+        $groups = Enumerable::wrap($data)
+            ->groupBy(fn($r) => $r['dept'])
+            ->toArray();
+
+        $this->assertCount(2, $groups);
+
+        // Her grup bir Grouping nesnesidir; getKey() ile anahtara erişilir
+        $keys = array_map(fn($g) => $g->getKey(), $groups);
+        $this->assertEqualsCanonicalizing(['IT', 'HR'], $keys);
+
+        // IT grubu 2 eleman, HR grubu 2 eleman
+        $itGroup = null;
+        $hrGroup = null;
+        foreach ($groups as $g) {
+            if ($g->getKey() === 'IT') $itGroup = $g;
+            if ($g->getKey() === 'HR') $hrGroup = $g;
+        }
+        $this->assertSame(2, $itGroup->count());
+        $this->assertSame(2, $hrGroup->count());
+    }
+
+    public function testGroupByWithElementSelector(): void
+    {
+        $data = [
+            ['name' => 'Ali', 'dept' => 'IT'],
+            ['name' => 'Ayşe', 'dept' => 'IT'],
+            ['name' => 'Mehmet', 'dept' => 'HR'],
+        ];
+
+        $groups = Enumerable::wrap($data)
+            ->groupBy(fn($r) => $r['dept'], fn($r) => $r['name'])
+            ->toArray();
+
+        $this->assertCount(2, $groups);
+
+        $itGroup = null;
+        $hrGroup = null;
+        foreach ($groups as $g) {
+            if ($g->getKey() === 'IT') $itGroup = $g;
+            if ($g->getKey() === 'HR') $hrGroup = $g;
+        }
+
+        $this->assertSame(['Ali', 'Ayşe'], iterator_to_array($itGroup, false));
+        $this->assertSame(['Mehmet'], iterator_to_array($hrGroup, false));
+    }
+
+    public function testGroupBySingleGroup(): void
+    {
+        $groups = Enumerable::wrap([1, 2, 3])
+            ->groupBy(fn($v) => 'all')
+            ->toArray();
+
+        $this->assertCount(1, $groups);
+        $group = $groups[0];
+        $this->assertSame('all', $group->getKey());
+        $this->assertSame([1, 2, 3], iterator_to_array($group, false));
+    }
+
+    public function testGroupByEmpty(): void
+    {
+        $groups = Enumerable::Empty()
+            ->groupBy(fn($v) => $v)
+            ->toArray();
+
+        $this->assertSame([], $groups);
+    }
+
+    // ---- join ------------------------------------------------------------
+
+    public function testJoinBasic(): void
+    {
+        $outer = [
+            ['id' => 1, 'name' => 'Ali'],
+            ['id' => 2, 'name' => 'Ayşe'],
+            ['id' => 3, 'name' => 'Mehmet'],
+        ];
+        $inner = [
+            ['empId' => 1, 'role' => 'Dev'],
+            ['empId' => 2, 'role' => 'QA'],
+        ];
+
+        $result = Enumerable::wrap($outer)
+            ->join(
+                $inner,
+                fn($o) => $o['id'],
+                fn($i) => $i['empId'],
+                fn($o, $i) => $o['name'] . ':' . $i['role']
+            )
+            ->toArray();
+
+        $this->assertSame(['Ali:Dev', 'Ayşe:QA'], $result);
+    }
+
+    public function testJoinNoMatch(): void
+    {
+        $outer = [['id' => 1]];
+        $inner = [['empId' => 99]];
+
+        $result = Enumerable::wrap($outer)
+            ->join($inner, fn($o) => $o['id'], fn($i) => $i['empId'], fn($o, $i) => 'x')
+            ->toArray();
+
+        $this->assertSame([], $result);
+    }
+
+    public function testJoinMultipleMatches(): void
+    {
+        $outer = [['id' => 1, 'name' => 'Ali']];
+        $inner = [
+            ['empId' => 1, 'role' => 'Dev'],
+            ['empId' => 1, 'role' => 'Lead'],
+        ];
+
+        $result = Enumerable::wrap($outer)
+            ->join($inner, fn($o) => $o['id'], fn($i) => $i['empId'], fn($o, $i) => $o['name'] . ':' . $i['role'])
+            ->toArray();
+
+        $this->assertSame(['Ali:Dev', 'Ali:Lead'], $result);
+    }
+
+    // ---- groupJoin -------------------------------------------------------
+
+    public function testGroupJoin(): void
+    {
+        $outer = [
+            ['id' => 1, 'name' => 'Ali'],
+            ['id' => 2, 'name' => 'Ayşe'],
+            ['id' => 3, 'name' => 'Mehmet'],
+        ];
+        $inner = [
+            ['empId' => 1, 'task' => 'A'],
+            ['empId' => 1, 'task' => 'B'],
+            ['empId' => 2, 'task' => 'C'],
+        ];
+
+        $result = Enumerable::wrap($outer)
+            ->groupJoin(
+                $inner,
+                fn($o) => $o['id'],
+                fn($i) => $i['empId'],
+                fn($o, $tasks) => $o['name'] . ':' . count($tasks)
+            )
+            ->toArray();
+
+        $this->assertSame(['Ali:2', 'Ayşe:1', 'Mehmet:0'], $result);
+    }
+
+    // ---- selectMany ------------------------------------------------------
+
+    public function testSelectManyBasic(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])
+            ->selectMany(fn($v) => range(1, $v))
+            ->toArray();
+
+        $this->assertSame([1, 1, 2, 1, 2, 3], $result);
+    }
+
+    public function testSelectManyWithStrings(): void
+    {
+        $result = Enumerable::wrap(['ab', 'cd'])
+            ->selectMany(fn($s) => str_split($s))
+            ->toArray();
+
+        $this->assertSame(['a', 'b', 'c', 'd'], $result);
+    }
+
+    public function testSelectManyEmptyInner(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])
+            ->selectMany(fn($v) => $v === 2 ? [] : [$v])
+            ->toArray();
+
+        $this->assertSame([1, 3], $result);
+    }
+
+    // ---- zip -------------------------------------------------------------
+
+    public function testZipTwo(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])
+            ->zip(['a', 'b', 'c', 'd'])
+            ->toArray();
+
+        // Kısa dizi kadar (3)
+        $this->assertCount(3, $result);
+        $this->assertSame([1, 'a'], $result[0]);
+        $this->assertSame([2, 'b'], $result[1]);
+        $this->assertSame([3, 'c'], $result[2]);
+    }
+
+    public function testZipTwoWithSelector(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])
+            ->zip(['a', 'b', 'c'], null, fn($x, $y) => "$x$y")
+            ->toArray();
+
+        $this->assertSame(['1a', '2b', '3c'], $result);
+    }
+
+    public function testZipThree(): void
+    {
+        $result = Enumerable::wrap([1, 2])
+            ->zip(['a', 'b'], [10, 20])
+            ->toArray();
+
+        $this->assertCount(2, $result);
+        $this->assertSame([1, 'a', 10], $result[0]);
+        $this->assertSame([2, 'b', 20], $result[1]);
+    }
+
+    public function testZipThreeWithSelector(): void
+    {
+        $result = Enumerable::wrap([1, 2])
+            ->zip(['a', 'b'], [10, 20], fn($x, $y, $z) => $x + $z)
+            ->toArray();
+
+        $this->assertSame([11, 22], $result);
+    }
+
+    public function testZipEmpty(): void
+    {
+        $result = Enumerable::Empty()->zip([1, 2])->toArray();
+        $this->assertSame([], $result);
+    }
+
+    // ---- sequenceEqual ---------------------------------------------------
+
+    public function testSequenceEqualTrue(): void
+    {
+        $this->assertTrue(
+            Enumerable::wrap([1, 2, 3])->sequenceEqual([1, 2, 3])
+        );
+    }
+
+    public function testSequenceEqualFalseDifferentOrder(): void
+    {
+        $this->assertFalse(
+            Enumerable::wrap([1, 2, 3])->sequenceEqual([3, 2, 1])
+        );
+    }
+
+    public function testSequenceEqualFalseDifferentLength(): void
+    {
+        $this->assertFalse(
+            Enumerable::wrap([1, 2])->sequenceEqual([1, 2, 3])
+        );
+    }
+
+    public function testSequenceEqualEmpty(): void
+    {
+        $this->assertTrue(Enumerable::Empty()->sequenceEqual([]));
+        $this->assertFalse(Enumerable::Empty()->sequenceEqual([1]));
+    }
+
+    // ---- single / singleOrNull / singleOrDefault -------------------------
+
+    public function testSingle(): void
+    {
+        $this->assertSame(42, Enumerable::wrap([42])->single());
+    }
+
+    public function testSingleEmptyThrows(): void
+    {
+        $this->expectException(InvalidOperationException::class);
+        Enumerable::Empty()->single();
+    }
+
+    public function testSingleMultipleThrows(): void
+    {
+        $this->expectException(InvalidOperationException::class);
+        Enumerable::wrap([1, 2])->single();
+    }
+
+    public function testSingleWithPredicate(): void
+    {
+        $this->assertSame(2, Enumerable::wrap([1, 2, 3])->single(fn($v) => $v === 2));
+    }
+
+    public function testSingleOrNullEmpty(): void
+    {
+        $this->assertNull(Enumerable::Empty()->singleOrNull());
+    }
+
+    public function testSingleOrNullMultiple(): void
+    {
+        $this->assertNull(Enumerable::wrap([1, 2])->singleOrNull());
+    }
+
+    public function testSingleOrDefault(): void
+    {
+        $this->assertSame(99, Enumerable::Empty()->singleOrDefault(99));
+        $this->assertSame(42, Enumerable::wrap([42])->singleOrDefault(99));
+    }
+
+    // ---- cast ------------------------------------------------------------
+
+    public function testCastToInt(): void
+    {
+        $result = Enumerable::wrap(['1', '2', '3'])->cast('int')->toArray();
+        $this->assertSame([1, 2, 3], $result);
+    }
+
+    public function testCastToString(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])->cast('string')->toArray();
+        $this->assertSame(['1', '2', '3'], $result);
+    }
+
+    public function testCastToFloat(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])->cast('float')->toArray();
+        $this->assertSame([1.0, 2.0, 3.0], $result);
+    }
+
+    public function testCastWithCallable(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])->cast(fn($v) => $v * 10)->toArray();
+        $this->assertSame([10, 20, 30], $result);
+    }
+
+    // ---- order / orderBy / thenBy ----------------------------------------
+
+    public function testOrderAscending(): void
+    {
+        $result = Enumerable::wrap([3, 1, 2])->order()->toArray();
+        $this->assertSame([1, 2, 3], $result);
+    }
+
+    public function testOrderDescending(): void
+    {
+        $result = Enumerable::wrap([1, 3, 2])->orderDescending()->toArray();
+        $this->assertSame([3, 2, 1], $result);
+    }
+
+    public function testOrderBy(): void
+    {
+        $data = [
+            ['name' => 'Charlie', 'age' => 30],
+            ['name' => 'Alice', 'age' => 25],
+            ['name' => 'Bob', 'age' => 35],
+        ];
+
+        $result = Enumerable::wrap($data)
+            ->orderBy(fn($r) => $r['age'], null)
+            ->select(fn($r) => $r['name'])
+            ->toArray();
+
+        $this->assertSame(['Alice', 'Charlie', 'Bob'], $result);
+    }
+
+    public function testOrderByDescending(): void
+    {
+        $data = [
+            ['name' => 'Charlie', 'age' => 30],
+            ['name' => 'Alice', 'age' => 25],
+            ['name' => 'Bob', 'age' => 35],
+        ];
+
+        $result = Enumerable::wrap($data)
+            ->orderByDescending(fn($r) => $r['age'], null)
+            ->select(fn($r) => $r['name'])
+            ->toArray();
+
+        $this->assertSame(['Bob', 'Charlie', 'Alice'], $result);
+    }
+
+    public function testThenBy(): void
+    {
+        $data = [
+            ['dept' => 'IT', 'name' => 'Zara'],
+            ['dept' => 'IT', 'name' => 'Ali'],
+            ['dept' => 'HR', 'name' => 'Mehmet'],
+            ['dept' => 'HR', 'name' => 'Ayşe'],
+        ];
+
+        $result = Enumerable::wrap($data)
+            ->orderBy(fn($r) => $r['dept'], null)
+            ->thenBy(fn($r) => $r['name'], null)
+            ->select(fn($r) => $r['name'])
+            ->toArray();
+
+        $this->assertSame(['Ayşe', 'Mehmet', 'Ali', 'Zara'], $result);
+    }
+
+    public function testThenByDescending(): void
+    {
+        $data = [
+            ['dept' => 'IT', 'name' => 'Zara'],
+            ['dept' => 'IT', 'name' => 'Ali'],
+            ['dept' => 'HR', 'name' => 'Mehmet'],
+            ['dept' => 'HR', 'name' => 'Ayşe'],
+        ];
+
+        $result = Enumerable::wrap($data)
+            ->orderBy(fn($r) => $r['dept'], null)
+            ->thenByDescending(fn($r) => $r['name'], null)
+            ->select(fn($r) => $r['name'])
+            ->toArray();
+
+        $this->assertSame(['Mehmet', 'Ayşe', 'Zara', 'Ali'], $result);
+    }
+
+    public function testOrderByKey(): void
+    {
+        // Anahtarlar alfabetik: a, b, c -> değerler: 1, 2, 3
+        $result = Enumerable::wrap(['c' => 3, 'a' => 1, 'b' => 2])
+            ->orderByKey()
+            ->toArray(true);
+
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $result);
+    }
+
+    // ---- toDictionary ----------------------------------------------------
+
+    public function testToDictionary(): void
+    {
+        $d = Enumerable::wrap([1, 2, 3, 4])
+            ->toDictionary(fn($v) => "key$v", fn($v) => $v * 10);
+
+        $this->assertInstanceOf(Dictionary::class, $d);
+        $this->assertSame(4, $d->count());
+        $this->assertSame(10, $d['key1']);
+        $this->assertSame(40, $d['key4']);
+    }
+
+    public function testToDictionaryWithKeys(): void
+    {
+        $d = Enumerable::wrap(['a' => 1, 'b' => 2])
+            ->toDictionary();
+
+        $this->assertSame(1, $d['a']);
+        $this->assertSame(2, $d['b']);
+    }
+
+    // ---- toGroupedArray / toGroupedDictionary ----------------------------
+
+    public function testToGroupedArray(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3, 4, 5, 6])
+            ->toGroupedArray(fn($v) => $v % 2 === 0 ? 'even' : 'odd');
+
+        $this->assertSame([1, 3, 5], $result['odd']);
+        $this->assertSame([2, 4, 6], $result['even']);
+    }
+
+    public function testToGroupedDictionary(): void
+    {
+        $d = Enumerable::wrap([1, 2, 3, 4])
+            ->toGroupedDictionary(fn($v) => $v % 2 === 0 ? 'even' : 'odd');
+
+        $this->assertInstanceOf(Dictionary::class, $d);
+        $this->assertSame(2, $d->count());
+    }
+
+    // ---- normalizeKeys ---------------------------------------------------
+
+    public function testNormalizeKeys(): void
+    {
+        $result = Enumerable::wrap(['a' => 1, 'b' => 2, 'c' => 3])
+            ->normalizeKeys()
+            ->toArray();
+
+        $this->assertSame([0 => 1, 1 => 2, 2 => 3], $result);
+    }
+
+    // ---- cache -----------------------------------------------------------
+
+    public function testCache(): void
+    {
+        $counter = 0;
+        $gen = (function () use (&$counter) {
+            for ($i = 1; $i <= 5; $i++) {
+                $counter++;
+                yield $i;
+            }
+        })();
+
+        $cached = Enumerable::wrap($gen)->cache();
+
+        $this->assertSame([1, 2, 3, 4, 5], $cached->toArray());
+        $countAfterFirst = $counter;
+
+        // İkinci turda generator tekrar çalışmamalı
+        $this->assertSame([1, 2, 3, 4, 5], $cached->toArray());
+        $this->assertSame($countAfterFirst, $counter);
+    }
+
+    // ---- elementAt / elementAtOrDefault / elementAtOrNull ----------------
+
+    public function testElementAt(): void
+    {
+        $this->assertSame(2, Enumerable::wrap([1, 2, 3])->elementAt(1));
+    }
+
+    public function testElementAtOutOfRangeThrows(): void
+    {
+        $this->expectException(\Gek\Collections\Exceptions\ArgumentOutOfRangeException::class);
+        Enumerable::wrap([1, 2])->elementAt(5);
+    }
+
+    public function testElementAtOrDefault(): void
+    {
+        $this->assertSame(99, Enumerable::wrap([1, 2])->elementAtOrDefault(5, 99));
+        $this->assertSame(2, Enumerable::wrap([1, 2])->elementAtOrDefault(1, 99));
+    }
+
+    public function testElementAtOrNull(): void
+    {
+        $this->assertNull(Enumerable::wrap([1, 2])->elementAtOrNull(5));
+        $this->assertSame(2, Enumerable::wrap([1, 2])->elementAtOrNull(1));
+    }
+
+    // ---- first / last / firstOrDefault / lastOrDefault -------------------
+
+    public function testFirst(): void
+    {
+        $this->assertSame(1, Enumerable::wrap([1, 2, 3])->first());
+    }
+
+    public function testFirstEmptyThrows(): void
+    {
+        $this->expectException(InvalidOperationException::class);
+        Enumerable::Empty()->first();
+    }
+
+    public function testFirstWithPredicate(): void
+    {
+        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->first(fn($v) => $v > 2));
+    }
+
+    public function testLast(): void
+    {
+        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->last());
+    }
+
+    public function testLastEmptyThrows(): void
+    {
+        $this->expectException(InvalidOperationException::class);
+        Enumerable::Empty()->last();
+    }
+
+    public function testFirstOrDefault(): void
+    {
+        $this->assertSame(99, Enumerable::Empty()->firstOrDefault(99));
+        $this->assertSame(1, Enumerable::wrap([1, 2])->firstOrDefault(99));
+    }
+
+    public function testLastOrDefault(): void
+    {
+        $this->assertSame(99, Enumerable::Empty()->lastOrDefault(99));
+        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->lastOrDefault(99));
+    }
+
+    // ---- all / any -------------------------------------------------------
+
+    public function testAll(): void
+    {
+        $this->assertTrue(Enumerable::wrap([2, 4, 6])->all(fn($v) => $v % 2 === 0));
+        $this->assertFalse(Enumerable::wrap([2, 3, 6])->all(fn($v) => $v % 2 === 0));
+        $this->assertTrue(Enumerable::Empty()->all(fn($v) => false));
+    }
+
+    public function testAny(): void
+    {
+        $this->assertTrue(Enumerable::wrap([1, 2, 3])->any());
+        $this->assertFalse(Enumerable::Empty()->any());
+        $this->assertTrue(Enumerable::wrap([1, 2, 3])->any(fn($v) => $v > 2));
+        $this->assertFalse(Enumerable::wrap([1, 2])->any(fn($v) => $v > 2));
+    }
+
+    // ---- maxBy / minBy ---------------------------------------------------
+
+    public function testMaxBy(): void
+    {
+        $data = [
+            ['name' => 'Ali', 'score' => 80],
+            ['name' => 'Ayşe', 'score' => 95],
+            ['name' => 'Mehmet', 'score' => 70],
+        ];
+
+        $result = Enumerable::wrap($data)->maxBy(fn($r) => $r['score']);
+        $this->assertSame('Ayşe', $result['name']);
+    }
+
+    public function testMinBy(): void
+    {
+        $data = [
+            ['name' => 'Ali', 'score' => 80],
+            ['name' => 'Ayşe', 'score' => 95],
+            ['name' => 'Mehmet', 'score' => 70],
+        ];
+
+        $result = Enumerable::wrap($data)->minBy(fn($r) => $r['score']);
+        $this->assertSame('Mehmet', $result['name']);
+    }
+
+    public function testMaxByEmpty(): void
+    {
+        $this->assertNull(Enumerable::Empty()->maxBy(fn($v) => $v));
+    }
+
+    // ---- toSplFixedArray / toArrayList / toTypedList ---------------------
+
+    public function testToSplFixedArray(): void
+    {
+        $fa = Enumerable::wrap([1, 2, 3])->toSplFixedArray();
+        $this->assertInstanceOf(\SplFixedArray::class, $fa);
+        $this->assertSame(3, $fa->count());
+    }
+
+    public function testToArrayList(): void
+    {
+        $al = Enumerable::wrap([1, 2, 3])->toArrayList();
+        $this->assertInstanceOf(\Gek\Collections\ArrayList::class, $al);
+        $this->assertSame([1, 2, 3], $al->toArray());
+    }
+
+    // ---- exceptBy / intersectBy / unionBy --------------------------------
+
+    public function testExceptBy(): void
+    {
+        $result = Enumerable::wrap(['Hello', 'World', 'Hi'])
+            ->exceptBy(['HELLO'], fn($s) => strtolower($s))
+            ->toArray();
+
+        $this->assertSame(['World', 'Hi'], $result);
+    }
+
+    public function testIntersectBy(): void
+    {
+        $result = Enumerable::wrap(['Hello', 'World'])
+            ->intersectBy(['hello', 'FOO'], fn($s) => strtolower($s))
+            ->toArray();
+
+        $this->assertSame(['Hello'], $result);
+    }
+
+    public function testUnionBy(): void
+    {
+        $result = Enumerable::wrap(['Hello', 'World'])
+            ->unionBy(['hello', 'FOO'], fn($s) => strtolower($s))
+            ->toArray();
+
+        $this->assertCount(3, $result);
+        $this->assertContains('Hello', $result);
+        $this->assertContains('World', $result);
+        $this->assertContains('FOO', $result);
+    }
+}

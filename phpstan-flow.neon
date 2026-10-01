@@ -1,0 +1,16 @@
+parameters:
+    # Tip-akisi muhafizi icin ayri, BAGIMSIZ PHPStan config'i.
+    #
+    # NEDEN ayri config? Ana phpstan.neon `paths: [src]` iceriyor. Muhafiz
+    # yalnizca tests/FlowProbes'u level 8'de taramali; src'yi level 8'de
+    # taramak muhafi gürültüye bogardi. Ayrica `treatPhpDocTypesAsCertain:false`
+    # ayari ana config'den kritik (PHPDoc tiplerini "kesin" saymamali); buraya
+    # da kopyalandi.
+    level: 8
+
+    phpVersion: 80200
+
+    paths:
+        - tests/FlowProbes
+
+    treatPhpDocTypesAsCertain: false

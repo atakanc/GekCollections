@@ -1,0 +1,49 @@
+{
+    "name": "gek/collections",
+    "description": "Hafif, performans odaklı PHP koleksiyon kütüphanesi - LINQ benzeri Enumerable desteği",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "collections",
+        "linq",
+        "enumerable",
+        "hashset",
+        "dictionary",
+        "linkedlist",
+        "php"
+    ],
+    "require": {
+        "php": "^8.2"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.1",
+        "phpstan/phpstan": "^2.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "Gek\\Collections\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Gek\\Collections\\Tests\\": "tests/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Atakan Çalışkan",
+            "email": "atakan2caliskan@gmail.com"
+        }
+    ],
+    "scripts": {
+        "test": "phpunit --testdox",
+        "analyse": "phpstan analyse --no-progress --memory-limit=1G",
+        "flow:check": "@php tools/flow-check.php",
+        "check": [
+            "@analyse",
+            "@flow:check",
+            "@test"
+        ],
+        "coverage": "phpunit --coverage-html build/coverage"
+    }
+}

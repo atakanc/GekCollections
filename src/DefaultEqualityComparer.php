@@ -1,0 +1,92 @@
+<?php
+
+namespace Gek\Collections;
+
+use Gek\Collections\Contracts\EquatableInterface;
+use Gek\Collections\Utils\HashCodeHelper;
+
+class DefaultEqualityComparer extends EqualityComparer
+{
+    #region fields
+
+    protected int $hashMask;
+
+    protected string $hashAlgo;
+
+    #endregion fields
+
+    #region ctor
+
+    public function __construct()
+    {
+        if (PHP_INT_SIZE === 8){
+            $this->hashMask = 0x7FFFFFFFFFFFFFFF;
+            $this->hashAlgo = "crc64";
+        }else{
+            $this->hashMask = 0x7FFFFFFF;
+            $this->hashAlgo = "crc32";
+        }
+    }
+
+    #endregion ctor
+
+    #region EqualityComparerInterface
+
+    /**
+     * @param mixed $x
+     * @param mixed $y
+     * @return bool
+     */
+    public function equalsObjects(mixed $x, mixed $y): bool
+    {
+        return $x === $y;
+        //return $this->getHashCode($x) === $this->getHashCode($y);
+    }
+
+    public function __invoke(mixed $x, mixed $y):bool{
+        return $this->equalsObjects($x,$y);
+    }
+
+
+
+    /**
+     * @param mixed $obj
+     * @return int
+     */
+    public function getHashCodeObject(mixed $obj): int
+    {
+        /*
+        if($obj instanceof EquatableInterface){
+            return $obj->getHashCode();
+        }
+
+
+
+
+        if(!is_object($obj)){
+            $s = serialize($obj);
+        }else{
+            $s = spl_object_hash($obj);
+        }
+
+        return unpack('l', hash("crc32", $s, true))[1] & $this->hashMask;
+        */
+        return HashCodeHelper::getIntHashCode($obj,true) & 0x7FFFFFFF;
+        // return HashCodeHelper::getIntHashCode($obj,true) & 0x7FFFFFFFFFFFFFFF;
+    }
+
+    /**
+     * @param mixed $other
+     * @return bool
+     */
+    public function equals(mixed $other): bool
+    {
+        if(!is_object($other)){
+            return false;
+        }
+        return get_class($other) === self::class;
+    }
+
+    #endregion EqualityComparerInterface
+
+}

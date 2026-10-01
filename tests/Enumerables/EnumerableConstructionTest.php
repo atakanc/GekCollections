@@ -1,0 +1,168 @@
+<?php
+
+namespace Gek\Collections\Tests\Enumerables;
+
+use Gek\Collections\Exceptions\GekCollectionsException;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use Gek\Collections\Enumerables\Enumerable;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Aşama 1 — Enumerable: kurma (construction) + toplama (aggregation).
+ * Beklenen değerler gerçek davranışla doğrulanmıştır.
+ */
+class EnumerableConstructionTest extends TestCase
+{
+    public function testWrapArray(): void
+    {
+        $this->assertSame([1, 2, 3], Enumerable::wrap([1, 2, 3])->toArray());
+    }
+
+    public function testWrapGenerator(): void
+    {
+        $gen = (function () { yield 1; yield 2; yield 3; })();
+        $this->assertSame([1, 2, 3], Enumerable::wrap($gen)->toArray());
+    }
+
+    public function testWrapString(): void
+    {
+        $this->assertSame(['a', 'b', 'c'], Enumerable::wrap('abc')->toArray());
+    }
+
+    public function testWrapArrayIterator(): void
+    {
+        $this->assertSame([7, 8], Enumerable::wrap(new \ArrayIterator([7, 8]))->toArray());
+    }
+
+    public function testWrapIteratorAggregate(): void
+    {
+        // SplFixedArray IteratorAggregate'dir; ctor genişletilmezse bu patlardı
+        $this->assertSame([9, 10], Enumerable::wrap(new \ArrayObject([9, 10]))->toArray());
+    }
+
+    public function testWrapEnumerable(): void
+    {
+        $inner = Enumerable::wrap([1, 2]);
+        $this->assertSame([1, 2], Enumerable::wrap($inner)->toArray());
+    }
+
+    public function testWrapEmptyArray(): void
+    {
+        $this->assertSame([], Enumerable::wrap([])->toArray());
+    }
+
+    /**
+     * @dataProvider invalidWrapProvider
+     */
+    public function testWrapInvalidTypeThrows(mixed $value): void
+    {
+        $this->expectException(GekCollectionsException::class);
+        Enumerable::wrap($value);
+    }
+
+    public static function invalidWrapProvider(): array
+    {
+        return [
+            'int' => [12345],
+            'null' => [null],
+            'float' => [1.5],
+            'bool' => [true],
+        ];
+    }
+
+    public function testRange(): void
+    {
+        $this->assertSame([5, 6, 7, 8], Enumerable::range(5, 4)->toArray());
+        $this->assertSame([], Enumerable::range(0, 0)->toArray());
+        $this->assertSame([-3, -2, -1, 0], Enumerable::range(-3, 4)->toArray());
+    }
+
+    public function testRepeat(): void
+    {
+        $this->assertSame(['x', 'x', 'x'], Enumerable::repeat('x', 3)->toArray());
+        $this->assertSame([], Enumerable::repeat('x', 0)->toArray());
+    }
+
+    public function testEmpty(): void
+    {
+        $this->assertSame([], Enumerable::Empty()->toArray());
+        $this->assertSame(0, Enumerable::Empty()->count());
+    }
+
+    // ---- Aggregation ----------------------------------------------------
+
+    public function testSum(): void
+    {
+        $this->assertSame(6, Enumerable::wrap([1, 2, 3])->sum());
+        $this->assertSame(60, Enumerable::wrap([1, 2, 3])->sum(fn($v) => $v * 10));
+    }
+
+    public function testSumEmptyIsZero(): void
+    {
+        $this->assertSame(0, Enumerable::wrap([])->sum());
+        $this->assertSame(5, Enumerable::wrap([5])->sum());
+    }
+
+    public function testAverage(): void
+    {
+        $this->assertSame(4.0, Enumerable::wrap([2, 4, 6])->average());
+        $this->assertSame(0.0, Enumerable::wrap([])->average());
+    }
+
+    public function testMinMax(): void
+    {
+        $this->assertSame(1, Enumerable::wrap([3, 1, 2])->min());
+        $this->assertSame(3, Enumerable::wrap([3, 1, 2])->max());
+        // boş kümede nötr değer 0
+        $this->assertSame(0, Enumerable::wrap([])->min());
+        $this->assertSame(0, Enumerable::wrap([])->max());
+    }
+
+    public function testMinMaxWithSelector(): void
+    {
+        $this->assertSame(6, Enumerable::wrap([1, 2, 3])->max(fn($v) => $v * 2));
+        $this->assertSame(2, Enumerable::wrap([1, 2, 3])->min(fn($v) => $v * 2));
+    }
+
+    public function testAggregate(): void
+    {
+        $add = function (int &$r, int $i): void { $r += $i; };
+
+        $this->assertSame(6, Enumerable::wrap([1, 2, 3])->aggregate($add, 0));
+        // start yoksa ilk öğe seed olur
+        $this->assertSame(6, Enumerable::wrap([1, 2, 3])->aggregate($add));
+        // resultFn dönüşümü
+        $this->assertSame(600, Enumerable::wrap([1, 2, 3])->aggregate($add, 0, fn($r) => $r * 100));
+    }
+
+    public function testAggregateOnEmptyThrows(): void
+    {
+        $this->expectException(InvalidOperationException::class);
+        Enumerable::wrap([])->aggregate(function (int &$r, int $i): void { $r += $i; }, 0);
+    }
+
+    public function testCount(): void
+    {
+        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->count());
+        $this->assertSame(2, Enumerable::wrap([1, 2, 3, 4])->count(fn($v) => $v % 2 === 0));
+    }
+
+    // ---- tryGetNonEnumeratedCount --------------------------------------
+
+    public function testTryGetNonEnumeratedCountForArray(): void
+    {
+        $count = 0;
+        $this->assertTrue(Enumerable::wrap([1, 2, 3])->tryGetNonEnumeratedCount($count));
+        $this->assertSame(3, $count);
+    }
+
+    public function testTryGetNonEnumeratedCountThroughSkipTake(): void
+    {
+        $count = 0;
+        $this->assertTrue(Enumerable::range(0, 10)->skip(3)->tryGetNonEnumeratedCount($count));
+        $this->assertSame(7, $count);
+
+        $this->assertTrue(Enumerable::range(0, 10)->take(4)->tryGetNonEnumeratedCount($count));
+        $this->assertSame(4, $count);
+    }
+}

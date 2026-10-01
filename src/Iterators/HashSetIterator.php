@@ -1,0 +1,110 @@
+<?php
+
+namespace Gek\Collections\Iterators;
+
+use Countable;
+use Gek\Collections\HashSet;
+use Iterator;
+
+/**
+ * @template TValue
+ * @implements Iterator<int, TValue>
+ */
+class HashSetIterator implements Iterator, Countable
+{
+
+    #region fields
+
+    /** @var HashSet<TValue> */
+    protected HashSet $hashSet;
+
+    protected ?Iterator $tempIterator = null;
+
+    #endregion fields
+
+    #region ctor
+
+    /**
+     * @param HashSet<TValue> $hashSet
+     */
+    public function __construct(HashSet $hashSet)
+    {
+        $this->hashSet = $hashSet;
+    }
+
+    #endregion ctor
+
+    #region Iterator
+
+
+    /**
+     * Return the current element
+     * @link https://php.net/manual/en/iterator.current.php
+     * @return TValue
+     */
+    public function current(): mixed
+    {
+        return $this->tempIterator?->current();
+    }
+
+    /**
+     * Move forward to next element
+     * @link https://php.net/manual/en/iterator.next.php
+     * @return void Any returned value is ignored.
+     */
+    public function next(): void
+    {
+        $this->tempIterator?->next();
+    }
+
+    /**
+     * Return the key of the current element
+     * @link https://php.net/manual/en/iterator.key.php
+     * @return int
+     */
+    public function key(): int
+    {
+        return (int) $this->tempIterator?->key();
+    }
+
+    /**
+     * Checks if current position is valid
+     * @link https://php.net/manual/en/iterator.valid.php
+     * @return bool The return value will be casted to boolean and then evaluated.
+     * Returns true on success or false on failure.
+     */
+    public function valid(): bool
+    {
+        return $this->tempIterator?->valid() ?? false;
+    }
+
+    /**
+     * Rewind the Iterator to the first element
+     * @link https://php.net/manual/en/iterator.rewind.php
+     * @return void Any returned value is ignored.
+     */
+    public function rewind(): void
+    {
+        $this->tempIterator = $this->hashSet->createIterator();
+    }
+
+    #endregion Iterator
+
+    #region Countable
+
+    /**
+     * Count elements of an object
+     * @link https://php.net/manual/en/countable.count.php
+     * @return int<0,max> The custom count as an integer.
+     * <p>
+     * The return value is cast to an integer.
+     * </p>
+     */
+    public function count(): int
+    {
+        return $this->hashSet->count();
+    }
+
+    #endregion Countable
+
+}

@@ -1,0 +1,235 @@
+<?php
+
+namespace Gek\Collections\Tests\Collections;
+
+use Gek\Collections\Contracts\DictionaryInterface;
+use Gek\Collections\Dictionary;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use Gek\Collections\Utils\KeyValuePair;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Dictionary: DictionaryInterface + ArrayAccess + CollectionTrait.
+ */
+class DictionaryTest extends TestCase
+{
+    public function testConstructEmpty(): void
+    {
+        $d = new Dictionary();
+        $this->assertInstanceOf(DictionaryInterface::class, $d);
+        $this->assertSame(0, $d->count());
+    }
+
+    public function testConstructFromIterable(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->assertSame(3, $d->count());
+        $this->assertSame(1, $d['a']);
+        $this->assertSame(3, $d['c']);
+    }
+
+    public function testAddKeyValue(): void
+    {
+        $d = new Dictionary();
+        $d->addKeyValue('x', 10);
+        $d->addKeyValue('y', 20);
+        $this->assertSame(2, $d->count());
+        $this->assertTrue($d->containsKey('x'));
+        $this->assertSame(10, $d['x']);
+    }
+
+    public function testAddKeyValueDuplicateThrows(): void
+    {
+        $d = new Dictionary();
+        $d->addKeyValue('k', 1);
+        $this->expectException(InvalidOperationException::class);
+        $d->addKeyValue('k', 2);
+    }
+
+    public function testTryAddKeyValue(): void
+    {
+        $d = new Dictionary();
+        $this->assertTrue($d->tryAddKeyValue('k', 1));
+        $this->assertFalse($d->tryAddKeyValue('k', 2));
+        $this->assertSame(1, $d['k']);
+        $this->assertSame(1, $d->count());
+    }
+
+    public function testAddKeyValuePair(): void
+    {
+        $d = new Dictionary();
+        $d->add(new KeyValuePair('a', 1));
+        $this->assertSame(1, $d['a']);
+    }
+
+    public function testAddNonKeyValuePairThrows(): void
+    {
+        $d = new Dictionary();
+        $this->expectException(\Gek\Collections\Exceptions\GekCollectionsException::class);
+        $d->add('not-a-kvp');
+    }
+
+    public function testAddRange(): void
+    {
+        $d = new Dictionary();
+        $d->addRange(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->assertSame(3, $d->count());
+    }
+
+    public function testContainsKeyAndValue(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->assertTrue($d->containsKey('a'));
+        $this->assertFalse($d->containsKey('z'));
+        $this->assertTrue($d->containsValue(2));
+        $this->assertFalse($d->containsValue(99));
+    }
+
+    public function testContainsIsAliasForContainsKey(): void
+    {
+        $d = new Dictionary(['a' => 1]);
+        $this->assertTrue($d->contains('a'));
+        $this->assertFalse($d->contains('b'));
+    }
+
+    public function testRemoveByKey(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+        $this->assertTrue($d->removeByKey('a'));
+        $this->assertFalse($d->removeByKey('a'));
+        $this->assertFalse($d->removeByKey('z'));
+        $this->assertSame(1, $d->count());
+        $this->assertFalse($d->containsKey('a'));
+    }
+
+    public function testRemoveAndOutValue(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+        $this->assertTrue($d->removeAndOutValue('a', $out));
+        $this->assertSame(1, $out);
+
+        $this->assertFalse($d->removeAndOutValue('z', $out));
+        $this->assertNull($out);
+    }
+
+    public function testTryGetValue(): void
+    {
+        $d = new Dictionary(['a' => 10, 'b' => 20]);
+        $this->assertTrue($d->tryGetValue('a', $v));
+        $this->assertSame(10, $v);
+
+        $this->assertFalse($d->tryGetValue('z', $v));
+        $this->assertNull($v);
+    }
+
+    public function testClear(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $d->clear();
+        $this->assertSame(0, $d->count());
+        $this->assertFalse($d->containsKey('a'));
+    }
+
+    public function testClearThenReuse(): void
+    {
+        $d = new Dictionary(['a' => 1]);
+        $d->clear();
+        $d->addKeyValue('x', 99);
+        $this->assertSame(1, $d->count());
+        $this->assertSame(99, $d['x']);
+    }
+
+    public function testArrayAccess(): void
+    {
+        $d = new Dictionary();
+        $d['a'] = 1;
+        $d['b'] = 2;
+
+        $this->assertTrue(isset($d['a']));
+        $this->assertFalse(isset($d['z']));
+
+        $this->assertSame(1, $d['a']);
+
+        $d['a'] = 99;
+        $this->assertSame(99, $d['a']);
+
+        unset($d['a']);
+        $this->assertFalse(isset($d['a']));
+        $this->assertSame(1, $d->count());
+    }
+
+    public function testOffsetGetMissingThrows(): void
+    {
+        $d = new Dictionary(['a' => 1]);
+        $this->expectException(\Gek\Collections\Exceptions\GekCollectionsException::class);
+        $d['missing'];
+    }
+
+    public function testGetKeysAndValues(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+
+        $keys = $d->getKeys()->toArray();
+        $this->assertEqualsCanonicalizing(['a', 'b', 'c'], $keys);
+
+        $values = $d->getValues()->toArray();
+        $this->assertEqualsCanonicalizing([1, 2, 3], $values);
+    }
+
+    public function testCountWithPredicate(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4]);
+        $this->assertSame(4, $d->count());
+        $this->assertSame(2, $d->asEnumerable()->count(fn($v) => $v % 2 === 0));
+    }
+
+    public function testAsEnumerable(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+        $en = $d->asEnumerable();
+        $this->assertInstanceOf(Enumerable::class, $en);
+        $this->assertSame(3, $en->sum());
+    }
+
+    public function testToArrayList(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+        $list = $d->toList();
+        $this->assertSame(2, $list->count());
+        $this->assertInstanceOf(KeyValuePair::class, $list[0]);
+    }
+
+    public function testNullKeyThrows(): void
+    {
+        $d = new Dictionary();
+        $this->expectException(InvalidOperationException::class);
+        $d->addKeyValue(null, 1);
+    }
+
+    public function testManyInsertionsAndLookups(): void
+    {
+        $d = new Dictionary();
+        for ($i = 0; $i < 500; $i++) {
+            $d->addKeyValue("key-$i", $i);
+        }
+        $this->assertSame(500, $d->count());
+        for ($i = 0; $i < 500; $i += 50) {
+            $this->assertSame($i, $d["key-$i"]);
+        }
+        for ($i = 0; $i < 500; $i += 100) {
+            $this->assertTrue($d->removeByKey("key-$i"));
+        }
+        $this->assertSame(495, $d->count());
+    }
+
+    public function testIterator(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $collected = [];
+        foreach ($d as $k => $v) {
+            $collected[$k] = $v;
+        }
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $collected);
+    }
+}

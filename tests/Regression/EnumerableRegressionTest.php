@@ -1,0 +1,119 @@
+<?php
+
+namespace Gek\Collections\Tests\Regression;
+
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Dictionary;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\HashSet;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Enumerable::count() rewind eksiği ve Enumerable::toHashSet() argüman sırası
+ * düzeltmelerinin regresyon testleri.
+ */
+class EnumerableRegressionTest extends TestCase
+{
+    /**
+     * count() sayım döngüsünden önce rewind yapmalı. DictionaryIterator bir
+     * generator sardığı için tüketildikten sonra rewind edilmezse 0 dönerdi.
+     */
+    public function testCountRewindsUnderlyingIterator(): void
+    {
+        $d = new Dictionary();
+        $d->addKeyValue('a', 1);
+        $d->addKeyValue('b', 2);
+        $d->addKeyValue('c', 3);
+
+        $enumerable = $d->asEnumerable();
+
+        $this->assertSame(3, $enumerable->count());
+        $this->assertSame(3, $enumerable->count(), 'aynı Enumerable üzerinde ikinci count() de 3 dönmeli');
+    }
+
+    public function testCountCallableAndPlainCountAgree(): void
+    {
+        $e = Enumerable::wrap([1, 2, 3, 4, 5]);
+
+        $this->assertSame(5, $e->count());
+        $this->assertSame(2, $e->count(fn($v) => $v % 2 === 0));
+        $this->assertSame(5, $e->count(), 'callable sayımdan sonra düz count bozulmamalı');
+        $this->assertSame(3, $e->count(fn($v) => $v % 2 === 1));
+    }
+
+    /**
+     * Countable hızlı yolu hâlâ çalışmalı (rewind eklenirken bozulmamalı).
+     */
+    public function testCountUsesCountableFastPath(): void
+    {
+        $e = Enumerable::wrap([1, 2, 3]);
+
+        $this->assertSame(3, $e->count());
+
+        $empty = Enumerable::Empty();
+        $this->assertSame(0, $empty->count());
+    }
+
+    /**
+     * toHashSet(), comparer'ı HashSet::__construct'un 3. parametresi yerine
+     * 2. parametresine (int $capacity) gönderiyordu -> TypeError.
+     */
+    public function testToHashSetArgumentOrder(): void
+    {
+        $set = Enumerable::wrap([1, 2, 2, 3, 1])->toHashSet();
+
+        $this->assertInstanceOf(HashSet::class, $set);
+        $this->assertSame(3, $set->count());
+        $this->assertTrue($set->contains(2));
+        $this->assertFalse($set->contains(4));
+    }
+
+    public function testToHashSetWithStrings(): void
+    {
+        $set = Enumerable::wrap(['a', 'b', 'a', 'c'])->toHashSet();
+
+        $this->assertSame(3, $set->count());
+        $this->assertEqualsCanonicalizing(['a', 'b', 'c'], $set->asEnumerable()->toArray());
+    }
+
+    public function testToHashSetAcceptsCustomComparer(): void
+    {
+        $comparer = new class implements EqualityComparerInterface {
+            public function equalsObjects(mixed $x, mixed $y): bool
+            {
+                return strtolower((string)$x) === strtolower((string)$y);
+            }
+
+            public function getHashCodeObject(mixed $obj): int
+            {
+                return crc32(strtolower((string)$obj));
+            }
+
+            public function __invoke(mixed $x, mixed $y): bool
+            {
+                return $this->equalsObjects($x, $y);
+            }
+
+            public function equals(mixed $other): bool
+            {
+                return false;
+            }
+
+            public function getHashCode(): int
+            {
+                return 0;
+            }
+        };
+
+        $set = Enumerable::wrap(['a', 'A', 'b', 'B', 'b'])->toHashSet($comparer);
+
+        $this->assertSame(2, $set->count(), 'case-insensitive comparer ile a/A ve b/B tek sayılmalı');
+    }
+
+    public function testToHashSetOnEmptyEnumerable(): void
+    {
+        $set = Enumerable::Empty()->toHashSet();
+
+        $this->assertSame(0, $set->count());
+    }
+}

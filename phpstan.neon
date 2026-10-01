@@ -1,0 +1,35 @@
+parameters:
+    # Adim E (F.3 sonrasinda): ana kapi level 6. Bilincli ignore'lar
+    # asagidaki 7 desen (IntBackedEnum x2, StackAllocThreshold,
+    # SortedSetNode x3, Str strict-comparison). Kanit: _l6_test.neon
+    # (ayni ignore seti + level 6 = 0 hata).
+    level: 6
+    phpVersion: 80200
+    paths:
+        - src
+
+    # SplObjectStorage::contains(object) gibi SPL parent imzalari, child'daki
+    # `mixed` parametreleri (CollectionInterface sozlesmesi icin gerekli)
+    # "zaten object" olarak daraltip asilsiz `is_object() always true`
+    # hatalari uretiyordu. Bu ayar, PHPDoc'tan gelen tipleri "kesin" saymayi
+    # kapatir; gercek tip hatalari yine yakalanir.
+    treatPhpDocTypesAsCertain: false
+
+    # Adim D'den itibaren ACIK: artik eslesmeyen (olmus) ignore birakmiyoruz.
+    reportUnmatchedIgnoredErrors: true
+
+    ignoreErrors:
+        # PHPStan 2.2, PHP 8.1+ IntBackedEnum interface'ini instanceof context'inde çözemiyor
+        - '#^Class IntBackedEnum not found\.$#'
+        - '#^Access to property \$value on an unknown class IntBackedEnum\.$#'
+
+        # HashSet: bilinçli tutulan internal constant
+        - '#^Constant Gek\\Collections\\HashSet::StackAllocThreshold is unused\.$#'
+
+        # SortedSetNode: @var annotation, assert int, unused private method
+        - '#^PHPDoc tag @var with type Gek\\Collections\\Utils\\SortedSetNode is not subtype of native type null\.$#'
+        - '#function assert expects bool\|string, int given#'
+        - '#^Method Gek\\Collections\\Utils\\SortedSetNode::getCount\(\) is unused\.$#'
+
+        # Str: PHPStan type narrowing false positive
+        - '#^Strict comparison using !== between non-empty-string and null will always evaluate to true\.$#'

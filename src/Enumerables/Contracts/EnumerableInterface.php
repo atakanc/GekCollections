@@ -1,0 +1,756 @@
+<?php
+
+namespace Gek\Collections\Enumerables\Contracts;
+
+use Countable;
+use Gek\Collections\ArrayList;
+use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Dictionary;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\HashSet;
+use Gek\Collections\Utils\KeyValuePair;
+use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use IteratorAggregate;
+use SplFixedArray;
+
+/**
+ * LINQ sorgu motorunun akis sozlesmesi.
+ *
+ * Zincirleme operatörler (`where/select/orderBy/...`) yeni bir
+ * `EnumerableInterface` dondurur; terminal operatörler
+ * (`toArray/toHashSet/toDictionary/count/first/...`) son degeri uretir.
+ *
+ * @template TValue Akista dolasan ogelerin turu.
+ */
+interface EnumerableInterface extends Countable
+{
+
+
+    #region linq
+
+    /**
+     * Bir iterator üzerinde biriktirici işlevi uygular.
+     *
+     * NEDEN ARGSIZ `callable`? Bu metodun accumulator'u DEĞER dondurmaz;
+     * ilk parametreyi REFERANS alip mutate eder (`function (&$acc, $v) { $acc
+     * ^= $v; }` semasi). PHPStan generic callable tipleri referans + void
+     * dönüşünü doğru ifade edemez; generic bir imza mevcut (ve testlerdeki)
+     * referans-mutasyon kullanimlarini kirardi. Dönüş zaten `mixed` oldugundan
+     * generic tip akisina katkisi yok. Bu yüzden bilinçli olarak legacy
+     * `callable` birakildi. (Dipnot: 4-parametre bildirimi de yanlisti; iç
+     * çağırma 2 arg gonderir.)
+     *
+     * @param callable $fn Biriktirme işlevi; `($acc, $value)` alir, $acc'yi
+     *                     referansla mutate eder (değer dönüşü kullanılmaz).
+     * @param mixed|null $start İlk biriktirici değeri. Boş bırakılırsa ilk öğe kullanılır.
+     * @param callable|null $resultFn Son toplayıcı değerini sonuç değerine dönüştürme işlevi.
+     * @return mixed
+     * @throws InvalidOperationException dizi boşsa
+     */
+    public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed;
+
+    /**
+     * Bir dizinin tüm öğelerinin bir koşulu karşılayıp karşılamadığını belirler.
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * @return bool
+     */
+    public function all(callable $fn): bool;
+
+    /**
+     * Bir dizinin herhangi bir öğesinin bir koşulu karşılayıp karşılamadığını belirler.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $fn
+     * @return bool
+     */
+    public function any(?callable $fn = null): bool;
+
+    /**
+     * Dizinin sonuna bir değer ekler.
+     *
+     * @param mixed $item Eklenecek değer
+     * @param mixed|null $key Eklenecek değerin anahtarı
+     * @return EnumerableInterface<TValue>
+     */
+    public function append(mixed $item, mixed $key = null): EnumerableInterface;
+
+    /**
+     * Giriş dizisinin her öğesinde belirtilmişse bir dönüştürme işlevi çağırılarak elde edilen bir sayı değerleri dizisinin ortalamasını hesaplar .
+     *
+     * @param (callable(TValue, mixed, mixed): (int|float|null))|null $fn
+     * @return float
+     */
+    public function average(?callable $fn = null): float;
+
+    /**
+     *  Öğeleri belirtilen türe dönüştürür.
+     *
+     * @template TCast
+     * @param class-string<TCast>|callable(mixed): TCast $type Tür adı veya dönüşüm işlevi.
+     * @return EnumerableInterface<TCast>
+     */
+    public function cast(string|callable $type): EnumerableInterface;
+
+    /**
+     * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
+     *
+     * @param int $size Her parçanın maksimum boyutu.
+     * @return EnumerableInterface<TValue> Giriş dizisinin boyut parçalarına bölünmüş öğelerini içeren bir iterable.
+     * @throws ArgumentOutOfRangeException $size değeri 1^in altında olduğunda
+     */
+    public function chunk(int $size): EnumerableInterface;
+
+    /**
+     * İki diziyi birleştirir.
+     *
+     * @param iterable<TValue> $second
+     * @return EnumerableInterface<TValue>
+     */
+    public function concat(iterable $second):EnumerableInterface;
+
+    /**
+     * Belirtilen dizileri ilk diziyle birleştirir.
+     *
+     * @param iterable<TValue> ...$others İlk diziyle birleştirilecek diziler.
+     * @return EnumerableInterface<TValue> Dizilerin birleştirilmiş öğelerini içeren bir Enumerable
+     */
+    public function concatAll(iterable ...$others):EnumerableInterface;
+
+    /**
+     * Belirtilen bir EqualityComparer kullanarak bir dizinin belirtilen bir öğe içerip içermediğini belirler .
+     *
+     * @param mixed $value bulunacak değer.
+     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
+     * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
+     */
+    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null):bool;
+
+    /**
+     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $fn
+     * @return int
+     */
+    public function count(?callable $fn = null): int;
+
+    /**
+     * Dizi boşsa verilen değere sahip tek öğeli bir iterable döndürür.
+     *
+     * @param mixed $default Kaynak boşsa tek öğeli iterable için değer.
+     * @param mixed|null $defaultKey Kaynak boşsa tek öğeli iterable için anahtar.
+     * @return EnumerableInterface<TValue>
+     */
+    public function defaultIfEmpty(mixed $default, mixed $defaultKey = null): EnumerableInterface;
+
+    /**
+     * Dizi içibde farklı öğeleri döndürür. Aynı öğeleri filtreler.
+     *
+     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer Değerleri karşılaştırmak için bir EqualityComparer .
+     * @return EnumerableInterface<TValue> Tekrar eden öğeleri filtrelenmiş iterable
+     */
+    public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
+
+    /**
+     * Belirli bir anahtar seçici işlevine göre bir diziden farklı öğeler döndürür.
+     *
+     * @template TKey
+     * @param (callable(TValue, mixed, mixed): TKey) $keySelectorFn
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
+
+    /**
+     * Bir dizide belirtilen anahtardaki öğeyi döndürür.
+     *
+     * @param mixed $key alınacak öğenin anahtarı
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
+     * @throws ArgumentOutOfRangeException anahtar, dizinin sınırları dışındasa
+     */
+    public function elementAt(mixed $key, bool $includeKey = false): mixed;
+
+    /**
+     * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa verilen varsayılan ($default) değeri döndürür.
+     *
+     * @param mixed $key alınacak öğenin anahtarı
+     * @param mixed $default öğe bulunamamsı durumunda döndürülecek varsayılan değer.
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @param mixed|null $defaultKey öğe bulunamamsı durumunda döndürülecek varsayılan değerin anahtarı.
+     * @return mixed|KeyValuePair Dizide belirtilen konumdaki öğe, bulunamaması halinde  varsayılan değer.
+     */
+    public function elementAtOrDefault(mixed $key, mixed $default, bool $includeKey = false, mixed $defaultKey = null,): mixed;
+
+    /**
+     * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa NULL döndürür.
+     *
+     * @param mixed $key alınacak öğenin anahtarı
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     */
+    public function elementAtOrNull(mixed $key, bool $includeKey = false): mixed;
+
+
+    /**
+     *  boş bir IEnumerable döndürür.
+     * @return EnumerableInterface<mixed>
+     */
+    public static function Empty(): EnumerableInterface;
+
+    /**
+     * Değerleri karşılaştırmak için belirtilen EqualityComparer öğesini kullanarak iki dizinin  küme farkını üretir.
+     *
+     * @param iterable<TValue> $second
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Belirli bir  seçici işlevine göre iki dizinin küme farkını üretir.
+     *
+     * @template TKey
+     * @param iterable<mixed> $second
+     * @param (callable(mixed, mixed, mixed): TKey) $selectorFn
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Belirli bir koşulu karşılayan bir dizideki ilk öğeyi döndürür. Koşul verilmezse ilk öğeyi döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
+     * @param bool $includeKey
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
+     * @throws InvalidOperationException
+     */
+    public function first(?callable $whereFn = null, bool $includeKey = false): mixed;
+
+    /**
+     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
+     *
+     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değerin anahtarı.
+     * @return mixed|KeyValuePair kaynak boşsa veya hiçbir öğe koşul tarafından belirtilen testi geçemezse defaultValue; aksi takdirde, koşul tarafından belirtilen testi geçen dizideki ilk öğe.
+     */
+    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = null, mixed $defaultKey = null): mixed;
+
+
+    /**
+     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa NULL döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
+     * @param bool $includeKey
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     */
+    public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed;
+    /**
+     * Bir dizinin öğelerini belirtilen bir tuş seçici işlevine göre gruplandırır ve her gruptan ve anahtarından bir sonuç değeri oluşturur. Anahtar değerler, belirtilen bir karşılaştırıcı kullanılarak karşılaştırılır ve her grubun öğeleri, belirtilen bir işlev kullanılarak tahmin edilir.
+     *
+     * @template TKey
+     * @template TElement
+     * @param (callable(TValue, mixed, mixed): TKey) $keySelector
+     * @param (callable(TValue, mixed, mixed): TElement)|null $elementSelector
+     * @param (callable(TKey, iterable<TElement>): mixed)|null $resultSelector
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<GroupingInterface<TKey, TElement>>
+     */
+    public function groupBy(callable $keySelector, ?callable $elementSelector = null, ?callable $resultSelector = null, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+
+    /**
+     * Anahtar eşitliğe dayalı olarak iki dizinin öğelerini ilişkilendirir ve sonuçları gruplandırır. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, iterable<TInner>): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TResult>
+     */
+    public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Değerleri karşılaştırmak için belirtilen EqualityComparer kullanarak iki dizinin küme kesişimini üretir .
+     *
+     * @param iterable<TValue> $second
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Belirtilen bir tuş seçici işlevine göre iki dizinin küme kesişimini üretir.
+     *
+     * @template TKey
+     * @param iterable<mixed> $second
+     * @param (callable(mixed, mixed, mixed): TKey) $keySelector
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function intersectBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Eşleşen anahtarlara dayalı olarak iki dizinin öğelerini ilişkilendirir. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, TInner): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TResult>
+     */
+    public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Belirli bir koşulu karşılayan bir dizinin son öğesini döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
+     * @param bool $includeKey
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
+     * @throws InvalidOperationException
+     */
+    public function last(?callable $whereFn = null, bool $includeKey = false): mixed;
+
+    /**
+     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
+     *
+     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değer,m anahtarı.
+     * @return mixed|KeyValuePair dizi boşsa veya hiçbir öğe yüklem işlevinde testi geçemezse $defaultValue ; aksi takdirde, yüklem işlevinde testi geçen son öğe.
+     */
+    public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed;
+
+    /**
+     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa null döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
+     * @param bool $includeKey
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     */
+    public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed;
+
+    /**
+     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen maksimum değeri döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
+     * @return int|float Dizideki maksimum değer.
+     */
+    public function max(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null): int|float;
+
+    /**
+     * Belirtilen bir anahtar seçici işlevine ve anahtar karşılaştırıcıya göre genel bir sıradaki maksimum değeri döndürür.
+     *
+     * @template TKey
+     * @param (callable(TValue, mixed, mixed): TKey)|null $selectorFn
+     * @param ComparerInterface|(callable(TKey, TKey): int)|null $comparer
+     * @param bool $includeKey
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     */
+    public function maxBy(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null, bool $includeKey = false): mixed;
+
+    /**
+     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen minumum değeri döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
+     * @return int|float Dizideki minimum değer.
+     */
+    public function min(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null): int|float;
+
+    /**
+     * Belirtilen bir anahtar seçici işlevine ve anahtar karşılaştırıcıya göre genel bir sıradaki minimum değeri döndürür.
+     *
+     * @template TKey
+     * @param (callable(TValue, mixed, mixed): TKey)|null $selectorFn
+     * @param ComparerInterface|(callable(TKey, TKey): int)|null $comparer
+     * @param bool $includeKey
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     */
+    public function minBy(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null, bool $includeKey = false): mixed;
+
+    /**
+     * Belirtilen bir türe göre bir Enumerable öğesinin öğelerini filtreler .
+     *
+     * @template TOf
+     * @param class-string<TOf>|callable(mixed): bool $typeName
+     * @return EnumerableInterface<TOf>
+     */
+    public function ofType(string|callable $typeName): EnumerableInterface;
+
+    /**
+     * Bir dizinin öğelerini artan düzende sıralar.
+     *
+     * @param ComparerInterface|(callable(TValue, TValue): int)|null $comparer
+     * @return OrderedEnumerableInterface<TValue>
+     */
+    public function order(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
+
+    /**
+     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
+     *
+     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
+     * @return OrderedEnumerableInterface<TValue>
+     */
+    public function orderBy(callable $selectorFn, ComparerInterface|callable|null $comparer): OrderedEnumerableInterface;
+
+    /**
+     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
+     *
+     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
+     * @return OrderedEnumerableInterface<TValue>
+     */
+    public function orderByDescending(callable $selectorFn, ComparerInterface|callable|null $comparer): OrderedEnumerableInterface;
+
+    /**
+     * Bir dizinin öğelerini abahtarına göre artan düzende sıralar.
+     *
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
+     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     */
+    public function orderByKey(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
+
+    /**
+     * Bir dizinin öğelerini abahtarına göre azalan düzende sıralar.
+     *
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
+     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     */
+    public function orderByKeyDescending(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
+
+    /**
+     * Bir dizinin öğelerini azalan düzende sıralar.
+     *
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
+     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     */
+    public function orderDescending(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
+
+    /**
+     * Dizinin başına bir değer ekler.
+     *
+     * @param mixed $item Kaynak dizinin başına eklenecek değer
+     * @param mixed|null $key Kaynak dizinin başına eklenecek değerin anahtarı
+     * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
+     */
+    public function prepend(mixed $item, mixed $key = null): EnumerableInterface;
+
+    /**
+     * Belirli bir aralıkta bir tam sayı dizisi oluşturur.
+     *
+     * @param int $start Dizideki ilk tamsayının değeri.
+     * @param int $count Oluşturulacak sıralı tam sayıların sayısı.
+     * @return EnumerableInterface<int> Bir dizi sıralı tamsayı içeren bir Enumerable
+     * @throws ArgumentOutOfRangeException count0'dan küçükse
+     */
+    public static function range(int $start, int $count): EnumerableInterface;
+
+    /**
+     * Tekrarlanan bir değer içeren bir dizi oluşturur.
+     *
+     * @param mixed $item Tekrarlanacak değer.
+     * @param int $count Oluşturulan dizide değerin tekrarlanma sayısı.
+     * @return EnumerableInterface<mixed> Yinelenen bir değer içeren bir Enumerable
+     * @throws ArgumentOutOfRangeException count0'dan küçükse
+     */
+    public static function repeat(mixed $item, int $count): EnumerableInterface;
+
+    /**
+     * Bir dizideki öğelerin sırasını tersine çevirir.
+     *
+     * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
+     */
+    public function reverse(): EnumerableInterface;
+
+    /**
+     * Dizinin her bir öğesini yeni bir forma yansıtır.
+     *
+     * @template TSelected
+     * @param (callable(TValue, mixed, mixed): TSelected) $selectorFn
+     * @param (callable(TValue, mixed, mixed): array-key)|null $keySelectorFn
+     * @return EnumerableInterface<TSelected>
+     */
+    public function select(callable $selectorFn, ?callable $keySelectorFn = null): EnumerableInterface;
+
+    /**
+     * Bir dizinin her öğesini bir IEnumerable<T> olarak yansıtır , elde edilen dizileri tek bir dizi halinde düzleştirir ve buradaki her öğe üzerinde bir sonuç seçici işlevi çağırır.
+     *
+     * @template TSelected
+     * @param (callable(TValue, mixed, mixed): iterable<TSelected>) $collectionSelector
+     * @return EnumerableInterface<TSelected>
+     */
+    public function selectMany(callable $collectionSelector): EnumerableInterface;
+
+    /**
+     * Belirtilen bir EqualityComparer kullanarak öğelerini karşılaştırarak iki dizinin eşit olup olmadığını belirler .
+     *
+     * @param iterable<TValue> $second
+     * @param EqualityComparerInterface|null $comparer
+     * @return bool trueiki kaynak dizisi eşit uzunluktaysa ve karşılık gelen elemanları şuna göre eşitse comparer; Aksi takdirde, false.
+     */
+    public function sequenceEqual(iterable $second, ?EqualityComparerInterface $comparer = null): bool;
+
+    /**
+     * Dizinin belirtilen koşulu karşılayan tek öğesini döndürür ve bu türden birden fazla öğe varsa bir istisna atar.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
+     * @throws InvalidOperationException Hiçbir öğe koşulu karşılamazsa veya birden fazla eleman koşulu sağlarsa ya da kaynak dizisi boş.
+     */
+    public function single(?callable $whereFn = null, bool $includeKey = false): mixed;
+
+    /**
+     * Belirli bir koşulu karşılayan bir dizinin tek öğesini veya böyle bir öğe yoksa belirtilen bir varsayılan değeri döndürür; birden fazla öğe koşulu karşılıyorsa bu yöntem bir istisna atar.
+     *
+     * @param mixed $defaultValue Dizi boşsa döndürülecek varsayılan değer.
+     * @param mixed|null $defaultValueKeu Dizi boşsa döndürülecek varsayılan değerim anahtarı..
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @return mixed|KeyValuePair Koşulu karşılayan girdi dizisinin tek öğesi veya defaultValue
+     * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
+     */
+    public function singleOrDefault(mixed $defaultValue, mixed $defaultValueKeu = null, ?callable $whereFn = null, bool $includeKey = false): mixed;
+
+    /**
+     * Belirli bir koşulu karşılayan bir dizinin tek öğesini veya böyle bir öğe yoksa null döndürür; birden fazla öğe koşulu karşılıyorsa bu yöntem bir istisna atar.
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
+     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
+     */
+    public function singleOrNull(?callable $whereFn = null, bool $includeKey = false): mixed;
+
+    /**
+     * Bir dizideki belirli sayıda öğeyi atlar ve ardından kalan öğeleri döndürür.
+     *
+     * @param int $count Kalan öğeler döndürülmeden önce atlanacak öğe sayısı.
+     * @return EnumerableInterface<TValue> Girdi dizisinde belirtilen "count"tan sonra oluşan öğeleri içeren bir Enumerable.
+     */
+    public function skip(int $count): EnumerableInterface;
+
+    /**
+     * Kaynak koleksiyonun sonundan belirtilen sayı kadar öğeleri atlanmış olarak kaynaktan öğeleri içeren yeni bir dizi döndürür.
+     *
+     * @param int $count Koleksiyonun sonundan çıkarılacak öğelerin sayısı.
+     * @return EnumerableInterface<TValue>
+     */
+    public function skipLast(int $count): EnumerableInterface;
+
+
+    /**
+     * Belirtilen koşul doğru olduğu sürece bir dizideki öğeleri atlar ve ardından kalan öğeleri döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $whereFn
+     * @return EnumerableInterface<TValue>
+     */
+    public function skipWhile(callable $whereFn): EnumerableInterface;
+
+    /**
+     * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
+     *
+     * @param (callable(TValue, mixed, mixed): (int|float|\GMP))|null $selectorFn
+     * @return int|float|\GMP
+     */
+    public function sum(?callable $selectorFn = null): int|float|\GMP;
+
+    /**
+     * Bir dizinin başlangıcından itibaren belirtilen sayıda bitişik öğeyi döndürür.
+     *
+     * @param int $count Döndürülecek öğelerin sayısı.
+     * @return EnumerableInterface<TValue> Giriş dizisinin başlangıcından itibaren belirtilen sayıda öğeyi içeren bir Enumerable
+     */
+    public function take(int $count): EnumerableInterface;
+
+    /**
+     * Kaynağın sonundan belirtilen sayıda öğeleri içeren yeni bir Enumerable döndürür.
+     *
+     * @param int $count Koleksiyonun sonundan alınacak öğe sayısı.
+     * @return EnumerableInterface<TValue> Kaynak dizinin sonundan belirtilen sayıda  öğelerini içeren yeni bir Enumerable.
+     */
+    public function takeLast(int $count): EnumerableInterface;
+
+    /**
+     * Belirtilen koşul doğru olduğu sürece bir diziden öğeler döndürür.
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $whereFn
+     * @return EnumerableInterface<TValue>
+     */
+    public function takeWhile(callable $whereFn): EnumerableInterface;
+
+    /**
+     * Bir Enumerable den bir dizi oluşturur.
+     *
+     * @param bool $preserveKeys
+     * @return array<array-key, TValue>
+     * @throws \TypeError
+     */
+    public function toArray(bool $preserveKeys = false): array;
+
+    /**
+     * Belirli bir anahtar seçici işlevine, bir karşılaştırıcıya ve bir öğe seçici işlevine göre bir Enumerable öğesinden bir Dictionary oluşturur .
+     *
+     * @template TKey
+     * @template TValue2
+     * @param (callable(TValue, mixed, mixed): TKey)|null $keySelector
+     * @param (callable(TValue, mixed, mixed): TValue2)|null $elementSelector
+     * @param EqualityComparerInterface|null $comparer
+     * @return Dictionary<TKey, TValue2>
+     * @throws InvalidOperationException
+     */
+    public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): Dictionary;
+
+    /**
+     * Anahtarları karşılaştırmak için karşılaştırıcıyı kullanarak bir Enumerable öğesinden bir HashSet oluşturur.
+     *
+     * @param EqualityComparerInterface|null $comparer
+     * @return HashSet<TValue>
+     */
+    public function toHashSet(?EqualityComparerInterface $comparer = null): HashSet;
+
+    /**
+     * Enumerable değerlerini içeren bir ArrayList oluşturur.
+     *
+     * @return ArrayList<TValue>
+     */
+    public function toArrayList(): ArrayList;
+
+    /**
+     * Numaralandırmayı zorlamadan bir dizideki öğelerin sayısını belirlemeye çalışır.
+     *
+     * @param int $count Bu yöntem geri döndüğünde, kaynaktaki öğelerin sayısını veya numaralandırma olmadan sayı belirlenemezse 0'ı içerir.
+     * @return bool true kaynak sayısı numaralandırma olmadan belirlenebiliyorsa; Aksi takdirde, false.
+     */
+    public function tryGetNonEnumeratedCount(int &$count): bool;
+
+    /**
+     * Verilen dizi ile küme birleşimini içeren Enumerable oluşturur.
+     *
+     * @param iterable<TValue> $second
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Belirtilen bir  seçici işlevine göre iki dizinin küme birleşimini üretir.
+     *
+     * @template TKey
+     * @param iterable<mixed> $second
+     * @param (callable(mixed, mixed, mixed): TKey) $keySelector
+     * @param EqualityComparerInterface|null $comparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function unionBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+
+
+    /**
+     * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * @return EnumerableInterface<TValue>
+     */
+    public function where(callable $fn): EnumerableInterface;
+
+    /**
+     * Sonuçların bir dizisini üreterek, iki ya da üç dizinin karşılık gelen öğelerine belirtilen bir işlevi uygular.
+     *
+     * @template TSecond
+     * @template TThird = mixed
+     * @template TResult = mixed
+     * @param iterable<TSecond> $second
+     * @param iterable<TThird>|null $third
+     * @param (callable(TValue, TSecond, TThird): TResult)|null $resultSelector
+     * @return EnumerableInterface<TResult>
+     */
+    public function zip(iterable $second, ?iterable $third = null,?callable $resultSelector = null):EnumerableInterface;
+
+    /**
+     * @param int $skip
+     * @param int $take
+     * @return EnumerableInterface<TValue>
+     */
+    public function limit(int $skip, int $take = -1): EnumerableInterface;
+
+
+    /**
+     * @param (callable(mixed, mixed): int)|null $compareFn
+     * @return Enumerable<TValue>
+     */
+    public function sort(?callable $compareFn = null): EnumerableInterface;
+
+    /**
+     * @param (callable(mixed, mixed): int)|null $compareFn
+     * @return Enumerable<TValue>
+     */
+    public function sortDesc(?callable $compareFn = null): EnumerableInterface;
+
+    /**
+     * @param (callable(mixed, mixed): int)|null $compareFn
+     * @return Enumerable<TValue>
+     */
+    public function sortKey(?callable $compareFn = null): EnumerableInterface;
+
+    /**
+     * @param (callable(mixed, mixed): int)|null $compareFn
+     * @return Enumerable<TValue>
+     */
+    public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface;
+
+
+    /**
+     * @return SplFixedArray<TValue>
+     */
+    public function toSplFixedArray(): SplFixedArray;
+
+    /**
+     * @template TKey of array-key
+     * @template TItem
+     * @param (callable(TValue, mixed, mixed): TKey) $groupKeySelectorFn
+     * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
+     * @return array<TKey, list<TItem|TValue>>
+     */
+    public function toGroupedArray(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): array;
+
+    /**
+     * @template TKey
+     * @template TItem
+     * @param (callable(TValue, mixed, mixed): TKey) $groupKeySelectorFn
+     * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
+     * @return Dictionary<TKey, ArrayList<TItem|TValue>>
+     */
+    public function toGroupedDictionary(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): Dictionary;
+
+    /**
+     * @param bool $preverseOldKeys
+     * @return EnumerableInterface<TValue>
+     */
+    public function normalizeKeys(bool $preverseOldKeys = false):EnumerableInterface;
+
+    /**
+     * @param bool $executeIterator
+     * @return EnumerableInterface<TValue>
+     */
+    public function cache(bool $executeIterator = false):EnumerableInterface;
+
+    #endregion linq
+
+}

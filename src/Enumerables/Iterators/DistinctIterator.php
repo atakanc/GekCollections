@@ -1,0 +1,131 @@
+<?php
+
+namespace Gek\Collections\Enumerables\Iterators;
+
+use Countable;
+use Gek\Collections\Comparer;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\EqualityComparer;
+use Gek\Collections\HashSet;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use Iterator;
+use OuterIterator;
+
+/**
+ * @template TKey
+ * @template TValue
+ * @implements OuterIterator<TKey, TValue>
+ */
+class DistinctIterator implements OuterIterator
+{
+
+    #region fields
+
+    /** @var Iterator<TKey, TValue> */
+    protected Iterator $iterator;
+
+    /** @var HashSet<TValue> */
+    protected HashSet $hashSet;
+
+
+    #endregion fields
+
+    #region ctor
+
+    /**
+     * DistinctIterator constructor.
+     * @param Iterator<TKey, TValue> $iterator
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @throws InvalidOperationException
+     */
+    public function __construct(Iterator $iterator, EqualityComparerInterface|null $equalityComparer = null)
+    {
+        $this->iterator = $iterator;
+
+        if($iterator instanceof Countable){
+            $this->hashSet = new HashSet(capacity: $iterator->count(),comparer: $equalityComparer);
+        }else{
+            $this->hashSet = new HashSet(comparer: $equalityComparer);
+        }
+    }
+
+    #endregion ctor
+
+    #region OuterIterator
+
+    /**
+     * Return the current element
+     * @link https://php.net/manual/en/iterator.current.php
+     * @return mixed Can return any type.
+     * @since 5.0.0
+     */
+    public function current():mixed
+    {
+        return $this->iterator->current();
+    }
+
+    /**
+     * Move forward to next element
+     * @link https://php.net/manual/en/iterator.next.php
+     * @return void Any returned value is ignored.
+     * @since 5.0.0
+     */
+    public function next():void
+    {
+        $this->iterator->next();
+    }
+
+    /**
+     * Return the key of the current element
+     * @link https://php.net/manual/en/iterator.key.php
+     * @return mixed scalar on success, or null on failure.
+     * @since 5.0.0
+     */
+    public function key():mixed
+    {
+        return $this->iterator->key();
+    }
+
+    /**
+     * Checks if current position is valid
+     * @link https://php.net/manual/en/iterator.valid.php
+     * @return bool The return value will be casted to boolean and then evaluated.
+     * Returns true on success or false on failure.
+     * @since 5.0.0
+     */
+    public function valid():bool
+    {
+        while ($this->iterator->valid()){
+            if($this->hashSet->addSet($this->iterator->current())){
+                return true;
+            }
+            $this->iterator->next();
+        }
+        return false;
+    }
+
+    /**
+     * Rewind the Iterator to the first element
+     * @link https://php.net/manual/en/iterator.rewind.php
+     * @return void Any returned value is ignored.
+     * @since 5.0.0
+     */
+    public function rewind():void
+    {
+        $this->iterator->rewind();
+        $this->hashSet->clear();
+    }
+
+    /**
+     * Returns the inner iterator for the current entry.
+     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
+     * @return Iterator|null The inner iterator for the current entry.
+     */
+    public function getInnerIterator(): ?Iterator
+    {
+        return $this->iterator;
+    }
+
+    #endregion OuterIterator
+
+}
