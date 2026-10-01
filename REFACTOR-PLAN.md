@@ -8,7 +8,9 @@
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
 > `flow-check = 22/22 YEŞİL`, `phpunit = 495 test / 14330 assertion`.
 >
-> Kalan: **F.5** (README + yayınlama; Typed kaldırma nedeniyle kompozisyon
+> Kalan: **F.5a** (yayın öncesi benchmark — ölçüm TAMAM, KARAR BEKLENİYOR) →
+> **F.5** (README + yayınlama; Typed kaldırma nedeniyle kompozisyon
+> ÖRNEĞİ README'ye yazılacak).
 > ÖRNEĞİ README'ye yazılacak).
 
 ---
@@ -211,6 +213,45 @@ runtime guard (F.5'te README'ye örnek).
 2. `composer.json` yayın alanları (nearly done: name/description/license/
    keywords/authors var) + LICENSE (var).
 
+### F.5a — Yayın öncesi benchmark (ölçüm bitti; KARAR BEKLENİYOR — 2026-10-01)
+
+- **KARAR (kullanıcı): `QueueInterface` .NET sadakati için DAR KALIYOR**
+  (`extends CollectionInterface` YAPILMADI). Gerekçe: .NET'te `Queue<T>`
+  bilinçli olarak `ICollection<T>` değil, `IReadOnlyCollection<T> + IEnumerable<T>`
+  dir; FIFO semantiğinde serbest `add/remove` tuhaftır. Orta noktaya
+  `asEnumerable()` zaten var. LSP duvarının `CollectionInterface::add(mixed)`
+  ile `SplDoublyLinkedList::add(int,mixed)` arasında fatal olduğu minimal
+  repro ile kanıtlandı (5.35).
+- **Yeni dosyalar (proje içinde, kalıcı):**
+  - `Dockerfile` — `php:8.2.4-cli` (native WAMP PHP 8.2.4 ile BİREBİR aynı
+    patch; karşılaştırma temizliği). Image'da composer YOK: benchmark,
+    `vendor/autoload.php` yoksa inline PSR-4 fallback ile çalışır
+    (zero-runtime-dependency felsefesinin Linux tarafında doğrulanması).
+  - `.dockerignore` — vendor/.git/build/bench dışında.
+  - `tools/benchmark.php` — queue + stack senaryoları; 1 warmup + N ölçülen
+    tur; her tur = push(n)+pop(n) tam döngü; peek her 1024 pop'ta bir;
+    medyan (min-max) rapor; anti-DCE $sink; `--scenario/--n/--iterations/--report`.
+  - `composer.json` — `"benchmark": "php tools/benchmark.php"`.
+  - `.gitignore` — `/bench/` (rapor çıktıları).
+- **ÖLÇÜM SONUÇLARI (n=100000, 7 tur + 1 warmup, opcache_cli kapalı):**
+  - Windows (WINNT): array Queue pop = 3478.6 ms; QueueSpl pop = 4.9 ms
+    (~710x); SPL push ~4.8 ms, array push ~6.4 ms.
+  - Linux (Docker/WSL2): array Queue pop = 4095.9 ms; QueueSpl pop = 2.3 ms
+    (~1780x); SPL push ~2.4 ms, array push ~2.7 ms.
+  - Stack: array pop 8.9 ms (Win) / 4.1 ms (Linux) vs Spl\Stack 4.9 / 2.4 ms.
+  - **Sıralama İKİ platformda AYNI:** push tarafında SPL ~%10-30 üstün; pop
+    tarafında array Queue 2-3 büyülüğü sırala arkada. Platform
+    (Windows/WSL2/VM) mutlak rakamları değiştirir, sıralamayı değiştirmez.
+  - Raporlar: `bench/bench-WINNT-php-8-2-4-*.txt` (gitignore; çalışma
+    makinesinde) + Linux çıktısı oturum transkriptinde (ro mount yüzünden
+    dosya yazılamadı; stdout yeterli kanıt).
+- **BEKLENİYOR (kullanıcı kararı):**
+  1. `Gek\Queue` (array, O(n) dequeue) kaldırılsın mı? (Benchmark her iki
+     platformda kararlılıkla SPL'i gösteriyor; .NET'te Queue<T> de array
+     içerir AMA PHP'te SPL queue çift bağlıdır — array emülasyonu gerekmez.)
+  2. İsim devri: `QueueSpl` → `Gek\Queue` mi, yoksa isimler kalıyor mu?
+  3. `Spl\Queue` (ince wrapper ailesi) aynı mı kalsın?
+
 ### Donan/ertelenen
 - **Adım E (level 6 ana kapı):** UYGULANDI + F.4-4 ile ignore'lar da sıfırlandı.
   Baseline YOK.
@@ -284,6 +325,46 @@ runtime guard (F.5'te README'ye örnek).
 31. **Ham (ignore'sız) tablo ile say:** ignore tasfiye etmeden önce geçici
     ignore'sız config ile (workspace altında) ham tabloyu çıkar; ignore'ların
     canlı hataya karşılık geldiğini teyit et.
+32. **Windows terminal'de docker PATH'te OLAMAZ** (yeni kurulum + session
+    çalışmadaki yollar). `set "PATH=...;%PATH%"` bile çalışmadı (parse);
+    güvenli yol: workspace `.bat` shim'i (`set PATH` + `cd /d` + `docker %*`).
+33. **PHP parse tuzaqları (benchmark yazımında yinelenen):**
+    (a) closure'da `static function (...): void use ($x)` — `use` dönüş tipi
+    SONRASINDA gelir: `static function (...) use ($x): void`.
+    (b) PHP 8.2 native parametre tipinde `list<float>` GEÇERSİZ — docblock
+    `@param array<int,float>` + native `array`.
+    (c) arrow function'da `static fn(): void => $obj->method()` YASAK (void
+    fonksiyon değer döndürür) — Spl metotlarının void iadesi için closure
+    kullan: `static function (object $q, int $i): void { ... }`.
+34. **KALICI BENCHMARK METODOLOJİSİ (karar kuralları):**
+    (a) 1 warmup turu atılır (sınıf yükleme işleme girmesin); N ölçülen tur;
+    medyan raporlanır (tek tur karar verdirmez).
+    (b) MUTLAK rakamlar platformlar arası KARŞILAŞTIRILMAZ (Windows/WSL2/VM
+    farklı); karar AYNI platformdaki göreli sıralamaya göre verilir.
+    (c) `opcache.enable_cli` rapor başında yazılır; ölçülen iş saf çalışma
+    zamanı operasyonu olarak tasarlanır.
+    (d) anti-DCE: pop sonuçları $sink'e toplanır + en sonda yazılır;
+    döngüler DCE ile silinemez.
+    (e) peek gibi O(1) konfor metotları her 1024'te bir ölçülür (gürültünün
+    görünebilirliğine katkısı yok denecek kadar az; karar push/pop tarafından
+    verilir).
+    (f) Docker'da `--report` ro mount'a dosya YAZAMAZ (Read-only file system);
+    stdout kanıttır, rapor dosyası ancak rw mount ile.
+    (g) `docker build` ilk çekim ~1-2 dk (base image); sonrakileri cache'ten.
+35. **LSP duvarının kanıtı (5.29'a eşleşme):** `extends SplQueue` +
+    `add(mixed $item): void` = **FATAL** (`must be compatible with
+    SplDoublyLinkedList::add(int $index, mixed $value)`). Bu duvar yalnızca
+    `CollectionInterface`'e türediğinde ortaya çıkar; dar `QueueInterface`
+    (enqueue/dequeue/peek) üzerinde SplQueue extend ETMEKTE SORUN YOK.
+36. **Stack (array) pop = `array_pop` = O(1)!** Stack'te array vs SPL farkı
+    queue'daki gibi DEĞİL (pop son elemandan; shift yok). Fark yalnızca
+    sabit oranda (Windows'ta ~%35, Linux'ta ~%40 SPL üstünlük) — muhtemelen
+    SPL'in internal C yapısı + opcache'li method dispatch. Stack kararında
+    (3. soru) bu oran yeterli.
+37. **`getopt` long-options:** `getopt('', ['scenario::', 'n::', 'report'])`
+    — `report` flag (suzsuz), `scenario::`/`n::`/`iterations::` değerli.
+    `--n=100000` formatında çekilir; `--n 100000` DESTEKLENMEZ (kullanıcı
+    dokümantasyonunda `--flag=value` formatında yaz).
 
 ---
 
@@ -356,6 +437,8 @@ Negatif kontroller (hata ÜRETMEMELİ): `cleanChain`, `cleanDict`,
 `f4_scope_check.php`, `f4_ignore_sources.php`, `f4_intenum_repro*.php` +
 `f4_intenum*.neon`, `f4_raw_l6.neon`, `f4_lint*.php`, `f42_lint.php`,
 `f4*_phpunit*.txt`. Proje dizinine script BIRAKILMADI.
+- F.5a: `bench_docker.bat` (docker PATH shim'i; görevi bitince silinir —
+  proje tarafındaki kalıcı yapı `Dockerfile` + `tools/benchmark.php`'dir).
 
 ### 8.5 Bekleyen temizlik
 - Proje kökü TEMİZ: yalnız yaşayan dosyalar (F.5'te README eklenecek).

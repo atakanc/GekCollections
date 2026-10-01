@@ -1,5 +1,6 @@
 /vendor/
 /build/
+/bench/
 /.idea/
 /.phpunit.cache/
 composer.lock

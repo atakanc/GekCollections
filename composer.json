@@ -38,6 +38,7 @@
     "scripts": {
         "test": "phpunit --testdox",
         "analyse": "phpstan analyse --no-progress --memory-limit=1G",
+        "benchmark": "php tools/benchmark.php",
         "flow:check": "@php tools/flow-check.php",
         "check": [
             "@analyse",
