@@ -12,7 +12,7 @@ namespace Gek\Collections\Enumerables\Contracts;
  * `$coll->asEnumerable()->where(...)` kullanilir.
  *
  * NEDEN `extends IteratorAggregate` DEGIL? SPL wrapper'larinin cogu
- * (`QueueSpl extends SplQueue`, `Spl\Stack extends SplStack`,
+ * (`Queue extends SplQueue`, `Spl\Stack extends SplStack`,
  * `Spl\ObjectStorage extends SplObjectStorage` gibi) SPL temelinde `Iterator`
  * uygular (IteratorAggregate degil). Arayuzu IteratorAggregate ile
  * baglamak, bu dogal uyumu zorla bozar ve her SPL sarmalayicisine suni

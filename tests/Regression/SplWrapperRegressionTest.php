@@ -3,7 +3,7 @@
 namespace Gek\Collections\Tests\Regression;
 
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\QueueSpl;
+use Gek\Collections\Queue;
 use Gek\Collections\Spl\FixedArray;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -14,9 +14,9 @@ use ReflectionMethod;
  *
  *  1) Enumerable::__construct(Iterator) Very dar olduğu için IteratorAggregate
  *     olan \SplFixedArray reddediliyordu -> Spl\FixedArray::asEnumerable() TypeError.
- *  2) QueueSpl, count() override etmedigi icin CollectionTrait ->
- *     asEnumerable()->count() -> Countable hizli yolu -> QueueSpl::count()
- *     sonsuz oz-yinelemesi (bellek tasmasi).
+ *  2) Gek\Queue (eski ad: QueueSpl; F.5a'da isim devri) count() override
+ *     etmedigi icin asEnumerable()->count() -> Countable hizli yolu ->
+ *     Queue::count() sonsuz oz-yinelemesi (bellek tasmasi).
  */
 class SplWrapperRegressionTest extends TestCase
 {
@@ -54,9 +54,9 @@ class SplWrapperRegressionTest extends TestCase
         $this->assertInstanceOf(Enumerable::class, $fa->asEnumerable());
     }
 
-    public function testQueueSplCountDoesNotRecurse(): void
+    public function testQueueCountDoesNotRecurse(): void
     {
-        $q = new QueueSpl();
+        $q = new Queue();
         $q->push('a');
         $q->push('b');
         $q->push('c');
@@ -69,9 +69,9 @@ class SplWrapperRegressionTest extends TestCase
         $this->assertSame(3, $q->count(), 'callable sayımdan sonra düz count korunmalı');
     }
 
-    public function testQueueSplPeekAndClear(): void
+    public function testQueuePeekAndClear(): void
     {
-        $q = new QueueSpl();
+        $q = new Queue();
         $q->push(1);
         $q->push(2);
 
@@ -82,9 +82,9 @@ class SplWrapperRegressionTest extends TestCase
         $this->assertSame(0, $q->count());
     }
 
-    public function testQueueSplAsEnumerableCountMatches(): void
+    public function testQueueAsEnumerableCountMatches(): void
     {
-        $q = new QueueSpl();
+        $q = new Queue();
         $q->push(5);
         $q->push(10);
 
@@ -94,7 +94,7 @@ class SplWrapperRegressionTest extends TestCase
 
     /**
      * Diğer tüm Spl wrapper'larda count() zaten override edilmişti;
-     * QueueSpl ile aynı davranşa kavuştu.
+     * Gek\Queue ile aynı davranşa kavuştu (F.5a: QueueSpl isim devri).
      */
     public function testAllSplWrappersOverrideCount(): void
     {
@@ -107,7 +107,7 @@ class SplWrapperRegressionTest extends TestCase
             \Gek\Collections\Spl\ObjectStorage::class,
             \Gek\Collections\Spl\DoublyLinkedList::class,
             \Gek\Collections\Spl\PriorityQueue::class,
-            QueueSpl::class,
+            Queue::class,
         ];
 
         foreach ($classes as $class) {

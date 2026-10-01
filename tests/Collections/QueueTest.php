@@ -9,6 +9,10 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Queue: QueueInterface + FIFO (enqueue/dequeue/peek).
+ *
+ * F.5a: sinif artik SPL tabanli (eski dizi tabanli surum silindi; QueueSpl
+ * isim devri ile Gek\Queue oldu). Arayuz DAR oldugu icin add/addRange/
+ * contains/remove metotlari YOK (F.5a karari — .NET sadagi).
  */
 class QueueTest extends TestCase
 {
@@ -52,36 +56,6 @@ class QueueTest extends TestCase
     {
         $q = new Queue();
         $this->assertNull($q->peek());
-    }
-
-    public function testAddIsEnqueue(): void
-    {
-        $q = new Queue();
-        $q->add(10);
-        $this->assertSame(10, $q->peek());
-    }
-
-    public function testAddRange(): void
-    {
-        $q = new Queue([1]);
-        $q->addRange([2, 3]);
-        $this->assertSame(3, $q->count());
-        $this->assertSame(1, $q->peek());
-    }
-
-    public function testContains(): void
-    {
-        $q = new Queue([1, 2, 3]);
-        $this->assertTrue($q->contains(2));
-        $this->assertFalse($q->contains(99));
-    }
-
-    public function testRemove(): void
-    {
-        $q = new Queue([1, 2, 3, 2]);
-        $this->assertTrue($q->remove(2));
-        $this->assertSame(3, $q->count());
-        $this->assertFalse($q->remove(99));
     }
 
     public function testClear(): void

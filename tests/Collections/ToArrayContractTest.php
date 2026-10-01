@@ -12,7 +12,6 @@ use Gek\Collections\HashTable;
 use Gek\Collections\LinkedList;
 use Gek\Collections\ObjectStorageSet;
 use Gek\Collections\Queue;
-use Gek\Collections\QueueSpl;
 use Gek\Collections\Stack;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
@@ -25,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  *  2) Sozluk tipleri (Dictionary, HashTable): list<KeyValuePair> — anahtarlar
  *     PHP array anahtari OLARAK degil, KVP icinde tasinir (object key testi).
  *  3) ArrayList::toArray(true) — LSP uyumlu opsiyonel preserveKeys override'i.
- *  4) Queue/QueueSpl: sozlesme-disi pratik toArray (FIFO sira).
+ *  4) Queue: sozlesme-disi pratik toArray (FIFO sira).
  */
 final class ToArrayContractTest extends TestCase
 {
@@ -183,18 +182,10 @@ final class ToArrayContractTest extends TestCase
     {
         $queue = new Queue(['ilk', 'orta', 'son']);
         $this->assertSame(['ilk', 'orta', 'son'], $queue->toArray());
-    }
 
-    public function testQueueSplToArrayIsFifoOrder(): void
-    {
-        $queue = new QueueSpl();
-        $queue->enqueue('a');
-        $queue->enqueue('b');
-
-        $this->assertSame(['a', 'b'], $queue->toArray());
-        // toArray kuyrugu tuketmemeli.
-        $this->assertSame(2, $queue->count());
-        $this->assertSame('a', $queue->peek());
+        // F.5a sonu: SPL tabanli Queue; toArray kuyrugu tuketmemeli.
+        $this->assertSame(3, $queue->count());
+        $this->assertSame('ilk', $queue->peek());
     }
 
     // ---- 3) Arayuz genelinde erisilebilirlik ------------------------------

@@ -30,7 +30,6 @@ declare(strict_types=1);
  */
 
 use Gek\Collections\Queue;
-use Gek\Collections\QueueSpl;
 use Gek\Collections\Stack;
 use Gek\Collections\Spl\Queue as SplQueueWrapper;
 use Gek\Collections\Spl\Stack as SplStackWrapper;
@@ -84,21 +83,11 @@ if ($n < 1000 || $iterations < 3) {
 $workloads = [
     'queue' => [
         [
-            'name' => 'Queue (array tabanli)',
+            'name' => 'Queue (SPL tabanli, resmi)',
             'make' => static fn(): object => new Queue(),
             'push' => static function (object $q, int $i): void {
                 /** @var Queue $q */
                 $q->enqueue($i);
-            },
-            'pop' => static fn(object $q): mixed => $q->dequeue(),
-            'peek' => static fn(object $q): mixed => $q->peek(),
-        ],
-        [
-            'name' => 'QueueSpl (extends SplQueue)',
-            'make' => static fn(): object => new QueueSpl(),
-            'push' => static function (object $q, int $i): void {
-                /** @var QueueSpl $q */
-                $q->push($i);
             },
             'pop' => static fn(object $q): mixed => $q->dequeue(),
             'peek' => static fn(object $q): mixed => $q->peek(),

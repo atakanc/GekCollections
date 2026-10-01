@@ -3,14 +3,13 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.4 TAMAMEN KAPANDI (F.4-1 + F.4-2 + F.4-4).**
+> Son güncelleme: **F.5a TAMAMEN KAPANDI (ölçüm + karar + uygulama).**
+> `Gek\Queue` artık SPL tabanlı (`QueueSpl` isim devri); array sürüm silindi.
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 22/22 YEŞİL`, `phpunit = 495 test / 14330 assertion`.
+> `flow-check = 22/22 YEŞİL`, `phpunit = 490 test / 14321 assertion`.
 >
-> Kalan: **F.5a** (yayın öncesi benchmark — ölçüm TAMAM, KARAR BEKLENİYOR) →
-> **F.5** (README + yayınlama; Typed kaldırma nedeniyle kompozisyon
-> ÖRNEĞİ README'ye yazılacak).
+> Kalan: **F.5** (README + yayınlama; Typed kaldırma nedeniyle kompozisyon
 > ÖRNEĞİ README'ye yazılacak).
 
 ---
@@ -24,7 +23,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 495 test / 14330 assertion  OLMALI
+#  → 490 test / 14321 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -47,7 +46,7 @@ Kurallar:
 
 - Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
   .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
-- Testler: 495 test, ~14.300 assertion, ~38 sn. PHPUnit 10.5.
+- Testler: 490 test, ~14.320 assertion, ~40 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6**, `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
   **ignore YOK** (F.4-4 ile 7 bilinçli ignore tamamen tüketildi; ham tablo 0).
@@ -57,7 +56,7 @@ Kurallar:
     ZORUNDA**: PHPStan 2.x neon'da `includes:` desteklemiyor ve ana config'e
     `tests` eklemek level 6'yı gürültüye boğar.
 - `composer.json` scriptleri: `analyse`, `flow:check`, `check` (üçlü kapı),
-  `test`, `coverage`.
+  `test`, `coverage`, `benchmark`.
 
 ---
 
@@ -185,11 +184,12 @@ CollectionTrait(Utils)  → TEK metot: containsItem (arayuz dolgu)
 
 **`toArray` sahibi sınıflar:** `ArrayList` (+preserveKeys), `FixedArrayList`,
 `LinkedList` (+useKeys), `Stack` (+preserveKeys), `HashSet`, `ObjectStorageSet`,
-`Dictionary`, `HashTable` (KVP seması); sözleşme-dışı: `Queue`, `QueueSpl`.
+`Dictionary`, `HashTable` (KVP seması); sözleşme-dışı: `Queue` (SPL tabanlı; pratik konfor, F.5a).
 
 **Generic beyanı olan somut sınıflar:** `Enumerable<TValue>`,
 `OrderedEnumerable<TValue>`, `ArrayList`, `LinkedList`, `FixedArrayList`,
-`Stack`, `Queue`, `HashSet` (+ `IteratorAggregate<int,TValue>`),
+`Stack`, `Queue` (F.5a'dan beri SPL tabanlı; array sürüm silindi),
+`HashSet` (+ `IteratorAggregate<int,TValue>`),
 `Dictionary<TKey,TValue>`, 9 Spl sarmalayıcı (`<TValue = mixed>` — yalnızca
 adlandırma, 5.12).
 
@@ -213,44 +213,58 @@ runtime guard (F.5'te README'ye örnek).
 2. `composer.json` yayın alanları (nearly done: name/description/license/
    keywords/authors var) + LICENSE (var).
 
-### F.5a — Yayın öncesi benchmark (ölçüm bitti; KARAR BEKLENİYOR — 2026-10-01)
+### F.5a — Yayın öncesi benchmark + Queue yeniden mimarisi — KAPANDI (2026-10-01)
 
-- **KARAR (kullanıcı): `QueueInterface` .NET sadakati için DAR KALIYOR**
+- **KARAR 1 (kullanıcı): `QueueInterface` .NET sadakatiyle DAR KALIYOR**
   (`extends CollectionInterface` YAPILMADI). Gerekçe: .NET'te `Queue<T>`
-  bilinçli olarak `ICollection<T>` değil, `IReadOnlyCollection<T> + IEnumerable<T>`
-  dir; FIFO semantiğinde serbest `add/remove` tuhaftır. Orta noktaya
-  `asEnumerable()` zaten var. LSP duvarının `CollectionInterface::add(mixed)`
-  ile `SplDoublyLinkedList::add(int,mixed)` arasında fatal olduğu minimal
-  repro ile kanıtlandı (5.35).
-- **Yeni dosyalar (proje içinde, kalıcı):**
-  - `Dockerfile` — `php:8.2.4-cli` (native WAMP PHP 8.2.4 ile BİREBİR aynı
-    patch; karşılaştırma temizliği). Image'da composer YOK: benchmark,
-    `vendor/autoload.php` yoksa inline PSR-4 fallback ile çalışır
-    (zero-runtime-dependency felsefesinin Linux tarafında doğrulanması).
-  - `.dockerignore` — vendor/.git/build/bench dışında.
-  - `tools/benchmark.php` — queue + stack senaryoları; 1 warmup + N ölçülen
-    tur; her tur = push(n)+pop(n) tam döngü; peek her 1024 pop'ta bir;
-    medyan (min-max) rapor; anti-DCE $sink; `--scenario/--n/--iterations/--report`.
-  - `composer.json` — `"benchmark": "php tools/benchmark.php"`.
-  - `.gitignore` — `/bench/` (rapor çıktıları).
+  bilinçli olarak `ICollection<T>` değil, `IReadOnlyCollection<T> +
+  IEnumerable<T>` dir; FIFO semantiğinde serbest `add/remove` tuhaftır.
+  Orta noktaya `asEnumerable()` zaten var. LSP duvarının
+  `CollectionInterface::add(mixed)` ile
+  `SplDoublyLinkedList::add(int,mixed)` arasında fatal olduğu minimal repro
+  ile kanıtlandı (5.35).
+- **KARAR 2 (kullanıcı): array tabanlı `Gek\Queue` SİLİNDİ.** Benchmark iki
+  platformda kararlı: 100k dequeue'da array `array_shift` ~3.5-4.1 sn,
+  SPL ~2-5 ms (~700-1800× fark). Array sürümün varlık sebebi (collection
+  konfor metotları) dar arayüz kararıyla birlikte değersizleşti.
+- **KARAR 3 (kullanıcı): `QueueSpl` → `Gek\Queue` İSİM DEVRİ.**
+  `src/QueueSpl.php` silindi; `src/Queue.php` artık `extends SplQueue` +
+  `implements QueueInterface` (dar arayüz). Eklenenler:
+  `__construct(iterable $items = [])` (kaynak KOPYASI), `enqueue()`
+  (push alias), `peek()` (boşlukta `null` — eski sözleşme, 5.38),
+  `clear()` (sayac tabanlı döngü), `toArray()` (FIFO, anahtarsız;
+  sözleşme-dışı konfor), `count()` override (5.29 sonsuz-yineleme
+  kesicisi; regression testi sigorta).
+- **KARAR 4 (kullanıcı): `Spl\Queue` ince sarmalayıcı ailesi AYNI KALDI**
+  (dokunulmadı).
+- **Test dönüşümleri:** `QueueTest` dar arayüze göre daraltıldı
+  (13→9 test; `add/addRange/contains/remove` testleri SIFIRLANDI),
+  `SplWrapperRegressionTest` + `ToArrayContractTest` → `Queue` referansları
+  (QueueSpl testleri `Queue`'e birleştirildi; toArray tüketmeme assert'i
+  eklendi). Stress/integration testleri dokunulmadı (yalnızca
+  enqueue/dequeue/peek/count/iterator kullanıyor).
+- **Yeni kalıcı dosyalar:** `Dockerfile` (`php:8.2.4-cli`, native WAMP PHP
+  8.2.4 ile BİREBİR aynı patch; image'da composer YOK → benchmark inline
+  PSR-4 fallback ile çalışır), `.dockerignore`, `tools/benchmark.php`
+  (queue+stack; 1 warmup + N tur; medyan; anti-DCE; `--scenario/--n/
+  --iterations/--report`), `composer.json` `benchmark` scripti,
+  `.gitignore` `/bench/`. Ölçüm metodolojisi kuralları: 5.34.
 - **ÖLÇÜM SONUÇLARI (n=100000, 7 tur + 1 warmup, opcache_cli kapalı):**
-  - Windows (WINNT): array Queue pop = 3478.6 ms; QueueSpl pop = 4.9 ms
-    (~710x); SPL push ~4.8 ms, array push ~6.4 ms.
-  - Linux (Docker/WSL2): array Queue pop = 4095.9 ms; QueueSpl pop = 2.3 ms
-    (~1780x); SPL push ~2.4 ms, array push ~2.7 ms.
+  - Windows (WINNT): eski array Queue pop = 3478.6 ms; QueueSpl pop = 4.9 ms
+    (~710×); SPL push ~4.8 ms, array push ~6.4 ms.
+  - Linux (Docker/WSL2): eski array Queue pop = 4095.9 ms; QueueSpl pop =
+    2.3 ms (~1780×); SPL push ~2.4 ms, array push ~2.7 ms.
   - Stack: array pop 8.9 ms (Win) / 4.1 ms (Linux) vs Spl\Stack 4.9 / 2.4 ms.
   - **Sıralama İKİ platformda AYNI:** push tarafında SPL ~%10-30 üstün; pop
-    tarafında array Queue 2-3 büyülüğü sırala arkada. Platform
+    tarafında array Queue 2-3 büyüklük sırala arkada. Platform
     (Windows/WSL2/VM) mutlak rakamları değiştirir, sıralamayı değiştirmez.
-  - Raporlar: `bench/bench-WINNT-php-8-2-4-*.txt` (gitignore; çalışma
-    makinesinde) + Linux çıktısı oturum transkriptinde (ro mount yüzünden
-    dosya yazılamadı; stdout yeterli kanıt).
-- **BEKLENİYOR (kullanıcı kararı):**
-  1. `Gek\Queue` (array, O(n) dequeue) kaldırılsın mı? (Benchmark her iki
-     platformda kararlılıkla SPL'i gösteriyor; .NET'te Queue<T> de array
-     içerir AMA PHP'te SPL queue çift bağlıdır — array emülasyonu gerekmez.)
-  2. İsim devri: `QueueSpl` → `Gek\Queue` mi, yoksa isimler kalıyor mu?
-  3. `Spl\Queue` (ince wrapper ailesi) aynı mı kalsın?
+- **Uygulama sonrası doğrulama (yeni `Queue`, n=100000, 7 tur):**
+  - Windows: pop 5.2 ms / push 6.5 ms (eski array: 3478 ms pop).
+  - Linux (Docker): pop 2.4 ms / push 3.0 ms (eski array: 4096 ms pop).
+  - `Spl\Queue` ince wrapper ile fark ~%0-25 (enqueue/dispatch); her iki
+    platformda aynı hız sınıfında.
+- **Raporlar:** `bench/bench-WINNT-php-8-2-4-*.txt` (gitignore; çalışma
+  makinesinde) + Linux çıktısı oturum transkriptinde (ro mount).
 
 ### Donan/ertelenen
 - **Adım E (level 6 ana kapı):** UYGULANDI + F.4-4 ile ignore'lar da sıfırlandı.
@@ -365,6 +379,18 @@ runtime guard (F.5'te README'ye örnek).
     — `report` flag (suzsuz), `scenario::`/`n::`/`iterations::` değerli.
     `--n=100000` formatında çekilir; `--n 100000` DESTEKLENMEZ (kullanıcı
     dokümantasyonunda `--flag=value` formatında yaz).
+38. **Bos `SplQueue`'da `bottom()` VE `dequeue()` RuntimeException atar**
+    ("Can't peek at an empty datastructure" / "Can't shift from an empty
+    datastructure"). `Queue::peek()` bu yuzden `count()===0` guard'inda
+    `null` dondurur (eski dizi tabanli sozlesme korunur; test:
+    testPeekEmptyReturnsNull). `dequeue()`'a guard EKLENMEDi (arayuz
+    sozlesmesi bozulmasin; .NET `Queue<T>.Dequeue()` de boslukta atar).
+39. **SPL `SplDoublyLinkedList` foreach ile NODE degil DEGER verir:**
+    `foreach ($q as $v)` → `$v = data` (node'ya degil); `$node->data`
+    okumasi warning uyarir. Iceriden node-tabanli `unlink` (remove-by-value)
+    yazilacaksa `rewind()` + `current()` (node objesi) + `next()` ile
+    manuel gezinti gerekli. F.5a'da bu ihtiyac DOGDU AMA KULLANILMADI:
+    dar `QueueInterface` (F.5a KARAR 1) remove metodu gerektirmez.
 
 ---
 
@@ -396,8 +422,10 @@ runtime guard (F.5'te README'ye örnek).
 ## 7. Tahmini kalan iş
 
 F.4'ün tamamı kapandı (F.4-1: silecek yok; F.4-2: OrDefault conditional;
-F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). **Sırada: F.5 — README +
-yayın.** Kütüphane kod tarafında yeşil ve kararlı.
+F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a da kapandı (benchmark
+altyapısı + Queue yeniden mimarisi: SPL tabanlı tek `Queue`, array sürüm
+gitti). **Sırada: F.5 — README + yayınlama.** Kütüphane kod tarafında
+yeşil ve kararlı.
 
 ---
 

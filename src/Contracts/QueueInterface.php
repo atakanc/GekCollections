@@ -9,7 +9,7 @@ use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
  *
  * NEDEN `extends CollectionInterface` DEGIL?
  * ------------------------------------------
- * SPL tabanli kuyruk implementasyonlari (`QueueSpl extends SplQueue`)
+ * SPL tabanli kuyruk implementasyonlari (`Queue extends SplQueue`)
  * `SplDoublyLinkedList::add(int $index, mixed $value): void` (zorunlu 2
  * parametre) metoduyla dogar. `CollectionInterface::add(mixed $item): void`
  * ise 1 parametreli sozlesme dayatir; PHP 8.2 native overload desteklemedigi
@@ -29,7 +29,7 @@ use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
  *
  * @extends AsEnumerableInterface<TValue>
  *
- * @see \Gek\Collections\QueueSpl
+ * @see \Gek\Collections\Queue
  * @see \Gek\Collections\Spl\Queue
  */
 interface QueueInterface extends AsEnumerableInterface

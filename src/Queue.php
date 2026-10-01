@@ -2,177 +2,144 @@
 
 namespace Gek\Collections;
 
-use ArrayIterator;
-use Exception;
 use Gek\Collections\Contracts\QueueInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Iterator;
-use IteratorAggregate;
-use Traversable;
-
+use SplQueue;
 
 /**
- * Dizi tabanli FIFO kuyruk.
+ * SPL `SplQueue` tabanli FIFO kuyruk — kutuphanenin RESMI kuyruk sinifi.
  *
- * NOT: `QueueInterface` bilincli olarak dardir (yalnizca enqueue/dequeue/peek
- * + asEnumerable); buradaki add/addRange/contains/remove/clear ek yapi
- * konforudur, arayuz sozlesmesinin parcasidir.
+ * TARiHCE (F.5a, 2026-10-01): Eskiden iki kuyruk vardi:
+ *  - `Gek\Queue` (dizi tabanli; `array_shift` ile O(n) dequeue)
+ *  - `QueueSpl` (bu sinifin eski hali; `extends SplQueue`)
+ * Windows + Linux (Docker) benchmark'i iki platformda da kararli sekilde
+ * SPL'i gosterdi (100k dequeue: dizi ~3.5-4.1 sn vs SPL ~2-5 ms; ~700-1800x).
+ * Karar: dizi tabanli surum silindi; `QueueSpl` bu (`Gek\`)Queue adini
+ * devraldi. `Spl\Queue` ince sarmalayici ailesi ayni kaldi (dokunulmadi).
  *
- * @template TValue
+ * LSP NOTU: `QueueInterface` .NET sadagiyla DAR (enqueue/dequeue/peek +
+ * asEnumerable); `extends CollectionInterface` DEGIL (F.5a karari). Bu
+ * yuzden `SplDoublyLinkedList::add(int, mixed)` catismasi burada ORTAYA
+ * CIKMAZ; dar arayuz uzerinde SplQueue extend etmek sorunsuzdur (5.35).
  *
+ * @template TValue Kuyrugun tasidigi ogelerin turu.
+ *
+ * @extends SplQueue<TValue>
  * @implements QueueInterface<TValue>
- * @implements IteratorAggregate<int, TValue>
  */
-class Queue implements QueueInterface, IteratorAggregate
+class Queue extends SplQueue implements QueueInterface
 {
-    #region fields
-
-    /** @var list<TValue> */
-    protected array $innerArray = [];
-
-    #endregion fields
-
     #region ctor
 
     /**
-     * @param iterable<TValue>|null $items
+     * Iterable bir kaynaktan baslatir (FIFO sira korunur; kaynagin kopyasi
+     * alinir, kaynaga referans tasinmaz).
+     *
+     * @param iterable<TValue> $items
      */
-    public function __construct(iterable|null $items = null)
+    public function __construct(iterable $items = [])
     {
-        if ($items !== null) {
-            $this->addRange($items);
+        foreach ($items as $item) {
+            $this->push($item);
         }
     }
 
     #endregion ctor
 
-    ##region QueueInterface
+    #region overrides
+
+    /**
+     * Sayim SPL'in kendi O(1) sayacindan alinir. Bu override,
+     * `asEnumerable()` zincirindeki Countable hizli yolunun
+     * (`Enumerable::count`) sonsuz oz-yinelemeye girmesini engeller
+     * (5.29; regression: SplWrapperRegressionTest::testQueueCountDoesNotRecurse).
+     *
+     * @return int
+     */
+    public function count(): int
+    {
+        return parent::count();
+    }
+
+    #endregion overrides
+
+    #region QueueInterface
 
     /**
      * @return EnumerableInterface<TValue>
      */
     public function asEnumerable(): EnumerableInterface
     {
-        return new Enumerable($this->getIterator());
-    }
-
-    public function add(mixed $item): void
-    {
-        $this->innerArray[] = $item;
+        return new Enumerable($this);
     }
 
     /**
-     * @param iterable<TValue> $items
-     */
-    public function addRange(iterable $items): void
-    {
-        foreach ($items as $item) {
-            $this->add($item);
-        }
-    }
-
-    /**
-     * @return void
-     */
-    public function clear(): void
-    {
-        $this->innerArray = [];
-    }
-
-    public function contains(mixed $item): bool{
-        $ec = EqualityComparer::Default();
-        foreach ($this->innerArray as $k => $v){
-            if($ec($v,$item)){
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public function remove(mixed $item): bool{
-        $ec = EqualityComparer::Default();
-
-        foreach ($this->innerArray as $k => $itm){
-            if($ec($itm, $item)){
-                $foundKey = $k;
-                break;
-            }
-        }
-        if(isset($foundKey)){
-            unset($this->innerArray[$foundKey]);
-            return true;
-        }
-        return false;
-    }
-
-    /**
+     * Kuyrugun sonuna oge ekler. `SplQueue::push()` ile ayni sozlesme
+     * (alias; benchmark'larda iki ad da kullanilir).
+     *
      * @param TValue $item
      * @return void
      */
     public function enqueue(mixed $item): void
     {
-        $this->innerArray[] = $item;
+        $this->push($item);
     }
 
     /**
-     * @return TValue|null
-     */
-    public function dequeue(): mixed
-    {
-        // Eski halde array_pop kullaniliyordu (LIFO/stack davranisi).
-        // Queue FIFO olmalidir: ilk eklenen ilk cikar.
-        return array_shift($this->innerArray);
-    }
-
-    /**
+     * Ondeki (ilk eklenen) ogeyi cikarmadan dondurur.
+     *
+     * `SplQueue::bottom()` kuyruk basini verir; `dequeue()` ile FIFO olarak
+     * cikan ilk oge ile tutarli. BOS kuyrukta `bottom()` RuntimeException
+     * atar (5.39) — eski (dizi tabanli) sozlesmeye uyarak burada `null`
+     * dondurulur.
+     *
      * @return TValue|null
      */
     public function peek(): mixed
     {
-        if(empty($this->innerArray)){
+        if (parent::count() === 0) {
             return null;
         }
-        // Eski halde end() kullaniliyordu (son eleman).
-        // Queue FIFO: ilk eklenen (bas) elemani ver.
-        return reset($this->innerArray);
+        return $this->bottom();
     }
 
-    public function count(): int
+    #endregion QueueInterface
+
+    #region konfor (arayuz sozlesmesi disi)
+
+    /**
+     * Kuyrugu bosaltir (tum ogeler dequeue edilir).
+     *
+     * SPL'in `clear()` metodu YOK; sayac tabanli dongu determinist. Eski
+     * hallerde `while ($this->valid())` kullanilirdi; SplQueue iterator'u
+     * rewind edilmedigi icin valid() ilk cagrida false donerdi ve kuyruk
+     * oldugu gibi kalirdi.
+     *
+     * @return void
+     */
+    public function clear(): void
     {
-        return count($this->innerArray);
+        for ($i = parent::count(); $i > 0; $i--) {
+            $this->dequeue();
+        }
     }
 
     /**
      * Kuyrugu FIFO sirasiyla PHP native array'e cevirir.
      *
-     * DIKKAT: `QueueInterface` bilincli olarak dardir (AsEnumerableInterface
-     * turu, CollectionInterface DEGIL); bu yuzden `toArray` arayuz sozlesmesinin
-     * parcası degil, pratik konfor metodudur (Adim F.1 karari). Sozlesme
-     * gerektirmese de davranis CollectionInterface::toArray ile ayni semada:
-     * FIFO degerlerinden olusan liste, anahtarlar dusurulur.
+     * `QueueInterface` bilincli olarak dardir; `toArray` arayuz sozlesmesinin
+     * parcası degil, pratik konfor metodudur (Adim F.1; eski dizi tabanli
+     * `Queue::toArray` ile ayni sema: FIFO degerleri, anahtarlar dusulur).
+     * `iterator_to_array($this, false)` ekleme sirasini (head -> tail)
+     * korur.
      *
      * @return list<TValue>
      */
     public function toArray(): array
     {
-        return array_values($this->innerArray);
+        return iterator_to_array($this, false);
     }
 
-    #endregion QueueInterface
-
-    #region IteratorAggregate
-
-    /**
-     * Retrieve an external iterator
-     * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
-     * @return Iterator<int, TValue>
-     * @throws Exception on failure.
-     */
-    public function getIterator(): Iterator
-    {
-        return new ArrayIterator($this->innerArray);
-    }
-
-    #endregion IteratorAggregate
+    #endregion konfor
 }
