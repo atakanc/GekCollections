@@ -27,11 +27,16 @@ cd C:\works\Projeler\GekCollections
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
 → `src/`); yeni dosya/silme sonrası `composer dump-autoload` gerekmez.
-Projede **git yok** — geri alma ağı bu dosya + adım adım çalışma.
-
-> `composer` CLI bu makinede PATH'te YOK. `composer.json` scriptleri tanımlı
-> (`analyse`, `flow:check`, `check`, `test`, `coverage`) ama koşum için yukarıdaki
-> `& cmd /c "php vendor\bin\..."` formu kullanılıyor.
+Proje **LOKAL GIT'TE** (2026 oturumu): `git init -b main`, ilk commit `2235d94`
+= bu dosyanın yazıldığı yeşil checkpoint (F.1+F.2+F.3 + Adım E, level 6). Geri alma
+ağı artık **git commit'leri**; bu dosya yol haritası olmaya devam eder. GitHub
+yayını daha sonra — şimdilik lokal yeterli. Kurallar:
+- **Yeşil checkpoint commit'lenir:** üçlü kapı (analyse + flow:check + phpunit)
+  yeşil olmadan commit ATILMAZ. Faz bitince commit + bu dosyaya not.
+- `LICENSE` (MIT) eklendi (composer.json `"license": "MIT"` ile uyumlu).
+- `composer` CLI PATH'te VAR (2.9.7) → `composer analyse`, `composer flow:check`,
+  `composer check` scriptleri doğrudan çalıştırılabilir (eski `& cmd /c "php
+  vendor\bin\..."` formu artık şart değil).
 
 > **Temizlik tamam:** `src\Typed\` dizini (içi boştu) bu oturumun sonunda
 > silindi. Projede Typed ailesinden hiçbir kalıntı yok.
@@ -367,8 +372,9 @@ runtime guard (F.5'te README'ye örnek).
 - Kör regex ile toplu dönüşüm YAPILMAZ: önce **dry-run raporu**, tip kanıtı
   (reflection), sonra `--apply`. Replacement hep callback.
 - Script'lere **benzersiz-string + çakışma sayacı** koy.
-- Geri alma ağı yok (git yok) → riskli adımda önce bu dosyaya "önceki durum"
-  notu düş.
+- **Git artık var (lokal, main):** geri alma ağı commit'ler. Riskli adımda
+  önce bu dosyaya "önceki durum" notu düş, faz bitince üçlü kapı YEŞİL ise commit.
+  Kötü gitmiş iş: `git status` + `git diff` ile gör, gerekirse `git checkout -- <dosya>`.
 - Yeni metot/generik eklerken **tip akışını probe ile doğrula**; "PHPStan
   yeşil" tek başına hiçbir şey kanıtlamaz (5.13).
 - **Somut karar örnekleri:** kullanıcı "kaldır" dedi mi yerine dolgu koyma;
@@ -399,7 +405,7 @@ belgesi + kompozisyon örneği).
 ### 8.2 Yeni oturumda ilk okunacaklar sırası
 1. Bu dosyanın tamamı (özellikle Bölüm 5: 21–25 yeni taşlar).
 2. Bölüm 0'daki üç doğrulama komutu → yeşil mi (olmalı).
-3. Bölüm 4 "F.3" — sıradaki iş; aynı G3c disiplini gerekiyor.
+3. Bölüm 4 "F.3" — KAPANDI (bu dosyanın üst notu güncel); sıradaki iş F.4/F.5.
 4. `CollectionInterface::toArray()` PHPDoc'u — anahtar semantiği kuralı orada.
 
 ### 8.3 Bu oturumda değişen dosyalar
