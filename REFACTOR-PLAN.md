@@ -3,22 +3,20 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.5b TAMAM (HashTable mixed sabitleme + exception düzeltmesi)
-> + F.5a TAMAM (Queue yeniden mimarisi: SPL tabanlı tek `Queue`).**
+> Son güncelleme: **F.5c İLERLEME — Konu 4 (HashCode) KAPANDI (kritik hash maske
+> bug'ı bulundu + düzeltildi: 31-bit → 63-bit, commit 452ce58). Konu 2 (benchmark
+> genişletme) VERİ TOPLANDI (Windows + Linux çift platform, 7 senaryo).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 22/22 YEŞİL`, `phpunit = 491 test / 14322 assertion`.
+> `flow-check = 22/22 YEŞİL`, `phpunit = 495 test / 18327 assertion`.
 >
-> **SIRADAKİ OTURUM — ÖNCELİKLİ KONU BAŞLIKLARI:**
+> **SIRADAKİ — F.5c KALAN:**
 > 1. Versiyonlama (semver stratejisi, tag, ilk sürüm numarası).
-> 2. Benchmark genişletme (mevcut queue+stack → dictionary/list/contains senaryoları).
+> 2. ~~Benchmark genişletme~~ (TAMAM — §4 F.5c.2'de sonuçlar).
 > 3. Koleksiyonların ve metodların **BigO notasyon gösterimi** (README'ye girecek tablo).
-> 4. **HashCode üretimi ve performansı** (EqualityComparer::getHashCodeObject analizi;
->    int/string/object/float davranışı; çarpışma profili).
-> 5. **Native array dictionary eklenmeli mi?** (PHP array'inin O(1) hash
->    performansına karşı Dictionary/HashTable'ın üstünlüğü: object/float anahtar,
->    comparer, containsValue, KVP toArray. Karar: gerekirse ayrı bir sınıf mı,
->    yoksa mevcut ikisi yeterli mi?)
+> 4. ~~HashCode üretimi ve performansı~~ (TAMAM — bug + düzeltme + profil; §4 F.5c.4).
+> 5. **Native array dictionary eklenmeli mi?** — KULLANICI KARARI BEKLİYOR
+>    (veri §4 F.5c.2'de: native array lookup ~12-35× hızlı).
 >
 > Sonrasında: **F.5 — README + yayınlama.**
 
@@ -33,7 +31,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 491 test / 14322 assertion  OLMALI
+#  → 495 test / 18327 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -56,7 +54,7 @@ Kurallar:
 
 - Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
   .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
-- Testler: 491 test, ~14.322 assertion, ~40 sn. PHPUnit 10.5.
+- Testler: 495 test, 18.327 assertion, ~40 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6**, `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
   **ignore YOK** (F.4-4 ile 7 bilinçli ignore tamamen tüketildi; ham tablo 0).
@@ -214,23 +212,87 @@ runtime guard (F.5'te README'ye örnek).
 
 ## 4. KALAN PLAN
 
-### F.5c — README öncesi öncelikli 5 konu — AÇIK (sıradaki oturum)
+### F.5c — README öncesi öncelikli 5 konu
 
 Kullanıcının belirlediği öncelikler; F.5 (README) BAŞLAMADAN önce ele alınacak.
 
-1. **Versiyonlama.** İlk sürüm numarası + semver stratejisi + tag politikası.
+**Konu 2 (benchmark genişletme) — VERİ TOPLANDI (2026-10-02, Windows + Linux):**
+`tools/benchmark.php` 7 senaryoya genişletildi: `queue`, `stack`, `dict`, `set`,
+`list`, `contains`, `hash`. Metotoloji kuralları 5.34'te; yeni kurallar:
+- İki mod: `sequential` (tek turda fazlar sırayla — build → probe → delete)
+  ve `independent` (her faz taze koleksiyon). Phase'lere `runs` callable'ı
+  eklendi (n'ye bağımlı adım sayısı; `contains` senaryosunda K=10 tarama).
+- **KOD TUZAĞI (bulundu, düzeltildi):** `runPhase($coll, ...)` değer-olarak
+  alıyordu → PHP array (COW) workload'larında build fazının sonucu sonraki
+  fazlara TAŞINMADI (native array'ler bos dizide ölçülüyordu; in_array
+  n=100k'da 1ms gelmesi bunu ele verdi). Düzeltme: `runPhase(&$coll, ...)`
+  referans + tüm array closure'ları `array &$a` parametreli (18 closure).
+- **KOD TUZAĞI (Docker):** PHP CLI default `memory_limit=128M` → dict/set
+  n=100k `Dictionary::resize`'de memory exhausted (Dictionary.php:637).
+  Düzeltme: docker run'a `-d memory_limit=1G`.
+- **Windows'ta opcache_cli kapalı; Docker'da da kapalı** (iki platform aynı
+  koşullar — karar 5.34b gereği göreli sıralamaya göre verilir).
+
+**Sonuçlar (medyan, n=100.000; list n=5.000; 7 tur + 1 warmup):**
+
+| İş yükü (med ms) | Windows — Dictionary | Windows — HashTable | Windows — native array | Linux — Dictionary | Linux — HashTable | Linux — native array |
+|---|---|---|---|---|---|---|
+| int insert (n) | 98.7 | 112.2 | **5.8** | 60.2 | 64.0 | **2.9** |
+| int lookup (n) | 71.9 | 58.1 | **6.1** | 34.6 | 34.5 | **2.6** |
+| int remove (n) | 64.3 | 69.1 | **5.8** | 31.1 | 39.4 | **2.6** |
+| str8 insert (n) | 277.7 | — | **8.0** | 196.2 | — | **5.5** |
+| str8 lookup (n) | 236.3 | — | **6.8** | 150.5 | — | **2.8** |
+
+Set (HashSet vs native, n=100k, med ms, Windows): int add/contains/remove
+= 112.6/66.7/68.5 (HashSet) vs **6.2/6.6/6.3** (native); str8 =
+265.0/216.8/228.3 vs **8.5/7.6/7.6**. Linux aynı sıralamada (~2.9-7.0
+native vs 39-173 HashSet).
+
+List (n=5.000, med ms, Windows — sequential: build → O(n) fazları dolu
+listede):
+
+| Faz | ArrayList | native array | LinkedList |
+|---|---|---|---|
+| build (append n) | 0.39 | 0.26 | 13.58 |
+| insertHead | 84.2 | **73.8** | 13.27 |
+| contains (tam tarama) | 536.6 | **8.5** | 1465.3 |
+| removeHead | 81.9 | **81.4** | **11.5** |
+
+Not: `array_unshift`/`array_splice(0,1)` C tarafında O(n) bellek
+kaydırması — ArrayList'le aynı büyüklük sınıfında; PHP native
+`in_array` C tarafında O(n) tarama — ArrayList `containsItem` (PHP
+closure tabanlı `equalsObjects`) 60× yavaş.
+
+Contains (n=100k dolu, K=10 tam tarama, med ms, Windows):
+`Dictionary containsValue` = 111.9 (O(n) PHP taraması); `HashSet contains`
+= **0.010** (O(1)); `ArrayList containsItem` = 42.8 (O(n) PHP);
+`ArrayList containsItem + case-insens comparer` = 105.7 (O(n) + closure
+strcmp); `in_array strict` = **0.660** (O(n) C — en hızlı linear tarama).
+
+Hash (n=100.000, med ms, Windows — konu 4 verisi):
+`getHashCodeObject`: int **22.7**, float 36.6, object 35.0, string str8
+**125.4** (unpack("q*")+pad; ham `HashCodeHelper::getIntHashCode` 121.3 —
+fark yalnız `getHashCodeObject` sarfı ≈ %3). Linux: int 9.8, float 16.6,
+object 17.0, str8 70.5. **Çarpışma profili (63-bit maske, n=100k): int/
+str8/float/object hepsinde 100.000 farklı hash, max zincir 1** (iki
+platformda da) — 31-bit maske altındaki "tek zincir" durumu GİTTİ (regresyon
+testi: `HashCollisionRegressionTest`, 4 test).
+
+**Konu 5'e giren karar verisi:** native PHP array, int ve string anahtarlı
+insert/lookup/remove'da Dictionary/HashTable'ın **12-35×** önünde (Windows
+göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
+üstünlüğü yalnız: object/float anahtar, custom comparer,
+`containsValue(?comparer)`, KVP `toArray` seması, `tryGetValue`/
+`removeAndOutValue` API. → Konu 5 kararı (Kullanıcıya) §4 F.5c.5'te.
+
+2. **Versiyonlama.** İlk sürüm numarası + semver stratejisi + tag politikası.
    Girdi: kütüphane yayınlanmadı → BC-break serbest (F.2'den beri).
    `composer.json`'da henüz `"version"` alanı YOK (Packagist'te tag yönetir;
    ancak ilk karar: `1.0.0` mu, yoksa API'ye büyük değişiklik geleceği
    düşünüldüğü için `0.x` ile mi başlanmalı?). GitHub tag ↔ Packagist ilişki.
-2. **Benchmark genişletme.** Mevcut suite `tools/benchmark.php` = queue + stack
-   (F.5a). Eksik: `Dictionary`/`HashTable` lookup+insert+remove, `ArrayList`
-   add/insert/remove, `HashSet` add/contains/remove, `contains` (comparer'lı)
-   senaryoları. Her yeni senaryo aynı metodoloji (5.34): warmup + medyan +
-   anti-DCE; Windows + Docker(Linux) çift platform.
-   Not: `Dictionary` chaining + free-list, `HashTable` open addressing —
-   benchmark hangi iş yükünde üstün, hangi iş yükünde değil? (insert-only,
-   lookup-only, delete-heavy, collision-heavy).
+2. **Benchmark genişletme.** KAPANDI (2026-10-02) — sonuçlar yukarıdaki
+   "Konu 2 ... VERİ TOPLANDI" bloğunda (dict/set/list/contains/hash senaryoları,
+   Windows + Linux çift platform, 7 tur + 1 warmup, medyan).
 3. **BigO notasyon gösterimi (README'ye girecek).** Koleksiyon × metot
    matrisi. Bilinenler (kod okumasından):
    - `Dictionary`: insert O(1) amortized (chaining + collision threshold 100
@@ -251,24 +313,51 @@ Kullanıcının belirlediği öncelikler; F.5 (README) BAŞLAMADAN önce ele al�
      `orderBy` O(n log n); `distinct` O(n) amortized (hash tablosu).
    - **Görev:** bu listeyi kod teyidiyle tam tabloya çevir + README'ye
      "Performance / Complexity" bölümü olarak yaz.
-4. **HashCode üretimi ve performansı.** `EqualityComparer::getHashCodeObject`
-   davranışı int/string/float/object/bool/array/enum için ne yapıyor, çarpışma
-   profili nasıl. `Dictionary` `& 0x7FFFFFFFFFFFFFFF` maskesi, `HashTable`
-   double-hashing'de `HashPrime=101`. Görev: (a) mevcut hash fonksiyonlarını
-   oku + belgele, (b) gerekirse benchmark ekle (string hash, object hash),
-   (c) README'ye "eşitlik ve hash" bölümü (custom comparer ne zaman gerekli,
-   `getHashCodeObject` tutarlılık kuralı: eşit nesneler eşit hash vermeli).
+4. **HashCode üretimi ve performansı.** KAPANDI (2026-10-02). Bulgular:
+   - **KRİTİK BUG + DÜZELTME:** `DefaultEqualityComparer::getHashCodeObject`
+     31-bit maske (`0x7FFFFFFF`) kırpıyordu (sınıfın kendi `hashMask`
+     alanı kullanılmıyordu; altında 63-bit yorum satırı duruyordu). 8-16
+     karakterlik aynı-önekli string/float anahtar setleri TEK hash'e
+     düşüyordu → Dictionary/HashSet/Lookup zincirleri O(n) degenerdi
+     (10k "user%04d" ekleme: 34.2 sn; düzeltme sonrası 11.6 ms, ~3.000×).
+     Düzeltme: `& $this->hashMask` (64-bit PHP: 63-bit; 32-bit PHP: eski
+     davranış korunur) + `Lookup::internalGetHashCode` 63-bit'e çevrildi.
+     Commit `452ce58`. Regresyon muhafızı:
+     `tests/Regression/HashCollisionRegressionTest` (4 test: str8/str16/
+     float/int distinct hash + 1000-anahtarlı Dictionary lookup doğruluğu).
+   - **Hash üretimi (kod teyidi):** int → kendisi (+typeHash XOR); float →
+     `unpack("q*", pack("d"))` bit deseni; string → `strGetIntHashCode`
+     (8-byte padding + `unpack("q*")` blokları XOR — uzun stringlerde
+     sadece LOW 8 byte etkili, fark high byte'larda); bool → 0/1; null → 0;
+     array → md5(serializasyon benzeri string) → `strGetIntHashCode`;
+     object → `spl_object_id` (identity; EquatableInterface + onlyValueHash
+     yolunda `getHashCode()`/serialize-md5). Tümü `typeHash` (tip adı
+     hash'i) XOR'lanıyor; `DefaultEqualityComparer` 63-bit (artık) maskeli.
+   - **Çarpışma profili (n=100k, düzeltme sonrası, iki platform):** int/
+     str8/float/object hepsinde 100.000 farklı hash, max zincir 1.
+   - **Performans (n=100k, med ms):** int 22.7, float 36.6, object 35.0,
+     string-str8 **125.4** (Windows; Linux: 9.8/16.6/17.0/70.5). String
+     hash'i dominant maliyet — `strGetIntHashCode`'deki padding+unpack
+     zinciri. (README'ye "eşitlik ve hash" bölümü F.5'te yazılacak;
+     custom comparer ne zaman gerekli: eşitlik semantiği `===`'den
+     farklıysa, hash önbelleği gerektiren büyük setlerde vb.)
    Bağlantı: `HashCodeHelper`, `HashHelpers::Primes` tablosu.
-5. **Native array dictionary eklenmeli mi?** Karar sorusu.
-   - Artı (eklenirse): PHP native array = en hızlı lookup (C hash,
-     int/string anahtar), sıfır PHP-side overhead.
-   - Eksi: object/float anahtar tutamaz (mevcut Dictionary/HashTable tutar),
-     custom comparer YOK, `containsValue` yok, `toArray` KVP seması farklı.
-   - Olası tasarım: `FastDictionary`/`NativeDictionary` gibi `DictionaryInterface`
-     uygulayan, içi PHP array + int|string guard'ı olan sınıf; `addKeyValue`
-     anahtar tipine guard (5.10 kontravaryans kuralına dikkat: arayüz `mixed`).
-   - Karar vermeden ÖNCE: benchmark senaryosu 2'de (Dictionary/HashTable
-     ölçülürken) native array lookup'ı da ölç → karar veriye dayansın.
+5. **Native array dictionary eklenmeli mi?** — **KULLANICI KARARI BEKLİYOR.**
+   Veri (Konu 2, n=100k): native PHP array int/string insert/lookup/remove'da
+   Dictionary/HashTable'ın **12-35×** önünde (Windows göreli sıralama;
+   Linux'ta aynı sıra, oran ~11-25×). Önerilen seçenekler:
+   - (a) Ekleme: mevcut `Dictionary`/`HashTable`'a dokunulmaz; kullanıcı
+     int/string anahtar + performans istediğinde PHP array'i KULLANIR
+     (kütüphane gerekçesi zayıflar).
+   - (b) `FastDictionary`/`NativeDictionary` (DictionaryInterface, içi PHP
+     array, anahtar `int|string` guard'ı) ekle — LSP/contravariance dikkati
+     (5.10: arayüz `mixed`); üstünlük: object/float anahtar DESTEKLENMEZ,
+     comparer YOK, `containsValue` yok → API daralır (interface geniş ama
+     bazı metotlar unsupported).
+   - (c) Karar: ekle, ama README'de "int/string anahtarda native array /
+     Dictionary seçimi" performans bölümünde dürüstçe yaz (bu karar F.5'te
+     README'ye girer).
+   Karar vermeden ÖNCE ölçülmüş veriler yukarıda (Konu 2).
 
 ### F.5 — README + yayın (F.5c'den SONRA)
 1. README yok. İçerik: kurulum, `asEnumerable()` felsefesi, LINQ tablosu,
@@ -490,6 +579,18 @@ Kullanıcının belirlediği öncelikler; F.5 (README) BAŞLAMADAN önce ele al�
     yazilacaksa `rewind()` + `current()` (node objesi) + `next()` ile
     manuel gezinti gerekli. F.5a'da bu ihtiyac DOGDU AMA KULLANILMADI:
     dar `QueueInterface` (F.5a KARAR 1) remove metodu gerektirmez.
+40. **PHP array deger tipi (COW): sequential benchmark fazlari icin
+    `runPhase(&$coll, ...)` REFERANS zorunlu.** Kopya-olusturulmus dizi
+    sonraki faza TASILMAZ → native array workload'lari bos dizide
+    olcumlenir (in_array n=100k'da 1ms gibi IMKANSIZ deger bu tuzagin
+    kanitidir). Array closure'lari da `array &$a` parametreli olmalidir
+    (18 closure; `f5c_bench_ref_fix.php` ile callback-based toplu
+    duzeltme, dry-run + apply).
+41. **Docker'da PHP CLI `memory_limit` default 128M** — Dictionary/HashSet
+    n=100k ekleme `resize`/`array_fill` ile 128M'i asar (fatal:
+    "Allowed memory size ... exhausted" Dictionary.php:637). `docker run
+    ... php -d memory_limit=1G tools/benchmark.php`. Windows native PHP'de
+    memory_limit unlimited oldugu icin sorun orada gorunmez.
 
 ---
 
@@ -524,9 +625,13 @@ F.4'ün tamamı kapandı (F.4-1: silecek yok; F.4-2: OrDefault conditional;
 F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a kapandı (benchmark altyapısı
 + Queue yeniden mimarisi: SPL tabanlı tek `Queue`, array sürüm gitti). F.5b
 kapandı (HashTable non-generic/mixed + `\http\Exception` fatal düzeltmesi).
-**Sırada: F.5c — README öncesi 5 öncelikli konu** (versiyonlama, benchmark
-genişletme, BigO tablosu, hashcode analizi, native array dictionary kararı).
-Sonra F.5 (README + yayınlama). Kütüphane kod tarafında yeşil ve kararlı.
+**F.5c İLERLEME (2026-10-02):** Konu 2 (benchmark genişletme) VERİ TOPLANDI
+(Windows + Linux; 7 senaryo) + Konu 4 (HashCode) KAPANDI (kritik 31-bit maske
+bug'ı bulundu + düzeltildi, commit `452ce58`, `HashCollisionRegressionTest`
+eklendi; 495 test / 18327 assertion). **F.5c KALAN:** Konu 1 (versiyonlama
+kararı), Konu 3 (BigO tablosu — kod teyidi + README bölümü), Konu 5
+(native array dictionary kararı — kullanıcı). Sonra F.5 (README + yayınlama).
+Kütüphane kod tarafında yeşil ve kararlı.
 
 ---
 
@@ -597,3 +702,43 @@ fatal istisna düzeltmesi + regresyon testi). Üçlü kapı YEŞİL
 ### 9.3 Sıradaki oturum — F.5c öncelikli 5 konu (bkz. §4 F.5c)
 1. Versiyonlama, 2. Benchmark genişletme, 3. BigO tablosu,
 4. HashCode analizi, 5. Native array dictionary kararı. Sonra F.5 (README).
+
+---
+
+## 10. Oturum kapanış notu — 2026-10-02 (F.5c: Konu 2 + Konu 4)
+
+### 10.1 Bu oturumda ne yapıldı
+1. **Konu 4 ön-çalışmasında KRİTİK BUG bulundu:** `DefaultEqualityComparer::
+   getHashCodeObject` 31-bit maske kırpıyordu → 8-16 kr string/float anahtar
+   setleri TEK hash'e düşüyordu (Dictionary 10k "user%04d" ekleme = 34 sn).
+   Kullanıcı onayıyla düzeltildi: `& $this->hashMask` (63-bit) + `Lookup::
+   internalGetHashCode` 63-bit. `HashCollisionRegressionTest` (4 test)
+   eklendi. Commit `452ce58`.
+2. **Konu 2 (benchmark genişletme) TAMAMLANDI:** `tools/benchmark.php`
+   queue+stack'ten 7 senaryoya genişletildi (queue, stack, dict, set, list,
+   contains, hash) + iki mod (sequential/independent) + phase `runs`
+   callable'ı. Windows + Linux (Docker) çift platformda tam ölçüm alındı
+   (n=100k; list n=5k; 7 tur + 1 warmup; medyan). Sonuçlar §4 F.5c.2'de.
+3. **Benchmark yazımında iki kod tuzağı bulundu + düzeltildi:**
+   (a) `runPhase($coll,...)` değer-olarak alıyordu → PHP array (COW)
+   workload'larında build sonucu taşınmadı (native array'ler BOS dizide
+   ölçülüyordu; in_array n=100k'da 1ms gelmesi ele verdi). Düzeltme:
+   `runPhase(&$coll,...)` + 18 array closure `array &$a` parametreli.
+   (b) Docker: PHP CLI default `memory_limit=128M` → dict/set n=100k
+   `Dictionary::resize`'de memory exhausted. Düzeltme: `-d memory_limit=1G`
+   (benchmark.php başlık dokümantasyonuna da yazıldı).
+4. Üçlü kapı YEŞİL (analyse 0, flow 22/22, phpunit 495/18327) + commit.
+
+### 10.2 Bu oturumun commit'leri (main)
+- `452ce58` F.5c konu4: hash maske düzeltmesi 31-bit → 63-bit
+  + HashCollisionRegressionTest.
+- (bu commit) F.5c konu2: benchmark genişletme (7 senaryo, sequential/
+  independent mod, runPhase referans düzeltmesi) + REFACTOR-PLAN güncelleme
+  (Konu 2/4 kapanış notları, sonuç tabloları, hata defteri 40-41).
+
+### 10.3 Sıradaki — F.5c kalan
+- Konu 1: Versiyonlama (1.0.0 mu 0.x mi; semver + tag politikası) — karar.
+- Konu 3: BigO tablosu (kod teyidiyle tam matris + README "Performance"
+  bölümü taslağı).
+- Konu 5: Native array dictionary kararı (kullanıcı; veri §4 F.5c.5'te).
+- Sonra F.5 (README + yayınlama).

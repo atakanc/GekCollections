@@ -5,34 +5,67 @@ declare(strict_types=1);
 /**
  * Hedef: PHP 8.2
  *
- * GekCollections kalici benchmark suite (queue + stack senaryolari).
+ * GekCollections kalici benchmark suite.
+ *
+ * SENARYOLAR (--scenario):
+ *   queue     — Queue (SPL) vs Spl\Queue wrapper: enqueue/dequeue
+ *   stack     — Stack (array) vs Spl\Stack wrapper: push/pop
+ *   dict      — Dictionary vs HashTable vs PHP native array:
+ *               insert / lookup / remove (int ve string anahtar)
+ *   set       — HashSet vs PHP native array (set): add / contains / remove
+ *   list      — ArrayList vs native array vs LinkedList:
+ *               append / insertHead / contains / removeFirst (n=5000 varsayilan)
+ *   contains  — containsValue O(n) vs HashSet contains O(1) vs ArrayList
+ *               contains (indexOf) vs comparer'li containsItem vs in_array
+ *   hash      — HashCode/EqualityComparer hash uretimi: int/string/float/object
+ *               (konu 4: hash uretimi performansi + carpisma profili)
+ *   all       — hepsi
  *
  * KULLANIM (native, WSL disinda):
  *   php tools/benchmark.php
- *   php tools/benchmark.php --scenario=queue --n=100000 --iterations=7
+ *   php tools/benchmark.php --scenario=dict
+ *   php tools/benchmark.php --scenario=dict --n=100000 --iterations=7
+ *   php tools/benchmark.php --scenario=list --n=5000
  *   php tools/benchmark.php --report     (bench/ dizinine rapor dosyasi yazar)
  *
  * KULLANIM (docker / linux, ayni PHP patch surumu):
  *   docker build -t gek-bench .
- *   docker run --rm -v "C:\works\Projeler\GekCollections:/app:ro" gek-bench php tools/benchmark.php
+ *   docker run --rm -v "C:\works\Projeler\GekCollections:/app:ro" gek-bench php -d memory_limit=1G tools/benchmark.php
+ *   (Not: `-d memory_limit=1G` zorunlu — PHP CLI default 128M, dict/set
+ *    n=100k senaryolari 128M'i asar; kanit 2026-10-02, Docker run.)
  *
  * METODOLOJI (karar kurallari):
  *  - 1 warmup turu ATILIR (siniflar yuklenir, islemci/os cache'leri isi girir); olculmez.
- *  - N olculen tur; her tur = push(n) + pop(n) tam sikli. Medyan raporlanir
- *    (min-max araligiyla); tek tur guzelligi/uzunlugu karar verdirmez.
- *  - Olculen is SAFCALISMA-ZAMANI operasyonu; sinif yukleme maliyeti warmup'ta kalir
- *    (opcli ne olursa olsun bu dogrudur; header'da yine de raporlanir).
+ *  - N olculen tur; MEDYAN raporlanir (min-max araligiyla); tek tur karar verdirmez.
+ *  - Olculen is SAFCALISMA-ZAMANI operasyonu; sinif yukleme maliyeti warmup'ta kalir.
  *  - MUTLAK rakamlar platformlar arasi karsilastirilMAZ (Windows/WSL2/VM/bare-metal
  *    farkli). Karar: ayni platformda, ayni raporda Goreli SIRAlara bakiilir.
- *  - peek her 1024 pop'ta bir olculur (O(1) konfor metodu; karar push/pop tarafindan
- *    verilir, peek gurusuna katkisi yok denecek kadar az).
- *  - anti-DCE: pop sonuclar $sink'e toplanir ve en sonda yazilir; donguler silinemez.
+ *  - anti-DCE: olculen dongulerin int/bool sonuclari $sink'e toplanir ve en sonda
+ *    yazilir; donguler DCE ile silinemez.
+ *  - peek gibi O(1) konfor metotlari her 1024 pop'ta bir olculur (gürültüye katkisi
+ *    yok denecek kadar az; karar push/pop tarafindan verilir).
+ *  - Iki islem modu:
+ *      sequential  — bir turda koleksiyon bir kez olusturulur, fazlar sirayla
+ *                    calisir (fill -> probe -> delete; dict/set/queue/stack).
+ *      independent — her faz kendi taze koleksiyonuyla olculur (fazlar arasinda
+ *                    bagimlilik yok; simdilik yalnizca hash senaryosu).
+ *  - Senaryo bazli n varsayilari: queue/stack/dict/set/contains/hash = 100000,
+ *    list = 5000 (insertHead/contains O(n^2) toplam is; n buyuk olursa dakika
+ *    alir). --n verilirse TUM secili senaryolar icin override.
  */
 
+use Gek\Collections\ArrayList;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Dictionary;
+use Gek\Collections\EqualityComparer;
+use Gek\Collections\HashSet;
+use Gek\Collections\HashTable;
+use Gek\Collections\LinkedList;
 use Gek\Collections\Queue;
 use Gek\Collections\Stack;
 use Gek\Collections\Spl\Queue as SplQueueWrapper;
 use Gek\Collections\Spl\Stack as SplStackWrapper;
+use Gek\Collections\Utils\HashCodeHelper;
 
 $root = dirname(__DIR__);
 
@@ -57,121 +90,599 @@ if (is_file($root . '/vendor/autoload.php')) {
 
 $opts = getopt('', ['scenario::', 'n::', 'iterations::', 'report']);
 $scenarioArg = (string) ($opts['scenario'] ?? 'all');
-$n = (int) ($opts['n'] ?? 100000);
+$nOverride = isset($opts['n']) ? (int) $opts['n'] : 0;
 $iterations = (int) ($opts['iterations'] ?? 7);
 $wantReport = array_key_exists('report', $opts);
 
-if ($n < 1000 || $iterations < 3) {
-    fwrite(STDERR, "Kullanim: n>=1000, iterations>=3 (tek tur karar verdirmez).\n");
+if ($iterations < 3) {
+    fwrite(STDERR, "Kullanim: iterations>=3 (tek tur karar verdirmez).\n");
     exit(2);
 }
 
 #endregion args
 
-#region workload tablosu
+#region veri hazirlama (her senaryo icin, once)
 
 /**
+ * @return list<int>
+ */
+function buildIntKeys(int $n): array
+{
+    return range(0, $n - 1);
+}
+
+/**
+ * @return list<string>
+ */
+function buildStr8Keys(int $n): array
+{
+    $r = [];
+    for ($i = 0; $i < $n; $i++) {
+        $r[] = sprintf('user%04d', $i);
+    }
+    return $r;
+}
+
+/**
+ * @return list<float>
+ */
+function buildFloatKeys(int $n): array
+{
+    $r = [];
+    for ($i = 0; $i < $n; $i++) {
+        $r[] = $i * 0.5;
+    }
+    return $r;
+}
+
+/**
+ * @return list<stdClass>
+ */
+function buildObjectKeys(int $n): array
+{
+    $r = [];
+    for ($i = 0; $i < $n; $i++) {
+        $o = new stdClass();
+        $o->id = $i;
+        $r[] = $o;
+    }
+    return $r;
+}
+
+#endregion veri hazirlama
+
+#region senaryo tanimlari
+
+/**
+ * @psalm-type Phase = array{
+ *     name: string,
+ *     step: callable(object|array|null&, int): mixed,
+ *     runs: callable(int): int,  // bu fazin adim sayisi (n'e bagli olabilir)
+ * }
  * @psalm-type Workload = array{
  *     name: string,
- *     make: callable(): object,
- *     push: callable(object, int): void,
- *     pop:  callable(object): mixed,
- *     peek: callable(object): mixed,
+ *     mode: string,           // 'sequential' | 'independent'
+ *     make: callable(): mixed,
+ *     phases: list<Phase>,
  * }
- * @var array<string, list<array{name: string, make: callable, push: callable, pop: callable, peek: callable}>> $workloads
  */
-$workloads = [
+$scenarios = [
     'queue' => [
-        [
-            'name' => 'Queue (SPL tabanli, resmi)',
-            'make' => static fn(): object => new Queue(),
-            'push' => static function (object $q, int $i): void {
-                /** @var Queue $q */
-                $q->enqueue($i);
-            },
-            'pop' => static fn(object $q): mixed => $q->dequeue(),
-            'peek' => static fn(object $q): mixed => $q->peek(),
-        ],
-        [
-            'name' => 'Spl\Queue (ince wrapper)',
-            'make' => static fn(): object => new SplQueueWrapper(),
-            'push' => static function (object $q, int $i): void {
-                /** @var SplQueueWrapper $q */
-                $q->push($i);
-            },
-            'pop' => static fn(object $q): mixed => $q->dequeue(),
-            'peek' => static fn(object $q): mixed => $q->top(),
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [
+            [
+                'name' => 'Queue (SPL tabanli, resmi)',
+                'mode' => 'sequential',
+                'make' => static fn(): object => new Queue(),
+                'phases' => [
+                    ['name' => 'enqueue', 'runs' => fn(int $n): int => $n, 'step' => static function (object $q, int $i): void {
+                        /** @var Queue $q */
+                        $q->enqueue($i);
+                    }],
+                    ['name' => 'dequeue', 'runs' => fn(int $n): int => $n, 'step' => static function (object $q, int $i): mixed {
+                        /** @var Queue $q */
+                        if (($i & 1023) === 0) {
+                            $q->peek();
+                        }
+                        return $q->dequeue();
+                    }],
+                ],
+            ],
+            [
+                'name' => 'Spl\Queue (ince wrapper)',
+                'mode' => 'sequential',
+                'make' => static fn(): object => new SplQueueWrapper(),
+                'phases' => [
+                    ['name' => 'push', 'runs' => fn(int $n): int => $n, 'step' => static function (object $q, int $i): void {
+                        /** @var SplQueueWrapper $q */
+                        $q->push($i);
+                    }],
+                    ['name' => 'pop', 'runs' => fn(int $n): int => $n, 'step' => static function (object $q, int $i): mixed {
+                        /** @var SplQueueWrapper $q */
+                        if (($i & 1023) === 0) {
+                            $q->top();
+                        }
+                        return $q->dequeue();
+                    }],
+                ],
+            ],
         ],
     ],
     'stack' => [
-        [
-            'name' => 'Stack (array tabanli)',
-            'make' => static fn(): object => new Stack(),
-            'push' => static function (object $q, int $i): void {
-                /** @var Stack $q */
-                $q->push($i);
-            },
-            'pop' => static fn(object $q): mixed => $q->pop(),
-            'peek' => static fn(object $q): mixed => $q->peek(),
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [
+            [
+                'name' => 'Stack (array tabanli)',
+                'mode' => 'sequential',
+                'make' => static fn(): object => new Stack(),
+                'phases' => [
+                    ['name' => 'push', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): void {
+                        /** @var Stack $s */
+                        $s->push($i);
+                    }],
+                    ['name' => 'pop', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): mixed {
+                        /** @var Stack $s */
+                        if (($i & 1023) === 0) {
+                            $s->peek();
+                        }
+                        return $s->pop();
+                    }],
+                ],
+            ],
+            [
+                'name' => 'Spl\Stack (ince wrapper)',
+                'mode' => 'sequential',
+                'make' => static fn(): object => new SplStackWrapper(),
+                'phases' => [
+                    ['name' => 'push', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): void {
+                        /** @var SplStackWrapper $s */
+                        $s->push($i);
+                    }],
+                    ['name' => 'pop', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): mixed {
+                        /** @var SplStackWrapper $s */
+                        if (($i & 1023) === 0) {
+                            $s->top();
+                        }
+                        return $s->pop();
+                    }],
+                ],
+            ],
         ],
-        [
-            'name' => 'Spl\Stack (ince wrapper)',
-            'make' => static fn(): object => new SplStackWrapper(),
-            'push' => static function (object $q, int $i): void {
-                /** @var SplStackWrapper $q */
-                $q->push($i);
-            },
-            'pop' => static fn(object $q): mixed => $q->pop(),
-            'peek' => static fn(object $q): mixed => $q->top(),
+    ],
+    'dict' => [
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+    'set' => [
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+    'list' => [
+        'defaultN' => 5000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+    'contains' => [
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+    'hash' => [
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+];
+
+// dict / set / list / contains / hash worklolarini veri bagimli olarak kur.
+// (Veri boyutu senaryo n'ine bagli oldugu icin tablo burada dinamik kurulur.)
+
+$scenarios['dict']['workloads'] = [
+    [
+        'name' => 'Dictionary<int> (chaining)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new Dictionary(),
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): void {
+                /** @var Dictionary $d */
+                $d->addKeyValue($dictIntKeys[$i], $i);
+            }],
+            ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
+                /** @var Dictionary $d */
+                return $d->containsKey($dictIntKeys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
+                /** @var Dictionary $d */
+                return $d->removeByKey($dictIntKeys[$i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'HashTable<int> (open addr)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new HashTable(),
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): void {
+                /** @var HashTable $d */
+                $d->addKeyValue($dictIntKeys[$i], $i);
+            }],
+            ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
+                /** @var HashTable $d */
+                return $d->containsKey($dictIntKeys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
+                /** @var HashTable $d */
+                return $d->removeByKey($dictIntKeys[$i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<int>',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictIntKeys): void {
+                $a[$dictIntKeys[$i]] = $i;
+            }],
+            ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictIntKeys): int {
+                return isset($a[$dictIntKeys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictIntKeys): int {
+                unset($a[$dictIntKeys[$i]]);
+                return 1;
+            }],
+        ],
+    ],
+    [
+        'name' => 'Dictionary<string> (str8 user%04d)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new Dictionary(),
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictStr8Keys): void {
+                /** @var Dictionary $d */
+                $d->addKeyValue($dictStr8Keys[$i], $i);
+            }],
+            ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictStr8Keys): int {
+                /** @var Dictionary $d */
+                return $d->containsKey($dictStr8Keys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictStr8Keys): int {
+                /** @var Dictionary $d */
+                return $d->removeByKey($dictStr8Keys[$i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<string> (str8)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictStr8Keys): void {
+                $a[$dictStr8Keys[$i]] = $i;
+            }],
+            ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictStr8Keys): int {
+                return isset($a[$dictStr8Keys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictStr8Keys): int {
+                unset($a[$dictStr8Keys[$i]]);
+                return 1;
+            }],
         ],
     ],
 ];
 
+$scenarios['set']['workloads'] = [
+    [
+        'name' => 'HashSet<int> (chaining)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new HashSet(),
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setIntKeys): void {
+                /** @var HashSet $s */
+                $s->add($setIntKeys[$i]);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setIntKeys): int {
+                /** @var HashSet $s */
+                return $s->contains($setIntKeys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setIntKeys): int {
+                /** @var HashSet $s */
+                return $s->remove($setIntKeys[$i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<int> (set)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setIntKeys): void {
+                $a[$setIntKeys[$i]] = true;
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setIntKeys): int {
+                return isset($a[$setIntKeys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setIntKeys): int {
+                unset($a[$setIntKeys[$i]]);
+                return 1;
+            }],
+        ],
+    ],
+    [
+        'name' => 'HashSet<string> (str8 user%04d)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new HashSet(),
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setStr8Keys): void {
+                /** @var HashSet $s */
+                $s->add($setStr8Keys[$i]);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setStr8Keys): int {
+                /** @var HashSet $s */
+                return $s->contains($setStr8Keys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setStr8Keys): int {
+                /** @var HashSet $s */
+                return $s->remove($setStr8Keys[$i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<string> (set)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setStr8Keys): void {
+                $a[$setStr8Keys[$i]] = true;
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setStr8Keys): int {
+                return isset($a[$setStr8Keys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setStr8Keys): int {
+                unset($a[$setStr8Keys[$i]]);
+                return 1;
+            }],
+        ],
+    ],
+];
+
+// list: SEQUENTIAL mod — build(n) ile dolu liste; ardindan insertHead/contains/
+// removeHead fazlari TAM LISTE uzerinde olculur (independent modda liste her
+// turda bos olacagi icin O(n) fazlari O(1) olarak olcumlenirdi — yanlis olurdu).
+$scenarios['list']['workloads'] = [
+    [
+        'name' => 'ArrayList<int>',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new ArrayList(),
+        'phases' => [
+            ['name' => 'build: add(n)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
+                /** @var ArrayList $l */
+                $l->add($i);
+            }],
+            ['name' => 'insertHead O(n): insert(0)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
+                /** @var ArrayList $l */
+                $l->insert(0, $i);
+            }],
+            ['name' => 'contains O(n): containsItem', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): int {
+                /** @var ArrayList $l */
+                return $l->containsItem($i) ? 1 : 0;
+            }],
+            ['name' => 'removeHead O(n): removeAt(0)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
+                /** @var ArrayList $l */
+                $l->removeAt(0);
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<int>',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'build: append(n)', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i): void {
+                $a[] = $i;
+            }],
+            ['name' => 'insertHead O(n): array_unshift', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i): void {
+                array_unshift($a, $i);
+            }],
+            ['name' => 'contains O(n): in_array (strict)', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i): int {
+                return in_array($i, $a, true) ? 1 : 0;
+            }],
+            ['name' => 'removeHead O(n): array_splice(0,1)', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i): void {
+                array_splice($a, 0, 1);
+            }],
+        ],
+    ],
+    [
+        'name' => 'LinkedList<int>',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new LinkedList(),
+        'phases' => [
+            ['name' => 'build: addLast(n)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
+                /** @var LinkedList $l */
+                $l->addLast($i);
+            }],
+            ['name' => 'insertHead O(1): addFirst', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
+                /** @var LinkedList $l */
+                $l->addFirst($i);
+            }],
+            ['name' => 'contains O(n): find', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): int {
+                /** @var LinkedList $l */
+                return $l->contains($i) ? 1 : 0;
+            }],
+            ['name' => 'removeHead O(1): removeFirst', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
+                /** @var LinkedList $l */
+                $l->removeFirst();
+            }],
+        ],
+    ],
+];
+
+// contains senaryosu: SEQUENTIAL mod. Faz 1 "build" = n eleman doldur
+// (bilgi amaclI, karara girmez). Faz 2 "scan" = K adet TAM-SKAN tarama;
+// sorgulanacak anahtar her zaman listenin SONUNDAN (en kotu hal: tarama
+// neredeyse tam uzunlukta). O(1) hash vs O(n) linear farki net gorunur.
+$CONTAIN_SCAN_K = 10;
+
+$scenarios['contains']['workloads'] = [
+    [
+        'name' => 'Dictionary containsValue (O(n) tarama)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new Dictionary(),
+        'phases' => [
+            ['name' => 'build (addKeyValue n)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$contIntKeys): void {
+                /** @var Dictionary $d */
+                $d->addKeyValue($contIntKeys[$i], $contIntKeys[$i]);
+            }],
+            ['name' => 'scan: containsValue (O(n), K=10 tarama)', 'runs' => fn(int $n): int => $CONTAIN_SCAN_K, 'step' => static function (object $d, int $i) use (&$contIntKeys, $CONTAIN_SCAN_K): int {
+                // runs=K oldugu icin $i = 0..K-1; son eklenen K anahtardan
+                // biri sorgulanir (en kotu hal: tarama neredeyse tam uzunlukta).
+                /** @var Dictionary $d */
+                return $d->containsValue($contIntKeys[count($contIntKeys) - $CONTAIN_SCAN_K + $i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'HashSet contains (O(1) hash)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new HashSet(),
+        'phases' => [
+            ['name' => 'build (add n)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$contIntKeys): void {
+                /** @var HashSet $s */
+                $s->add($contIntKeys[$i]);
+            }],
+            ['name' => 'scan: contains (O(1), K=10 tarama)', 'runs' => fn(int $n): int => $CONTAIN_SCAN_K, 'step' => static function (object $s, int $i) use (&$contIntKeys, $CONTAIN_SCAN_K): int {
+                // runs=K oldugu icin $i = 0..K-1; son eklenen K anahtardan
+                // biri sorgulanir.
+                /** @var HashSet $s */
+                return $s->contains($contIntKeys[count($contIntKeys) - $CONTAIN_SCAN_K + $i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'ArrayList contains (indexOf, O(n))',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new ArrayList(),
+        'phases' => [
+            ['name' => 'build (add n)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i) use (&$contIntKeys): void {
+                /** @var ArrayList $l */
+                $l->add($contIntKeys[$i]);
+            }],
+            ['name' => 'scan: containsItem (O(n), K=10 tarama)', 'runs' => fn(int $n): int => $CONTAIN_SCAN_K, 'step' => static function (object $l, int $i) use (&$contIntKeys, $CONTAIN_SCAN_K): int {
+                // runs=K oldugu icin $i = 0..K-1; son eklenen K anahtardan
+                // biri sorgulanir.
+                /** @var ArrayList $l */
+                return $l->containsItem($contIntKeys[count($contIntKeys) - $CONTAIN_SCAN_K + $i]) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'ArrayList containsItem (comparer: case-insens. str, O(n))',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new ArrayList(),
+        'phases' => [
+            ['name' => 'build (str8 "User%04d")', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i) use (&$contStr8Keys): void {
+                /** @var ArrayList $l */
+                $l->add('U' . substr($contStr8Keys[$i], 1));
+            }],
+            ['name' => 'scan: containsItem (comparer, O(n), K=10)', 'runs' => fn(int $n): int => $CONTAIN_SCAN_K, 'step' => static function (object $l, int $i) use (&$contStr8Keys, &$contCiComparer, $CONTAIN_SCAN_K): int {
+                // runs=K oldugu icin $i = 0..K-1; kucuk harfli sorgu, buyuk
+                // "User..." kayit -> tam tarama (case-insensitive comparer).
+                /** @var ArrayList $l */
+                return $l->containsItem($contStr8Keys[count($contStr8Keys) - $CONTAIN_SCAN_K + $i], $contCiComparer) ? 1 : 0;
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native in_array (strict, O(n))',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'build (append n)', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$contIntKeys): void {
+                $a[] = $contIntKeys[$i];
+            }],
+            ['name' => 'scan: in_array (O(n), K=10 tarama)', 'runs' => fn(int $n): int => $CONTAIN_SCAN_K, 'step' => static function (array &$a, int $i) use (&$contIntKeys, $CONTAIN_SCAN_K): int {
+                // runs=K oldugu icin $i = 0..K-1; son eklenen K anahtardan
+                // biri sorgulanir.
+                return in_array($contIntKeys[count($contIntKeys) - $CONTAIN_SCAN_K + $i], $a, true) ? 1 : 0;
+            }],
+        ],
+    ],
+];
+
+$scenarios['hash']['workloads'] = [
+    [
+        'name' => 'hash int (getHashCodeObject)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'hash n int', 'runs' => fn(int $n): int => $n, 'step' => static function ($c, int $i) use (&$hashIntKeys, &$hashEc): int {
+                $h = $hashEc->getHashCodeObject($hashIntKeys[$i]);
+                return $h >= 0 ? 1 : -1;
+            }],
+        ],
+    ],
+    [
+        'name' => 'hash string str8 (getHashCodeObject)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'hash n str8', 'runs' => fn(int $n): int => $n, 'step' => static function ($c, int $i) use (&$hashStr8Keys, &$hashEc): int {
+                $h = $hashEc->getHashCodeObject($hashStr8Keys[$i]);
+                return $h >= 0 ? 1 : -1;
+            }],
+        ],
+    ],
+    [
+        'name' => 'hash float (getHashCodeObject)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'hash n float', 'runs' => fn(int $n): int => $n, 'step' => static function ($c, int $i) use (&$hashFloatKeys, &$hashEc): int {
+                $h = $hashEc->getHashCodeObject($hashFloatKeys[$i]);
+                return $h >= 0 ? 1 : -1;
+            }],
+        ],
+    ],
+    [
+        'name' => 'hash object (getHashCodeObject)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'hash n object', 'runs' => fn(int $n): int => $n, 'step' => static function ($c, int $i) use (&$hashObjectKeys, &$hashEc): int {
+                $h = $hashEc->getHashCodeObject($hashObjectKeys[$i]);
+                return $h >= 0 ? 1 : -1;
+            }],
+        ],
+    ],
+    [
+        'name' => 'hash string str8 (ham HashCodeHelper, typeHash dahil)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'hash n str8 (raw helper)', 'runs' => fn(int $n): int => $n, 'step' => static function ($c, int $i) use (&$hashStr8Keys): int {
+                $h = HashCodeHelper::getIntHashCode($hashStr8Keys[$i], true);
+                return $h >= 0 ? 1 : -1;
+            }],
+        ],
+    ],
+];
+
+// Senaryo filtresi.
 if ($scenarioArg !== 'all') {
-    if (!isset($workloads[$scenarioArg])) {
-        fwrite(STDERR, 'Bilinmeyen senaryo: ' . $scenarioArg . ' (secenekler: ' . implode(', ', array_keys($workloads)) . ", all)\n");
+    if (!isset($scenarios[$scenarioArg])) {
+        fwrite(STDERR, 'Bilinmeyen senaryo: ' . $scenarioArg . ' (secenekler: ' . implode(', ', array_keys($scenarios)) . ", all)\n");
         exit(2);
     }
-    $workloads = array($scenarioArg => $workloads[$scenarioArg]);
+    $scenarios = array($scenarioArg => $scenarios[$scenarioArg]);
 }
 
-#endregion workload tablosu
+#endregion senaryo tanimlari
 
 #region olcum
-
-$opcacheState = (int) ini_get('opcache.enable_cli') === 1 ? 'acik' : 'kapali';
-
-ob_start();
-
-echo "== GekCollections benchmark ==\n";
-echo 'PHP        : ' . PHP_VERSION . "\n";
-echo 'OS         : ' . PHP_OS . "\n";
-echo 'opcache_cli: ' . $opcacheState . " (siniflar warmup'ta yuklenir; olculen is saf runtime)\n";
-echo "Kural      : MUTLAK rakamlar platformlar arasi karsilastirilMAZ; karar ayni platformdaki goreli siraya goredir.\n";
-echo "Sikil      : push(n) + pop(n) tam dongu; peek her 1024 pop'ta bir.\n\n";
-
-/**
- * Tek olculen tur: n push + n pop (peek her 1024 pop'ta bir).
- *
- * @return array{0: float, 1: float} [push ms, pop ms]
- */
-function runCycle(object $q, callable $push, callable $pop, callable $peek, int $n, int &$sink): array
-{
-    $t0 = hrtime(true);
-    for ($i = 0; $i < $n; $i++) {
-        $push($q, $i);
-    }
-    $t1 = hrtime(true);
-    for ($i = 0; $i < $n; $i++) {
-        $sink += (int) $pop($q);
-        if (($i & 1023) === 0) {
-            $sink += (int) $peek($q);
-        }
-    }
-    $t2 = hrtime(true);
-
-    return [($t1 - $t0) / 1e6, ($t2 - $t1) / 1e6];
-}
 
 /**
  * @param array<int, float> $xs
@@ -190,25 +701,150 @@ function fmt(array $xs): string
     return sprintf('med %9.3f ms  [%9.3f - %9.3f]', median($xs), min($xs), max($xs));
 }
 
+/**
+ * Tek faz olculumu: step'i $runs kez calistirir.
+ *
+ * @param object|array|null $coll
+ */
+function runPhase(&$coll, callable $step, int $runs, int &$sink): float
+{
+    $t0 = hrtime(true);
+    for ($i = 0; $i < $runs; $i++) {
+        $r = $step($coll, $i);
+        if (is_int($r)) {
+            $sink += $r;
+        } elseif (is_bool($r)) {
+            $sink += (int) $r;
+        }
+    }
+    return (hrtime(true) - $t0) / 1e6;
+}
+
+$opcacheState = (int) ini_get('opcache.enable_cli') === 1 ? 'acik' : 'kapali';
+
+ob_start();
+
+echo "== GekCollections benchmark ==\n";
+echo 'PHP        : ' . PHP_VERSION . "\n";
+echo 'OS         : ' . PHP_OS . "\n";
+echo 'opcache_cli: ' . $opcacheState . " (siniflar warmup'ta yuklenir; olculen is saf runtime)\n";
+echo "Kural      : MUTLAK rakamlar platformlar arasi karsilastirilMAZ; karar ayni platformdaki goreli siraya goredir.\n";
+echo "Modlar     : sequential (bir turda fazlar sirayla) | independent (her faz taze koleksiyon).\n\n";
+
 $sink = 0;
+$ciComparer = new class implements EqualityComparerInterface
+{
+    public function equalsObjects(mixed $x, mixed $y): bool
+    {
+        return is_string($x) && is_string($y) && strcasecmp($x, $y) === 0;
+    }
 
-foreach ($workloads as $scenario => $entries) {
+    public function getHashCodeObject(mixed $obj): int
+    {
+        // ArrayList containsItem(comparer) yolu hash kullanmaz; bu sadece
+        // arayuz doldurmacasi.
+        return is_string($obj) ? crc32(mb_strtolower($obj)) : 0;
+    }
+
+    public function equals(mixed $other): bool
+    {
+        return $other instanceof self;
+    }
+
+    public function __invoke(mixed $x, mixed $y): bool
+    {
+        return $this->equalsObjects($x, $y);
+    }
+
+    public function getHashCode(): int
+    {
+        return 0;
+    }
+};
+
+foreach ($scenarios as $scenario => $def) {
+    $n = $nOverride > 0 ? $nOverride : (int) $def['defaultN'];
+
+    // Senaryo verileri (once, olculu disinda).
+    if ($scenario === 'dict') {
+        $dictIntKeys = buildIntKeys($n);
+        $dictStr8Keys = buildStr8Keys($n);
+    } elseif ($scenario === 'set') {
+        $setIntKeys = buildIntKeys($n);
+        $setStr8Keys = buildStr8Keys($n);
+    } elseif ($scenario === 'list') {
+        // list verileri step icinde $i'den uretilir (ayri dizi gerekmez).
+    } elseif ($scenario === 'contains') {
+        $contIntKeys = buildIntKeys($n);
+        $contStr8Keys = buildStr8Keys($n);
+        $contCiComparer = $ciComparer;
+    } elseif ($scenario === 'hash') {
+        $hashIntKeys = buildIntKeys($n);
+        $hashStr8Keys = buildStr8Keys($n);
+        $hashFloatKeys = buildFloatKeys($n);
+        $hashObjectKeys = buildObjectKeys($n);
+        $hashEc = EqualityComparer::Default();
+    }
+
     echo '=== senaryo: ' . $scenario . ' | n=' . $n . ' | iterations=' . $iterations . ' | warmup=1 ===' . "\n";
-    foreach ($entries as $w) {
-        // Warmup: bir tam tur atilir, siniflar yuklenir, olculmez.
-        $warm = ($w['make'])();
-        runCycle($warm, $w['push'], $w['pop'], $w['peek'], $n, $sink);
 
-        $pushMs = [];
-        $popMs = [];
-        for ($it = 0; $it < $iterations; $it++) {
-            $q = ($w['make'])();
-            [$pe, $pd] = runCycle($q, $w['push'], $w['pop'], $w['peek'], $n, $sink);
-            $pushMs[] = $pe;
-            $popMs[] = $pd;
+    foreach ($def['workloads'] as $w) {
+        $phaseNames = array_map(static fn(array $p): string => $p['name'], $w['phases']);
+        /** @var array<string, list<float>> $phaseMs */
+        $phaseMs = array_fill_keys($phaseNames, []);
+
+        if ($w['mode'] === 'sequential') {
+            // Warmup: bir tam tur atilir (siniflar yuklenir, olculmez).
+            $warm = ($w['make'])();
+            foreach ($w['phases'] as $p) {
+                runPhase($warm, $p['step'], (int) $p['runs']($n), $sink);
+            }
+            for ($it = 0; $it < $iterations; $it++) {
+                $coll = ($w['make'])();
+                foreach ($w['phases'] as $p) {
+                    $phaseMs[$p['name']][] = runPhase($coll, $p['step'], (int) $p['runs']($n), $sink);
+                }
+            }
+        } else {
+            // independent: her faz kendi taze koleksiyonuyla.
+            foreach ($w['phases'] as $p) {
+                $warm = ($w['make'])();
+                runPhase($warm, $p['step'], (int) $p['runs']($n), $sink);
+                for ($it = 0; $it < $iterations; $it++) {
+                    $coll = ($w['make'])();
+                    $phaseMs[$p['name']][] = runPhase($coll, $p['step'], (int) $p['runs']($n), $sink);
+                }
+            }
         }
 
-        printf("  %-28s | push %s | pop  %s\n", $w['name'], fmt($pushMs), fmt($popMs));
+        printf("  %s\n", $w['name']);
+        foreach ($phaseNames as $pn) {
+            printf("    %-34s %s\n", $pn . ':', fmt($phaseMs[$pn]));
+        }
+    }
+
+    // hash senaryosu: carpisma profili (olculu disinda, tek sefer).
+    if ($scenario === 'hash') {
+        $profiles = [
+            'int' => $hashIntKeys,
+            'string str8' => $hashStr8Keys,
+            'float' => $hashFloatKeys,
+            'object' => $hashObjectKeys,
+        ];
+        echo '  Carpisma profili (N=' . $n . ', DefaultEqualityComparer 63-bit maske):' . "\n";
+        foreach ($profiles as $label => $keys) {
+            $seen = [];
+            $maxChain = 0;
+            foreach ($keys as $k) {
+                $h = $hashEc->getHashCodeObject($k);
+                $seen[$h] = ($seen[$h] ?? 0) + 1;
+                if ($seen[$h] > $maxChain) {
+                    $maxChain = $seen[$h];
+                }
+            }
+            printf("    %-14s farkli hash: %-8d max zincir: %d\n", $label . ':', count($seen), $maxChain);
+        }
+        echo "\n";
     }
     echo "\n";
 }
