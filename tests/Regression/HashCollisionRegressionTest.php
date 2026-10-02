@@ -107,4 +107,49 @@ class HashCollisionRegressionTest extends TestCase
             $this->assertSame($i, $dict[$key], "lookup yanlis deger: {$key}");
         }
     }
+
+    /**
+     * F.5c (2026-10-02) — string hash avalanche muhafizi.
+     *
+     * Eski `strGetIntHashCode` (8-byte pad + `unpack("q*")` XOR) <=8 kr
+     * string'lerde HAM byte deseni donduruyordu (karistirma yok):
+     * 1 karakter degisikliginde ortalama 3.4 bit degisim. Yeni crc32-cifti
+     * ~30.8 (ideal 63-bit ~31.5). Bu test "ham byte" davranisine geri
+     * dorusu yakalamali: 100 ornek ortalama bit degisimi > 10 olmalI.
+     * (Esik kasitli gevsek: guncel algoritmada ~30; ham-byte'da ~3.)
+     */
+    public function testStringHashAvalancheIsHealthy(): void
+    {
+        $ec = EqualityComparer::Default();
+        mt_srand(1234); // deterministik ornekler (flakiness yok)
+        $total = 0;
+        $samples = 100;
+        for ($s = 0; $s < $samples; $s++) {
+            $a = 'key-' . mt_rand(100000, 999999) . '-suffix-constant-tail-padding';
+            $pos = mt_rand(0, strlen($a) - 1);
+            $b = substr($a, 0, $pos) . ((ord($a[$pos]) === 65) ? 'B' : 'A') . substr($a, $pos + 1);
+            $d = ($ec->getHashCodeObject($a) ^ $ec->getHashCodeObject($b)) & PHP_INT_MAX;
+            $total += self::popcount63($d);
+        }
+        $avg = $total / $samples;
+        $this->assertGreaterThan(
+            10.0,
+            $avg,
+            sprintf('String hash avalanche duserdi (ort. %.1f bit); karistirma yitirilmis olabilir.', $avg)
+        );
+    }
+
+    /**
+     * @param int<0, max> $x Negatif int GELMEMELI (cagri yerinde & PHP_INT_MAX).
+     */
+    private static function popcount63(int $x): int
+    {
+        // PHP'de >> aritmetik shift: negatif int'te sonsuz dongu (5.42).
+        $c = 0;
+        while ($x !== 0) {
+            $c += $x & 1;
+            $x >>= 1;
+        }
+        return $c;
+    }
 }

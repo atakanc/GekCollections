@@ -3,20 +3,23 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.5c İLERLEME — Konu 4 (HashCode) KAPANDI (kritik hash maske
-> bug'ı bulundu + düzeltildi: 31-bit → 63-bit, commit 452ce58). Konu 2 (benchmark
-> genişletme) VERİ TOPLANDI (Windows + Linux çift platform, 7 senaryo).**
+> Son güncelleme: **F.5c İLERLEME — Konu 4 (HashCode) TAMAMEN KAPANDI: (a)
+> kritik hash maske bug'ı düzeltildi (31-bit → 63-bit, commit 452ce58),
+> (b) strGetIntHashCode crc32-ciftine geçildi (string hash 8.4× hızlı,
+> avalanche 3.4 → 30.8 bit — bu commit). Konu 2 (benchmark) VERİ TOPLANDI,
+> konu 5 KARAR (c) verildi (FastDictionary EKLENMEZ).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 22/22 YEŞİL`, `phpunit = 495 test / 18327 assertion`.
+> `flow-check = 22/22 YEŞİL`, `phpunit = 496 test / 18329 assertion`.
 >
 > **SIRADAKİ — F.5c KALAN:**
 > 1. Versiyonlama (semver stratejisi, tag, ilk sürüm numarası).
 > 2. ~~Benchmark genişletme~~ (TAMAM — §4 F.5c.2'de sonuçlar).
 > 3. Koleksiyonların ve metodların **BigO notasyon gösterimi** (README'ye girecek tablo).
-> 4. ~~HashCode üretimi ve performansı~~ (TAMAM — bug + düzeltme + profil; §4 F.5c.4).
-> 5. **Native array dictionary eklenmeli mi?** — KULLANICI KARARI BEKLİYOR
->    (veri §4 F.5c.2'de: native array lookup ~12-35× hızlı).
+> 4. ~~HashCode üretimi ve performansı~~ (TAMAM — maske bug'ı + algoritma
+>    düzeltmesi (crc32) + profil; §4 F.5c.4).
+> 5. ~~Native array dictionary eklenmeli mi?~~ KARAR (c): sınıf EKLENMEZ;
+>    README'ye dürüst performans rehberi (kullanıcı kararı, 2026-10-02).
 >
 > Sonrasında: **F.5 — README + yayınlama.**
 
@@ -31,7 +34,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 495 test / 18327 assertion  OLMALI
+#  → 496 test / 18329 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -54,7 +57,7 @@ Kurallar:
 
 - Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
   .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
-- Testler: 495 test, 18.327 assertion, ~40 sn. PHPUnit 10.5.
+- Testler: 496 test, 18.329 assertion, ~40 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6**, `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
   **ignore YOK** (F.4-4 ile 7 bilinçli ignore tamamen tüketildi; ham tablo 0).
@@ -342,22 +345,37 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
      custom comparer ne zaman gerekli: eşitlik semantiği `===`'den
      farklıysa, hash önbelleği gerektiren büyük setlerde vb.)
    Bağlantı: `HashCodeHelper`, `HashHelpers::Primes` tablosu.
-5. **Native array dictionary eklenmeli mi?** — **KULLANICI KARARI BEKLİYOR.**
-   Veri (Konu 2, n=100k): native PHP array int/string insert/lookup/remove'da
-   Dictionary/HashTable'ın **12-35×** önünde (Windows göreli sıralama;
-   Linux'ta aynı sıra, oran ~11-25×). Önerilen seçenekler:
-   - (a) Ekleme: mevcut `Dictionary`/`HashTable`'a dokunulmaz; kullanıcı
-     int/string anahtar + performans istediğinde PHP array'i KULLANIR
-     (kütüphane gerekçesi zayıflar).
-   - (b) `FastDictionary`/`NativeDictionary` (DictionaryInterface, içi PHP
-     array, anahtar `int|string` guard'ı) ekle — LSP/contravariance dikkati
-     (5.10: arayüz `mixed`); üstünlük: object/float anahtar DESTEKLENMEZ,
-     comparer YOK, `containsValue` yok → API daralır (interface geniş ama
-     bazı metotlar unsupported).
-   - (c) Karar: ekle, ama README'de "int/string anahtarda native array /
-     Dictionary seçimi" performans bölümünde dürüstçe yaz (bu karar F.5'te
-     README'ye girer).
-   Karar vermeden ÖNCE ölçülmüş veriler yukarıda (Konu 2).
+   - **ALGORİTMA DÜZELTMESİ (kullanıcı onayı, 2026-10-02, bu commit):**
+     `strGetIntHashCode` string yolu `crc32($s) | (crc32(strrev($s)) << 32)`
+     olarak yeniden yazıldı. Eski yolun iki yapısal zayıflığı: (a) ≤8 kr
+     string'de hash = HAM byte deseni (karıştırma yok; A/B kanıtı:
+     avalanche **3.4 bit** vs ideal ~31.5 — benzer kalıplar taboda
+     kümelenir), (b) `unpack("q*")` native-endian bağımlı (platform arası
+     determinizm yok; crc32 platform-bağımsız standart C). A/B (n=100k
+     str8): süre **98.9 → 11.8 ms (8.4×)**, avalanche **3.4 → 30.8 bit**,
+     100k anahtar → 100k farklı hash. Aday `crc32 + hash('crc32b')`
+     (17.8 ms / 31.1 bit) uzantı bağımlılığı + %33 yavaşlık nedeniyle
+     REDDEDİLDİ (zero-dependency felsefesi). Sonuç (dict str8, n=100k
+     med ms): insert 277.7 → **179.6**, lookup 236.3 → **131.1**, remove
+     220.7 → **120.5** (~%35-50 hızlanma; hash, insert maliyetinin ~%45'i).
+     Ölü kod temizliği: `block()` + `rotateLeft()` (hiç çağrılmıyordu)
+     silindi. Test etkisi: `HashTableTest::testIterator`'daki tam-sıra
+     asserti KIRDI — .NET `Hashtable`'ta gezinti FIZIKSEL KOVA SIRASI
+     (ters), insertion order GARANTİSİ YOK (F.5b zaten yazıyor); assert
+     `assertEqualsCanonicalizing`'e çevrildi (sözleşme = içerik).
+     Muhafız: `HashCollisionRegressionTest::testStringHashAvalancheIsHealthy`
+     (ortalama bit değişimi > 10; ham-byte'a geri dönüş yakalar).
+5. **Native array dictionary eklenmeli mi?** — KAPANDI, **KARAR (c)
+   (kullanıcı, 2026-10-02): `FastDictionary` sınıfı EKLENMEZ.** Gerekçe:
+   native array int/string anahtarlı her iş yükünde 12-35× hızlı (Konu 2
+   verisi); bu durumda PHP array'i sarmalayan yeni sınıf kütüphanenin varlık
+   gerekçesini zayıflatır (özü native array'in yapamadığını yapmak:
+   object/float anahtar, comparer, containsValue, KVP API). **F.5'te
+   README "Performance" bölümüne dürüst rehber yazılacak:**
+   "int|string anahtar + performans önceliği = PHP native array;
+   object/float anahtar, custom comparer, containsValue/tryGetValue API
+   gerektiren senaryo = `Dictionary` (varsayılan) / `HashTable`
+   (.NET Hashtable sadakati, sıralama önemsiz)."
 
 ### F.5 — README + yayın (F.5c'den SONRA)
 1. README yok. İçerik: kurulum, `asEnumerable()` felsefesi, LINQ tablosu,
@@ -591,6 +609,19 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
     "Allowed memory size ... exhausted" Dictionary.php:637). `docker run
     ... php -d memory_limit=1G tools/benchmark.php`. Windows native PHP'de
     memory_limit unlimited oldugu icin sorun orada gorunmez.
+42. **PHP `>>` ARİTMETİK shift: negatif int'te sonsuz döngü.** `popcount`
+    gibi `while ($x !== 0) { $c += $x & 1; $x >>= 1; }` deseninde XOR
+    sonucu negatifse (`-1 >> 1 = -1`) döngü ASLA bitmez (A/B script'i
+    dondu). Çözüm: popcount'tan önce `& PHP_INT_MAX` (sign bit temiz) —
+    63-bit popcount yeterli (ideal 31.5). Test tarafında da aynı
+    muhafız: `HashCollisionRegressionTest::popcount63`.
+43. **HashTable gezinti SIRASI insertion order DEĞİLDİR (fiziksel kova
+    sırası, ters).** .NET `Hashtable` sadakatidir (F.5b zaten yazıyor);
+    test assert'leri `assertEqualsCanonicalizing` (içerik) KULLANMALI —
+    tam-sıra `assertSame` hash fonksiyonunun kova yerleşimine KİLİTLENİR
+    (strGetIntHashCode crc32'ye geçişte `HashTableTest::testIterator`
+    tam bu yüzden kırıldı: `['a'=>1,'b'=>2,'c'=>3]` → `['c'=>3,'b'=>2,
+    'a'=>1]`).
 
 ---
 
@@ -626,12 +657,13 @@ F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a kapandı (benchmark altyapı
 + Queue yeniden mimarisi: SPL tabanlı tek `Queue`, array sürüm gitti). F.5b
 kapandı (HashTable non-generic/mixed + `\http\Exception` fatal düzeltmesi).
 **F.5c İLERLEME (2026-10-02):** Konu 2 (benchmark genişletme) VERİ TOPLANDI
-(Windows + Linux; 7 senaryo) + Konu 4 (HashCode) KAPANDI (kritik 31-bit maske
-bug'ı bulundu + düzeltildi, commit `452ce58`, `HashCollisionRegressionTest`
-eklendi; 495 test / 18327 assertion). **F.5c KALAN:** Konu 1 (versiyonlama
-kararı), Konu 3 (BigO tablosu — kod teyidi + README bölümü), Konu 5
-(native array dictionary kararı — kullanıcı). Sonra F.5 (README + yayınlama).
-Kütüphane kod tarafında yeşil ve kararlı.
+(Windows + Linux; 7 senaryo) + Konu 4 (HashCode) TAMAMEN KAPANDI (kritik
+31-bit maske bug'ı bulundu + düzeltildi `452ce58`; `strGetIntHashCode`
+crc32-ciftine geçildi — string hash 8.4×, avalanche 3.4→30.8; bu commit)
++ Konu 5 KARAR (c): `FastDictionary` EKLENMEZ, README'ye dürüst performans
+rehberi. 496 test / 18329 assertion. **F.5c KALAN:** Konu 1 (versiyonlama
+kararı), Konu 3 (BigO tablosu — kod teyidi + README bölümü). Sonra F.5
+(README + yayınlama). Kütüphane kod tarafında yeşil ve kararlı.
 
 ---
 
@@ -732,13 +764,18 @@ fatal istisna düzeltmesi + regresyon testi). Üçlü kapı YEŞİL
 ### 10.2 Bu oturumun commit'leri (main)
 - `452ce58` F.5c konu4: hash maske düzeltmesi 31-bit → 63-bit
   + HashCollisionRegressionTest.
-- (bu commit) F.5c konu2: benchmark genişletme (7 senaryo, sequential/
+- `2487bee` F.5c konu2: benchmark genişletme (7 senaryo, sequential/
   independent mod, runPhase referans düzeltmesi) + REFACTOR-PLAN güncelleme
   (Konu 2/4 kapanış notları, sonuç tabloları, hata defteri 40-41).
+- (bu commit) F.5c konu4 (devam) + konu 5 kararı: `strGetIntHashCode`
+  crc32-ciftine geçildi (8.4× hızlı string hash, avalanche 3.4→30.8),
+  `block`/`rotateLeft` ölü kod silindi, `HashTableTest::testIterator`
+  içerik-esitliğine çevrildi (fiziksel kova sırası sözleşmesi, 5.43),
+  avalanche muhafız testi eklendi; konu 5 kararı (c) kaydedildi.
 
 ### 10.3 Sıradaki — F.5c kalan
 - Konu 1: Versiyonlama (1.0.0 mu 0.x mi; semver + tag politikası) — karar.
 - Konu 3: BigO tablosu (kod teyidiyle tam matris + README "Performance"
-  bölümü taslağı).
-- Konu 5: Native array dictionary kararı (kullanıcı; veri §4 F.5c.5'te).
-- Sonra F.5 (README + yayınlama).
+  bölümü taslağı; benchmark verileri §4 F.5c.2'de).
+- Sonra F.5 (README + yayınlama; konu 5 kararı (c) + hash bölümü
+  "eşitlik ve hash" olarak README'ye girer).

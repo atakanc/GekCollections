@@ -165,7 +165,13 @@ class HashTableTest extends TestCase
         foreach ($ht as $k => $v) {
             $collected[$k] = $v;
         }
-        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $collected);
+        // .NET Hashtable sadakati: gezinti = FIZIKSEL KOVA SIRASI (ters) —
+        // insertion order GARANTISI YOK (hash degerlerine bagli; F.5b).
+        // Eski tam-sira asserti, eski hash fonksiyonunun (unpack+XOR) kova
+        // yerlesimine bagliydi; F.5c crc32 gecisinde kirdi. Sozlesme yalnizca
+        // icerik esitligidir.
+        $this->assertEqualsCanonicalizing(['a' => 1, 'b' => 2, 'c' => 3], $collected);
+        $this->assertCount(3, $collected);
     }
 
     public function testToArrayList(): void
