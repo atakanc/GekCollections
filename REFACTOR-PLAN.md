@@ -12,17 +12,16 @@
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
 > `flow-check = 22/22 YEŞİL`, `phpunit = 496 test / 18329 assertion`.
 >
-> **SIRADAKİ — F.5c KALAN:**
-> 1. ~~Versiyonlama~~ KARAR: ilk sürüm `1.0.0` + semver (kullanıcı onayı,
->    2026-10-02; politika §4 F.5c.1'de, tag F.5'te düşer).
-> 2. ~~Benchmark genişletme~~ (TAMAM — §4 F.5c.2'de sonuçlar).
-> 3. Koleksiyonların ve metodların **BigO notasyon gösterimi** (README'ye girecek tablo).
-> 4. ~~HashCode üretimi ve performansı~~ (TAMAM — maske bug'ı + algoritma
->    düzeltmesi (crc32) + profil; §4 F.5c.4).
-> 5. ~~Native array dictionary eklenmeli mi?~~ KARAR (c): sınıf EKLENMEZ;
->    README'ye dürüst performans rehberi (kullanıcı kararı, 2026-10-02).
+> **F.5c TAMAM (2026-10-02) — 5 konunun tamamı kapandı:**
+> 1. ~~Versiyonlama~~ KARAR: `1.0.0` + semver (politika §4 F.5c.1; tag F.5'te).
+> 2. ~~Benchmark genişletme~~ (sonuçlar §4 F.5c.2; crc32 sonrası güncel
+>    değerler §4 F.5c.3'te).
+> 3. ~~BigO notasyon gösterimi~~ (tam matris §4 F.5c.3).
+> 4. ~~HashCode~~ (maske bug'ı + crc32 algoritma + profil; §4 F.5c.4).
+> 5. ~~Native array dictionary~~ KARAR (c): sınıf EKLENMEZ; README'ye
+>    dürüst performans rehberi.
 >
-> Sonrasında: **F.5 — README + yayınlama.**
+> **SIRADAKİ FAZ: F.5 — README + yayınlama + `v1.0.0` annotate tag.**
 
 ---
 
@@ -237,7 +236,11 @@ Kullanıcının belirlediği öncelikler; F.5 (README) BAŞLAMADAN önce ele al�
 - **Windows'ta opcache_cli kapalı; Docker'da da kapalı** (iki platform aynı
   koşullar — karar 5.34b gereği göreli sıralamaya göre verilir).
 
-**Sonuçlar (medyan, n=100.000; list n=5.000; 7 tur + 1 warmup):**
+**Sonuçlar (medyan, n=100.000; list n=5.000; 7 tur + 1 warmup; crc32
+GEÇİŞİNDEN ÖNCE alınmıştır — string hash değerleri (Dictionary str8
+277.7/236.3/220.7 vb.) sonraki commit'te crc32'ye geçişle ~%35-50 düştü;
+güncel değerler Konu 3 matrisindeki "Benchmark verileriyle destek"
+bloğundadır):**
 
 | İş yükü (med ms) | Windows — Dictionary | Windows — HashTable | Windows — native array | Linux — Dictionary | Linux — HashTable | Linux — native array |
 |---|---|---|---|---|---|---|
@@ -315,26 +318,144 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
 2. **Benchmark genişletme.** KAPANDI (2026-10-02) — sonuçlar yukarıdaki
    "Konu 2 ... VERİ TOPLANDI" bloğunda (dict/set/list/contains/hash senaryoları,
    Windows + Linux çift platform, 7 tur + 1 warmup, medyan).
-3. **BigO notasyon gösterimi (README'ye girecek).** Koleksiyon × metot
-   matrisi. Bilinenler (kod okumasından):
-   - `Dictionary`: insert O(1) amortized (chaining + collision threshold 100
-     tetikli resize), lookup O(1) amortized, remove O(1) amortized (free list),
-     iteration O(n), containsValue **O(n)**, resize O(n).
-   - `HashTable`: insert/lookup O(1) amortized (open addressing, load 0.72×),
-     remove O(1) (tombstone), iteration O(bucketCount) — dolu giriş sayısından
-     BAĞIMSIZ (boş kovalar da taranır!), containsValue **O(bucketCount)**,
-     expand/rehash O(bucketCount).
-   - `Queue` (SPL): enqueue/dequeue/peek O(1); `clear()` **O(n)** (n dequeue);
-     `toArray` **O(n)**. (Eski array `Queue` dequeue O(n) idi — F.5a gerekçesi.)
-   - `Stack` (array): push/pop/peek O(1); `remove` **O(n)** (linear search +
-     reindex).
-   - `ArrayList`: add O(1) amortized; insert/removeAt O(n); remove O(n).
-   - `HashSet`/`ObjectStorageSet`: add/contains O(1) amortized (HashSet
-     chaining benzeri), set operasyonları O(n+m) sınıfında.
-   - LINQ zincirler (Enumerable): çoğu lazy O(k); terminal O(n);
-     `orderBy` O(n log n); `distinct` O(n) amortized (hash tablosu).
-   - **Görev:** bu listeyi kod teyidiyle tam tabloya çevir + README'ye
-     "Performance / Complexity" bölümü olarak yaz.
+3. **BigO notasyon gösterimi.** KAPANDI (2026-10-02, kod teyidi tamam).
+   **TAM MATRİS** (kod okumasından teyit edildi; F.5'te README'ye "Performance
+   / Complexity" bölümü olarak yazılacak):
+
+   **ArrayList** (PHP array tabanlı):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | add | O(1) amortized | PHP array otomatik genişler |
+   | addRange | O(m) | array_splice tek blok |
+   | insert | O(n) | array_splice kaydırma |
+   | insertRange | O(n+m) | |
+   | removeAt / remove | O(n) | lineer arama + splice |
+   | removeRange | O(n) | splice |
+   | removeAll | O(n) | tek geçiş + yeniden atama |
+   | indexOf | O(n) | lineer + equalsObjects |
+   | contains / containsItem | O(n) | indexOf tabanlı |
+   | offsetGet / offsetSet | O(1) | |
+   | toArray | O(n) | |
+   | clear | O(1) | |
+
+   **FixedArrayList** (SplFixedArray tabanlı):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | add | O(1) amortized | ensureCapacity (2x büyütme) |
+   | insert | O(n) | floatRight (bellek kaydırma) |
+   | insertRange | O(n+m) | |
+   | removeAt | O(n) | floatLeft |
+   | indexOf | O(n) | array_search (strict, C) |
+   | contains | O(n) | |
+   | offsetGet | O(1) | |
+
+   **LinkedList**:
+   | Metot | BigO | Not |
+   |---|---|---|
+   | addLast / addFirst | O(1) | |
+   | addAfter / addBefore | O(1) | node referanslı |
+   | removeFirst / removeLast / removeNode | O(1) | |
+   | find / contains | O(n) | lineer tarama |
+   | toArray | O(n) | |
+   | reverse | O(n) | |
+   | sortKey | O(n log n) | SortIterator (usort) |
+
+   **Stack** (array tabanlı):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | push | O(1) | |
+   | pop | O(1) | array_pop (son eleman) |
+   | peek | O(1) | |
+   | contains | O(n) | lineer |
+   | remove | O(n) | lineer arama + reindex |
+   | toArray | O(n) | |
+
+   **Queue** (SPL tabanlı):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | enqueue / push | O(1) | |
+   | dequeue | O(1) | SPL internal (F.5a: eski array O(n) idi) |
+   | peek | O(1) | |
+   | clear | O(n) | n dequeue |
+   | toArray | O(n) | |
+
+   **Dictionary** (chaining + free list):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | addKeyValue / tryAddKeyValue | O(1) amortized | collision threshold 100 tetikli resize |
+   | containsKey | O(1) amortized | |
+   | removeByKey | O(1) amortized | free list |
+   | containsValue | **O(n)** | entries taraması (comparer destekli) |
+   | tryGetValue | O(1) amortized | |
+   | iteration | O(n) | ekleme sırası |
+   | resize | O(n) | |
+   | toArray | O(n) | KVP seması |
+   | clear | O(n) | array_fill |
+
+   **HashTable** (open addressing + double hashing):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | addKeyValue | O(1) amortized | load 0.72 |
+   | containsKey | O(1) amortized | |
+   | removeByKey | O(1) amortized | tombstone |
+   | containsValue | **O(bucketCount)** | dolu girişten BAĞIMSIZ (boş kovalar da taranır) |
+   | iteration | **O(bucketCount)** | fiziksel kova sırası (ters) |
+   | expand / rehash | O(bucketCount) | |
+   | clear | O(bucketCount) | array_fill |
+   | toArray | O(bucketCount) | |
+
+   **HashSet** (chaining benzeri + free list):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | add / addSet | O(1) amortized | |
+   | contains | O(1) amortized | |
+   | remove | O(1) amortized | free list |
+   | addRange | O(m) amortized | |
+   | unionWith | O(m) | |
+   | exceptWith | O(m) | |
+   | intersectWith | O(m) (HashSet aynı comparer) / O(n+m) (iterable) | |
+   | isSubsetOf | O(n) (HashSet aynı comparer) | |
+   | overlaps | O(m) | |
+   | toArray | O(n) | |
+   | clear | O(n) | |
+
+   **ObjectStorageSet** (SplObjectStorage tabanlı):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | add / contains / remove | O(1) | SPL internal |
+   | unionWith / exceptWith | O(m) | |
+   | count | O(1) | |
+
+   **Enumerable (LINQ) zincirleri** (lazy):
+   | Metot | BigO | Not |
+   |---|---|---|
+   | where / select / skip / take / ofType | O(k) lazy | k = üretilen eleman |
+   | first / last / single / any / all | O(k) | erken çıkış (ilk eşleşmede durur) |
+   | count | O(n) | tam tarama (Countable hızlı yolu O(1)) |
+   | sum / average / min / max | O(n) | |
+   | orderBy / orderByDescending | **O(n log n)** | SortIterator (usort/uasort) |
+   | distinct | O(n) amortized | HashSet tabanlı |
+   | groupBy | O(n) | Lookup tabanlı |
+   | toDictionary / toHashSet | O(n) | |
+   | join | O(n+m) amortized | Lookup |
+   | union / intersect / except | O(n+m) | |
+   | zip | O(k) | en kısa iterable'de durur |
+   | selectMany | O(k) | |
+   | chunk | O(k) | |
+   | reverse | O(n) | tam tarama (buffer) |
+   | cache | O(n) | bir kez tam tarama, sonra O(1) |
+
+   **Benchmark verileriyle destek (n=100k, med ms, Windows, crc32 sonrası):**
+   - Dictionary int: insert 102.7, lookup 72.2, remove 60.8
+   - Dictionary str8: insert **179.6** (önceki 277.7), lookup **131.1** (önceki 236.3), remove **120.5** (önceki 220.7)
+   - HashTable int: insert 108.9, lookup 59.4, remove 71.9
+   - HashSet int: add 112.6, contains 66.7, remove 68.5
+   - ArrayList (n=5k): append 0.39, insertHead 84.2, contains 536.6, removeHead 81.9
+   - LinkedList (n=5k): append 13.6, insertHead 13.3, contains 1465.3, removeHead 11.5
+   - native array (n=5k): append 0.26, insertHead 73.8, contains **8.5**, removeHead 81.4
+   - native array (n=100k): insert 5.8, lookup 6.0, remove 5.8 — Dictionary int
+     insert'in ~18×, str8 insert'in ~23× önünde (crc32 sonrası; crc32 önce
+     oranlar 12-35× aralığındaydı)
 4. **HashCode üretimi ve performansı.** KAPANDI (2026-10-02). Bulgular:
    - **KRİTİK BUG + DÜZELTME:** `DefaultEqualityComparer::getHashCodeObject`
      31-bit maske (`0x7FFFFFFF`) kırpıyordu (sınıfın kendi `hashMask`
@@ -396,15 +517,33 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
    gerektiren senaryo = `Dictionary` (varsayılan) / `HashTable`
    (.NET Hashtable sadakati, sıralama önemsiz)."
 
-### F.5 — README + yayın (F.5c'den SONRA)
-1. README yok. İçerik: kurulum, `asEnumerable()` felsefesi, LINQ tablosu,
-   **terminal/convert sözleşmesi** (F.1: `toArray` tek evrensel kapı,
-   diğerleri zincirde), **kendi tip korumalı koleksiyonunu yazmak**
-   (F.2 sonrası kompozisyon + guard örneği, §2.21'deki kod), Spl
-   sınırlaması dürüst uyarısı (5.12), `OrDefault`/`OrNull`/conditional
-   `includeKey` tip akışı örneği (F.4-2 sonrası).
+### F.5 — README + yayın — AÇIK (sıradaki faz)
+1. README yok. İçerik planı (F.5c çıktılarını toplar):
+   - Kurulum (`composer require gek/collections:^1.0`; PHP ^8.2,
+     zero-runtime-dependency).
+   - **Versioning / SemVer** (Konu 1 kararı: MAJOR/MINOR/PATCH + hash
+     iterator istisnası; §4 F.5c.1).
+   - `asEnumerable()` felsefesi + LINQ tablosu.
+   - **Terminal/convert sözleşmesi** (F.1: `toArray` tek evrensel kapı,
+     diğerleri zincirde; liste vs sözlük KVP seması).
+   - **Performance / Complexity** (Konu 3 tam matrisi, §4 F.5c.3) +
+     **dürüst performans rehberi** (Konu 5 kararı c: int|string anahtar +
+     performans = native array; object/float anahtar, comparer,
+     containsValue API = Dictionary; .NET Hashtable sadakati = HashTable).
+   - **Eşitlik ve hash** (Konu 4: `getHashCodeObject` davranışı
+     int/string(crc32-cifti)/float/object/bool/array; custom comparer ne
+     zaman gerekli; `getHashCodeObject` tutarlılık kuralı; HashSet
+     iterator'ında hash anahtarı sözleşme DEĞİLDIR).
+   - **Kendi tip korumalı koleksiyonunu yazmak** (F.2 sonrası kompozisyon
+     + guard örneği, §2.19'daki kod).
+   - Spl sınırlaması dürüst uyarısı (5.12).
+   - `OrDefault`/`OrNull`/conditional `includeKey` tip akışı örneği
+     (F.4-2 sonrası).
 2. `composer.json` yayın alanları (nearly done: name/description/license/
-   keywords/authors var) + LICENSE (var).
+   keywords/authors var) + LICENSE (var). `version` alanı YOK (tag yönetir).
+3. **Yayınlama:** GitHub repoya push + `v1.0.0` annotate tag
+   (README + sürüm beyanı hazır commit'e düşer). Packagist'e kayıt
+   (kullanıcı hesabı → manuel; ajan yapamaz).
 
 ### F.5a — Yayın öncesi benchmark + Queue yeniden mimarisi — KAPANDI (2026-10-01)
 
@@ -680,11 +819,11 @@ kapandı (HashTable non-generic/mixed + `\http\Exception` fatal düzeltmesi).
 31-bit maske bug'ı bulundu + düzeltildi `452ce58`; `strGetIntHashCode`
 crc32-ciftine geçildi — string hash 8.4×, avalanche 3.4→30.8; bu commit)
 + Konu 5 KARAR (c): `FastDictionary` EKLENMEZ, README'ye dürüst performans
-rehberi. 496 test / 18329 assertion. **F.5c KALAN:** Konu 3 (BigO tablosu
-— kod teyidi + README bölümü). (Konu 1 kapatıldı: `1.0.0` + semver,
-kullanıcı onayı 2026-10-02 — bu oturumun sonraki adımı.) Sonra F.5
-(README + yayınlama + `v1.0.0` annotate tag). Kütüphane kod tarafında
-yeşil ve kararlı.
+rehberi. 496 test / 18329 assertion. **F.5c TAMAM (2026-10-02):** Konu 1
+(`1.0.0` + semver), Konu 2 (benchmark verisi), Konu 3 (BigO matrisi,
+§4 F.5c.3), Konu 4 (hash maske + crc32 algoritma), Konu 5 (karar c) —
+BEŞ KONUNUN TAMAMI KAPANDI. Sonraki faz: **F.5 (README + yayınlama +
+`v1.0.0` annotate tag)**. Kütüphane kod tarafında yeşil ve kararlı.
 
 ---
 
@@ -794,10 +933,10 @@ fatal istisna düzeltmesi + regresyon testi). Üçlü kapı YEŞİL
   içerik-esitliğine çevrildi (fiziksel kova sırası sözleşmesi, 5.43),
   avalanche muhafız testi eklendi; konu 5 kararı (c) kaydedildi.
 
-### 10.3 Sıradaki — F.5c kalan
-- Konu 1: KAPANDI (bu oturumda, kullanıcı onayı): `1.0.0` + semver;
-  politika §4 F.5c.1'de; tag F.5'te (`v1.0.0`, annotate) düşecek.
-- Konu 3: BigO tablosu (kod teyidiyle tam matris + README "Performance"
-  bölümü taslağı; benchmark verileri §4 F.5c.2'de).
-- Sonra F.5 (README + yayınlama + `v1.0.0` tag; konu 5 kararı (c) + hash
-  bölümü "eşitlik ve hash" olarak README'ye girer).
+### 10.3 Oturumun devamı — F.5c TAMAMLANDI
+- Konu 1: KAPANDI (kullanıcı onayı): `1.0.0` + semver; politika §4
+  F.5c.1'de; tag F.5'te (`v1.0.0`, annotate) düşecek.
+- Konu 3: KAPANDI: kod teyidiyle tam BigO matrisi §4 F.5c.3'e yazıldı
+  (9 koleksiyon × metot + LINQ; crc32 sonrası benchmark verileriyle destek).
+- Sonraki faz: **F.5** (README — içeriği §4 F.5 planında; yayınlama;
+  `v1.0.0` tag; Packagist kaydı kullanıcı tarafı).
