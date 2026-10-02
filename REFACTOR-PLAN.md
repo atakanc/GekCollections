@@ -9,8 +9,18 @@
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
 > `flow-check = 22/22 YEŞİL`, `phpunit = 491 test / 14322 assertion`.
 >
-> Kalan: **F.5** (README + yayınlama; Typed kaldırma nedeniyle kompozisyon
-> ÖRNEĞİ README'ye yazılacak).
+> **SIRADAKİ OTURUM — ÖNCELİKLİ KONU BAŞLIKLARI:**
+> 1. Versiyonlama (semver stratejisi, tag, ilk sürüm numarası).
+> 2. Benchmark genişletme (mevcut queue+stack → dictionary/list/contains senaryoları).
+> 3. Koleksiyonların ve metodların **BigO notasyon gösterimi** (README'ye girecek tablo).
+> 4. **HashCode üretimi ve performansı** (EqualityComparer::getHashCodeObject analizi;
+>    int/string/object/float davranışı; çarpışma profili).
+> 5. **Native array dictionary eklenmeli mi?** (PHP array'inin O(1) hash
+>    performansına karşı Dictionary/HashTable'ın üstünlüğü: object/float anahtar,
+>    comparer, containsValue, KVP toArray. Karar: gerekirse ayrı bir sınıf mı,
+>    yoksa mevcut ikisi yeterli mi?)
+>
+> Sonrasında: **F.5 — README + yayınlama.**
 
 ---
 
@@ -46,7 +56,7 @@ Kurallar:
 
 - Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
   .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
-- Testler: 490 test, ~14.320 assertion, ~40 sn. PHPUnit 10.5.
+- Testler: 491 test, ~14.322 assertion, ~40 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6**, `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
   **ignore YOK** (F.4-4 ile 7 bilinçli ignore tamamen tüketildi; ham tablo 0).
@@ -204,7 +214,63 @@ runtime guard (F.5'te README'ye örnek).
 
 ## 4. KALAN PLAN
 
-### F.5 — README + yayın
+### F.5c — README öncesi öncelikli 5 konu — AÇIK (sıradaki oturum)
+
+Kullanıcının belirlediği öncelikler; F.5 (README) BAŞLAMADAN önce ele alınacak.
+
+1. **Versiyonlama.** İlk sürüm numarası + semver stratejisi + tag politikası.
+   Girdi: kütüphane yayınlanmadı → BC-break serbest (F.2'den beri).
+   `composer.json`'da henüz `"version"` alanı YOK (Packagist'te tag yönetir;
+   ancak ilk karar: `1.0.0` mu, yoksa API'ye büyük değişiklik geleceği
+   düşünüldüğü için `0.x` ile mi başlanmalı?). GitHub tag ↔ Packagist ilişki.
+2. **Benchmark genişletme.** Mevcut suite `tools/benchmark.php` = queue + stack
+   (F.5a). Eksik: `Dictionary`/`HashTable` lookup+insert+remove, `ArrayList`
+   add/insert/remove, `HashSet` add/contains/remove, `contains` (comparer'lı)
+   senaryoları. Her yeni senaryo aynı metodoloji (5.34): warmup + medyan +
+   anti-DCE; Windows + Docker(Linux) çift platform.
+   Not: `Dictionary` chaining + free-list, `HashTable` open addressing —
+   benchmark hangi iş yükünde üstün, hangi iş yükünde değil? (insert-only,
+   lookup-only, delete-heavy, collision-heavy).
+3. **BigO notasyon gösterimi (README'ye girecek).** Koleksiyon × metot
+   matrisi. Bilinenler (kod okumasından):
+   - `Dictionary`: insert O(1) amortized (chaining + collision threshold 100
+     tetikli resize), lookup O(1) amortized, remove O(1) amortized (free list),
+     iteration O(n), containsValue **O(n)**, resize O(n).
+   - `HashTable`: insert/lookup O(1) amortized (open addressing, load 0.72×),
+     remove O(1) (tombstone), iteration O(bucketCount) — dolu giriş sayısından
+     BAĞIMSIZ (boş kovalar da taranır!), containsValue **O(bucketCount)**,
+     expand/rehash O(bucketCount).
+   - `Queue` (SPL): enqueue/dequeue/peek O(1); `clear()` **O(n)** (n dequeue);
+     `toArray` **O(n)**. (Eski array `Queue` dequeue O(n) idi — F.5a gerekçesi.)
+   - `Stack` (array): push/pop/peek O(1); `remove` **O(n)** (linear search +
+     reindex).
+   - `ArrayList`: add O(1) amortized; insert/removeAt O(n); remove O(n).
+   - `HashSet`/`ObjectStorageSet`: add/contains O(1) amortized (HashSet
+     chaining benzeri), set operasyonları O(n+m) sınıfında.
+   - LINQ zincirler (Enumerable): çoğu lazy O(k); terminal O(n);
+     `orderBy` O(n log n); `distinct` O(n) amortized (hash tablosu).
+   - **Görev:** bu listeyi kod teyidiyle tam tabloya çevir + README'ye
+     "Performance / Complexity" bölümü olarak yaz.
+4. **HashCode üretimi ve performansı.** `EqualityComparer::getHashCodeObject`
+   davranışı int/string/float/object/bool/array/enum için ne yapıyor, çarpışma
+   profili nasıl. `Dictionary` `& 0x7FFFFFFFFFFFFFFF` maskesi, `HashTable`
+   double-hashing'de `HashPrime=101`. Görev: (a) mevcut hash fonksiyonlarını
+   oku + belgele, (b) gerekirse benchmark ekle (string hash, object hash),
+   (c) README'ye "eşitlik ve hash" bölümü (custom comparer ne zaman gerekli,
+   `getHashCodeObject` tutarlılık kuralı: eşit nesneler eşit hash vermeli).
+   Bağlantı: `HashCodeHelper`, `HashHelpers::Primes` tablosu.
+5. **Native array dictionary eklenmeli mi?** Karar sorusu.
+   - Artı (eklenirse): PHP native array = en hızlı lookup (C hash,
+     int/string anahtar), sıfır PHP-side overhead.
+   - Eksi: object/float anahtar tutamaz (mevcut Dictionary/HashTable tutar),
+     custom comparer YOK, `containsValue` yok, `toArray` KVP seması farklı.
+   - Olası tasarım: `FastDictionary`/`NativeDictionary` gibi `DictionaryInterface`
+     uygulayan, içi PHP array + int|string guard'ı olan sınıf; `addKeyValue`
+     anahtar tipine guard (5.10 kontravaryans kuralına dikkat: arayüz `mixed`).
+   - Karar vermeden ÖNCE: benchmark senaryosu 2'de (Dictionary/HashTable
+     ölçülürken) native array lookup'ı da ölç → karar veriye dayansın.
+
+### F.5 — README + yayın (F.5c'den SONRA)
 1. README yok. İçerik: kurulum, `asEnumerable()` felsefesi, LINQ tablosu,
    **terminal/convert sözleşmesi** (F.1: `toArray` tek evrensel kapı,
    diğerleri zincirde), **kendi tip korumalı koleksiyonunu yazmak**
@@ -455,10 +521,12 @@ runtime guard (F.5'te README'ye örnek).
 ## 7. Tahmini kalan iş
 
 F.4'ün tamamı kapandı (F.4-1: silecek yok; F.4-2: OrDefault conditional;
-F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a da kapandı (benchmark
-altyapısı + Queue yeniden mimarisi: SPL tabanlı tek `Queue`, array sürüm
-gitti). **Sırada: F.5 — README + yayınlama.** Kütüphane kod tarafında
-yeşil ve kararlı.
+F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a kapandı (benchmark altyapısı
++ Queue yeniden mimarisi: SPL tabanlı tek `Queue`, array sürüm gitti). F.5b
+kapandı (HashTable non-generic/mixed + `\http\Exception` fatal düzeltmesi).
+**Sırada: F.5c — README öncesi 5 öncelikli konu** (versiyonlama, benchmark
+genişletme, BigO tablosu, hashcode analizi, native array dictionary kararı).
+Sonra F.5 (README + yayınlama). Kütüphane kod tarafında yeşil ve kararlı.
 
 ---
 
@@ -507,3 +575,25 @@ Negatif kontroller (hata ÜRETMEMELİ): `cleanChain`, `cleanDict`,
   kısmi uygulama → baş + orta bölümler bozuldu); git'ten restore + bu
   versiyonla yeniden yazıldı. Ders: **büyük çoklu edit'lerden sonra dosyayı
   BAŞTAN OKU ve `git diff --stat` ile kontrol et.**
+
+---
+
+## 9. Oturum kapanış notu — 2026-10-01 (F.5a + F.5b oturumu)
+
+### 9.1 Bu oturumda ne yapıldı
+F.5a (benchmark altyapısı + Queue yeniden mimarisi: array `Gek\Queue` silindi,
+`QueueSpl`→`Gek\Queue` isim devri, `QueueInterface` .NET sadakatiyle DAR kaldı)
++ F.5b (`HashTable` non-generic/mixed sabitleme + `\http\Exception`
+fatal istisna düzeltmesi + regresyon testi). Üçlü kapı YEŞİL
+(491/14322, flow 22/22, analyse 0).
+
+### 9.2 Bu oturumun commit'leri (main)
+- `3a1eb1a` F.5a (ölçüm): kalıcı benchmark suite (Dockerfile + tools/benchmark.php
+  + composer benchmark + .gitignore /bench/).
+- `bd710e1` F.5a (uygulama): Queue yeniden mimarisi — array Gek\Queue silindi,
+  QueueSpl→Gek\Queue isim devri.
+- `67f20d6` F.5b: HashTable mixed sabitlemesi + exception tipi düzeltmesi.
+
+### 9.3 Sıradaki oturum — F.5c öncelikli 5 konu (bkz. §4 F.5c)
+1. Versiyonlama, 2. Benchmark genişletme, 3. BigO tablosu,
+4. HashCode analizi, 5. Native array dictionary kararı. Sonra F.5 (README).
