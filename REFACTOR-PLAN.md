@@ -3,25 +3,21 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.5c İLERLEME — Konu 4 (HashCode) TAMAMEN KAPANDI: (a)
-> kritik hash maske bug'ı düzeltildi (31-bit → 63-bit, commit 452ce58),
-> (b) strGetIntHashCode crc32-ciftine geçildi (string hash 8.4× hızlı,
-> avalanche 3.4 → 30.8 bit — bu commit). Konu 2 (benchmark) VERİ TOPLANDI,
-> konu 5 KARAR (c) verildi (FastDictionary EKLENMEZ).**
+> Son güncelleme: **F.5c TAMAM (5/5) + F.5 İLERLEME — README yazıldı
+> (commit 725ce14, örnekler smoke-test ile kanıtlı 11/11). Kalan: `v1.0.0`
+> annotate tag + GitHub push + Packagist (kullanıcı tarafı, manuel).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
 > `flow-check = 22/22 YEŞİL`, `phpunit = 496 test / 18329 assertion`.
 >
 > **F.5c TAMAM (2026-10-02) — 5 konunun tamamı kapandı:**
-> 1. ~~Versiyonlama~~ KARAR: `1.0.0` + semver (politika §4 F.5c.1; tag F.5'te).
-> 2. ~~Benchmark genişletme~~ (sonuçlar §4 F.5c.2; crc32 sonrası güncel
->    değerler §4 F.5c.3'te).
+> 1. ~~Versiyonlama~~ KARAR: `1.0.0` + semver (politika §4 F.5c.1).
+> 2. ~~Benchmark genişletme~~ (sonuçlar §4 F.5c.2).
 > 3. ~~BigO notasyon gösterimi~~ (tam matris §4 F.5c.3).
 > 4. ~~HashCode~~ (maske bug'ı + crc32 algoritma + profil; §4 F.5c.4).
-> 5. ~~Native array dictionary~~ KARAR (c): sınıf EKLENMEZ; README'ye
->    dürüst performans rehberi.
+> 5. ~~Native array dictionary~~ KARAR (c): sınıf EKLENMEZ.
 >
-> **SIRADAKİ FAZ: F.5 — README + yayınlama + `v1.0.0` annotate tag.**
+> **SIRADAKİ: F.5 — `v1.0.0` annotate tag + GitHub push + Packagist.**
 
 ---
 
@@ -517,7 +513,25 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
    gerektiren senaryo = `Dictionary` (varsayılan) / `HashTable`
    (.NET Hashtable sadakati, sıralama önemsiz)."
 
-### F.5 — README + yayın — AÇIK (sıradaki faz)
+### F.5 — README + yayın — İLERLEME (README commit `725ce14`)
+- README.md yazıldı (404 satır): kurulum, Versioning/SemVer, koleksiyon
+  tablosu, CollectionInterface sözleşmesi + asEnumerable felsefesi,
+  terminal/convert sözleşmesi (F.1), quick start, LINQ operatör tablosu,
+  Performance/Complexity matrisi + ölçüm referansı + dürüst performans
+  rehberi (Konu 5 kararı c), eşitlik ve hash (crc32 çifti + kurallar),
+  tip-korumalı koleksiyon örneği (F.2), Queue tasarım gerekçesi (F.5a),
+  SPL sınırlamaları (5.12), development (üçlü kapı + flow probe + sözleşme
+  testleri), MIT.
+- README örnekleri **smoke-test ile kanıtlandı** (11/11; workspace
+  `f5_readme_smoke.php`): quick-start zincirleri, KVP toArray, object key
+  identity (aynı instance true / farklı instance false — README'ye açıkça
+  yazıldı), thenBy (orderBy zorunlu 2 argüman: selector + comparer!),
+  groupBy+toDictionary, firstOrDefault.
+- `Gek\Collections\Enumerable` YOK — `Gek\Collections\Enumerables\Enumerable`
+  (PSR-4; README use satırı buna göre).
+- KALAN: `v1.0.0` annotate tag (bu commit'e) + GitHub push + Packagist
+  kaydı (kullanıcı tarafı, manuel).
+- ESKI F.5 PLANI (içerik listesi, tamamlandı):
 1. README yok. İçerik planı (F.5c çıktılarını toplar):
    - Kurulum (`composer require gek/collections:^1.0`; PHP ^8.2,
      zero-runtime-dependency).
