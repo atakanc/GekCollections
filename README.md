@@ -1,0 +1,404 @@
+# GekCollections
+
+A lightweight, performance-focused collection library for PHP with LINQ-style
+`Enumerable` support — a port of .NET `System.Collections` + LINQ idioms to
+modern PHP.
+
+- **PHP ^8.2**, zero runtime dependencies
+- **Type-safe LINQ**: generic type flow through 70+ operators (verified by
+  PHPStan level 6 + a dedicated type-flow probe suite)
+- **Hash collections with first-class key types**: `Dictionary` and `HashTable`
+  accept `object`, `float` and `resource` keys — not just `int|string`
+- **LINQ terminal chain**: `first/last/single/elementAt`, `where/select`,
+  `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toHashSet`, `aggregate`,
+  `zip`, set operations and more
+- **MIT license**
+
+## Requirements
+
+- PHP 8.2 or newer (tested on 8.2.4, Windows + Linux)
+- No required extensions for core usage (`mbstring` is only used in one
+  optional benchmark helper)
+
+## Installation
+
+```bash
+composer require gek/collections:^1.0
+```
+
+## Versioning
+
+This library follows [Semantic Versioning](https://semver.org/):
+
+| Increment | Meaning |
+|---|---|
+| **MAJOR** | Incompatible API change: removed/changed method signatures, interface or contract changes (e.g. `toArray` KVP schema) |
+| **MINOR** | Backward-compatible additions: new classes/methods (e.g. a future `SortedSet`) |
+| **PATCH** | Bug fixes, documentation, performance work — no behavior change |
+
+**Deliberate exception (documented for honesty):** hash-based iterator keys are
+*not* part of the contract. `HashSet` yields its *hash code* as the iteration
+key (`foreach ($set as $hash => $value)`), and the internal string hash
+algorithm is an implementation detail that may change in a minor release.
+Do not persist or branch on those key values.
+
+## The collections
+
+| Class | .NET counterpart | Base | Notes |
+|---|---|---|---|
+| `ArrayList` | `List<T>` | PHP array | Dynamic ordered list |
+| `FixedArrayList` | — | `SplFixedArray` | Fixed-capacity list, `O(1)` index access |
+| `LinkedList` | `LinkedList<T>` | Custom nodes | Fast head/tail insert/remove |
+| `Stack` | `Stack<T>` | PHP array | LIFO |
+| `Queue` | `Queue<T>` | `SplQueue` | FIFO (see [Queue design](#queue-design)) |
+| `HashSet` | `HashSet<T>` | Chaining hash table | Unique elements + set algebra |
+| `ObjectStorageSet` | `ObjectSet<T>` | `SplObjectStorage` | Identity-based object set |
+| `Dictionary` | `Dictionary<TKey,TValue>` | Chaining + free list | Rich API, `object/float` keys |
+| `HashTable` | `Hashtable` | Open addressing + double hashing | Non-generic, `.NET Hashtable` fidelity |
+| `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
+| `Gek\Collections\Spl\*` | — | SPL wrappers | Thin wrappers: `asEnumerable()` on 9 SPL types |
+
+All collection classes implement `CollectionInterface` (except the `Spl\*`
+wrappers and `Queue`, which are intentionally narrower — see below).
+
+### The `CollectionInterface` contract
+
+```php
+interface CollectionInterface extends Countable, AsEnumerableInterface
+{
+    public function count(): int;
+    public function clear(): void;
+    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool;
+    public function add(mixed $item): void;
+    public function addRange(iterable $items): void;
+    public function contains(mixed $item): bool;
+    public function remove(mixed $item): bool;
+    /** Universal exit gate — see "Terminal / conversion contract". */
+    public function toArray(): array;
+}
+```
+
+**Design principle — query vs. chaining:** `CollectionInterface` carries only
+*query/mutation* methods (count, contains, add, remove, clear). Chaining LINQ
+operators (`where/select/orderBy/sum/...`) are **not** on the collection —
+they live on the `Enumerable` terminal type, reached through `asEnumerable()`:
+
+```php
+use Gek\Collections\ArrayList;
+
+$orders = new ArrayList([[1, 250.0], [2, 80.5], [3, 999.9]]);
+
+$total = $orders
+    ->asEnumerable()                 // the official, explicit LINQ entry
+    ->where(fn(array $o) => $o[1] > 100)
+    ->sum(fn(array $o) => $o[1]);
+```
+
+This keeps collection interfaces small, avoids the SPL/LSP wall (see
+[SPL wrappers](#spl-wrapper-caveats)) and makes the LINQ boundary explicit.
+
+## Terminal / conversion contract
+
+**`array` is the single universal exit gate.** Every collection can be
+converted directly to a PHP array via `toArray()`; every *other* conversion
+goes through the `asEnumerable()` chain (`toHashSet()`, `toDictionary()`,
+`toArrayList()`, `toSplFixedArray()`, `toGroupedArray()`, ...).
+
+Key semantics differ by family (a written rule, enforced by contract tests):
+
+| Family | `toArray()` returns |
+|---|---|
+| List/set/stack (`ArrayList`, `FixedArrayList`, `LinkedList`, `Stack`, `Queue`, `HashSet`, `ObjectStorageSet`) | `list<TValue>` — keys dropped |
+| Dictionaries (`Dictionary`, `HashTable`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs |
+
+Why KVPs for dictionaries? PHP array keys can only be `int|string`, while
+`Dictionary`/`HashTable` accept `object/float` keys. Keys cannot be preserved,
+so every entry is emitted as a `KeyValuePair` (the .NET
+`KeyValuePair<K,V>[]` schema):
+
+```php
+use Gek\Collections\Dictionary;
+
+$d = new Dictionary();
+$d->addKeyValue('a', 1);
+$d->addKeyValue((object) ['id' => 42], 'object-key');
+
+foreach ($d->toArray() as $kvp) {
+    // $kvp->getKey(), $kvp->getValue()
+}
+```
+
+List/set types may additionally accept an optional `bool $preserveKeys =
+false` parameter (LSP-compatible widening).
+
+## Quick start
+
+```php
+use Gek\Collections\ArrayList;
+use Gek\Collections\HashSet;
+use Gek\Collections\Dictionary;
+use Gek\Collections\Enumerables\Enumerable;
+
+// 1) Build
+$words = new ArrayList(['php', 'linq', 'collections']);
+
+// 2) Query (lazy — nothing runs until a terminal)
+$longWords = $words->asEnumerable()
+    ->where(fn(string $w) => strlen($w) > 4)
+    ->select(fn(string $w) => strtoupper($w));
+
+echo $longWords->first();         // "COLLECTIONS"
+
+// 3) Unique + set algebra
+$set = new HashSet(['a', 'b', 'a', 'c']);
+$set->exceptWith(['b']);          // {a, c}
+$set->overlaps(['x', 'c']);       // true
+
+// 4) Keyed lookup beyond int|string
+$users = new Dictionary();
+$users->addKeyValue(101, 'ada');
+$profile = (object) ['id' => 102];             // keep the instance!
+$users->addKeyValue($profile, 'grace');
+$users->containsKey($profile);                 // true (object hash = identity)
+
+// 5) Static sources
+$even = Enumerable::range(0, 10)->where(fn(int $i) => $i % 2 === 0)->toArray();
+```
+
+### LINQ operator table
+
+Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
+
+| Category | Operators |
+|---|---|
+| Filtering | `where`, `ofType(string\|callable)`, `skip`, `skipLast`, `skipWhile`, `take`, `takeLast`, `takeWhile`, `limit($skip, $take)` |
+| Projection | `select`, `selectMany`, `cast(callable\|string)`, `append`, `prepend`, `concat`, `concatAll`, `defaultIfEmpty`, `reverse`, `chunk` |
+| Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc`, `thenBy`, `thenByDescending` (on `OrderedEnumerable`) |
+| Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy` |
+| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
+| Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
+| Conversion (terminals) | `toArray`, `toArrayList`, `toHashSet`, `toDictionary`, `toSplFixedArray`, `normalizeKeys`, `cache` |
+
+The `*OrDefault` / `*OrNull` family uses **conditional type flow**: with
+`includeKey: false` the return type is the element type (unioned with the
+default), and with `includeKey: true` it is `KeyValuePair` — verified by the
+flow-probe suite, not just by convention.
+
+## Performance / Complexity
+
+Amortized worst-case complexity per operation. `n` = element count, `m` =
+size of the other collection, `b` = HashTable bucket count.
+
+| Collection | op | Big-O | Note |
+|---|---|---|---|
+| **ArrayList** | `add` | O(1) amortized | PHP array auto-grows |
+| | `addRange(m)` | O(m) | single `array_splice` block |
+| | `insert` / `removeAt` / `remove` | O(n) | linear shift / search + splice |
+| | `removeRange` | O(n) | splice |
+| | `removeAll` | O(n) | single pass + reassign |
+| | `indexOf` / `contains` / `containsItem` | O(n) | linear + `equalsObjects` |
+| | `offsetGet` / `offsetSet` | O(1) | |
+| | `toArray` | O(n) | |
+| **FixedArrayList** | `add` | O(1) amortized | capacity doubles |
+| | `insert` / `removeAt` | O(n) | memmove-style shift |
+| | `indexOf` | O(n) | `array_search` (strict, C) |
+| | `offsetGet` | O(1) | |
+| **LinkedList** | `addFirst` / `addLast` / `removeFirst` / `removeLast` | O(1) | |
+| | `find` / `contains` | O(n) | linear walk |
+| | `sortKey` | O(n log n) | `usort` |
+| **Stack** | `push` / `pop` / `peek` | O(1) | `array_pop` — tail, no shift |
+| | `contains` / `remove` | O(n) | |
+| **Queue** | `enqueue` / `dequeue` / `peek` | O(1) | SPL internal (the old array-based queue was O(n) dequeue — removed in 1.0) |
+| | `clear` | O(n) | n × dequeue |
+| **Dictionary** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | chaining; resize at collision threshold 100 |
+| | `containsValue` | **O(n)** | entry scan (comparer-supported) |
+| | iteration | O(n) | **insertion order** |
+| | `resize` | O(n) | |
+| **HashTable** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | open addressing, load factor 0.72, double hashing |
+| | `containsValue` | **O(b)** | scans buckets — **independent of entry count** (empty buckets scanned too) |
+| | iteration | **O(b)** | physical bucket order (reversed), **not insertion order** |
+| | `expand` / `rehash` / `clear` | O(b) | |
+| **HashSet** | `add` / `contains` / `remove` | O(1) amortized | |
+| | `unionWith` / `exceptWith` / `intersectWith` | O(m) | |
+| | `isSubsetOf` / `isSupersetOf` / `overlaps` / `setEquals` | O(n+m) | fast path when both are `HashSet` with equal comparers |
+| **ObjectStorageSet** | `add` / `contains` / `remove` / `count` | O(1) | `SplObjectStorage` internal |
+| **Enumerable (LINQ)** | lazy ops | O(k) | k = elements produced; chains compose |
+| | `first`/`last`/`single`/`any`/`all` | O(k) | early exit |
+| | `count`/`sum`/`min`/`max` | O(n) | full scan (Countable fast path is O(1) where available) |
+| | `orderBy` | **O(n log n)** | `usort`/`uasort` |
+| | `distinct` / `groupBy` / `toDictionary` / `toHashSet` | O(n) amortized | hash-based |
+| | `join` / set ops | O(n+m) | |
+| | `reverse` / `cache` | O(n) | buffer |
+
+### Measured reference (n=100,000, median of 7 runs, PHP 8.2.4, opcache_cli off)
+
+Windows / Linux medians differ in absolute terms (different platform) —
+compare **relative order within one platform**, never across platforms.
+
+| Workload (ms) | Windows — Dictionary | Windows — HashTable | Windows — native array | Linux — Dictionary | Linux — HashTable | Linux — native array |
+|---|---|---|---|---|---|---|
+| int insert | 102.7 | 108.9 | **5.7** | 60.2 | 64.0 | **2.9** |
+| int lookup | 72.2 | 59.4 | **6.0** | 34.6 | 34.5 | **2.6** |
+| int remove | 60.8 | 71.9 | **5.8** | 31.1 | 39.4 | **2.6** |
+| str8 insert | 179.6 | — | **7.7** | 196.2* | — | **5.5** |
+| str8 lookup | 131.1 | — | **6.1** | 150.5* | — | **2.8** |
+
+\* Linux string numbers measured before the crc32 string-hash upgrade; the
+Windows numbers are post-upgrade.
+
+**Full suite** (queue/stack/dict/set/list/contains/hash) lives in
+`tools/benchmark.php`:
+
+```bash
+composer benchmark                                   # all scenarios
+composer benchmark -- --scenario=dict --n=100000
+docker run --rm -v "$(pwd):/app:ro" gek-bench php -d memory_limit=1G tools/benchmark.php
+```
+
+### Choosing the right tool (an honest guide)
+
+PHP's native array is a C-implemented hash table. If your keys are
+`int|string` and performance is the priority, **a plain `array` + `isset` /
+`unset` / `in_array` is faster than any collection in this library** — by
+roughly 10–20× on insert/lookup at 100k elements. This is by design and the
+library does not hide it.
+
+Use `Dictionary` / `HashTable` when you need what a native array cannot do:
+
+- **`object`, `float` or `resource` keys** (strict `===` semantics by default)
+- **custom `EqualityComparer`** (e.g. case-insensitive string keys)
+- **`containsValue(?comparer)`**, `tryGetValue`, `removeAndOutValue`
+- the **KVP `toArray()` schema** and `DictionaryInterface` typing for
+  dependency injection
+- **`.NET` parity**: `Dictionary` = `Dictionary<TKey,TValue>` (chaining,
+  insertion-order iteration, rich API — the default choice); `HashTable` =
+  `Hashtable` (non-generic, open addressing, physical-order iteration — when
+  `.NET Hashtable` behavior matters)
+
+## Equality and hashing
+
+Hash collections (`Dictionary`, `HashTable`, `HashSet`) compare keys by
+**strict equality** (`===`) and hash them through the default
+`EqualityComparer`:
+
+| Key type | Hash | Note |
+|---|---|---|
+| `int` | identity (XOR type hash) | |
+| `float` | IEEE-754 bit pattern | |
+| `string` | `crc32($s) \| (crc32(strrev($s)) << 32)` — two 32-bit CRCs combined into 64 bits | 8.4× faster and ~9× better avalanche (1 kr flip: 3.4 → 30.8 bits) than the original unpack+XOR scheme (1.0) |
+| `bool` / `null` | 1/0, 0 | |
+| `object` | `spl_object_id` (identity) | two different objects never collide |
+| `array` | hash of a serialized form (md5-based) | |
+
+Rules of thumb:
+
+1. **Equal objects must hash equally.** If you write a custom
+   `EqualityComparerInterface`, `getHashCodeObject()` must return the same
+   value for everything `equalsObjects()` calls equal — otherwise lookups
+   break silently.
+2. **Write a custom comparer when** your equality semantics differ from
+   `===` (case-insensitive strings, value-object equality, ...) — the
+   comparer is passed at construction:
+   `new Dictionary(null, null, $myComparer)`.
+3. **Hash-based iterator keys are not a contract.** `HashSet` yields the hash
+   code as the `foreach` key; do not depend on it (see [Versioning](#versioning)).
+
+## Writing your own type-safe collection
+
+The library deliberately ships **no** typed wrapper classes (`IntList`,
+`StringSet`, ...): a narrower `add(int $item): void` signature would violate
+LSP against `CollectionInterface::add(mixed)` and PHP would refuse to load
+the class. The idiomatic pattern is **composition + a runtime guard**:
+
+```php
+use Gek\Collections\ArrayList;
+use Gek\Collections\Contracts\CollectionInterface;
+
+final class UserIdList implements CollectionInterface
+{
+    /** @param ArrayList<int> $inner */
+    public function __construct(private ArrayList $inner = new ArrayList()) {}
+
+    public function add(mixed $item): void
+    {
+        if (!is_int($item)) {
+            throw new \InvalidArgumentException('UserIdList holds ints only.');
+        }
+        $this->inner->add($item);
+    }
+
+    // ...delegate the remaining interface methods to $this->inner;
+    // the interface signature add(mixed) stays, the guard lives inside.
+}
+```
+
+The interface stays LSP-clean; the guard is your domain policy.
+
+## Queue design (intentionally narrow)
+
+`QueueInterface` is **not** a `CollectionInterface`:
+
+```php
+interface QueueInterface extends AsEnumerableInterface
+{
+    public function enqueue(mixed $item): void;
+    public function dequeue(): mixed;
+    public function peek(): mixed;   // null on empty queue (documented)
+}
+```
+
+Reasons:
+
+- In .NET, `Queue<T>` is deliberately `IReadOnlyCollection<T> +
+  IEnumerable<T>`, not `ICollection<T>` — free `add/remove` on a FIFO is
+  meaningless.
+- The SPL implementation wall: `Queue extends SplQueue`, and
+  `SplDoublyLinkedList::add(int $index, mixed $value)` is **incompatible**
+  with `CollectionInterface::add(mixed $item)` — PHP refuses to load such a
+  class (LSP, proven with a minimal repro).
+- Read access is still available through `asEnumerable()` and `count()`.
+
+The old array-based queue was removed in 1.0 after dual-platform benchmarks
+(100k dequeue: `array_shift` ≈ 3.5–4.1 s vs SPL ≈ 2–5 ms, a 700–1800× gap).
+
+## SPL wrapper caveats
+
+`Gek\Collections\Spl\*` provides thin wrappers around 9 SPL types
+(`DoublyLinkedList`, `FixedArray`, `Heap`, `MaxHeap`, `MinHeap`,
+`ObjectStorage`, `PriorityQueue`, `Queue`, `Stack`) that add
+`asEnumerable()` on top of the raw SPL API.
+
+Two honest caveats:
+
+- **`@template` on SPL wrappers is naming only.** SPL does not expose
+  generics to PHPStan, so the `TValue` there documents intent; it is not
+  enforced at runtime.
+- **`SplFixedArray` slots:** `SplFixedArray::toArray()` pads with `null` up
+  to *capacity* — the wrappers convert via the iterator instead, so you get
+  only the live elements.
+
+## Development
+
+```bash
+composer install
+composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
+composer analyse      # PHPStan level 6, zero ignores
+composer flow:check   # 22 type-flow probes (level 8, dedicated config)
+composer test         # 496 tests / 18,329 assertions
+composer benchmark    # 7-scenario benchmark suite
+```
+
+Quality gates:
+
+- **PHPStan level 6** on `src/` with **zero ignores** (`reportUnmatchedIgnoredErrors: true` — a stale ignore fails the build).
+- **Flow probes**: `tests/FlowProbes/TypeFlowProbe.php` + `tools/flow-check.php`
+  assert that 22 intentional "ghost" type errors *are* caught and that clean
+  chains produce *no* errors — a guard against generic regressions that a
+  plain green build would miss.
+- **Contract tests**: `ToArrayContractTest` (15 tests) pins the F.1 terminal
+  contract; `ApiContractRegressionTest`, `SplWrapperRegressionTest` and
+  `HashCollisionRegressionTest` pin the public API surface.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
