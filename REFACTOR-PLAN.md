@@ -13,7 +13,8 @@
 > `flow-check = 22/22 YEŞİL`, `phpunit = 496 test / 18329 assertion`.
 >
 > **SIRADAKİ — F.5c KALAN:**
-> 1. Versiyonlama (semver stratejisi, tag, ilk sürüm numarası).
+> 1. ~~Versiyonlama~~ KARAR: ilk sürüm `1.0.0` + semver (kullanıcı onayı,
+>    2026-10-02; politika §4 F.5c.1'de, tag F.5'te düşer).
 > 2. ~~Benchmark genişletme~~ (TAMAM — §4 F.5c.2'de sonuçlar).
 > 3. Koleksiyonların ve metodların **BigO notasyon gösterimi** (README'ye girecek tablo).
 > 4. ~~HashCode üretimi ve performansı~~ (TAMAM — maske bug'ı + algoritma
@@ -288,11 +289,29 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
 `containsValue(?comparer)`, KVP `toArray` seması, `tryGetValue`/
 `removeAndOutValue` API. → Konu 5 kararı (Kullanıcıya) §4 F.5c.5'te.
 
-2. **Versiyonlama.** İlk sürüm numarası + semver stratejisi + tag politikası.
-   Girdi: kütüphane yayınlanmadı → BC-break serbest (F.2'den beri).
-   `composer.json`'da henüz `"version"` alanı YOK (Packagist'te tag yönetir;
-   ancak ilk karar: `1.0.0` mu, yoksa API'ye büyük değişiklik geleceği
-   düşünüldüğü için `0.x` ile mi başlanmalı?). GitHub tag ↔ Packagist ilişki.
+2. **Versiyonlama.** KAPANDI, **KARAR (kullanıcı, 2026-10-02): ilk sürüm
+   `1.0.0` + semver.** Gerekçe: kütüphane hiç yayınlanmadı (dış tüketici
+   yok) AMA API yüzeyi bilinçli olarak donduruldu (F.1→F.5b kararları
+   tamamı kullanıcı onaylı) + sözleşme testleri var (ApiContractRegression,
+   ToArrayContract, FlowProbes 22 akış). `0.x` ("her şey kırılabilir")
+   dürüst beyan DEĞİL, çünkü API kararlı. Politikası:
+   - **MAJOR:** uyumsuz API değişikliği (metot imzası değişimi/silinmesi,
+     arayüz/sözleşme değişimi — ör. `toArray` KVP seması).
+   - **MINOR:** geriye uyumlu ekleme (yeni sınıf/metot — ör. `SortedSet`;
+     Red-Black altyapısı Utils'ta hazır: SortedSetNode/TreeRotation/
+     NodeColor).
+   - **PATCH:** bug düzeltmesi, dokümantasyon, performans (davranış
+     değişikliği yok).
+   - **Bilinçli istisna (dürüst not):** hash tabanlı iterator anahtarları
+     sözleşme DEĞİLDIR — `HashSet::getIterator` anahtar olarak hash kodu
+     üretir (`foreach ($set as $h => $v)`); `strGetIntHashCode` crc32'ye
+     bu oturumda geçildi. Minor'da değişebilir.
+   - **Tag:** `v1.0.0` formatı (v önefli), ANNOTATE tag. Tag ZAMANI: F.5'te
+     (README + sürüm beyanı hazır commit'e düşer) — şimdi değil.
+   - **`composer.json`'a `version` alanı YAZILMAZ** (Packagist git tag'leri
+     türetir; elle alan yanlış sürüm gösterir). Tüketici:
+     `composer require gek/collections:^1.0`.
+   - Bu madde F.5'te README'ye "Versioning / SemVer" bölümü olarak girer.
 2. **Benchmark genişletme.** KAPANDI (2026-10-02) — sonuçlar yukarıdaki
    "Konu 2 ... VERİ TOPLANDI" bloğunda (dict/set/list/contains/hash senaryoları,
    Windows + Linux çift platform, 7 tur + 1 warmup, medyan).
@@ -661,9 +680,11 @@ kapandı (HashTable non-generic/mixed + `\http\Exception` fatal düzeltmesi).
 31-bit maske bug'ı bulundu + düzeltildi `452ce58`; `strGetIntHashCode`
 crc32-ciftine geçildi — string hash 8.4×, avalanche 3.4→30.8; bu commit)
 + Konu 5 KARAR (c): `FastDictionary` EKLENMEZ, README'ye dürüst performans
-rehberi. 496 test / 18329 assertion. **F.5c KALAN:** Konu 1 (versiyonlama
-kararı), Konu 3 (BigO tablosu — kod teyidi + README bölümü). Sonra F.5
-(README + yayınlama). Kütüphane kod tarafında yeşil ve kararlı.
+rehberi. 496 test / 18329 assertion. **F.5c KALAN:** Konu 3 (BigO tablosu
+— kod teyidi + README bölümü). (Konu 1 kapatıldı: `1.0.0` + semver,
+kullanıcı onayı 2026-10-02 — bu oturumun sonraki adımı.) Sonra F.5
+(README + yayınlama + `v1.0.0` annotate tag). Kütüphane kod tarafında
+yeşil ve kararlı.
 
 ---
 
@@ -774,8 +795,9 @@ fatal istisna düzeltmesi + regresyon testi). Üçlü kapı YEŞİL
   avalanche muhafız testi eklendi; konu 5 kararı (c) kaydedildi.
 
 ### 10.3 Sıradaki — F.5c kalan
-- Konu 1: Versiyonlama (1.0.0 mu 0.x mi; semver + tag politikası) — karar.
+- Konu 1: KAPANDI (bu oturumda, kullanıcı onayı): `1.0.0` + semver;
+  politika §4 F.5c.1'de; tag F.5'te (`v1.0.0`, annotate) düşecek.
 - Konu 3: BigO tablosu (kod teyidiyle tam matris + README "Performance"
   bölümü taslağı; benchmark verileri §4 F.5c.2'de).
-- Sonra F.5 (README + yayınlama; konu 5 kararı (c) + hash bölümü
-  "eşitlik ve hash" olarak README'ye girer).
+- Sonra F.5 (README + yayınlama + `v1.0.0` tag; konu 5 kararı (c) + hash
+  bölümü "eşitlik ve hash" olarak README'ye girer).
