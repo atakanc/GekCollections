@@ -81,7 +81,11 @@ class Lookup implements LookupInterface, IteratorAggregate
 
     public function internalGetHashCode(mixed $key): int
     {
-        return $key === null ? 0 : ($this->comparer->getHashCodeObject($key) & 0x7FFFFFFF);
+        // F.5c (2026-10-01): 31-bit maske -> 63-bit. DefaultEqualityComparer
+        // artik 63-bit maskeli dondurdugu icin burada tekrar 31-bit'e kismak,
+        // kisa string anahtarli groupby/join'lerde ayni zincir degradasyonunu
+        // yeniden dogururdu (ayni anahtar seti tek hash'e dusordu).
+        return $key === null ? 0 : ($this->comparer->getHashCodeObject($key) & 0x7FFFFFFFFFFFFFFF);
     }
 
     /**

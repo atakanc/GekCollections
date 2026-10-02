@@ -71,8 +71,16 @@ class DefaultEqualityComparer extends EqualityComparer
 
         return unpack('l', hash("crc32", $s, true))[1] & $this->hashMask;
         */
-        return HashCodeHelper::getIntHashCode($obj,true) & 0x7FFFFFFF;
-        // return HashCodeHelper::getIntHashCode($obj,true) & 0x7FFFFFFFFFFFFFFF;
+        // F.5c (2026-10-01): 31-bit maske (0x7FFFFFFF) KISIRLIYDI — kisa
+        // string/float anahtarlarda tum fark high byte'larda kaldigi icin
+        // 10.000 farkli "user%04d" anahtari TEK hash'e (tek zincir) dusuyordu
+        // (Dictionary ekleme O(n^2) degradasyonu; 10k anahtar ~34 sn).
+        // ctor'daki $this->hashMask kullanilir: 64-bit PHP'de 63-bit
+        // (0x7FFFFFFFFFFFFFFF), 32-bit PHP'de eski davranisla birebir ayni
+        // (0x7FFFFFFF). Dictionary/HashTable zaten 63-bit maskeledigi icin
+        // (custom comparer'larda) davranis tutarli; equalsObjects === oldugu
+        // icin dogruluk etkilenmez.
+        return HashCodeHelper::getIntHashCode($obj,true) & $this->hashMask;
     }
 
     /**
