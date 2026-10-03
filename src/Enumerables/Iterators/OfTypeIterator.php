@@ -12,7 +12,22 @@ use OuterIterator;
  * @template TValue
  * @implements OuterIterator<TKey, mixed>
  *
- * Not: Filtrelenen tip runtime'da belirlenir (class-string veya callable).
+ * Filtre turu runtime'da belirlenir: class-string/nullable type-expression
+ * string (orn. "int|float", "?int", "IA&object") veya bool donduren callable.
+ *
+ * Type expression string'i recursive-descent parser ile closure agacina
+ * derlenir (eval KULLANILMAZ):
+ *   grammar: union  = intersection ('|' intersection)*
+ *            intersection = primary ('&' primary)*
+ *            primary  = '(' union ')' | leaf
+ *   leaf'ler: skaler anahtar kelimeler (mixed, string, int/integer,
+ *   float/double, bool/boolean, object, array, iterable, callable,
+ *   resource, null, true, false) + class/interface/enum adlari (instanceof).
+ *   Oncelik: '&' (kesim) '|' (birlesim) uzerinden BASKINDIR (PHP operator
+ *   onceligiyle ayni). '?' sirasi nullable sozdusimi: "?int" = "null|int".
+ *
+ * Gecersiz ifadelere fatal degil, konum/tanik bilgi tasiyan
+ * InvalidArgumentException atanir (orn. "int||float", "int|", "BilinmeyenTip").
  */
 class OfTypeIterator implements OuterIterator
 {
@@ -21,9 +36,13 @@ class OfTypeIterator implements OuterIterator
     /** @var Iterator<TKey, TValue> */
     protected Iterator $source;
 
-    /** @var callable */
+    /** @var callable(mixed): bool */
     protected $checkFn;
 
+    /** @var list<string> */
+    private array $tokens = [];
+
+    private int $tokenPos = 0;
 
     #endregion fields
 
@@ -32,138 +51,220 @@ class OfTypeIterator implements OuterIterator
     /**
      * @param Iterator<TKey, TValue> $source
      * @param string|callable $typeName
+     * @throws InvalidArgumentException string ifade bos ya da gecersizse
      */
     public function __construct(Iterator $source, string|callable $typeName)
     {
         $this->source = $source;
-        $this->handleType($typeName);
+        if (is_callable($typeName)) {
+            /** @var callable(mixed): bool $typeName */
+            $this->checkFn = $typeName;
+            return;
+        }
+        $this->checkFn = $this->buildPredicate($typeName);
     }
 
     #endregion ctor
 
-    #region utils
+    #region type-expression parser
 
     /**
-     * @return void
+     * Type-expression string'ini token'lara ayirip closure agacina derler.
+     *
+     * Tek yaprakli ifadelerde (orn. "int") yaprak closure'u dogrudan
+     * dondurulur; operator agaclari yalnizca bilesek ifadelerde olusturulur.
+     *
+     * @param string $typeName
+     * @return callable(mixed): bool
+     * @throws InvalidArgumentException ifade bos ya da gecersizse
      */
-    protected function handleType(string|callable $typeName): void
+    private function buildPredicate(string $typeName): callable
     {
-        if (is_callable($typeName)) {
-            $this->checkFn = $typeName;
-            return;
+        $this->tokens = $this->parseType($typeName);
+        $this->tokenPos = 0;
+        if ($this->tokens === []) {
+            throw new InvalidArgumentException(
+                'Invalid type expression: empty string.',
+                argumentName: 'typeName'
+            );
         }
-        $tyoeArr = $this->parseType($typeName);
-        $strCode = 'return function($i){' . PHP_EOL . "return ";
-
-        foreach ($tyoeArr as $t) {
-            if ($t == '|') {
-                $strCode .= " || ";
-            } elseif ($t == "&") {
-                $strCode .= " && ";
-            } elseif ($t == "(") {
-                $strCode .= " ( ";
-            } elseif ($t == ")") {
-                $strCode .= " ) ";
-            } else {
-                switch ($t) {
-                    case "mixed":
-                        $strCode .= ' true ';
-                        break;
-                    case "string":
-                        $strCode .= ' is_string($i) ';
-                        break;
-                    case "int":
-                    case "integer":
-                        $strCode .= ' is_int($i) ';
-                        break;
-                    case "float":
-                    case "double":
-                        $strCode .= ' is_float($i) ';
-                        break;
-                    case "object":
-                        $strCode .= ' is_object($i) ';
-                        break;
-                    case "array":
-                        $strCode .= ' is_array($i) ';
-                        break;
-                    case "iterable":
-                        $strCode .= ' is_iterable($i) ';
-                        break;
-                    case "callable":
-                        $strCode .= ' is_callable($i) ';
-                        break;
-                    case "resource":
-                        $strCode .= ' is_resource($i) ';
-                        break;
-                    case "bool":
-                    case "boolean":
-                        $strCode .= ' is_bool($i) ';
-                        break;
-                    case "null":
-                    case "NULL":
-                        $strCode .= ' is_null($i) ';
-                        break;
-                    case "true":
-                    case "TRUE":
-                        $strCode .= ' ($i === true) ';
-                        break;
-                    case "false":
-                    case "FALSE":
-                        $strCode .= ' ($i === false) ';
-                        break;
-                    default:
-                        if(class_exists($t) || interface_exists($t)){
-
-                            $strCode .= ' ( $i instanceof ' . $t . ' ) ';
-                        }else{
-                            throw new InvalidArgumentException("bilinmeyen tür: ". $t);
-                        }
-                        break;
-
-                }
-            }
+        $fn = $this->parseUnion();
+        if ($this->tokenPos !== count($this->tokens)) {
+            throw new InvalidArgumentException(
+                sprintf('Invalid type expression: unexpected token "%s".', $this->tokens[$this->tokenPos]),
+                argumentName: 'typeName'
+            );
         }
-
-        $strCode .= ";" . PHP_EOL . "};";
-        $this->checkFn = eval($strCode);
-
+        return $fn;
     }
 
     /**
+     * union = intersection ('|' intersection)*  — en dis (en dusuk) oncelik.
+     *
+     * @return callable(mixed): bool
+     */
+    private function parseUnion(): callable
+    {
+        $left = $this->parseIntersection();
+        while ($this->peek() === '|') {
+            $this->advance();
+            $right = $this->parseIntersection();
+            $left = fn(mixed $i): bool => $left($i) || $right($i);
+        }
+        return $left;
+    }
+
+    /**
+     * intersection = primary ('&' primary)*  — '|' uzerinden baskin oncelik.
+     *
+     * @return callable(mixed): bool
+     */
+    private function parseIntersection(): callable
+    {
+        $left = $this->parsePrimary();
+        while ($this->peek() === '&') {
+            $this->advance();
+            $right = $this->parsePrimary();
+            $left = fn(mixed $i): bool => $left($i) && $right($i);
+        }
+        return $left;
+    }
+
+    /**
+     * primary = '(' union ')' | leaf
+     *
+     * @return callable(mixed): bool
+     */
+    private function parsePrimary(): callable
+    {
+        $token = $this->advance();
+        if ($token === '|') {
+            // "int||float" / "|int" seklinde operator ardinaligi.
+            throw new InvalidArgumentException(
+                'Invalid type expression: missing type between operators.',
+                argumentName: 'typeName'
+            );
+        }
+        if ($token === '(') {
+            $fn = $this->parseUnion();
+            if ($this->peek() !== ')') {
+                throw new InvalidArgumentException(
+                    'Invalid type expression: expected ")" after inner expression.',
+                    argumentName: 'typeName'
+                );
+            }
+            $this->advance();
+            return $fn;
+        }
+        return $this->buildLeaf($token);
+    }
+
+    /**
+     * Skaler anahtar kelime ya da class/interface/enum adi yapisini dondurur.
+     *
+     * @param string $token orijinal buyukluk/kucukluk korunmus token
+     * @return callable(mixed): bool
+     * @throws InvalidArgumentException token bilinen bir tur degilse
+     */
+    private function buildLeaf(string $token): callable
+    {
+        return match (strtolower($token)) {
+            'mixed' => fn(mixed $i): bool => true,
+            'string' => fn(mixed $i): bool => is_string($i),
+            'int', 'integer' => fn(mixed $i): bool => is_int($i),
+            'float', 'double' => fn(mixed $i): bool => is_float($i),
+            'bool', 'boolean' => fn(mixed $i): bool => is_bool($i),
+            'object' => fn(mixed $i): bool => is_object($i),
+            'array' => fn(mixed $i): bool => is_array($i),
+            'iterable' => fn(mixed $i): bool => is_iterable($i),
+            'callable' => fn(mixed $i): bool => is_callable($i),
+            'resource' => fn(mixed $i): bool => is_resource($i),
+            'null' => fn(mixed $i): bool => is_null($i),
+            'true' => fn(mixed $i): bool => $i === true,
+            'false' => fn(mixed $i): bool => $i === false,
+            default => $this->buildClassLeaf($token),
+        };
+    }
+
+    /**
+     * Class/interface/enum adindan instanceof closure'u uretir.
+     *
+     * @param string $token orijinal buyukluk/kucukluk korunmus tur adi
+     * @return callable(mixed): bool
+     * @throws InvalidArgumentException ad tanimli bir tur degilse
+     */
+    private function buildClassLeaf(string $token): callable
+    {
+        if (!class_exists($token) && !interface_exists($token) && !enum_exists($token)) {
+            throw new InvalidArgumentException(
+                sprintf("Unknown type in type expression: '%s'.", $token),
+                argumentName: 'typeName'
+            );
+        }
+        return fn(mixed $i): bool => $i instanceof $token;
+    }
+
+    /**
+     * Tokenizasyon (onceki surumun parseType'i ile birebir ayni gramer):
+     * buyukluk/kucuklugu korur; "?" => "null","|"; operator/parantez token'lari
+     * tek basina; diger karakterler tur-adinda toplanir.
+     *
+     * @param string $typeName
      * @return list<string>
      */
-    protected function parseType(string $typeName): array
+    private function parseType(string $typeName): array
     {
-
         $res = [];
-        $charArr = Str::toArray($typeName, "UTF-8");
-        $temp = "";
+        $charArr = Str::toArray($typeName, 'UTF-8');
+        $temp = '';
         foreach ($charArr as $c) {
-            if (in_array($c, [" ", "\t", "\n", "\r"])) {
+            if (in_array($c, [' ', "\t", "\n", "\r"])) {
                 continue;
             }
-            if($c === "?"){
-                $res[] = "null";
-                $res[] = "|";
+            if ($c === '?') {
+                $res[] = 'null';
+                $res[] = '|';
                 continue;
             }
-            if (in_array($c, ["|", "&", "(", ")"])) {
-                if (!empty($temp)) {
+            if (in_array($c, ['|', '&', '(', ')'])) {
+                if ($temp !== '') {
                     $res[] = $temp;
-                    $temp = "";
+                    $temp = '';
                 }
                 $res[] = $c;
             } else {
                 $temp .= $c;
             }
         }
-        if (!empty($temp)) {
+        if ($temp !== '') {
             $res[] = $temp;
         }
         return $res;
     }
 
-    #endregion utils
+    /**
+     * @return string
+     */
+    private function peek(): string
+    {
+        return $this->tokenPos < count($this->tokens) ? $this->tokens[$this->tokenPos] : '';
+    }
+
+    /**
+     * @throws InvalidArgumentException token sonda bittiyse
+     */
+    private function advance(): string
+    {
+        if ($this->tokenPos >= count($this->tokens)) {
+            throw new InvalidArgumentException(
+                'Invalid type expression: unexpected end of input.',
+                argumentName: 'typeName'
+            );
+        }
+        return $this->tokens[$this->tokenPos++];
+    }
+
+    #endregion type-expression parser
 
     #region OuterIterator
 
@@ -206,8 +307,8 @@ class OfTypeIterator implements OuterIterator
     public function valid(): bool
     {
         $checkFn = $this->checkFn;
-        while ($this->source->valid()){
-            if($checkFn($this->source->current())){
+        while ($this->source->valid()) {
+            if ($checkFn($this->source->current())) {
                 return true;
             }
             $this->source->next();

@@ -979,9 +979,20 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     /**
      * Belirtilen bir türe göre bir \Gek\Collections\Enumerables\Enumerable öğesinin öğelerini filtreler .
      *
-     * @template TOf
-     * @param class-string<TOf>|callable(mixed): bool $typeName
-     * @return EnumerableInterface<TOf>
+     * `string` dalinda type-expression kabul edilir: skaler anahtar kelimeler
+     * (mixed, string, int/integer, float/double, bool/boolean, object, array,
+     * iterable, callable, resource, null, true, false) + class/interface/enum
+     * adlari; `"|"` birlesim, `"&"` kesim ("&" oncelikli), `"( )"` gruplama,
+     * `"?"` nullable sozdusumu ("?int" = "null|int"). Gecersiz ifadeler
+     * `InvalidArgumentException` atar (orn. "int||float").
+     *
+     * Not: Tip ifadesi runtime'da cozuldugunden sonuc turu statik olarak
+     * bilinemez; donus `EnumerableInterface<mixed>` dir (class-string iletilse
+     * dahi daraltma tuketici tarafindan yapilir).
+     *
+     * @param string|callable(mixed): bool $typeName
+     * @return EnumerableInterface<mixed>
+     * @throws \Gek\Collections\Exceptions\InvalidArgumentException $typeName string gecersizse
      */
     public function ofType(string|callable $typeName): EnumerableInterface
     {

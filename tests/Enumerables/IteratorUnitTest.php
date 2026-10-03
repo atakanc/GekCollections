@@ -14,6 +14,7 @@ use Gek\Collections\Enumerables\Iterators\SkipLastIterator;
 use Gek\Collections\Enumerables\Iterators\IterableSorter;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidArgumentException as GekInvalidArgument;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -232,6 +233,108 @@ class IteratorUnitTest extends TestCase
     {
         $it = new OfTypeIterator($this->ai([]), 'int');
         $this->assertSame([], iterator_to_array($it, false));
+    }
+
+    // ---- OfTypeIterator: type-expression parser (F.6, eval'siz) -----------
+
+    public function testOfTypeAliasKeywords(): void
+    {
+        // Alias anahtar kelimeler eski eval surumuyle birebir esdeger.
+        $this->assertSame([1], iterator_to_array(new OfTypeIterator($this->ai([1, 'a']), 'integer'), false));
+        $this->assertSame([2.5], iterator_to_array(new OfTypeIterator($this->ai([1, 2.5]), 'double'), false));
+        $this->assertSame([true, false], iterator_to_array(new OfTypeIterator($this->ai([true, 1, false]), 'boolean'), false));
+    }
+
+    public function testOfTypeMixedMatchesEverything(): void
+    {
+        $this->assertSame([1, 'a', null, true], iterator_to_array(new OfTypeIterator($this->ai([1, 'a', null, true]), 'mixed'), false));
+    }
+
+    public function testOfTypeTrueFalseLiterals(): void
+    {
+        $this->assertSame([true], iterator_to_array(new OfTypeIterator($this->ai([true, false, 1, 0]), 'true'), false));
+        $this->assertSame([false], iterator_to_array(new OfTypeIterator($this->ai([true, false, 1, 0]), 'false'), false));
+    }
+
+    public function testOfTypeNullableQuestionSyntax(): void
+    {
+        // "?int" = "null|int" sozdusumu (eski surumla esdeger).
+        $this->assertSame([1, null], iterator_to_array(new OfTypeIterator($this->ai([1, null, 'a']), '?int'), false));
+    }
+
+    public function testOfTypeIntersection(): void
+    {
+        // "&" kesim: her iki koldan da gecen ogeler.
+        $this->assertSame([true, [1]], iterator_to_array(new OfTypeIterator($this->ai([true, 'a', [1]]), 'bool|array&iterable'), false));
+    }
+
+    public function testOfTypeIntersectionPrecedenceOverUnion(): void
+    {
+        // "&" "|" uzerinden baskindir: "int|bool&string" = "int|(bool&string)".
+        $this->assertSame([1], iterator_to_array(new OfTypeIterator($this->ai([1, true, 'a']), 'int|bool&string'), false));
+    }
+
+    public function testOfTypeParenthesizedGroups(): void
+    {
+        // Gruplama onceligi degistirir: "(int|bool)&string" hicbir sey esimsemez.
+        $this->assertSame([], iterator_to_array(new OfTypeIterator($this->ai([1, true, 'a']), '(int|bool)&string'), false));
+        // Parantezli tek yaprak: "(int)".
+        $this->assertSame([1], iterator_to_array(new OfTypeIterator($this->ai([1, 'a']), '(int)'), false));
+    }
+
+    public function testOfTypeClassInterfaceEnum(): void
+    {
+        // Instance aynisi: girdi ve beklenen AYNI nesne (ofType nesneyi kopyalamaz).
+        $kvp = new \Gek\Collections\Utils\KeyValuePair(0, 1);
+        $this->assertSame(
+            [$kvp],
+            iterator_to_array(new OfTypeIterator($this->ai([1, $kvp]), 'Gek\Collections\Utils\KeyValuePair'), false)
+        );
+        $ai2 = new \ArrayIterator([]);
+        $this->assertSame([$ai2], iterator_to_array(new OfTypeIterator($this->ai([1, $ai2]), 'ArrayIterator'), false));
+    }
+
+    public function testOfTypeUnknownTypeThrows(): void
+    {
+        $this->expectException(GekInvalidArgument::class);
+        new OfTypeIterator($this->ai([1]), 'no_such_type_xyz');
+    }
+
+    public function testOfTypeEmptyExpressionThrows(): void
+    {
+        $this->expectException(GekInvalidArgument::class);
+        new OfTypeIterator($this->ai([1]), '   ');
+    }
+
+    public function testOfTypeDoublePipeThrows(): void
+    {
+        // Eski eval surumunde bu ifade FATAL CompileError veriyordu (is_int($i) ||  ||  is_float($i)).
+        $this->expectException(GekInvalidArgument::class);
+        new OfTypeIterator($this->ai([1, 2.5]), 'int||float');
+    }
+
+    public function testOfTypeTruncatedUnionThrows(): void
+    {
+        $this->expectException(GekInvalidArgument::class);
+        new OfTypeIterator($this->ai([1]), 'int|');
+    }
+
+    public function testOfTypeLeadingPipeThrows(): void
+    {
+        $this->expectException(GekInvalidArgument::class);
+        new OfTypeIterator($this->ai([1]), '|int');
+    }
+
+    public function testOfTypeUnbalancedParenThrows(): void
+    {
+        $this->expectException(GekInvalidArgument::class);
+        new OfTypeIterator($this->ai([1]), '(int');
+    }
+
+    public function testOfTypeTrailingParenThrows(): void
+    {
+        $this->expectException(GekInvalidArgument::class);
+        new OfTypeIterator($this->ai([1]), 'int)');
     }
 
     // ---- ReverseIterator -------------------------------------------------
