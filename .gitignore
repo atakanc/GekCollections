@@ -4,6 +4,7 @@
 /.idea/
 /.phpunit.cache/
 composer.lock
+/playground.php
 *.log
 .DS_Store
 Thumbs.db
