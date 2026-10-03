@@ -3,12 +3,14 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.5c TAMAM (5/5) + F.5 İLERLEME — README yazıldı
-> (commit 725ce14, örnekler smoke-test ile kanıtlı 11/11). Kalan: `v1.0.0`
-> annotate tag + GitHub push + Packagist (kullanıcı tarafı, manuel).**
+> Son güncelleme: **F.5c TAMAM (5/5) + F.5 İLERLEME (README commit 725ce14,
+> örnekler smoke-test ile kanıtlı 11/11) + F.5d KAPANDI (commit 21c3f6b):
+> `OfTypeIterator`'daki `eval` KALDIRILDI — recursive-descent type-expression
+> parser + 15 yeni test. Kalan: `v1.0.0` annotate tag + GitHub push +
+> Packagist (kullanıcı tarafı, manuel).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 22/22 YEŞİL`, `phpunit = 496 test / 18329 assertion`.
+> `flow-check = 22/22 YEŞİL`, `phpunit = 511 test / 18349 assertion`.
 >
 > **F.5c TAMAM (2026-10-02) — 5 konunun tamamı kapandı:**
 > 1. ~~Versiyonlama~~ KARAR: `1.0.0` + semver (politika §4 F.5c.1).
@@ -30,7 +32,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 496 test / 18329 assertion  OLMALI
+#  → 511 test / 18349 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -53,7 +55,7 @@ Kurallar:
 
 - Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
   .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
-- Testler: 496 test, 18.329 assertion, ~40 sn. PHPUnit 10.5.
+- Testler: 511 test, 18.349 assertion, ~40 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6**, `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
   **ignore YOK** (F.4-4 ile 7 bilinçli ignore tamamen tüketildi; ham tablo 0).
@@ -531,7 +533,63 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
   (PSR-4; README use satırı buna göre).
 - KALAN: `v1.0.0` annotate tag (bu commit'e) + GitHub push + Packagist
   kaydı (kullanıcı tarafı, manuel).
-- ESKI F.5 PLANI (içerik listesi, tamamlandı):
+
+- **Soru:** `OfTypeIterator::handleType` tip-adı string'ini KOD METNİNE
+  çevirip `eval()`'liyordu (string → `is_*`/`instanceof` closure).
+  Kütüphane için zayıflık: SAST/denetçi kırmızı bayrağı; hatalı girdide
+  **fatal CompileError** (`ofType('int||float')` → `... ||  || ...`);
+  her konstrüksiyonda yeniden derleme (opcache'lenemez); PHPStan kör
+  noktası; Türkçe serbest-istisna mesajı.
+- **Çözüm (kullanıcı onaylı):** recursive-descent parser → **closure
+  kompozisyonu** (eval YOK):
+  ```
+  union        = intersection ('|' intersection)*   (düşük öncelik)
+  intersection = primary ('&' primary)*             (baskın öncelik)
+  primary      = '(' union ')' | leaf
+  leaf         = skaler anahtar kelime | class/interface/enum (instanceof)
+  ```
+  - Gramer/tokenizer ESKİSİYLE BİREBİR (aynı `parseType`; `?` → `null|`;
+    büyük/küçük harf korur; `mixed/string/int|integer/float|double/
+    bool|boolean/object/array/iterable/callable/resource/null/true/false`).
+  - Öncelik: `&` > `|` (eski eval'in PHP operatör önceliğiyle birebir).
+  - Tek yapraklı ifade sarmalayıcı closure YOK (sıcak yol = eski sürümle
+    aynı; bileşik ifadelerde düğüm başına 1 closure hop — ölçülebilir fark
+    yaratmaz).
+  - `enum_exists()` AÇIK eklendi (eski sürümde enum'lar `class_exists`
+    üzerinden tutuyordu; açık beyan).
+  - Hatalı girdi: temiz `Gek\...\InvalidArgumentException`
+    (İngilizce, `argumentName: 'typeName'`): "Invalid type expression:
+    empty string / unexpected end of input / unexpected token / missing
+    type between operators / expected `)`"; "Unknown type in type
+    expression: '...'".
+  - `checkFn` PHPDoc: `callable` → `callable(mixed): bool`.
+- **ofType PHPDoc düzeltmesi (arayüz + somut):** eski
+  `@param class-string<TOf>|callable(mixed): bool` + `@return
+  EnumerableInterface<TOf>` gerçeği yansıtmıyordu (type-expression kabul
+  ediliyordu; runtime çözümü statik daraltma imkansız). Yeni: `@param
+  string|callable(mixed): bool` + `@return EnumerableInterface<mixed>`
+  + `@throws`. PHPStan notu: `@template TOf`'ı param'da tutmak
+  `method.templateTypeNotInParameter` üretir (level 6, minimal repro ile
+  kanıtlı — 5.44); template tamamen kaldırıldı, `cast()` (class-string
+  contractı gerçekten tutar) TCast'ini KORUR.
+- **A/B kanıtı (workspace `f6_ofType_ab.php`, görev bitince silinir):**
+  36 geçerli ifade × 10 öğeli fixture'da eski eval vs yeni parser
+  **birebir eşdeğer** (36/36); 11 geçersiz girdide temiz istisna
+  (eski sürümde bunlardan bir kısmı FATAL'dı); `Enumerable::ofType`
+  zinciri doğrulandı.
+- **Testler:** `IteratorUnitTest`'e 15 test eklendi (496 → 511): alias'lar,
+  `mixed`, `true`/`false` literal, `?int`, `&` intersection, öncelik
+  ayrımı (`int|bool&string` vs `(int|bool)&string`), parantezler,
+  class/interface (instanceof), 7 geçersiz-ifade istisnası (boş, `int||float`,
+  `int|`, `|int`, `int&`, `(`, `int)`).
+- **Scope DIŞI (bilinçli, kullanıcı kararı):** `src/Utils/Str.php`
+  `unicodeToEscapedUnicode()` içindeki ikinci `eval` BU FAZDA DOKUNULMADI
+  (ileride ele alınacak). `CastIterator`'daki Türkçe istisna mesajı
+  ayrı temizlik adayı (scope disiplini için buraya kayıtlı).
+- **Kanıt (üçlü kapı):** analyse 0 + flow 22/22 + phpunit
+  **511 / 18349**.
+
+### ESKI F.5 PLANI (içerik listesi, tamamlandı):
 1. README yok. İçerik planı (F.5c çıktılarını toplar):
    - Kurulum (`composer require gek/collections:^1.0`; PHP ^8.2,
      zero-runtime-dependency).
@@ -559,6 +617,62 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
    (README + sürüm beyanı hazır commit'e düşer). Packagist'e kayıt
    (kullanıcı hesabı → manuel; ajan yapamaz).
 
+### F.5d — OfTypeIterator eval temizliği — KAPANDI (commit `21c3f6b`)
+
+- **Soru:** `OfTypeIterator::handleType` tip-adı string'ini KOD METNİNE
+  çevirip `eval()`'liyordu (string → `is_*`/`instanceof` closure).
+  Kütüphane için zayıflık: SAST/denetçi kırmızı bayrağı; hatalı girdide
+  **fatal CompileError** (`ofType('int||float')` → `... ||  || ...`);
+  her konstrüksiyonda yeniden derleme (opcache'lenemez); PHPStan kör
+  noktası; Türkçe serbest-istisna mesajı.
+- **Çözüm (kullanıcı onaylı):** recursive-descent parser → **closure
+  kompozisyonu** (eval YOK):
+  ```
+  union        = intersection ('|' intersection)*   (düşük öncelik)
+  intersection = primary ('&' primary)*             (baskın öncelik)
+  primary      = '(' union ')' | leaf
+  leaf         = skaler anahtar kelime | class/interface/enum (instanceof)
+  ```
+  - Gramer/tokenizer ESKİSİYLE BİREBİR (aynı `parseType`; `?` → `null|`;
+    büyük/küçük harf korur; `mixed/string/int|integer/float|double/
+    bool|boolean/object/array/iterable/callable/resource/null/true/false`).
+  - Öncelik: `&` > `|` (eski eval'in PHP operatör önceliğiyle birebir).
+  - Tek yapraklı ifade sarmalayıcı closure YOK (sıcak yol = eski sürümle
+    aynı; bileşik ifadelerde düğüm başına 1 closure hop — ölçülebilir fark
+    yaratmaz).
+  - `enum_exists()` AÇIK eklendi (eski sürümde enum'lar `class_exists`
+    üzerinden tutuyordu; açık beyan).
+  - Hatalı girdi: temiz `Gek\...\InvalidArgumentException`
+    (İngilizce, `argumentName: 'typeName'`): "Invalid type expression:
+    empty string / unexpected end of input / unexpected token / missing
+    type between operators / expected `)`"; "Unknown type in type
+    expression: '...'".
+  - `checkFn` PHPDoc: `callable` → `callable(mixed): bool`.
+- **ofType PHPDoc düzeltmesi (arayüz + somut):** eski
+  `@param class-string<TOf>|callable(mixed): bool` + `@return
+  EnumerableInterface<TOf>` gerçeği yansıtmıyordu (type-expression kabul
+  ediliyordu; runtime çözümü statik daraltma imkansız). Yeni: `@param
+  string|callable(mixed): bool` + `@return EnumerableInterface<mixed>`
+  + `@throws`. PHPStan notu: `@template TOf`'ı param'da tutmak
+  `method.templateTypeNotInParameter` üretir (level 6, minimal repro ile
+  kanıtlı — 5.44); template tamamen kaldırıldı, `cast()` (class-string
+  contractı gerçekten tutar) TCast'ini KORUR.
+- **A/B kanıtı (workspace `f6_ofType_ab.php`, görev bitince silinir):**
+  36 geçerli ifade × 10 öğeli fixture'da eski eval vs yeni parser
+  **birebir eşdeğer** (36/36); 11 geçersiz girdide temiz istisna
+  (eski sürümde bunlardan bir kısmı FATAL'dı); `Enumerable::ofType`
+  zinciri doğrulandı.
+- **Testler:** `IteratorUnitTest`'e 15 test eklendi (496 → 511): alias'lar,
+  `mixed`, `true`/`false` literal, `?int`, `&` intersection, öncelik
+  ayrımı (`int|bool&string` vs `(int|bool)&string`), parantezler,
+  class/interface (instanceof), 7 geçersiz-ifade istisnası (boş, `int||float`,
+  `int|`, `|int`, `int&`, `(`, `int)`).
+- **Scope DIŞI (bilinçli, kullanıcı kararı):** `src/Utils/Str.php`
+  `unicodeToEscapedUnicode()` içindeki ikinci `eval` BU FAZDA DOKUNULMADI
+  (ileride ele alınacak). `CastIterator`'daki Türkçe istisna mesajı
+  ayrı temizlik adayı (scope disiplini için buraya kayıtlı).
+- **Kanıt (üçlü kapı):** analyse 0 + flow 22/22 + phpunit
+  **511 / 18349**.
 ### F.5a — Yayın öncesi benchmark + Queue yeniden mimarisi — KAPANDI (2026-10-01)
 
 - **KARAR 1 (kullanıcı): `QueueInterface` .NET sadakatiyle DAR KALIYOR**
@@ -794,7 +908,13 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
     (strGetIntHashCode crc32'ye geçişte `HashTableTest::testIterator`
     tam bu yüzden kırıldı: `['a'=>1,'b'=>2,'c'=>3]` → `['c'=>3,'b'=>2,
     'a'=>1]`).
-
+44. **PHPStan 2.x `method.templateTypeNotInParameter`:** `@template T`'ı
+    sadece `@param class-string<T>|string|...` union'unda kullanmak level 6'da
+    hatayı ATAR (minimal repro ile kanıtlı, F.5d — `interface-string<T>`/
+    `enum-string<T>` eklemek de kurtarmıyor). Runtime'da çözülen tip
+    ifadesi API'lerinde (ofType) template KULLANMA; `@return <mixed>` +
+    açık PHPDoc notu (daraltma tüketici tarafında). `cast()` class-string
+    contractını gerçekten tuttuğu için `TCast`'ini KORUR.
 ---
 
 ## 6. İletişim / çalışma kararı (kullanıcı tercihi — asla unutma)
@@ -836,8 +956,12 @@ crc32-ciftine geçildi — string hash 8.4×, avalanche 3.4→30.8; bu commit)
 rehberi. 496 test / 18329 assertion. **F.5c TAMAM (2026-10-02):** Konu 1
 (`1.0.0` + semver), Konu 2 (benchmark verisi), Konu 3 (BigO matrisi,
 §4 F.5c.3), Konu 4 (hash maske + crc32 algoritma), Konu 5 (karar c) —
-BEŞ KONUNUN TAMAMI KAPANDI. Sonraki faz: **F.5 (README + yayınlama +
-`v1.0.0` annotate tag)**. Kütüphane kod tarafında yeşil ve kararlı.
+BEŞ KONUNUN TAMAMI KAPANDI. F.5 README KAPANDI (commit `725ce14`, örnekler
+smoke-test ile 11/11 kanıtlı). **F.5d KAPANDI (commit `21c3f6b`):**
+`OfTypeIterator`'daki `eval` kaldırıldı — recursive-descent type-expression
+parser + 15 yeni test (511 / 18349). Kalan: **`v1.0.0` annotate tag +
+GitHub push + Packagist** (yayınlama adımı; Packagist kaydı kullanıcı
+tarafı, manuel). Kütüphane kod tarafında yeşil ve kararlı.
 
 ---
 
@@ -954,3 +1078,33 @@ fatal istisna düzeltmesi + regresyon testi). Üçlü kapı YEŞİL
   (9 koleksiyon × metot + LINQ; crc32 sonrası benchmark verileriyle destek).
 - Sonraki faz: **F.5** (README — içeriği §4 F.5 planında; yayınlama;
   `v1.0.0` tag; Packagist kaydı kullanıcı tarafı).
+
+---
+
+## 11. Oturum kapanış notu — 2026-10-02 (F.5d: OfTypeIterator eval temizliği)
+
+### 11.1 Bu oturumda ne yapıldı
+`OfTypeIterator`'daki `eval()` KALDIRILDI (kullanıcı teşhisi + onaylı tasarım):
+tip-adı string'i artık recursive-descent parser ile closure ağacına derleniyor
+(union `|` / intersection `&` (baskın) / parantez / `?` nullable; skaler
+anahtar kelimeler + class/interface/enum). Hatalı girdilerde fatal
+CompileError yerine konum/tanık taşıyan İngilizce `Gek\...\InvalidArgumentException`.
+`enum_exists()` açık eklendi; `checkFn` PHPDoc'u `callable(mixed): bool`.
+`EnumerableInterface`/`Enumerable` `ofType` PHPDoc düzeltildi:
+`@template TOf` KALDIRILDI (level 6 `method.templateTypeNotInParameter` —
+5.44; minimal repro ile kanıtlı), `@param string|callable(mixed): bool`,
+`@return EnumerableInterface<mixed>` (runtime çözümü statik daraltmaya izin
+vermez; `cast()` TCast'ini korur). A/B kanıtı: 36 geçerli ifade × fixture
+üzerinde eski eval vs yeni parser **birebir eşdeğer** + 11 geçersiz girdide
+temiz istisna. Scope dışı (kullanıcı kararı): `Str::unicodeToEscapedUnicode`
+içindeki ikinci `eval` (ileride ele alınacak) + `CastIterator`'daki Türkçe
+istisna mesajı (aday; §4 F.5d notu). Üçlü kapı YEŞİL (analyse 0, flow 22/22,
+phpunit **511 / 18349**).
+
+### 11.2 Bu oturumun commit'i (main)
+- `21c3f6b` F.5d: OfTypeIterator eval'siz — recursive-descent type-expression
+  parser + 15 yeni test + ofType docblock düzeltmesi.
+
+### 11.3 Sıradaki
+`v1.0.0` annotate tag (`21c3f6b`'e) + GitHub push + Packagist (kullanıcı
+tarafı, manuel) — bkz. §4 F.5 "KALAN".
