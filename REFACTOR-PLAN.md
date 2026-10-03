@@ -6,11 +6,16 @@
 > Son güncelleme: **F.5c TAMAM (5/5) + F.5 İLERLEME (README commit 725ce14,
 > örnekler smoke-test ile kanıtlı 11/11) + F.5d KAPANDI (commit 21c3f6b):
 > `OfTypeIterator`'daki `eval` KALDIRILDI — recursive-descent type-expression
-> parser + 15 yeni test. Kalan: `v1.0.0` annotate tag + GitHub push +
-> Packagist (kullanıcı tarafı, manuel).**
+> parser + 15 yeni test + F.7 KAPANDI (commit b85b0a8): Exceptions faz —
+> istisna ailesi (interface'e getArgumentName), tüm mesajlar İngilizce +
+> typo temizliği, semantik kararları (duplicate key / null key / add() KVP
+> → GekInvalidArgumentException), HashTableIterator ölü kol temizliği,
+> ExceptionContractTest (10 test), README Exceptions bölümü. Kalan:
+> `v1.0.0` annotate tag + GitHub push + Packagist (kullanıcı tarafı,
+> manuel).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 22/22 YEŞİL`, `phpunit = 511 test / 18349 assertion`.
+> `flow-check = 22/22 YEŞİL`, `phpunit = 521 test / 18380 assertion`.
 >
 > **F.5c TAMAM (2026-10-02) — 5 konunun tamamı kapandı:**
 > 1. ~~Versiyonlama~~ KARAR: `1.0.0` + semver (politika §4 F.5c.1).
@@ -32,7 +37,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 511 test / 18349 assertion  OLMALI
+#  → 521 test / 18380 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -55,7 +60,7 @@ Kurallar:
 
 - Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
   .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
-- Testler: 511 test, 18.349 assertion, ~40 sn. PHPUnit 10.5.
+- Testler: 521 test, 18.380 assertion, ~40 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6**, `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
   **ignore YOK** (F.4-4 ile 7 bilinçli ignore tamamen tüketildi; ham tablo 0).
@@ -670,9 +675,67 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
 - **Scope DIŞI (bilinçli, kullanıcı kararı):** `src/Utils/Str.php`
   `unicodeToEscapedUnicode()` içindeki ikinci `eval` BU FAZDA DOKUNULMADI
   (ileride ele alınacak). `CastIterator`'daki Türkçe istisna mesajı
-  ayrı temizlik adayı (scope disiplini için buraya kayıtlı).
+   F.7'de kapatildi (aile temizliginin parçasi).
 - **Kanıt (üçlü kapı):** analyse 0 + flow 22/22 + phpunit
   **511 / 18349**.
+### F.7 — Exceptions fazı — KAPANDI (commit `b85b0a8`)
+
+- **Soru (kullanıcı teşhisi, kod incelemesi):** `src/Exceptions` ailesi
+  yayınlanacak kütüphane için zayıftı: (a) ~70 atım noktasının neredeyse
+  tamamı Türkçe + typo (`"mim megatif"`, `"pffset"` ×2, `"vulunamadı"`,
+  `"GUzunluk...$length"`), (b) aynı koşul farklı sınıflarda atıyordu
+  (API sözleşmesi kırılması), (c) `GekCollectionsExceptionInterface`
+  üyesiz marker; `getArgumentName()` sadece 2 sınıfta, (d) `@throws`
+  dokümantasyonu yok, (e) `tests/Exceptions` yok, (f) README'de
+  Exceptions bölümü yok, (g) `ArgumentOutOfRangeException` docblock'ı
+  kullanıcıya değil geçmişe yazılmıştı.
+- **Kararlar (kullanıcı onaylı, D1-D9):**
+  - **D1:** Tüm istisna mesajları İNGİLİZCE (F.5d standardı). Mesajlar
+    sözleşme PARÇASI DEĞİL (README'de yazılı).
+  - **D2:** Duplicate key → `Dictionary` de `HashTable` gibi
+    `GekInvalidArgumentException` (.NET `ArgumentException` sadakati;
+    `DictionaryInterface` üzerinde kod tek tipe güvenir).
+  - **D3:** Null key → `Dictionary::tryInsert` de `GekInvalidArgumentException`
+    (aynı dosyadaki `addKeyValue` yoluyla tutarlı).
+  - **D4:** `add()` KVP-dışı item → ikisi de `GekInvalidArgumentException`.
+  - **D5:** `GekCollectionsExceptionInterface`'e `getArgumentName(): ?string`
+    eklendi (marker → API); `GekCollectionsException` taban implementasyonu
+    (null), `InvalidArgumentException` override. `catch
+    (GekCollectionsExceptionInterface)` = tek "tümünü yakala" kapısı
+    (testle kilitli).
+  - **D6:** argumentName konvansiyonu: DOLARLARI (`'offset'`); tüm atımlarda
+    isim + named arg.
+  - **D7:** `@throws` ekleri (Stack/OrderedEnumerable/ArrayList/Dictionary/
+    HashTable...).
+  - **D8:** `tests/Exceptions/ExceptionContractTest` (10 test): hiyerarşi,
+    native `\InvalidArgumentException` bağlantı noktası, catch-by-interface,
+    `getArgumentName` homojenliği, gerçek atımlardan isim taşıması, D2-D4
+    semantik kararlarının kilitlenmesi.
+  - **D9:** `HashTableIterator` ölü kol: `($keyv != getBuckets())` (key vs
+    bütün dizisi karşılaştırma; PHP 8'da her zaman false) silindi —
+    `$keyv !== null` zaten sentinel kontrolü.
+- **Kapsam (32 dosya, 394+/140-):** 6 Exceptions sınıfı (tam PHPDoc),
+  ArrayList, Dictionary, HashTable, HashSet, LinkedList, Stack,
+  FixedArrayList, CollectionHelper, HashHelpers, HashCodeHelper,
+  Enumerable, OrderedEnumerable, CastIterator, ChunkIterator, Grouping,
+  KvpArrayIterator, Lookup, RangeIterator, RepeatIterator, ListIterator,
+  HashTableIterator + 3 test dosyası (Dictionary/ArrayList/ApiContract —
+  D2-D4 + ArrayList checkIndex `ArgumentOutOfRangeException` geçişi) +
+  README (Exceptions bölümü: aile diyagramı, yakalama deseni, sözleşme
+  notları; test sayıları).
+- **Faz sırasında yakalanan ek sorunlar:**
+  - `ArrayList::checkIndex` `GekCollectionsException` atıyordu → index/
+    offset/count hatası için doğru tip `ArgumentOutOfRangeException`
+    (4 test beklentisi değişti).
+  - `LinkedList` node validasyonları `InvalidOperationException`'a
+    `argumentName` gönderiyordu → PHPStan `argument.unknown` (constructor
+    parametresi yok) — isim mesaj metnine alındı, named arg kaldırıldı.
+  - `Enumerable::last()` metodu, çoklu-değişiklik sırasında gövdesi
+    kaybedilmişti (yalnızca throw kalıyordu) — `lastOrNull` gövdesi geri
+    yazıldı; `testLast` bunu yakaladı (testlerin değeri kanıtı).
+- **Kanıt (üçlü kapı):** analyse 0 + flow 22/22 + phpunit
+  **521 / 18380**.
+
 ### F.5a — Yayın öncesi benchmark + Queue yeniden mimarisi — KAPANDI (2026-10-01)
 
 - **KARAR 1 (kullanıcı): `QueueInterface` .NET sadakatiyle DAR KALIYOR**
@@ -959,9 +1022,14 @@ rehberi. 496 test / 18329 assertion. **F.5c TAMAM (2026-10-02):** Konu 1
 BEŞ KONUNUN TAMAMI KAPANDI. F.5 README KAPANDI (commit `725ce14`, örnekler
 smoke-test ile 11/11 kanıtlı). **F.5d KAPANDI (commit `21c3f6b`):**
 `OfTypeIterator`'daki `eval` kaldırıldı — recursive-descent type-expression
-parser + 15 yeni test (511 / 18349). Kalan: **`v1.0.0` annotate tag +
-GitHub push + Packagist** (yayınlama adımı; Packagist kaydı kullanıcı
-tarafı, manuel). Kütüphane kod tarafında yeşil ve kararlı.
+parser + 15 yeni test (511 / 18349). **F.7 KAPANDI (commit `b85b0a8`):**
+Exceptions faz — istisna ailesi (interface'e `getArgumentName()`), tüm
+mesajlar İngilizce + typo temizliği, semantik kararları (duplicate key /
+null key / add() KVP → `GekInvalidArgumentException`), HashTableIterator ölü
+kol, `ExceptionContractTest` (10 test), README Exceptions bölümü
+(521 / 18380). Kalan: **`v1.0.0` annotate tag + GitHub push + Packagist**
+(yayınlama adımı; Packagist kaydı kullanıcı tarafı, manuel). Kütüphane
+kod tarafında yeşil ve kararlı.
 
 ---
 
@@ -1107,4 +1175,37 @@ phpunit **511 / 18349**).
 
 ### 11.3 Sıradaki
 `v1.0.0` annotate tag (`21c3f6b`'e) + GitHub push + Packagist (kullanıcı
+tarafı, manuel) — bkz. §4 F.5 "KALAN".
+
+---
+
+## 12. Oturum kapanış notu — 2026-10-02 (F.7: Exceptions fazı)
+
+### 12.1 Bu oturumda ne yapıldı
+Kullanıcı kod incelemesi sırasında `src/Exceptions`'teki zayıflığı teşhis etti
+(yayınlanacak kütüphane için: Türkçe/typolu mesajlar, tutarsız sınıflar,
+üyesiz marker interface, test/docs boşluğu). Aile + tüm kullanım noktaları
+tarandı (tüm `throw`'lar, test beklentileri, `use` haritası); D1-D9 kararları
+onaylandı ve uygulandı. Özet: (1) 6 sınıfın hepsi kullanıcı-yönelik PHPDoc ile
+yazıldı, `GekCollectionsExceptionInterface` `getArgumentName(): ?string`
+kazandı (marker → API) — `catch (GekCollectionsExceptionInterface)` artık
+kanıtlı tek "tümünü yakala" kapısı; (2) ~70 atım noktasının mesajları
+İngilizce'ye + typo'lar temizlendi + argumentName dolarızlaştırıldı
+(`'offset'`) ve isimler eklendi; (3) semantik: duplicate key / null key /
+add() KVP-dışı item artık `Dictionary` VE `HashTable`'ta AYNI sınıfta
+(`GekInvalidArgumentException`, .NET `ArgumentException` sadakati);
+(4) `ArrayList::checkIndex` → `ArgumentOutOfRangeException` (doğru tip);
+(5) `HashTableIterator`'daki ölü `$keyv != getBuckets()` kolu silindi;
+(6) `tests/Exceptions/ExceptionContractTest` (10 test) + README "Exceptions"
+bölümü. Faz sırasında test yakaladığı 2 kendi hatamız: `Enumerable::last()`
+gövdesinin çoklu-değişiklikte kaybolması + `LinkedList`'te `InvalidOperationException`
+constructor'ına geçersiz `argumentName` named arg'ı (PHPStan `argument.unknown`).
+Üçlü kapı YEŞİL (analyse 0, flow 22/22, phpunit **521 / 18380**).
+
+### 12.2 Bu oturumun commit'i (main)
+- `b85b0a8` F.7: Exceptions faz — istisna ailesi, mesajlar, semantik,
+  sözleşme testleri (32 dosya, 394+/140-).
+
+### 12.3 Sıradaki
+`v1.0.0` annotate tag (`b85b0a8`'e) + GitHub push + Packagist (kullanıcı
 tarafı, manuel) — bkz. §4 F.5 "KALAN".
