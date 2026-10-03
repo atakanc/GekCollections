@@ -48,7 +48,7 @@ class ChunkIterator implements OuterIterator
             // Enumerable::chunk() docblock'u bunu vaat ediyordu ama validasyon
             // hiç uygulanmamıştı; size<=0 sessizce "her parça 1 öğe" üretirdi.
             throw new ArgumentOutOfRangeException(
-                "size 1'den küçük olamaz.",
+                 'Size must be at least 1.',
                 argumentName: 'size'
             );
         }

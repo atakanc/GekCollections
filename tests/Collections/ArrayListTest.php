@@ -6,7 +6,7 @@ use Gek\Collections\ArrayList;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Exceptions\GekCollectionsException;
+use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
 
@@ -103,7 +103,7 @@ class ArrayListTest extends TestCase
     public function testInsertOutOfRangeThrows(): void
     {
         $list = new ArrayList([1, 2]);
-        $this->expectException(GekCollectionsException::class);
+        $this->expectException(ArgumentOutOfRangeException::class);
         $list->insert(5, 99);
     }
 
@@ -124,7 +124,7 @@ class ArrayListTest extends TestCase
     public function testRemoveAtOutOfRangeThrows(): void
     {
         $list = new ArrayList([1, 2]);
-        $this->expectException(GekCollectionsException::class);
+        $this->expectException(ArgumentOutOfRangeException::class);
         $list->removeAt(5);
     }
 
@@ -138,7 +138,7 @@ class ArrayListTest extends TestCase
     public function testRemoveRangeInvalidCountThrows(): void
     {
         $list = new ArrayList([1, 2, 3]);
-        $this->expectException(GekCollectionsException::class);
+        $this->expectException(ArgumentOutOfRangeException::class);
         $list->removeRange(1, 5);
     }
 
@@ -180,7 +180,7 @@ class ArrayListTest extends TestCase
     public function testOffsetGetOutOfRangeThrows(): void
     {
         $list = new ArrayList([1, 2]);
-        $this->expectException(GekCollectionsException::class);
+        $this->expectException(ArgumentOutOfRangeException::class);
         $list[5];
     }
 

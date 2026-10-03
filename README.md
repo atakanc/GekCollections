@@ -334,6 +334,51 @@ final class UserIdList implements CollectionInterface
 
 The interface stays LSP-clean; the guard is your domain policy.
 
+## Exceptions
+
+The library throws only from `Gek\Collections\Exceptions` — a small family in
+two branches under one interface:
+
+```
+GekCollectionsExceptionInterface  (marker — catch this to catch everything)
+├── GekCollectionsException            extends \Exception
+│   ├── InvalidOperationException        empty Stack/LinkedList pop/peek,
+│   │                                     thenBy before orderBy, internal invariants
+│   └── NotSupportedException            mutation on read-only views
+│                                        (Lookup/Grouping/RangeIterator/...
+│                                        ArrayAccess setters)
+└── InvalidArgumentException         extends \InvalidArgumentException
+    └── ArgumentOutOfRangeException      out-of-range index/offset/size/capacity
+```
+
+```php
+use Gek\Collections\Exceptions\GekCollectionsExceptionInterface;
+use Gek\Collections\Exceptions\InvalidArgumentException;
+
+try {
+    $value = $dictionary['maybe-missing'];   // GekCollectionsException
+    $dictionary->addKeyValue(null, 1);       // InvalidArgumentException
+} catch (InvalidArgumentException $e) {
+    // argument validation only ($e->getArgumentName() => 'key')
+} catch (GekCollectionsExceptionInterface $e) {
+    // every other GekCollections exception
+}
+```
+
+Contract notes (pinned by `tests/Exceptions/ExceptionContractTest`):
+
+- **All messages are in English**; no message is part of the contract —
+  catch by type, not by text.
+- **Argument validation throws `InvalidArgumentException`** (null key,
+  duplicate key, unknown type name, non-`KeyValuePair` on `add()`) — the same
+  class on `Dictionary` and `HashTable`, so code against
+  `DictionaryInterface` can rely on one type.
+- **`getArgumentName()` is on the interface**: argument-validation
+  exceptions carry the argument name (without `$`, e.g. `'key'`,
+  `'offset'`); state exceptions return `null`.
+- Because the argument branch extends PHP's native `\InvalidArgumentException`,
+  existing native-type catches keep working.
+
 ## Queue design (intentionally narrow)
 
 `QueueInterface` is **not** a `CollectionInterface`:
@@ -384,7 +429,7 @@ composer install
 composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
 composer analyse      # PHPStan level 6, zero ignores
 composer flow:check   # 22 type-flow probes (level 8, dedicated config)
-composer test         # 496 tests / 18,329 assertions
+composer test         # 521 tests / 18,380 assertions
 composer benchmark    # 7-scenario benchmark suite
 ```
 
@@ -396,7 +441,9 @@ Quality gates:
   chains produce *no* errors — a guard against generic regressions that a
   plain green build would miss.
 - **Contract tests**: `ToArrayContractTest` (15 tests) pins the F.1 terminal
-  contract; `ApiContractRegressionTest`, `SplWrapperRegressionTest` and
+  contract; `ExceptionContractTest` pins the exception hierarchy, the
+  catch-by-interface gate and `getArgumentName()`;
+  `ApiContractRegressionTest`, `SplWrapperRegressionTest` and
   `HashCollisionRegressionTest` pin the public API surface.
 
 ## License

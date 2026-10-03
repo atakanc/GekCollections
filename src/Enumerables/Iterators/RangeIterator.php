@@ -96,7 +96,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
     public function offsetGet(mixed $offset): int
     {
         if($offset < 0 || $offset >= $this->count){
-            throw new ArgumentOutOfRangeException("offset sınırların dışında");
+            throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
         return $this->start + $offset;
     }
@@ -114,7 +114,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support modification.');
     }
 
     /**
@@ -127,7 +127,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      */
     public function offsetUnset(mixed $offset): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support removing elements.');
     }
 
     #endregion ArrayAccess

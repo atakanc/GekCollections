@@ -148,7 +148,7 @@ class HashCodeHelper
         }
 
 
-        throw new InvalidArgumentException("value türü belirlenemedi.");
+        throw new InvalidArgumentException('Value type could not be determined.', argumentName: 'value');
 
     }
 

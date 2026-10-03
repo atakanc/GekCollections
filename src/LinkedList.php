@@ -271,7 +271,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     public function removeFirst(): void
     {
         if ($this->head === null) {
-            throw new InvalidOperationException("LinkedList Boş!");
+            throw new InvalidOperationException('Cannot remove from an empty list.');
         }
         $this->internalRemoveNode($this->head);
     }
@@ -282,7 +282,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     public function removeLast(): void
     {
         if ($this->head === null) {
-            throw new InvalidOperationException("LinkedList Boş!");
+            throw new InvalidOperationException('Cannot remove from an empty list.');
         }
         $this->internalRemoveNode($this->head->getPrev());
     }
@@ -520,7 +520,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     protected function validateNode(LinkedListNode $node): void
     {
         if ($node->list !== $this) {
-            throw new InvalidOperationException("External LinkedListNode");
+            throw new InvalidOperationException('The node belongs to a different list instance.');
         }
     }
 
@@ -532,7 +532,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     protected function validateNewNode(LinkedListNode $node): void
     {
         if ($node->list !== null) {
-            throw new InvalidOperationException("LinkedListNode Is Attached");
+            throw new InvalidOperationException('The node is already attached to a list.');
         }
     }
 

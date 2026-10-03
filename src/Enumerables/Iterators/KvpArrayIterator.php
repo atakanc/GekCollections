@@ -167,7 +167,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
     public function seek(int $offset): void
     {
         if($offset < 0 || $offset >= $this->count()){
-            throw new ArgumentOutOfRangeException("offset sınırların dışında");
+            throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
         $this->pos = $offset;
     }

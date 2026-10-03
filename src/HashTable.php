@@ -73,10 +73,10 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     public function __construct(?iterable $collection = null, int $capacity = 0, float $loadFactor = 1.0, ?EqualityComparerInterface $equalityComparer = null)
     {
         if ($capacity < 0) {
-            throw new ArgumentOutOfRangeException("capacity negatif olamaz.");
+            throw new ArgumentOutOfRangeException('Capacity must not be negative.', argumentName: 'capacity');
         }
         if (!($loadFactor >= 0.1 && $loadFactor <= 1.0)) {
-            throw new ArgumentOutOfRangeException("loadFactor sınırların dışında");
+            throw new ArgumentOutOfRangeException('Load factor must be between 0.1 and 1.0.', argumentName: 'loadFactor');
         }
 
         if ($equalityComparer === null) {
@@ -106,7 +106,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
         $rawsize = (int)($capacity / $this->_loadFactor);
 
         if ($rawsize > PHP_INT_MAX) {
-            throw new InvalidArgumentException("capacity int boyutunu aşıyor.");
+            throw new InvalidArgumentException('Capacity exceeds the maximum supported size.', argumentName: 'capacity');
         }
         $hashsize = ($rawsize > self::InitialSize) ?
             HashHelpers::GetPrime($rawsize) :
@@ -188,7 +188,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     protected function insert(mixed $key, mixed $nvalue, bool $add): void
     {
         if ($key === null) {
-            throw new InvalidArgumentException("key null!");
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
         }
         if ($this->_count >= $this->_loadsize) {
             $this->expand();
@@ -232,7 +232,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
              if ((($this->_buckets[$bucketNumber]["hc"] & 0x7FFFFFFFFFFFFFFF) == $hashcode) &&
                 $this->_keycomparer->equalsObjects($this->_buckets[$bucketNumber]["k"], $key)) {
                 if ($add) {
-                    throw new InvalidArgumentException("key daha önce eklenmiş.");
+                    throw new InvalidArgumentException('An item with the same key has already been added.', argumentName: 'key');
                 }
 
                 $this->_buckets[$bucketNumber]["v"] = $nvalue;
@@ -263,7 +263,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
             return;
         }
 
-        throw new InvalidOperationException("HashTable ekleme işlemi başarısız oldu! Yük faktörü çok yüksek veya çift karma işlevimiz hatalı.");
+        throw new InvalidOperationException('Insertion failed: load factor is too high or the hash function returned an invalid slot.');
 
 
     }
@@ -396,7 +396,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     public function add(mixed $item): void
     {
         if (!($item instanceof KeyValuePair)) {
-            throw new InvalidArgumentException("item türü KeyValuePair olmalıdır.");
+            throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
         }
         $this->addKeyValue($item->getKey(), $item->getValue());
     }
@@ -464,7 +464,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     public function offsetGet(mixed $offset): mixed
     {
         if ($offset === null) {
-            throw new InvalidArgumentException("pffset null!");
+            throw new InvalidArgumentException('Offset must not be null.', argumentName: 'offset');
         }
         $key = $offset;
 

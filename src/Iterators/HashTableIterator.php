@@ -64,7 +64,7 @@ class HashTableIterator implements Iterator, Countable
     public function current(): mixed
     {
         if(!$this->_current){
-            throw new InvalidOperationException();
+            throw new InvalidOperationException('There is no current entry.');
         }
         if($this->_getObjectRetType == self::OnlyKeys){
             return $this->_currentKey;
@@ -83,7 +83,7 @@ class HashTableIterator implements Iterator, Countable
         {
             $this->_bucket--;
             $keyv = $this->_hashtable->getBuckets()[$this->_bucket]["k"];
-            if (($keyv !== null) && ($keyv != $this->_hashtable->getBuckets()))
+            if ($keyv !== null)
             {
                 $this->_currentKey = $keyv;
                 $this->_currentValue = $this->_hashtable->getBuckets()[$this->_bucket]["v"];
@@ -103,7 +103,7 @@ class HashTableIterator implements Iterator, Countable
     public function key(): mixed
     {
         if(!$this->_current){
-            throw new InvalidOperationException();
+            throw new InvalidOperationException('There is no current entry.');
         }
         if($this->_getObjectRetType !== self::Normal){
             return $this->_index;
@@ -138,7 +138,7 @@ class HashTableIterator implements Iterator, Countable
         {
             $this->_bucket--;
             $keyv = $this->_hashtable->getBuckets()[$this->_bucket]["k"];
-            if (($keyv !== null) && ($keyv != $this->_hashtable->getBuckets()))
+            if ($keyv !== null)
             {
                 $this->_currentKey = $keyv;
                 $this->_currentValue = $this->_hashtable->getBuckets()[$this->_bucket]["v"];

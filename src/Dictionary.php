@@ -181,7 +181,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
             $this->addKeyValue($item->getKey(), $item->getValue());
             return;
         }
-        throw new GekCollectionsException("item tipi KeyValuePair olmalıdır.");
+        throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
     }
 
     public function addRange(iterable $items): void
@@ -227,10 +227,11 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
 
     /**
      * @param TValue|null $outValues
+     * @throws InvalidArgumentException $key null ise
      */
     public function removeAndOutValue(mixed $key, &$outValues):bool{
         if($key === null){
-            throw new InvalidArgumentException("key null!");
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
         }
         if($this->_buckets !== null){
             assert($this->_entries !== null, "entries should be non-null");
@@ -264,7 +265,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
                 $i = $entry["n"];
                 $collisionCount++;
                 if($collisionCount > count($this->_entries)){
-                    throw new InvalidOperationException();
+                    throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
                 }
             }
         }
@@ -296,7 +297,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     /**
      * @param TKey $offset
      * @return TValue
-     * @throws GekCollectionsException
+     * @throws GekCollectionsException anahtar sozlukte yoksa
      */
     public function offsetGet(mixed $offset): mixed
     {
@@ -306,7 +307,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
                 return $val;
             }
         }
-        throw new GekCollectionsException("offset vulunamadı.");
+        throw new GekCollectionsException('Key not found.');
 
     }
 
@@ -382,11 +383,12 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     /**
      * @param TKey $key
      * @return bool
+     * @throws InvalidArgumentException $key null ise
      */
     public function removeByKey(mixed $key): bool
     {
         if($key === null){
-            throw new InvalidArgumentException("key null!");
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
         }
         if($this->_buckets !== null){
             $collisionCount = 0;
@@ -419,7 +421,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
                 $i = $entry["n"];
                 $collisionCount++;
                 if($collisionCount > count($this->_entries)){
-                    throw new InvalidOperationException();
+                    throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
                 }
 
             }
@@ -491,7 +493,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     protected function &findValue(mixed $key): mixed
     {
         if ($key === null) {
-            throw new InvalidArgumentException("key null!");
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
         }
         $entry = ["v" => null];
         if ($this->_buckets != null) {
@@ -538,7 +540,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
         goto ReturnNotFound;
 
         ConcurrentOperation:
-        throw new InvalidOperationException();
+        throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
         ReturnFound:
         $value = &$entry["v"];
         goto ReturnValue;
@@ -554,7 +556,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     protected function tryInsert(mixed $key, mixed $value, DictionaryInsertionBehavior $behavior): bool
     {
         if ($key === null) {
-            throw new InvalidOperationException("key null!");
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
         }
         if ($this->_buckets === null) {
             $this->initialize(0);
@@ -579,7 +581,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
                     return true;
                 }
                 if ($behavior == DictionaryInsertionBehavior::ThrowOnExisting) {
-                    throw new InvalidOperationException("duplicate key");
+                    throw new InvalidArgumentException('An item with the same key has already been added.', argumentName: 'key');
                 }
                 return false;
             }
@@ -588,7 +590,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
 
             $collisionCount++;
             if ($collisionCount > count($this->_entries)) {
-                throw new InvalidOperationException();
+                throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
             }
         }
 

@@ -6,7 +6,6 @@ use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
-use Gek\Collections\Utils\Str;
 use SplFixedArray;
 
 /**
@@ -30,18 +29,14 @@ class CollectionHelper
         $count = $splArray->count();
         if($offset < 0 || $offset >= $count){
             throw new ArgumentOutOfRangeException(
-                'Geçersiz ofset : '. $offset,
-                0,
-                null,
-                '$offset'
+                sprintf('Invalid offset: %s.', $offset),
+                argumentName: 'offset'
             );
         }
         if(($offset + $length) >= $count){
             throw new ArgumentOutOfRangeException(
-                'GUzunluk değeri dizi sınırını aşıyor. $length : ' . $length,
-                0,
-                null,
-                '$length'
+                'Length exceeds the collection bounds.',
+                argumentName: 'length'
             );
         }
 
@@ -75,10 +70,8 @@ class CollectionHelper
         $count = $splArray->count();
         if ($offset >= $count) {
             throw new ArgumentOutOfRangeException(
-                Str::format('Geçersiz ofset: {0}', $offset),
-                0,
-                null,
-                '$offset'
+                sprintf('Invalid offset: %s.', $offset),
+                argumentName: 'offset'
             );
         }
         if($countLimit !== null){
@@ -115,11 +108,11 @@ class CollectionHelper
 
         if($index < 0 || $length < 0){
             $argName = $index < 0 ? "index" : "length";
-            throw new ArgumentOutOfRangeException($argName . " sınırların dışında",0,null,$argName);
+            throw new ArgumentOutOfRangeException(sprintf('%s was out of range.', $argName),0,null,$argName);
         }
 
         if($sortedCollection->count() - $index < $length){
-            throw new ArgumentOutOfRangeException(" length sınırların dışında",0,null,"length");
+            throw new ArgumentOutOfRangeException('length was out of range.',0,null,"length");
         }
 
         if($comparer === null){
@@ -152,11 +145,11 @@ class CollectionHelper
 
         if($index < 0 || $length < 0){
             $argName = $index < 0 ? "index" : "length";
-            throw new ArgumentOutOfRangeException($argName . " sınırların dışında",0,null,$argName);
+            throw new ArgumentOutOfRangeException(sprintf('%s was out of range.', $argName),0,null,$argName);
         }
 
         if(count($sortedCollection) - $index < $length){
-            throw new ArgumentOutOfRangeException(" length sınırların dışında",0,null,"length");
+            throw new ArgumentOutOfRangeException('length was out of range.',0,null,"length");
         }
 
         if($comparer === null){

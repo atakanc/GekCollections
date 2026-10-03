@@ -180,7 +180,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support modification.');
     }
 
     /**
@@ -193,7 +193,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      */
     public function offsetUnset(mixed $offset): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support removing elements.');
     }
 
     #endregion ArrayAccess
@@ -230,7 +230,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     public function seek(int $offset): void
     {
         if($offset < 0 || $offset >= $this->list->count()){
-            throw new ArgumentOutOfRangeException("ofset değeri sınırların dışında . " . $offset,argumentName: '$offset');
+            throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
         $this->index = $offset;
     }

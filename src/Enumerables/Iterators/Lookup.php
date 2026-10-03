@@ -192,7 +192,7 @@ class Lookup implements LookupInterface, IteratorAggregate
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support modification.');
     }
 
     /**
@@ -205,7 +205,7 @@ class Lookup implements LookupInterface, IteratorAggregate
      */
     public function offsetUnset(mixed $offset): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support removing elements.');
     }
 
     /**

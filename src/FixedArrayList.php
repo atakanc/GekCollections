@@ -118,10 +118,8 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     {
         if ($offset < 0 || $offset >= $this->listCount) {
             throw new ArgumentOutOfRangeException(
-              'Geçersiz ofset : ' . $offset,
-                0,
-                null,
-                '$offset'
+                sprintf('Invalid offset: %s.', $offset),
+                argumentName: 'offset'
             );
         }
         return $this->splFixedArray->offsetGet($offset);
@@ -140,10 +138,8 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     {
         if ($offset < 0 || $offset >= $this->listCount) {
             throw new ArgumentOutOfRangeException(
-                'Geçersiz ofset : ' . $offset,
-                0,
-                null,
-                '$offset'
+                sprintf('Invalid offset: %s.', $offset),
+                argumentName: 'offset'
             );
         }
         $this->splFixedArray->offsetSet($offset, $value);
@@ -161,10 +157,8 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     {
         if ($offset < 0 || $offset >= $this->listCount) {
             throw new ArgumentOutOfRangeException(
-                'Geçersiz ofset : '. $offset,
-                0,
-                null,
-                '$offset'
+                sprintf('Invalid offset: %s.', $offset),
+                argumentName: 'offset'
             );
         }
         $this->splFixedArray->offsetUnset($offset);
@@ -194,10 +188,8 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     {
         if ($index < 0 || $index > $this->listCount) {
             throw new ArgumentOutOfRangeException(
-                'Geçersiz index : '. $index,
-                0,
-                null,
-                '$index'
+                sprintf('Invalid index: %s.', $index),
+                argumentName: 'index'
             );
         }
         $this->ensureCapacity($this->listCount + 1);
@@ -218,10 +210,8 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     {
         if ($index < 0 || $index > $this->listCount) {
             throw new ArgumentOutOfRangeException(
-                'Geçersiz index : '. $index,
-                0,
-                null,
-                '$index'
+                sprintf('Invalid index: %s.', $index),
+                argumentName: 'index'
             );
         }
 
@@ -254,10 +244,8 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     {
         if ($index < 0 || $index >= $this->listCount) {
             throw new ArgumentOutOfRangeException(
-                'Geçersiz index : '. $index,
-                0,
-                null,
-                '$index'
+                sprintf('Invalid index: %s.', $index),
+                argumentName: 'index'
             );
         }
         $this->splFixedArray[$index] = null;
@@ -274,19 +262,15 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     {
         if ($index < 0 || $index >= $this->listCount) {
             throw new ArgumentOutOfRangeException(
-                'Geçersiz index : ' . $index,
-                0,
-                null,
-                '$index'
+                sprintf('Invalid index: %s.', $index),
+                argumentName: 'index'
             );
         }
         $lastIndex = ($index + $count) - 1;
         if ($lastIndex < 0 || $lastIndex >= $this->listCount) {
             throw new ArgumentOutOfRangeException(
-                'Geçersiz count : '. $count,
-                0,
-                null,
-                '$count'
+                sprintf('Invalid count: %s.', $count),
+                argumentName: 'count'
             );
         }
         CollectionHelper::floatLeft($this->splFixedArray,$index,$count);

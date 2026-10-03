@@ -76,7 +76,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
 
         if ($collection === null) {
             if ($capacity < 0) {
-                throw new ArgumentOutOfRangeException("capacity negatif olamaz.");
+                throw new ArgumentOutOfRangeException('Capacity must not be negative.', argumentName: 'capacity');
             }
 
             if ($capacity > 0) {
@@ -338,7 +338,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
             $collisionCount++;
             if ($collisionCount > count($this->_entries)) {
                 // The chain of entries forms a loop, which means a concurrent update has happened.
-                throw new InvalidOperationException();
+                throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
             }
         }
 
@@ -643,7 +643,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
                 $collisionCount++;
                 if ($collisionCount > count($this->_entries)) {
                     // The chain of entries forms a loop, which means a concurrent update has happened.
-                    throw new InvalidOperationException();
+                    throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
                 }
 
             }
@@ -700,7 +700,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
                 if ($collisionCount > count($this->_entries)) {
                     // The chain of entries forms a loop; which means a concurrent update has happened.
                     // Break out of the loop and throw, rather than looping forever.
-                    throw new InvalidOperationException();
+                    throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
                 }
             }
         }

@@ -34,7 +34,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
             $this->_iterable = $this->_iterable->createOrderedIterator($selectorFn, $comparer, false);
             return $this;
         }
-        throw new InvalidOperationException();
+        throw new InvalidOperationException('thenBy can only be used after an orderBy operation.');
     }
 
     /**
@@ -50,7 +50,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
             $this->_iterable = $this->_iterable->createOrderedIterator($selectorFn, $comparer, true);
             return $this;
         }
-        throw new InvalidOperationException();
+        throw new InvalidOperationException('thenByDescending can only be used after an orderBy operation.');
     }
 
 

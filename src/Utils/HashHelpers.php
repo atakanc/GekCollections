@@ -41,7 +41,7 @@ class HashHelpers
     public static function GetPrime(int $min): int
     {
         if ($min < 0) {
-            throw new ArgumentOutOfRangeException("mim megatif olamaz");
+            throw new ArgumentOutOfRangeException('Min must not be negative.', argumentName: 'min');
         }
         foreach (self::Primes as $prime) {
             if ($prime >= $min) {

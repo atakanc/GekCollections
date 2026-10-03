@@ -64,7 +64,7 @@ class CastIterator implements OuterIterator
                     if(class_exists($typeName)){
                         $this->castFn = fn($t) => new $typeName($t);
                     }else{
-                        throw new InvalidArgumentException("typeName  geçersiz  tür adı : " . $typeName,argumentName: "typeName");
+                        throw new InvalidArgumentException(sprintf('Invalid type name: %s.', $typeName), argumentName: 'typeName');
                     }
                     break;
             }

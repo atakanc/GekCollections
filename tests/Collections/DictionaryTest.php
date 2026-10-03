@@ -5,6 +5,7 @@ namespace Gek\Collections\Tests\Collections;
 use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
@@ -41,9 +42,11 @@ class DictionaryTest extends TestCase
 
     public function testAddKeyValueDuplicateThrows(): void
     {
+        // F.7: duplicate key artik GekInvalidArgumentException (.NET ArgumentException
+        // sadakati; HashTable ile tutarli).
         $d = new Dictionary();
         $d->addKeyValue('k', 1);
-        $this->expectException(InvalidOperationException::class);
+        $this->expectException(InvalidArgumentException::class);
         $d->addKeyValue('k', 2);
     }
 
@@ -65,8 +68,9 @@ class DictionaryTest extends TestCase
 
     public function testAddNonKeyValuePairThrows(): void
     {
+        // F.7: add() KVP disi item artik GekInvalidArgumentException (HashTable ile tutarli).
         $d = new Dictionary();
-        $this->expectException(\Gek\Collections\Exceptions\GekCollectionsException::class);
+        $this->expectException(InvalidArgumentException::class);
         $d->add('not-a-kvp');
     }
 
@@ -202,8 +206,9 @@ class DictionaryTest extends TestCase
 
     public function testNullKeyThrows(): void
     {
+        // F.7: null key artik GekInvalidArgumentException (tryInsert/addKeyValue tutarli).
         $d = new Dictionary();
-        $this->expectException(InvalidOperationException::class);
+        $this->expectException(InvalidArgumentException::class);
         $d->addKeyValue(null, 1);
     }
 

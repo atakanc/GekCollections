@@ -8,7 +8,7 @@ use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\ListIterator;
 use Gek\Collections\Utils\KeyValuePair;
-use Gek\Collections\Exceptions\GekCollectionsException;
+use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use IteratorAggregate;
 use JsonSerializable;
 use Serializable;
@@ -235,13 +235,13 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param int $index
      * @param int $count
      * @return void
-     * @throws GekCollectionsException
+     * @throws ArgumentOutOfRangeException $index veya $count sinirlari disindaysa
      */
     public function removeRange(int $index, int $count): void
     {
         $this->checkIndex($index);
         $lastIndex = ($index + $count) - 1;
-        $this->checkIndex($lastIndex, "Geçersiz count : " . $count);
+        $this->checkIndex($lastIndex, sprintf('Invalid count: %d', $count), 'count');
         array_splice($this->innerArray, $index, $count);
 
     }
@@ -274,14 +274,16 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     /**
      * @param mixed $index
      * @param string|null $msg
+     * @param string $argumentName exception uzerindeki argumentName (dolarsiz)
      * @return void
-     * @throws GekCollectionsException
+     * @throws ArgumentOutOfRangeException index sinirlar disindaysa
      */
-    protected function checkIndex(mixed $index, ?string $msg = null): void
+    protected function checkIndex(mixed $index, ?string $msg = null, string $argumentName = 'index'): void
     {
         if ($index < 0 || $index >= count($this->innerArray)) {
-            throw new GekCollectionsException(
-                $msg ?? ('Geçersiz index : ' . $index)
+            throw new ArgumentOutOfRangeException(
+                $msg ?? sprintf('Invalid index: %s', $index),
+                argumentName: $argumentName
             );
         }
     }

@@ -131,7 +131,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
             return new StreamIterator($mixed);
 
         } else {
-            throw new GekCollectionsException("Desteklenmeyen tür");
+            throw new GekCollectionsException('Unsupported type for Enumerable::wrap.');
         }
     }
 
@@ -177,7 +177,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed    {
         $this->_iterable->rewind();
         if (!$this->_iterable->valid()) {
-            throw new InvalidOperationException("iterator hiçbir öğe içermiyor.");
+            throw new InvalidOperationException('The iterator does not contain any elements.');
         }
         $total = $start;
         if ($total === null) {
@@ -454,7 +454,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
             }
         }
 
-        throw new ArgumentOutOfRangeException("key sınırların dışında.", argumentName: "key");
+        throw new ArgumentOutOfRangeException('Index was out of range.', argumentName: 'key');
     }
 
     /**
@@ -582,7 +582,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
                 }
                 return new KeyValuePair($k, $v);
             }
-            throw new InvalidOperationException("dizi boş!");
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
         foreach ($this as $k => $v) {
             if ($whereFn($v, $k, $this)) {
@@ -592,7 +592,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
                 return new KeyValuePair($k, $v);
             }
         }
-        throw new InvalidOperationException("Dizi boş veya hiçbir öğe koşulu karşılamıyor!");
+        throw new InvalidOperationException('The sequence contains no matching element.');
     }
 
     /**
@@ -758,7 +758,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
         if ($last !== null) {
             return $last;
         }
-        throw new InvalidOperationException();
+        throw new InvalidOperationException('The sequence contains no elements.');
     }
 
     /**
@@ -1213,7 +1213,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     {
         $kvp = $this->singleOrNull($whereFn, $includeKey);
         if ($kvp === null) {
-            throw new InvalidOperationException();
+            throw new InvalidOperationException('The sequence does not contain exactly one element.');
         }
         return $kvp;
     }

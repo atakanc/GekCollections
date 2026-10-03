@@ -141,7 +141,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
     public function offsetGet(mixed $offset): mixed
     {
         if($offset <= 0 || $offset > $this->count){
-            throw new ArgumentOutOfRangeException("pffset sınırların dışında");
+            throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
         return $this->value;
     }
@@ -159,7 +159,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support modification.');
     }
 
     /**
@@ -172,7 +172,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      */
     public function offsetUnset(mixed $offset): void
     {
-        throw new NotSupportedException();
+        throw new NotSupportedException('This collection does not support removing elements.');
     }
 
     #endregion ArrayAccess

@@ -2,15 +2,12 @@
 
 namespace Gek\Collections\Exceptions;
 
-use Throwable;
-
 /**
- * Bir argümanın beklenen aralığın/sınırın dışında olduğu durumda fırlatılır.
+ * Thrown when an argument is outside its allowed range: negative index,
+ * offset beyond the collection bounds, size below 1, negative capacity.
  *
- * NOT: Paket framework'ten (geklightframework) ayrıştırılırken bu sınıfın dosyası
- * eksik kopyalanmişti; ancak src altında birçok yerde (HashSet, FixedArrayList,
- * Enumerable, ChunkIterator vb.) referans ediliyordu. Bu yüzden tetiklendiğinde
- * "Class not found" hatası verirdi. InvalidArgumentException üzerine inşa edildi.
+ * Extends GekInvalidArgumentException, so catching that also catches
+ * range errors.
  */
 class ArgumentOutOfRangeException extends InvalidArgumentException implements GekCollectionsExceptionInterface
 {

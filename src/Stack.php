@@ -54,12 +54,12 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
 
     /**
      * @return TValue
-     * @throws InvalidOperationException
+     * @throws InvalidOperationException the stack is empty
      */
     public function peek(): mixed
     {
         if (empty($this->_array)) {
-            throw new InvalidOperationException();
+            throw new InvalidOperationException('Cannot peek at an empty stack.');
         }
         $size = count($this->_array) - 1;
         return $this->_array[$size];
@@ -82,12 +82,12 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
 
     /**
      * @return TValue
-     * @throws InvalidOperationException
+     * @throws InvalidOperationException the stack is empty
      */
     public function pop(): mixed
     {
         if (empty($this->_array)) {
-            throw new InvalidOperationException();
+            throw new InvalidOperationException('Cannot pop from an empty stack.');
         }
         return array_pop($this->_array);
     }

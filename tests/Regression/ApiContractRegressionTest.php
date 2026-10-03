@@ -6,7 +6,7 @@ namespace Gek\Collections\Tests\Regression;
 
 use Gek\Collections\ArrayList;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Exceptions\GekCollectionsException;
+use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -72,7 +72,7 @@ final class ApiContractRegressionTest extends TestCase
     {
         $list = new ArrayList([1, 2, 3]);
 
-        $this->expectException(GekCollectionsException::class);
+        $this->expectException(ArgumentOutOfRangeException::class);
         // offset 5 >= count(3) ve offset !== count -> geçersiz index
         $list[5] = 99;
     }
@@ -84,7 +84,7 @@ final class ApiContractRegressionTest extends TestCase
     {
         $list = new ArrayList([1, 2, 3]);
 
-        $this->expectException(GekCollectionsException::class);
+        $this->expectException(ArgumentOutOfRangeException::class);
         $list[-1] = 99;
     }
 
