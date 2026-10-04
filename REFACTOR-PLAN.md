@@ -3,7 +3,22 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.8 KAPANDI (5 commit, 8bb3ab5→a19fb73): i18n/encoding
+> Son güncelleme: **F.8 KAPANDI (2026-10-03, 8 commit 8bb3ab5→aeaad41):
+> i18n/encoding temeli — composer.json ext-mbstring+ext-intl HARD require +
+> suggest cuni2006/languagedetector; Str yeniden inşası (toUtf8/detectEncoding
+> BOM-first, caseInsensitiveEquals .NET tr çiftleri I=ı/İ=i + de ß=SS, chars()
+> O(n); eval'li unicodeToEscapedUnicode + 8 metot SİLİNDİ); Comparer fabrikaları
+> + YENİ StringEqualityComparer (3 mod, hash-tutarlılık sözleşmesi);
+> StringIterator O(n²)→O(n); Cince(pinyin) + Arapça(RTL/tashkeel/BIDI) testleri.
+> 562 test / 18524 assertion.
+> **KARAR (kullanıcı, 2026-10-03): SIRADAKİ FAZ = F.9 → PHP ^8.5 upgrade**
+> (8.4'ün aktif desteği 31 Dec 2026'da bitiyor; 8.5 = 18 ay aktif + 3.5 yıl
+> güvenlik; BC-break v1.0.0 öncesi tek seferde ödenir). Kullanıcı WAMP'e PHP 8.5
+> kuracak → F.9 başlar (plan §4 F.9). **`asParallel`/async → 1.1.0** (v1.0.0'a
+> GİRMEZ — karar + tasarım taslağı §4 F.10; PHP 8.4/8.5'te çekirdek async/thread
+> YOK). Kalan yayın adımı: F.9 bitince `v1.0.0` annotate tag (YENİ HEAD'e —
+> mevcut tag e9e2c22'de SAKLİ, geçersiz) + GitHub push + Packagist (kullanıcı
+> tarafı, manuel).**
 > temeli — composer.json ext-mbstring+ext-intl HARD require (kütüphane
 > zaten kullanıyordu; beyan eksikti) + suggest cuni2006/languagedetector;
 > Str yeniden inşası (toUtf8/detectEncoding BOM-first + aday listesi,
@@ -18,7 +33,7 @@
 > (kullanıcı tarafı, manuel).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
-> `flow-check = 22/22 YEŞİL`, `phpunit = 521 test / 18380 assertion`.
+> `flow-check = 22/22 YEŞİL`, `phpunit = 562 test / 18524 assertion`.
 >
 > **F.5c TAMAM (2026-10-02) — 5 konunun tamamı kapandı:**
 > 1. ~~Versiyonlama~~ KARAR: `1.0.0` + semver (politika §4 F.5c.1).
@@ -27,7 +42,8 @@
 > 4. ~~HashCode~~ (maske bug'ı + crc32 algoritma + profil; §4 F.5c.4).
 > 5. ~~Native array dictionary~~ KARAR (c): sınıf EKLENMEZ.
 >
-> **SIRADAKİ: F.5 — `v1.0.0` annotate tag + GitHub push + Packagist.**
+> **SIRADAKİ: F.9 — PHP ^8.5 upgrade** (plan §4 F.9; kullanıcı WAMP'e 8.5 kuracak).
+> Sonra: `v1.0.0` annotate tag + GitHub push + Packagist. **asParallel/async = 1.1.0** (§4 F.10).
 
 ---
 
@@ -43,7 +59,10 @@ composer test
 #  → 562 test / 18524 assertion  OLMALI
 ```
 
-PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
+PHP: WAMP `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4) — **F.9'a kadar geçerli**.
+Kullanıcı WAMP'e PHP 8.5 kuracak; F.9'da path `C:\wamp64\bin\php\php8.5.x\php.exe`
+olacak. Yeni oturum ÖNCE `php -v` ile aktif sürümü doğrulasın, sonra üçlü
+kapıyı o PHP üzerinde çalıştırsın. PSR-4 (`Gek\Collections\`
 → `src/`); yeni dosya/silme sonrası `composer dump-autoload` gerekmez.
 Proje **LOKAL GIT'TE** (`main`): ilk commit `2235d94` = yeşil baseline
 (F.1+F.2+F.3 + Adım E). GitHub yayını daha sonra — şimdilik lokal yeterli.
@@ -61,9 +80,12 @@ Kurallar:
 
 ## 1. Proje bağlamı
 
-- Kütüphane: `gek/collections`, PHP ^8.2, zero-runtime-dependency.
-  .NET `System.Collections` + LINQ portu. Yayınlanmadı → **BC-break serbest**.
-- Testler: 521 test, 18.380 assertion, ~40 sn. PHPUnit 10.5.
+- Kütüphane: `gek/collections`, PHP ^8.2 (**F.9'da ^8.5 olacak — kullanıcı
+  kararı 2026-10-03**), zero composer paketi (F.8'den beri ext-mbstring +
+  ext-intl HARD require — "zero-runtime-dependency" artık yalnız
+  composer-paketi anlamında). .NET `System.Collections` + LINQ portu.
+  Yayınlanmadı → **BC-break serbest**.
+- Testler: 562 test, 18.524 assertion, ~30 sn. PHPUnit 10.5.
 - PHPStan 2.2, **level 6**, `treatPhpDocTypesAsCertain: false`,
   `reportUnmatchedIgnoredErrors: TRUE` (ölü ignore build'i kırar — iyi).
   **ignore YOK** (F.4-4 ile 7 bilinçli ignore tamamen tüketildi; ham tablo 0).
@@ -220,6 +242,80 @@ runtime guard (F.5'te README'ye örnek).
 ---
 
 ## 4. KALAN PLAN
+
+### F.9 — PHP ^8.5 upgrade — AÇIK (SIRADAKİ FAZ)
+
+**KARAR (kullanıcı, 2026-10-03): `php: ^8.5`.** 8.4'de değil. Gerekçe:
+
+1. **Destek takvimi (php.net/supported-versions.php, 2026-10-03 itibarıyla):**
+   - 8.2: security desteği **31 Dec 2026'da bitiyor** (2 ay) → EOL.
+   - 8.3: aktif bitti (Dec 2025); security 31 Dec 2027.
+   - 8.4: **aktif destek 31 Dec 2026'da bitiyor** (2 ay) → security 31 Dec 2028.
+   - **8.5: aktif destek 31 Dec 2027 (18 ay) + security 31 Dec 2029 (3.5 yıl)** →
+     en uzun kuyruk. 11 aydır stabil (Kasım 2025).
+2. **Maliyet aynı:** BC-break'i v1.0.0 ÖNCESİ tek seferde ödüyoruz; 8.4'e
+   geçip sonra 8.5'e geçmekten daha pahalı.
+3. **async roadmap (F.10) 8.5 lehine:** PHP'nin non-blocking çekirdeği
+   (PHP 9) 8.5 baz üzerine kurulacak → `^8.5` = daha az migrasyon yüzeyi.
+   8.5'e özgü async'le uyumlu: persistent cURL share handles (fiber/IO-bound),
+   closures in constant expressions (policy attribute'ları), `Closure::getCurrent()`,
+   yeni JIT (IR framework, 8.4'ten beri).
+
+**F.9 planı (adım adım, her adımda üçlü kapı):**
+
+| Adım | İş | Not |
+|---|---|---|
+| 0 | **Kullanıcı: WAMP'e PHP 8.5 kur** (WAMP control panel). Kurunca `php -v` ile doğrulanır | Kullanıcı tarafı |
+| 1 | `composer.json` → `"php": "^8.5"` | Trivial |
+| 2 | **Dockerfile → `php:8.5-cli`** (F.5a'nın `php:8.2.4-cli`'i artık 8.2'yi taşıyor; 8.5 CLI image'ı intl+mbstring+grapheme içeriyor — ilk build'de doğrulanacak) + `.gitignore`/benchmark rapor adları (`bench-...-php-8-5-*`) | |
+| 3 | **Implicit nullable taraması + düzeltme** (PHP 8.4 deprecation: `Type $x = null` → `?Type $x = null`). ÖNCE dry-run raporu (kurallar gereği), sonra uygulama + `php -l`. Bilinen adaylar: `HashSet::__construct(..., EqualityComparerInterface $comparer = null)` gibi | Küçük |
+| 4 | **`#[\Override]` geçişi** (PHP 8.3+ attribute): önce sayım/dry-run (kaç metot), sonra toplu ekleme (callback-based). En değerli adım — override-ağır kod tabanında (SPL wrapper'lar, `Enumerable` motoru, Dictionary/HashTable) imza/isim hatasını compile-time'a taşır. 5.13 + F.7 `last()` kaybı dersleri | Orta |
+| 5 | (Opsiyonel) `array_find`/`array_any`/`array_first`/`array_last` (8.4+) iç döngülere A/B benchmark — kabul edilirse `ArrayList::indexOf/contains` gibi sıcak yollara | Küçük |
+| 6 | **Üçlü kapı 8.5'te + TAM benchmark matrisi yeniden** (çift platform; README "Measured reference" + Konu 3 matrisi 8.2.4'e bağlı → mutlak değerler güncellenir, göreli sıralama korunmalı — metodoloji 5.34). PHPStan 2.2 + PHPUnit 10.5'in 8.5 desteği bu kapıda kanıtlanır | En pahalı |
+| 7 | README: Requirements (`^8.5`), "Measured reference" PHP sürümü notu, test sayıları | |
+| 8 | (Yeni) **Grapheme kararı kapanır:** 8.5'te `grapheme_str_split` ayrı `grapheme` eklentisinde (intl'siz) → istenirse `Str::graphemes()` + `StringIterator` grapheme modu TEK fonksiyonluk temiz çözüm (emülasyon katmanı gerekmez). F.8'de ertelenen grapheme sorusu bu adımda yeniden açılabilir | Karar |
+
+**F.9 riskleri (bilinçli):**
+- WAMP 8.5 kurulumu kullanıcı tarafında; kurulum bitmeden F.9.1+ başlanmaz.
+- 8.5 deprecation'ları: `__sleep/__wakeup` (biz `__serialize/__unserialize` → temiz),
+  `null` array key (biz guard'lı → temiz), `get_class()` argsız (biz argsız
+  çağrı yapıyor muyuz — tarama 4. adımda), implicit nullable (3. adım).
+- PHPStan 2.2'nin 8.5 syntax'ını (`#[\Override]` v.s.) parse edememesi
+  olası → gerekirse phpstan phar yükseltmesi (composer.json constraint'ı
+  `^2.2` zaten esnek).
+
+### F.10 — `asParallel`/async — 1.1.0 TASARIM TASLAĞI (kod YOK)
+
+**KARAR (kullanıcı, 2026-10-03): `asParallel` v1.0.0'a GİRMEZ, 1.1.0'a kalır.**
+Bu bölüm yalnızca tasarım taslağıdır; kod F.9 sonrası (1.1.0'da) yazılır.
+
+**PHP gerçeği (dürüst fotoğraf):** PHP 8.4 **VE** 8.5'te çekirdekte
+thread/parallel/async YOK. `.NET asParallel`'ın PHP karşılığı sürümle değil
+stratejiyle gelir:
+
+| Strateji | Ne sağlar | PHP'de | Windows |
+|---|---|---|---|
+| Fibers (8.1+) | *Concurrency* (tek çekirdek, kooperatif) — IO-bound | Çekirdek var; 8.3'te `getScheduled/getCurrent` | ✅ |
+| Process pool (`pcntl_fork`) | *CPU parallel* — gerçek asParallel | PECL, Unix-only | ❌ (fork YOK) |
+| Çekirdek thread/async | asParallel gerçek karşılığı | **PHP 9 roadmap'inde** | — |
+
+**Tasarım iskeleti (1.1.0 adayı — şimdi dondurulmaz, yalnızca not):**
+- `EnumerableInterface::asParallel(): ParallelEnumerableInterface`
+  (aynı terminal metotları: toArray/first/count/sum/orderBy...).
+- `ParallelEnumerableInterface` + `ParallelStrategy` enum:
+  `Fiber` (IO-bound, her platform) / `Process` (CPU-bound, Unix-only) /
+  `Auto` (platform + iş yüküne göre seç; Windows+CPU-bound → `NotSupportedException`
+  ile DÜRÜST geri bildirim: "CPU-parallel requires fork (Unix) or a
+  multi-process runtime; see docs").
+- Sınır: paralelleştirme yalnızca **terminal** aşamasında (where/select
+  zinciri lazy kalmaya devam; paralel bölüm terminal taraması).
+- `.NET sadakati notu:** .NET `AsParallel` da CPU-bound iş için
+  ThreadPool'ü kullanır; IO'da concurrency, CPU'da parallel. PHP'de bu
+  ayrım runtime'a (fiber/fork/çekirdek) düşer — README'ye dürüst rehber
+  (F.5c.5 performans rehberi deseniyle).
+
+**F.9 ile bağlantı:** F.9'un 8.5 seçimi, 1.1.0'daki fiber scheduler +
+PHP 9 non-blocking çekirdeğine en yakın zemini kurar.
 
 ### F.5c — README öncesi öncelikli 5 konu
 
@@ -1150,11 +1246,15 @@ multibyte/multilingual eşitlik case-insensitive + culture-aware modlarda
 hash-tutarlılık sözleşmesiyle kilitli (ar tashkeel/hamza + zh pinyin
 kanıtlı). 562 test / 18524 assertion.
 
-**KALAN (yayın):** `v1.0.0` annotate tag — **yeni HEAD'e** (`a19fb73`);
-MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını söylemedi —
-otomatik bir proses mi, bilinmiyor; taşımak için kullanıcı onayı beklenir:
-`git tag -f -a v1.0.0 <yeni-head>`). Sonra GitHub push + Packagist
-(kullanıcı tarafı, manuel).
+**SIRADAKİ FAZ: F.9 — PHP ^8.5 upgrade** (kullanıcı kararı 2026-10-03;
+plan §4 F.9). Kullanıcı WAMP'e PHP 8.5 kuracak → F.9.1'den devam.
+**asParallel/async → 1.1.0** (tasarım taslağı §4 F.10).
+
+**KALAN (yayın, F.9 SONRA):** `v1.0.0` annotate tag — **F.9'un son
+HEAD'i'ne**; MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını
+söylemedi — otomatik bir proses mi, bilinmiyor; taşımak için kullanıcı
+onayı beklenir: `git tag -f -a v1.0.0 <yeni-head>`). Sonra GitHub push +
+Packagist (kullanıcı tarafı, manuel).
 
 F.4'ün tamamı kapandı (F.4-1: silecek yok; F.4-2: OrDefault conditional;
 F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a kapandı (benchmark altyapısı
@@ -1395,7 +1495,7 @@ mb_convert_encoding UTF-16LE byte duyarlılığı) §4 F.8.1'de — aynı taşla
 
 ### 13.3 Bekleyen / dikkat
 - **`v1.0.0` tag'i `e9e2c22`'de MEVCUT** (kullanıcı attığını söylemedi —
-  kaynağı belirsiz). Tag yeni HEAD'e (`a19fb73`) taşınacak; taşıma
+  kaynağı belirsiz). Tag F.9 sonu'nda yeni HEAD'e taşınacak; taşıma
   kullanıcı onayıyla.
 - `.gitignore`'a `/playground.php` eklendi (kullanıcının müsvette dosyası;
   commit `6f295ef`).
@@ -1403,3 +1503,50 @@ mb_convert_encoding UTF-16LE byte duyarlılığı) §4 F.8.1'de — aynı taşla
   (F.5a `php:8.2.4-cli` image'ı intl içeriyor, risk düşük).
 - Workspace'deki f8_* geçici dosyaları görev bitti (silinebilir; proje
   dizinine script bırakılmadı).
+- **F.8 oturumu sonrası ek kararlar (aynı oturum, bu notun devamı):**
+  - **PHP ^8.5'e geçiş kararı** (kullanıcı) → F.9 (plan §4 F.9). Kullanıcı
+    WAMP'e PHP 8.5 kuracak; sonraki oturum F.9'a başlar.
+  - **asParallel/async → 1.1.0 kararı** (kullanıcı) → tasarım taslağı
+    §4 F.10 (kod v1.0.0'a girmez).
+  - Grapheme sorusu ertelendi: 8.2.4'te `grapheme_strlen/substr` intl'de
+    VAR ama `grapheme_strsplit` YOK; **WAMP build'inde `IntlBreakIterator`
+    BOZUK** (ASCII'de -1 döner, Arapça'da memory exhaustion crash'i —
+    build-specific). 8.5'te `grapheme_strsplit` ayrı `grapheme` eklentisinde
+    → F.9 adımı 8'de yeniden açılacak.
+
+---
+
+## 14. Oturum kapanış notu — 2026-10-03 (F.8 devam: grapheme + PHP 8.5 kararı)
+
+### 14.1 Bu oturumda ne yapıldı
+1. **Cince + Arapça (RTL) testleri** eklendi (commit `20c23ad`, 7 test):
+   zh pinyin sırası (vs byte/ordinal tersi), ar harf sırası + tashkeel
+   (PRIMARY etkiler / SECONDARY yok sayar), BIDI karışık determinizm,
+   ar Dictionary entegrasyonu (tashkeel=aynı anahtar, hamza=farklı),
+   hash-tutarlılık. Test string'leri açık code-point ile (`ucp('06A9 062A...')`)
+   üretiliyor — dosya encoding kazası imkânsız (C3 83 dersi).
+2. **Grapheme sorusu** irdelendi (kod değişimi YOK): 8.2'de `grapheme_*`
+   intl'de ama build'e göre eksik (`strsplit` yok); 8.3+ ayrı `grapheme`
+   eklentisi. **WAMP 8.2.4 build'inde `IntlBreakIterator` crash ediyor**
+   (build bug) → "kendi segmentasyonumuzu yazalım" yolu kapalı.
+3. **PHP sürüm analizi + KARAR:** (a) 8.2 security desteği Dec 2026'da
+   bitiyor; (b) 8.4'ün aktif desteği de Dec 2026'da bitiyor; (c) 8.5 =
+   18 ay aktif + 3.5 yıl güvenlik + async roadmap'e yakın zemin.
+   **Kullanıcı kararı: `php: ^8.5` (F.9), asParallel → 1.1.0 (F.10).**
+   8.5'in async'le ilgisinin dürüst analizi §4 F.10'ta (PHP 8.4/8.5'te
+   çekirdek async/thread YOK; fiber/fork/PHP 9 stratejileri).
+4. REFACTOR-PLAN güncellendi: başlık/bağlı satırlar, §0 (PHP path notu),
+   §1 (context), §4 F.9 + F.10 plan taslakları, §7 (kalan iş), §13.3,
+   bu §14.
+
+### 14.2 Bu oturumun commit'leri (main)
+- `20c23ad` F.8 ek: Cince + Arapça testleri (562/18524).
+- `aeaad41` F.8 ek: REFACTOR-PLAN + README (zh/ar olgu notları, test sayıları).
+- (bu commit) F.8 oturum kapanışı + F.9/F.10 plan taslakları.
+
+### 14.3 Sıradaki oturum — F.9 (PHP ^8.5)
+**Kullanıcı WAMP'e PHP 8.5'i kuracak.** Kurulum bittikten sonra F.9 planı
+(§4 F.9) adım 1'den başlar: `composer.json ^8.5` → Dockerfile `php:8.5-cli`
+→ implicit nullable düzeltmesi (dry-run önce) → `#[\Override]` →
+(ops. array_find/any) → üçlü kapı + tam benchmark (8.5) → README →
+grapheme kararı. Sonra `v1.0.0` tag + GitHub + Packagist.
