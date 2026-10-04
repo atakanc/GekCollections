@@ -3,6 +3,7 @@
 namespace Gek\Collections\Tests\Enumerables;
 
 use Gek\Collections\Exceptions\GekCollectionsException;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Enumerables\Enumerable;
 use PHPUnit\Framework\TestCase;
@@ -27,6 +28,30 @@ class EnumerableConstructionTest extends TestCase
     public function testWrapString(): void
     {
         $this->assertSame(['a', 'b', 'c'], Enumerable::wrap('abc')->toArray());
+    }
+
+    public function testWrapMultibyteString(): void
+    {
+        // "Merhaba dünya": 13 karakter — ü TEK karakter (O(n) mb_str_split)
+        $chars = Enumerable::wrap('Merhaba dünya')->toArray();
+        $this->assertCount(13, $chars);
+        $this->assertSame('d', $chars[8]);
+        $this->assertSame('ü', $chars[9]);
+    }
+
+    public function testWrapInvalidEncodingStringThrows(): void
+    {
+        // Tek başına $FF geçerli UTF-8 değil — temiz istisna (U+FFFD değil)
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap("\xFF\xFE");
+    }
+
+    public function testWrapStringRewindable(): void
+    {
+        // Aynı string iki kez terminalden geçebilir (rewind destekli)
+        $e = Enumerable::wrap('abc');
+        $this->assertSame(['a', 'b', 'c'], $e->toArray());
+        $this->assertSame(['a', 'b', 'c'], $e->toArray());
     }
 
     public function testWrapArrayIterator(): void
