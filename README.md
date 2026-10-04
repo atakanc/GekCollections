@@ -17,8 +17,13 @@ modern PHP.
 ## Requirements
 
 - PHP 8.2 or newer (tested on 8.2.4, Windows + Linux)
-- No required extensions for core usage (`mbstring` is only used in one
-  optional benchmark helper)
+- PHP extensions: `ext-mbstring` (multibyte string handling) and
+  `ext-intl` (ICU collation for culture-aware sorting/comparison). Both are
+  hard requirements: the comparer family and `Enumerable::wrap("...")`
+  depend on them.
+- Optional: `cuni2006/languagedetector` — automatic language detection for
+  unknown-provenance text (not part of the core; see
+  [Encoding and locale](#encoding-and-locale))
 
 ## Installation
 
@@ -302,6 +307,91 @@ Rules of thumb:
    `new Dictionary(null, null, $myComparer)`.
 3. **Hash-based iterator keys are not a contract.** `HashSet` yields the hash
    code as the `foreach` key; do not depend on it (see [Versioning](#versioning)).
+4. **Case-insensitive or culture-aware key equality** is not the default
+   (strict `===` is, on purpose — see the rule above). Use
+   `StringEqualityComparer` for those scenarios:
+   `new Dictionary(null, null, StringEqualityComparer::cultureAware('tr'))`
+   (see [Encoding and locale](#encoding-and-locale)).
+
+## Encoding and locale
+
+The library core operates on **UTF-8**; everything below is the
+multibyte/multilingual layer on top of it.
+
+### String input from unknown provenance
+
+`Str::toUtf8()` / `Str::detectEncoding()` normalize legacy data (files,
+third-party APIs, DB rows):
+
+- BOMs (UTF-8 / UTF-16 / UTF-32) are recognized and stripped
+- otherwise candidate encodings are tried **in order**: `UTF-8`,
+  `ISO-8859-9` (Latin-5, Turkish), `windows-1254`; pass your own list for
+  a stricter policy
+
+```php
+$utf8 = Str::toUtf8($legacyBytes);               // auto (BOM first, then candidates)
+$utf8 = Str::toUtf8($legacyBytes, 'ISO-8859-9'); // explicit: validated, then converted
+```
+
+### Sorting: `Comparer` factories
+
+| Factory | Behavior | .NET equivalent |
+|---|---|---|
+| `Comparer::culture('tr')` | ICU Collator — Turkish ç/ğ/ı/i/ö/ş/ü order | `Comparer<string>.Default` |
+| `Comparer::invariant()` | ICU Collator on the root locale; stable across platforms | `Comparer<string>.InvariantCulture` |
+| `Comparer::ordinalIgnoreCase()` | `mb_strtolower` fold (language-neutral) | `StringComparer.OrdinalIgnoreCase` |
+| `Comparer::ordinal()` | fastest: byte / `<=>` comparison, no locale | `Comparer<T>.Ordinal` |
+
+`culture` is the mode that makes alphabetical sorting correct in your
+language — and the reason `ext-intl` is required.
+
+```php
+$names->asEnumerable()
+    ->orderBy(fn($n) => $n, Comparer::culture('tr'))
+    ->toArray();
+// ['ali', 'ayşe', 'büyük', 'cafe', 'çeşme', ... , 'ıtır', 'iş', ...]
+// under 'en' the last pair would be reversed (i before ı).
+```
+
+### Equality: `StringEqualityComparer`
+
+| Mode | `equalsObjects` | `getHashCodeObject` |
+|---|---|---|
+| `ordinal` | strict `===` | byte hash (same as the default comparer) |
+| `ordinalIgnoreCase` | `mb_strtolower` fold | hash of the lower-folded form |
+| `cultureAware('tr')` | ICU Collator at SECONDARY strength | hash of the Collator sort key |
+
+The **equal ⇒ equal-hash** contract is locked by tests: strings that
+`equalsObjects()` calls equal always produce identical hashes, so all three
+modes are safe as `Dictionary` / `HashSet` comparers.
+
+```php
+// Turkish keys: 'isik' and 'ISIK' are different keys, 'isik' and 'ıSık'
+// are the same key (the Turkish dotted/dotless-I rules).
+$dict = new Dictionary(null, null, StringEqualityComparer::cultureAware('tr'));
+```
+
+### Case conversion with a language
+
+```php
+Str::toLowerCase('Istanbul', null, 'tr');        // 'ıstanbul'  ('I' → 'ı')
+Str::toUpperCase('i', null, 'tr');               // 'İ'         ('i' → dotted 'İ')
+Str::caseInsensitiveEquals('isik', 'ISIK', 'tr'); // false (I/i pair)
+Str::caseInsensitiveEquals('isik', 'ıSık', 'tr'); // true  (I→ı, ı→ı, ş=ş... k=K)
+```
+
+Without a language the platform-neutral Unicode rules apply (`'I'` → `'i'`).
+
+### Language detection (optional)
+
+The core deliberately does **not** auto-detect the *language* of a text —
+detection is heuristic and would make core behavior non-deterministic
+(.NET's `System.Globalization` does not auto-detect either). If you need
+it, require the optional package and integrate it yourself:
+
+```bash
+composer require cuni2006/languagedetector
+```
 
 ## Writing your own type-safe collection
 
@@ -429,7 +519,7 @@ composer install
 composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
 composer analyse      # PHPStan level 6, zero ignores
 composer flow:check   # 22 type-flow probes (level 8, dedicated config)
-composer test         # 521 tests / 18,380 assertions
+composer test         # 555 tests / 18,497 assertions
 composer benchmark    # 7-scenario benchmark suite
 ```
 
