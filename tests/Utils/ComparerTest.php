@@ -173,6 +173,94 @@ class ComparerTest extends TestCase
         $this->assertLessThan(0, $a->compare('cal', 'ceş'));
     }
 
+    // ---- Comparer: F.8 ek — Cince + Arapca (RTL) --------------------------
+    // Tum string'ler acik code point ile uretilir (ucp()) — dosya encoding'i
+    // sorunu olusturmaz (F.8 dersleri: C3 83 double-encoding).
+
+    /**
+     * Hex code-point listesi -> UTF-8 string (orn: '0628 0627 0628' -> "بَاب").
+     *
+     * @param string $hex "0628 0627 0628" formatinda space ayirimli code points
+     * @return string
+     */
+    private static function ucp(string $hex): string
+    {
+        $s = '';
+        foreach (explode(' ', trim($hex)) as $cp) {
+            $s .= mb_chr((int)hexdec($cp), 'UTF-8');
+        }
+        return $s;
+    }
+
+    public function testComparerCultureChinesePinyinOrder(): void
+    {
+        // zh Collator PINYIN sirasini kullanir (kanit: ai < beijing < nihao <
+        // shijie < zhongguo). Byte/ordinal sirada TERSI (unicode codepoint):
+        // shijie(4E16) < zhongguo(4E2D) < nihao(4F60) < beijing(5317) < ai(7231).
+        $ai       = self::ucp('7231');
+        $beijing  = self::ucp('5317 4EAC');
+        $nihao    = self::ucp('4F60 597D');
+        $shijie   = self::ucp('4E16 754C');
+        $zhongguo = self::ucp('4E2D 56FD');
+
+        $c = Comparer::culture('zh');
+        $this->assertLessThan(0, $c->compare($ai, $beijing));
+        $this->assertLessThan(0, $c->compare($beijing, $nihao));
+        $this->assertLessThan(0, $c->compare($nihao, $shijie));
+        $this->assertLessThan(0, $c->compare($shijie, $zhongguo));
+
+        // Byte/ordinal sirada pinyin sirasi GEÇERSIZDIR (kod noktasi sirasi)
+        $o = Comparer::ordinal();
+        $this->assertLessThan(0, $o->compare($shijie, $zhongguo));
+        $this->assertLessThan(0, $o->compare($zhongguo, $nihao));
+        $this->assertLessThan(0, $o->compare($nihao, $beijing));
+        $this->assertLessThan(0, $o->compare($beijing, $ai));
+    }
+
+    public function testComparerCultureArabicAlphabetOrder(): void
+    {
+        // ar Collator Arap harf sirasini kullanir:
+        // b(0628) < j(062C) < r(0631) < s(0633) < k(06A9)
+        //   bab   = 0628 0627 0628
+        //   cemel = 062C 0645 0644
+        //   ramag = 0631 0645 0642
+        //   samak = 0633 0645 06A9
+        //   kitab = 06A9 062A 0627 0628
+        $bab    = self::ucp('0628 0627 0628');
+        $cemel  = self::ucp('062C 0645 0644');
+        $ramag  = self::ucp('0631 0645 0642');
+        $samak  = self::ucp('0633 0645 06A9');
+        $kitab  = self::ucp('06A9 062A 0627 0628');
+
+        $c = Comparer::culture('ar');
+        $this->assertLessThan(0, $c->compare($bab, $cemel));
+        $this->assertLessThan(0, $c->compare($cemel, $ramag));
+        $this->assertLessThan(0, $c->compare($ramag, $samak));
+        $this->assertLessThan(0, $c->compare($samak, $kitab));
+
+        // Tashkeel (diacritic) PRIMARY'de SIRALAMAYI ETKILER (kanit):
+        // kitab+tashkeel (0650 kasra'lar) != kitab
+        $kitabTashkeel = self::ucp('06A9 0650 062A 0650 0627 0628');
+        $this->assertNotSame(0, $c->compare($kitab, $kitabTashkeel));
+    }
+
+    public function testComparerMixedDirectionStringsDeterministic(): void
+    {
+        // BIDI: LTR+RTL karisik string'ler collator tarafindan deterministik
+        // karsilastirilir — RTL icin ek kod GEREKMEZ (yone bakilmaz, kod
+        // noktasi sirasi karsilastirilir; yon yalnizca RENDER konusudur).
+        $slam = self::ucp('0633 0644 0627 0627 0645'); // salam
+        $m1 = 'hello' . $slam;
+        $m2 = 'hello' . $slam . 'x';
+
+        $this->assertLessThan(0, Comparer::culture('ar')->compare($m1, $m2));
+        $this->assertLessThan(0, Comparer::culture('en')->compare($m1, $m2));
+
+        // RTL kelime + LTR soneki: LTR parca karsilastirilir (a < x)
+        $beh = self::ucp('0628');
+        $this->assertGreaterThan(0, Comparer::culture('ar')->compare($beh . 'x', $beh . 'a'));
+    }
+
     // ---- EqualityComparer ------------------------------------------------
 
     public function testEqualityComparerIsSingleton(): void
@@ -437,5 +525,65 @@ class ComparerTest extends TestCase
         // 'ısık' == 'ISIK' (I->ı tr kurali) ->iceride; 'işık' (ş) FARKLI
         $this->assertTrue($set->contains('ısık'));
         $this->assertFalse($set->contains('işık'));
+    }
+
+    // ---- StringEqualityComparer: F.8 ek — Cince + Arapca (RTL) -----------
+
+    public function testStringEqCultureAwareArabicTashkeel(): void
+    {
+        // ar SECONDARY: tashkeel (diacritic) YOK SAYILIR -> esit + ayni hash
+        $kitab  = self::ucp('06A9 062A 0627 0628');
+        $kitabT = self::ucp('06A9 0650 062A 0650 0627 0628'); // + kasra diacritics
+        $ec = StringEqualityComparer::cultureAware('ar');
+        $this->assertTrue($ec->equalsObjects($kitab, $kitabT));
+        $this->assertSame($ec->getHashCodeObject($kitab), $ec->getHashCodeObject($kitabT));
+    }
+
+    public function testStringEqCultureAwareArabicHamzaDistinct(): void
+    {
+        // alef with hamza (0623) vs plain alef (0627): SECONDARY'de de FARKLI
+        // (kanit: ICU 71.1 compare=-1) -> Dictionary'de AYRI anahtarlar
+        $alefHamza = self::ucp('0623 0644 0633 0627 0645 0645 0645');
+        $alefPlain = self::ucp('0627 0644 0633 0627 0645 0645 0645');
+        $ec = StringEqualityComparer::cultureAware('ar');
+        $this->assertFalse($ec->equalsObjects($alefHamza, $alefPlain));
+        $this->assertNotSame(
+            $ec->getHashCodeObject($alefHamza),
+            $ec->getHashCodeObject($alefPlain)
+        );
+    }
+
+    public function testStringEqInDictionaryArabic(): void
+    {
+        // Entegrasyon: ar comparer'li Dictionary — tashkeel farki AYNI
+        // anahtar (overwrite), hamza farki AYRI anahtar (yeni giris)
+        $kitab  = self::ucp('06A9 062A 0627 0628');
+        $kitabT = self::ucp('06A9 0650 062A 0650 0627 0628');
+        $alefHamza = self::ucp('0623 0644 0633 0627 0645 0645 0645');
+        $alefPlain = self::ucp('0627 0644 0633 0627 0645 0645 0645');
+
+        $dict = new Dictionary(null, null, StringEqualityComparer::cultureAware('ar'));
+        $dict->addKeyValue($kitab, 1);
+        $dict[$kitabT] = 2;        // tashkeel -> ayni anahtar, overwrite
+        $dict->addKeyValue($alefHamza, 3);
+        $dict->addKeyValue($alefPlain, 4);
+        $this->assertSame(3, $dict->count());
+        $v = null;
+        $this->assertTrue($dict->tryGetValue($kitabT, $v));
+        $this->assertSame(2, $v);
+    }
+
+    public function testStringEqCultureAwareChinese(): void
+    {
+        // zh: pinyin farkli -> farkli anahtar; ayni karakter dizisi -> esit
+        // + hash-tutarlilik sozlesmesi (sortKey tabanli)
+        $ai      = self::ucp('7231');
+        $beijing = self::ucp('5317 4EAC');
+        $ec = StringEqualityComparer::cultureAware('zh');
+        $this->assertFalse($ec->equalsObjects($ai, $beijing));
+        $this->assertTrue($ec->equalsObjects($ai, $ai));
+        $this->assertSame($ec->getHashCodeObject($ai), $ec->getHashCodeObject($ai));
+        // Farkli karakter -> pratikte farkli hash
+        $this->assertNotSame($ec->getHashCodeObject($ai), $ec->getHashCodeObject($beijing));
     }
 }
