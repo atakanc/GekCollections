@@ -3,56 +3,111 @@
 namespace Gek\Collections\Utils;
 
 use DateTime;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Transliterator;
 
+/**
+ * String utilities: case conversion, search, encoding detection/conversion,
+ * and case-folding equality for string values.
+ *
+ * F.8 (2026-10-03) rebuild: the old utility surface (formatting, base64,
+ * unicode escaping with `eval`) was removed; what remains is exactly what
+ * the library core (Comparer, StringIterator, OfTypeIterator, hash/equality
+ * layer) needs for multibyte, multilingual strings.
+ *
+ * Encoding policy:
+ * - The library core operates on UTF-8. `toUtf8()` / `detectEncoding()`
+ *   normalize unknown-provenance data (BOM, ISO-8859-9, windows-1254).
+ * - Methods take an explicit `?string $encoding`; null means "use the
+ *   platform default" (UTF-8 on all supported PHP 8.2 builds).
+ *
+ * Language/culture:
+ * - Case methods take `?string $language` (BCP-47 tag: 'tr', 'de', ...).
+ *   When given, a Transliterator (ext-intl) is used so that e.g. 'I' -> 'ı'
+ *   under 'tr'. When null, mb_* rules apply (language-neutral folding).
+ * - `caseInsensitiveEquals()` is a language-aware case-fold used for
+ *   EQUALITY decisions (dictionary/set keys); see StringEqualityComparer.
+ *   It is intentionally NOT an ordering rule (Collator decides ordering).
+ *
+ * @api
+ */
 class Str
 {
 
     #region constants
+
     /**
-     * Format ayrıştırıcı başlangış karakteri
-     * @var string
+     * Format parser start character.
      */
     private const FORMAT_START_CHAR = '{';
 
     /**
-     * Format ayrıştırıcı bitiş karakteri
-     *
-     * @var string
+     * Format parser end character.
      */
     private const FORMAT_END_CHAR = '}';
+
     /**
-     * format() için varsayılan tarik formatı
+     * Default DateTime format used by format().
      */
     private const FORMAT_DATE_TIME_FORMAT = 'Y-m-d H:i:s';
 
-    /**
-     * MB_CASE_UPPER
-     */
     private const CASE_UPPER = MB_CASE_UPPER;
 
-    /**
-     * MB_CASE_LOWER
-     */
     private const CASE_LOWER = MB_CASE_LOWER;
 
-    /**
-     * MB_CASE_TITLE
-     */
     private const CASE_TITLE = MB_CASE_TITLE;
+
+    /**
+     * BOM signatures, checked before any encoding candidate.
+     * Order matters: 4-byte BOMs before the 2-byte ones that share a prefix
+     * (UTF-32LE starts with the UTF-16LE BOM bytes).
+     *
+     * @var array<string, string> bom bytes => encoding name
+     */
+    private const BOM_SIGNATURES = [
+        "\xEF\xBB\xBF" => 'UTF-8',
+        "\xFF\xFE\x00\x00" => 'UTF-32LE',
+        "\x00\x00\xFE\xFF" => 'UTF-32BE',
+        "\xFF\xFE" => 'UTF-16LE',
+        "\xFE\xFF" => 'UTF-16BE',
+    ];
+
+    /**
+     * Default candidate encodings for unknown-provenance input.
+     * Candidates are tried IN ORDER; the first one whose mb_check_encoding
+     * passes wins. Single-byte encodings accept ANY byte sequence, so the
+     * list is a priority order, not a guarantee — callers who need stricter
+     * detection should pass their own candidate list.
+     *
+     * @var list<string>
+     */
+    private const DEFAULT_CANDIDATE_ENCODINGS = ['UTF-8', 'ISO-8859-9', 'windows-1254'];
 
     #endregion constants
 
-    #region static methods
-
+    #region fields
 
     /**
-     * Verilen değişkenleri verilen formata göre metne dönüştürür.
+     * Cached Transliterator instances, keyed by "<language>-<Operation>".
      *
-     * @param string $format
-     * @param mixed|array ...$params
+     * @var array<string, Transliterator|null>
+     */
+    private static array $transliteratorCache = [];
+
+    #endregion fields
+
+    #region format
+
+    /**
+     * Substitutes `{n}` placeholders in $format with the given params.
+     *
+     * Supported values: scalars, arrays ("[array]"), objects (DateTime
+     * formatted with an optional "n:FORMAT" specifier, __toString, or
+     * "[ClassName]"). `{{` / `}}` produce a literal brace.
+     *
+     * @param string $format Template containing {0}, {1}, ... placeholders
+     * @param mixed ...$params Positional values (or a single array)
      * @return string
-     * @api
      * @api
      */
     public static function format(string $format, ...$params): string
@@ -92,8 +147,6 @@ class Str
                     if (false !== $indexOf = self::indexOf($num, ":")) {
                         $argFormat = mb_substr($num, $indexOf + 1);
                         $num = mb_substr($num, 0, $indexOf);
-
-
                     }
                     if (is_numeric($num) && $num < count($params)) {
                         $val = $params[intval($num)];
@@ -111,12 +164,10 @@ class Str
                             } elseif (method_exists($val, '__toString')) {
                                 $val = (string)$val;
                             } else {
-
                                 $val = '[' . get_class($val) . ']';
-
                             }
                         }
-                        $res .= $val;//strval($val);
+                        $res .= $val;
                     }
                     $last_therm = '';
                     $therm_flag = false;
@@ -135,222 +186,179 @@ class Str
                 } else {
                     $res .= $cur_char;
                 }
-
             }
             $prev_char = $cur_char;
         }
         return $res;
     }
 
+    #endregion format
+
+    #region case conversion
+
     /**
-     * Verilen metni verilen uzunluğa göre sınırlar.
+     * Lowercases $str.
      *
-     * @param string $str Kısaltılacak metin
-     * @param int $maxLength Azami uzunluk
-     * @param string|null $trimMarker (opsiyonel) kısaltılan metne eklenecek karakterler örn. >>Devamı
-     * @param string|null $encoding (opsiyonel) Metin kodlaması örn. UTF-8
-     * @return string Kısaltılmış metin.
+     * With $language, a culture-aware Transliterator is used (e.g. under
+     * 'tr', 'I' becomes 'ı', not 'i'). Without it, mb_convert_case rules
+     * (language-neutral) apply.
+     *
+     * @param string $str Input
+     * @param string|null $encoding Encoding of $str (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag ('tr', 'de', ...) for culture-aware folding
+     * @return string
      * @api
      */
-    public static function ensureMaximumLength(string $str, int $maxLength, ?string $trimMarker = null, ?string $encoding = null): string
+    public static function toLowerCase(string $str, ?string $encoding = null, ?string $language = null): string
     {
-        if (!empty($encoding)) {
-            $fromEnc = static::detectEncoding($str);
-            if ($encoding != $fromEnc) {
-                $str = static::convertEncoding($str, $encoding, $fromEnc);
-            }
-            if (!empty($trimMarker)) {
-                $trimMarker = static::convertEncoding($trimMarker, $encoding);
-            }
-        }
-        $isTrim = false;
-        if (!empty($encoding)) {
-            if (mb_strlen($str, $encoding) > $maxLength) {
-                $str = mb_substr($str, 0, $maxLength, $encoding);
-                $isTrim = true;
-            }
-        } else {
-            if (mb_strlen($str) > $maxLength) {
-                $str = mb_substr($str, 0, $maxLength);
-                $isTrim = true;
-            }
-        }
-        if ($isTrim && !empty($trimMarker)) {
-            $str .= $trimMarker;
-        }
-
-        return $str;
+        return self::convertCase($str, self::CASE_LOWER, $encoding, $language);
     }
 
     /**
-     * Verilen metnin boşluklarını düzeltir.
+     * Uppercases $str.
      *
-     * @param string $str Metin
-     * @param string $space (opsiyonel) boşluk karakteri
-     * @param bool $onyOneSpace Çoklu boşlukları teke indir.)
-     * @param string $convertChars Boşluk ile değiştirilecek karakterler
-     * @return string Düzeltilmiş metin
-     * @since 1.5.0
+     * With $language, a culture-aware Transliterator is used (e.g. under
+     * 'tr', 'i' becomes 'İ' — the uppercase of dotted i).
+     *
+     * @param string $str Input
+     * @param string|null $encoding Encoding of $str (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag ('tr', 'de', ...) for culture-aware folding
+     * @return string
      * @api
      */
-    public static function fixSpaces(string $str, string $space = " ", bool $onyOneSpace = true, string $convertChars = " \t\n\r\0\x0B")
+    public static function toUpperCase(string $str, ?string $encoding = null, ?string $language = null): string
     {
-        // `string` parametre null olamaz; `!== null` kolu PHPStan'de
-        // "always true" strict-comparison hatasiydi (F.4-4) — kaldi.
-        if ($convertChars !== '') {
-            $searchChars = self::toArray($convertChars);
-            $str = str_replace($searchChars, $space, $str);
-        }
-        if ($onyOneSpace) {
-            $searchSpace = str_repeat($space, 2);
-            while (self::contains($str, $searchSpace)) {
-                $str = str_replace($searchSpace, $space, $str);
-            }
-
-        }
-        return $str;
+        return self::convertCase($str, self::CASE_UPPER, $encoding, $language);
     }
 
     /**
-     * Verilen metni diziye (array) çevirir.
+     * Title-cases $str (first letter of each word).
      *
-     * @param string $str Metin
-     * @param string|null $encoding (opsiyonel) Metin kodlaması örn. UTF-8
-     * @param int $splitLength (opsiyonel) Bölünen metnin kaç karakter olacağını belirler. Varsayılan : 1
-     * @return list<string> Bölünmüş metin dizisi
+     * @param string $str Input
+     * @param string|null $encoding Encoding of $str (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag ('tr', 'de', ...) for culture-aware folding
+     * @return string
      * @api
-     * @since 1.5.0
      */
-    public static function toArray(string $str, ?string $encoding = null, int $splitLength = 1): array
+    public static function toTitleCase(string $str, ?string $encoding = null, ?string $language = null): string
     {
-        if (empty($encoding)) {
-            return mb_str_split($str, $splitLength);
-        }
-        return mb_str_split($str, $splitLength, $encoding);
+        return self::convertCase($str, self::CASE_TITLE, $encoding, $language);
     }
 
     /**
-     * Verilen Unicode metni kaçış karakterli metne çevirir.
+     * Uppercases the first character, leaves the rest untouched.
      *
-     * @param string $str Unicode metin
-     * @param bool $eval eval kullan
-     * @return string Kaçış karakterli metin.
-     * @since 1.5.0
+     * @param string $str Input
+     * @param string|null $encoding Encoding of $str (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for culture-aware folding of the first char
+     * @return string
      * @api
      */
-    public static function unicodeToEscapedUnicode(string $str, bool $eval = true)
+    public static function ucFirst(string $str, ?string $encoding = null, ?string $language = null): string
     {
-        $res = "";
-        $charArr = static::toArray($str, 'UNICODE');
-        foreach ($charArr as $chr) {
-            if ($eval) {
-                eval('$res .= "\u{' . bin2hex($chr) . '}";');
-            } else {
-                $res .= '\u{' . bin2hex($chr) . "}";
-            }
-
-
+        if (empty(trim($str))) {
+            return $str;
         }
-        return $res;
+        if ($encoding === null && $language == null) {
+            return ucfirst($str);
+        }
+        $firstChar = mb_substr($str, 0, 1);
+        $firstChar = self::toUpperCase($firstChar, $encoding, $language);
+        $otherChars = mb_substr($str, 1);
+        if ($encoding !== null) {
+            $otherChars = mb_convert_encoding($otherChars, $encoding);
+        }
+        return $firstChar . $otherChars;
     }
 
     /**
-     * Çalışan kodun (php) dahili karakter kodlamasını verir
+     * Lowercases the first character, leaves the rest untouched.
      *
-     * @return string Dahili karakter kodlaması. Örn. UTF-8
+     * @param string $str Input
+     * @param string|null $encoding Encoding of $str (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for culture-aware folding of the first char
+     * @return string
      * @api
      */
-    protected static function getDefaultEncoding(): string
+    public static function lcFirst(string $str, ?string $encoding = null, ?string $language = null): string
     {
-        return mb_internal_encoding();
+        if (empty(trim($str))) {
+            return $str;
+        }
+        if ($encoding === null && $language == null) {
+            return lcfirst($str);
+        }
+        $firstChar = mb_substr($str, 0, 1);
+        $firstChar = self::toLowerCase($firstChar, $encoding, $language);
+        $otherChars = mb_substr($str, 1);
+        if ($encoding !== null) {
+            $otherChars = mb_convert_encoding($otherChars, $encoding);
+        }
+        return $firstChar . $otherChars;
+    }
+
+    #endregion case conversion
+
+    #region search
+
+    /**
+     * Case-insensitive (optionally culture-aware) string equality.
+     *
+     * This is the fold used by equality comparers for STRING values
+     * (dictionary/set keys). It is NOT an ordering rule — ordering
+     * belongs to Collator (Comparer::culture()).
+     *
+     * - $language = null: mb_strtolower on both sides (language-neutral,
+     *   platform Unicode case mapping). 'I' == 'i'; 'ı' is distinct from 'i';
+     *   'İ' lowercases to 'i' + combining dot, so it stays distinct too.
+     * - $language given: culture-aware (Transliterator) lower fold; on
+     *   mismatch a culture-aware upper fold is tried as well (decides the
+     *   German 'ß' == 'SS' case). Result under 'tr' — identical to .NET's
+     *   Turkish culture-aware case-insensitive comparison:
+     *     'I' == 'ı'  (both lowercase to 'ı')
+     *     'İ' == 'i'  (both lowercase to 'i')
+     *     'I' != 'i'  (different case pair)
+     *     'İ' != 'ı'  (different case pair)
+     *
+     * @param string $a Left
+     * @param string $b Right
+     * @param string|null $language BCP-47 tag ('tr', 'de', ...); null = neutral fold
+     * @return bool
+     * @api
+     */
+    public static function caseInsensitiveEquals(string $a, string $b, ?string $language = null): bool
+    {
+        if ($a === $b) {
+            return true;
+        }
+        if ($language === null) {
+            return mb_strtolower($a) === mb_strtolower($b);
+        }
+        $lower = self::getTransliterator($language, 'Lower');
+        if ($lower === null) {
+            return false;
+        }
+        if ($lower->transliterate($a) === $lower->transliterate($b)) {
+            return true;
+        }
+        // Uppercase path: decides cases where the lower fold differs but
+        // the upper forms agree (e.g. de: 'ß' -> 'SS').
+        $upper = self::getTransliterator($language, 'Upper');
+        if ($upper === null) {
+            return false;
+        }
+        return $upper->transliterate($a) === $upper->transliterate($b);
     }
 
     /**
-     * Verilen metnin karakter kodlamasını bulmaya çalışır.
+     * True if $haystack starts with $needle.
      *
-     * @param string $str Metin
-     * @param string|array|string[]|null $encodingList (opsiyonel) Kodlama listesi
-     * @param bool|null $strict (opsiyonel) katı mod
-     * @return false|string Kodlama bulunursa kodlama bulunamazsa false döndürür
-     * @api
-     * @since 1.5.0
-     */
-    public static function detectEncoding(string $str, $encodingList = null, ?bool $strict = null)
-    {
-        if (!empty($encodingList)) {
-            $tmp = mb_detect_order();
-            mb_detect_order($encodingList);
-        }
-        $res = mb_detect_encoding($str, $encodingList, $strict);
-        if (isset($tmp)) {
-            mb_detect_order($tmp);
-        }
-        if (false == $res) {
-            if (!empty($encodingList)) {
-                if (false == is_array($encodingList)) {
-                    $encodingList = explode(",", $encodingList);
-                }
-                foreach ($encodingList as $enc) {
-                    if (static::checkEncoding($str, $enc)) {
-                        return $enc;
-                    }
-                }
-            }
-        }
-        return $res;
-    }
-
-    /**
-     * Verilen metinin verilen Encoding ile uyumlu olup olmadığını belirler.
-     *
-     * @param string $str Metin
-     * @param string $encoding Encoding (örn. 'UTF-8')
-     * @return bool Metin Encoding ile uyumluysa true değilse false
-     * @since 1.5.0
-     * @denme [örnek](../../../examples/Gek/Infrastructure/Str_class/checkEncoding_method.md)
-     * @api
-     */
-    public static function checkEncoding(string $str, string $encoding): bool
-    {
-        return mb_check_encoding($str, $encoding);
-    }
-
-    /**
-     * Metnin kodlamasını değiştirir.
-     *
-     * @param string $str Metin
-     * @param string|null $toEncoding (obsiyonel) dönüştürülecek kodlama örn. UTF-8
-     * @param string|null $fromEncoding (opsiyonel) Metnin kodlaması. örn. UTF-8
-     * @return string Kodlaması dönüştürülmüş metin
-     * @api
-     * @since 1.5.0
-     */
-    public static function convertEncoding(string $str, ?string $toEncoding = null, ?string $fromEncoding = null)
-    {
-        if (empty($toEncoding)) {
-            $toEncoding = mb_internal_encoding();
-        }
-
-        if ($fromEncoding == "auto") {
-            $fromEncoding = static::detectEncoding($str, ['UCS-2', 'UTF-7', 'UTF-8', 'ASCII'], true);
-        }
-
-        // if (!empty($fromEncoding)) {
-        return mb_convert_encoding($str, $toEncoding, $fromEncoding);
-        //}
-        // return mb_convert_encoding($str, $toEncoding);
-
-    }
-
-    /**
-     * Bir metnin verilen metin ile başlayıp başlamadığını kontrol eder.
-     *
-     * @param string $haystack (samanlık) İçinde arama yapılacak metin
-     * @param string $needle (iğne) aranacak metin
-     * @param bool $ignoreCaseSensitive (opsiyonel) Küçük/Büyük har duyarlılığını görmezden gel
-     * @param string|null $encoding (opsiyonel) Metnin karakter kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metin dili örn. tr
-     * @return bool metin verilen metin ile başlıyorsa true aksi halde false.
+     * @param string $haystack Haystack
+     * @param string|null $needle Needle (null = false)
+     * @param bool $ignoreCaseSensitive Ignore case (culture-aware when $language given)
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for case folding
+     * @return bool
      * @api
      */
     public static function startsWith(string $haystack, ?string $needle, bool $ignoreCaseSensitive = false, ?string $encoding = null, ?string $language = null): bool
@@ -369,14 +377,14 @@ class Str
     }
 
     /**
-     * Bir metnin verilen metin ile bitip bitmediğini kontrol eder.
+     * True if $haystack ends with $needle.
      *
-     * @param string $haystack (samanlık) İçinde arama yapılacak metin
-     * @param string $needle (iğne) aranacak metin
-     * @param bool $ignoreCaseSensitive (opsiyonel) Küçük/Büyük har duyarlılığını görmezden gel
-     * @param string|null $encoding (opsiyonel) Metnin karakter kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metin dili örn. tr
-     * @return bool metin verilen metin ile bitiyorsa true aksi halde false.
+     * @param string $haystack Haystack
+     * @param string|null $needle Needle (null = false)
+     * @param bool $ignoreCaseSensitive Ignore case (culture-aware when $language given)
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for case folding
+     * @return bool
      * @api
      */
     public static function endsWith(string $haystack, ?string $needle, bool $ignoreCaseSensitive = false, ?string $encoding = null, ?string $language = null): bool
@@ -395,16 +403,15 @@ class Str
     }
 
     /**
-     * Bir metnin içinde varilen metin olup olmadığını kontrol eder.
+     * True if $haystack contains $needle.
      *
-     * @param string $haystack (samanlık) İçinde arama yapılacak metin
-     * @param string|null $needle (iğne) aranacak metin
-     * @param bool $ignoreCaseSensitive (opsiyonel) Küçük/Büyük har duyarlılığını görmezden gel
-     * @param string|null $encoding (opsiyonel) Metnin karakter kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metin dili örn. tr
-     * @return bool  Metnin içinde geçiyorsa true aksi halde false döner
+     * @param string $haystack Haystack
+     * @param string|null $needle Needle (null = false)
+     * @param bool $ignoreCaseSensitive Ignore case (culture-aware when $language given)
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for case folding
+     * @return bool
      * @api
-     * @since 1.5.0
      */
     public static function contains(string $haystack, ?string $needle, bool $ignoreCaseSensitive = false, ?string $encoding = null, ?string $language = null): bool
     {
@@ -421,22 +428,20 @@ class Str
             $needle = static::toLowerCase($needle, $encoding, $language);
         }
 
-
         $pos = mb_strpos($haystack, $needle, 0, $encoding);
         return $pos !== false;
     }
 
     /**
-     * Bir metnin içinde varilen metnin kaç kere geçtiğini bulur
+     * Number of occurrences of $needle in $haystack.
      *
-     * @param string $haystack (samanlık) İçinde arama yapılacak metin
-     * @param string|null $needle (iğne) aranacak metin
-     * @param bool $ignoreCaseSensitive (opsiyonel) Küçük/Büyük har duyarlılığını görmezden gel
-     * @param string|null $encoding (opsiyonel) Metnin karakter kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metin dili örn. tr
-     * @return int eşleşme sayısı
+     * @param string $haystack Haystack
+     * @param string|null $needle Needle (null = 0)
+     * @param bool $ignoreCaseSensitive Ignore case (culture-aware when $language given)
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for case folding
+     * @return int
      * @api
-     * @since 1.5.0
      */
     public static function containsCount(string $haystack, ?string $needle, bool $ignoreCaseSensitive = false, ?string $encoding = null, ?string $language = null): int
     {
@@ -460,16 +465,15 @@ class Str
     }
 
     /**
-     * Bir metnin içinde ki metin parçasının indeksini verir.
+     * Index of the first occurrence of $needle, false when absent.
      *
-     * @param string $haystack (Samanlık) İçinde arama yapılacak metin.
-     * @param string $needle (iğne) Aranacak metin.
-     * @param bool $ignoreCaseSensitive Büyük/Küçük harf ayrımını görmezden gel.
-     * @param string|null $encoding (opsiyonel) Metnin Kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metnin dili örn. tr
-     * @return false|int Metin bulunursa indeksi bulunamazsa false döner.
+     * @param string $haystack Haystack
+     * @param string $needle Needle
+     * @param bool $ignoreCaseSensitive Ignore case (culture-aware when $language given)
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for case folding
+     * @return false|int
      * @api
-     * @since 1.5.0
      */
     public static function indexOf(string $haystack, string $needle, bool $ignoreCaseSensitive = false, ?string $encoding = null, ?string $language = null)
     {
@@ -486,18 +490,17 @@ class Str
     }
 
     /**
-     * Bir metnin içinde ki metin parçasının son indeksini verir.
+     * Index of the last occurrence of $needle, false when absent.
      *
-     * @param string $haystack (Samanlık) İçinde arama yapılacak metin.
-     * @param string $needle (iğne) Aranacak metin.
-     * @param bool $ignoreCaseSensitive Büyük/Küçük harf ayrımını görmezden gel.
-     * @param string|null $encoding (opsiyonel) Metnin Kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metnin dili örn. tr
-     * @return false|int Metin bulunursa son indeksi bulunamazsa false döner.
+     * @param string $haystack Haystack
+     * @param string $needle Needle
+     * @param bool $ignoreCaseSensitive Ignore case (culture-aware when $language given)
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for case folding
+     * @return false|int
      * @api
-     * @since 1.5.0
      */
-    public static function lastIndexOf(string $haystack, string $needle, bool $ignoreCaseSensitive = false, ?string $encoding = null, ?string $language = null)
+    public static function lastIndexOf(string $haystack, string $needle, bool $ignoreCaseSensitive = false, ?string $encoding = null, ?string $language = null): int|false
     {
         if ($ignoreCaseSensitive) {
             $haystack = static::toLowerCase($haystack, $encoding, $language);
@@ -511,36 +514,33 @@ class Str
             mb_strrpos($haystack, $needle);
     }
 
-
     /**
-     * verilen metnin karakter sayısını döndürür.
+     * Number of characters (not bytes) in $str.
      *
-     * @param string $str Metin
-     * @param string|null $encoding (opsiyonel) metnin karakter kodlaması örn. UTF-8
-     * @return int Metnin karakter sayısı.
-     * @since 1.5.0
+     * @param string $str Input
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @return int
      * @api
      */
     public static function len(string $str, ?string $encoding = null): int
     {
-        if (empty($encoding)) {
-            $encoding = static::getDefaultEncoding();
-        }
         return mb_strlen($str, $encoding);
     }
 
-
     /**
-     * Verilen metinlerin aynı olup olmadığını karşılaştırır.
+     * String equality with optional culture-aware case insensitivity.
      *
-     * @param mixed $str1 Metin 1
-     * @param mixed $str2 Metin 2
-     * @param bool $ignoreCaseSensitive (opsiyonel) Büyük/Küçük harf ayrımı yapma
-     * @param bool $strictMode (opsiyonel) katı mode
-     * @param string|null $encoding (opsiyonel) Metnin Kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) metnin dili örn. tr
-     * @return bool Metinler eşitse true değilse false
-     * @since 1.5.0
+     * Without $ignoreCaseSensitive this is a byte comparison (strcmp) —
+     * the ordinal string equality used as the baseline of the equality
+     * comparer family.
+     *
+     * @param mixed $str1 Left
+     * @param mixed $str2 Right
+     * @param bool $ignoreCaseSensitive Ignore case (culture-aware when $language given)
+     * @param bool $strictMode Strict null/empty semantics
+     * @param string|null $encoding Encoding (null = platform default, UTF-8)
+     * @param string|null $language BCP-47 tag for case folding
+     * @return bool
      * @api
      */
     public static function equals($str1, $str2, bool $ignoreCaseSensitive = false, bool $strictMode = false, ?string $encoding = null, ?string $language = null): bool
@@ -573,7 +573,6 @@ class Str
             return $str1 === $str2;
         }
 
-
         $opr1 = $ignoreCaseSensitive ?
             static::toLowerCase($str1, $encoding, $language) :
             $str1;
@@ -581,176 +580,200 @@ class Str
             static::toLowerCase($str2, $encoding, $language) :
             $str2;
 
-
-
-
-
         return strcmp($opr1, $opr2) === 0;
     }
 
-    /**
-     * Verilen metni küçük harf yapar.
-     *
-     * @param string $str Küçük harf yapılacak metin.
-     * @param string|null $encoding (opsiyonel) Metnin kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metnin dili ör. tr
-     * @return string Küçük harfe çevrilmiş metin.
-     * @api
-     */
-    public static function toLowerCase(string $str, ?string $encoding = null, ?string $language = null)
-    {
-        return self::convertCase($str, self::CASE_LOWER, $encoding, $language);
-    }
+    #endregion search
+
+    #region chars
 
     /**
-     * Verilen metni büyük harf yapar.
+     * Splits $str into its characters (grapheme-free, code points),
+     * correctly handling multibyte sequences.
      *
-     * @param string $str Büyük harf yapılacak metin.
-     * @param string|null $encoding (opsiyonel) Metnin kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metnin dili ör. tr
-     * @return string Büyük harfe çevrilmiş metin.
+     * Single C-level `mb_str_split` call: O(n). Used by StringIterator
+     * (Enumerable::wrap("...")) and OfTypeIterator::parseType().
+     * The input is VALIDATED first: `mb_str_split` silently emits U+FFFD
+     * replacement characters for invalid byte sequences, so a clean
+     * exception is thrown instead of corrupt data flowing downstream.
+     *
+     * @param string $str Input
+     * @param string $encoding Encoding of $str (default UTF-8)
+     * @return list<string>
+     * @throws InvalidArgumentException When $str is not valid $encoding
      * @api
      */
-    public static function toUpperCase(string $str, ?string $encoding = null, ?string $language = null)
+    public static function chars(string $str, string $encoding = 'UTF-8'): array
     {
-        return self::convertCase($str, self::CASE_UPPER, $encoding, $language);
+        if (!mb_check_encoding($str, $encoding)) {
+            throw new InvalidArgumentException(
+                sprintf("Input is not valid '%s' encoding.", $encoding),
+                argumentName: 'str'
+            );
+        }
+        // Validation above (mb_check_encoding) guarantees mb_str_split
+        // succeeds — no failure branch needed here.
+        return mb_str_split($str, 1, $encoding);
     }
 
+    #endregion chars
+
+    #region encoding
 
     /**
-     * Verilen metnin içindeki kelimeleri ilk harflerini büyük harf yapar.
+     * Converts $str to UTF-8.
      *
-     * @param string $str Metin.
-     * @param string|null $encoding (opsiyonel) Metnin kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metnin dili ör. tr
-     * @return string Kelimelerinin ilk harfi büyük yapılmış metin.
+     * - With $fromEncoding: the input is VALIDATED against that encoding
+     *   first (clean exception instead of mojibake), then converted.
+     * - Without it (unknown provenance): BOM signatures are checked first,
+     *   then the default candidate list (UTF-8, ISO-8859-9, windows-1254)
+     *   in order; the BOM (when present) is stripped from the result.
+     *
+     * @param string $str Input in $fromEncoding (or unknown encoding)
+     * @param string|null $fromEncoding Source encoding (null = detect)
+     * @return string UTF-8
+     * @throws InvalidArgumentException When $fromEncoding is given and the
+     *                                  input is invalid in it, or no default
+     *                                  candidate matches (detection failure).
      * @api
      */
-    public static function toTitleCase(string $str, ?string $encoding = null, ?string $language = null): string
+    public static function toUtf8(string $str, ?string $fromEncoding = null): string
     {
-        return self::convertCase($str, self::CASE_TITLE, $encoding, $language);
-    }
+        if ($fromEncoding !== null) {
+            if (!mb_check_encoding($str, $fromEncoding)) {
+                throw new InvalidArgumentException(
+                    sprintf("Input is not valid '%s' encoding.", $fromEncoding),
+                    argumentName: 'str'
+                );
+            }
+            return $fromEncoding === 'UTF-8' ? $str : mb_convert_encoding($str, 'UTF-8', $fromEncoding);
+        }
 
-    public static function bc(?string $prop, bool $inc): string
-    {
-        if (empty($prop)) {
-            return "";
+        // Unknown provenance: BOM first (a BOM'd stream is NOT "valid
+        // single-byte" data — the BOM bytes must win over candidates).
+        foreach (self::BOM_SIGNATURES as $bom => $bomEncoding) {
+            if (strncmp($str, $bom, strlen($bom)) === 0) {
+                $stripped = substr($str, strlen($bom));
+                return $bomEncoding === 'UTF-8' ? $stripped : mb_convert_encoding($stripped, 'UTF-8', $bomEncoding);
+            }
         }
-        if ($inc) {
-            $res = base64_encode($prop);
-            $res = base64_encode($res);
-        } else {
-            $res = base64_decode($prop);
-            $res = base64_decode($res);
-        }
-        return $res;
-    }
 
-    /**
-     * Verilen metnin ilk harfini büyük harf yapar.
-     *
-     * @param string $str Metin.
-     * @param string|null $encoding (opsiyonel) Metnin kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metnin dili ör. tr
-     * @return string İlk harfi büyük harf yapılmış metin
-     * @api
-     */
-    public static function ucFirst(string $str, ?string $encoding = null, ?string $language = null): string
-    {
-        if (empty(trim($str))) {
-            return $str;
-        }
-        if ($encoding === null && $language == null) {
-            return ucfirst($str);
-        }
-        $firstChar = mb_substr($str, 0, 1);
-        $firstChar = self::toUpperCase($firstChar, $encoding, $language);
-        $otherChars = mb_substr($str, 1);
-        if ($encoding !== null) {
-            $otherChars = mb_convert_encoding($otherChars, $encoding);
-        }
-        return $firstChar . $otherChars;
+        $detected = self::detectEncoding($str);
+        return $detected === 'UTF-8' ? $str : mb_convert_encoding($str, 'UTF-8', $detected);
     }
 
     /**
-     * Verilen metnin ilk harfini küçük harf yapar.
+     * Detects the encoding of $str by trying candidate encodings IN ORDER.
      *
-     * @param string $str Metin.
-     * @param string|null $encoding (opsiyonel) Metnin kodlaması örn. UTF-8
-     * @param string|null $language (opsiyonel) Metnin dili ör. tr
-     * @return string İlk harfi küçük harf yapılmış metin
+     * Uses `mb_check_encoding` (structural validity), NOT
+     `mb_detect_encoding` (heuristic, known false positives): the first
+     * candidate that structurally accepts the byte sequence wins.
+     *
+     * Note: single-byte encodings accept ANY byte sequence, so when both
+     * UTF-8 and a single-byte candidate are listed, only genuinely
+     * malformed UTF-8 falls through to the single-byte one.
+     *
+     * @param string $str Input
+     * @param list<string>|null $candidates Ordered candidates (null = default list:
+     *                                       UTF-8, ISO-8859-9, windows-1254)
+     * @return string The winning encoding name
+     * @throws InvalidArgumentException When no candidate matches
      * @api
      */
-    public static function lcFirst(string $str, ?string $encoding = null, ?string $language = null): string
+    public static function detectEncoding(string $str, ?array $candidates = null): string
     {
-        if (empty(trim($str))) {
-            return $str;
+        if ($candidates === null) {
+            $candidates = self::DEFAULT_CANDIDATE_ENCODINGS;
         }
-        if ($encoding === null && $language == null) {
-            return lcfirst($str);
+        foreach ($candidates as $encoding) {
+            if (mb_check_encoding($str, $encoding)) {
+                return $encoding;
+            }
         }
-        $firstChar = mb_substr($str, 0, 1);
-        $firstChar = self::toLowerCase($firstChar, $encoding, $language);
-        $otherChars = mb_substr($str, 1);
-        if ($encoding !== null) {
-            $otherChars = mb_convert_encoding($otherChars, $encoding);
-        }
-        return $firstChar . $otherChars;
+        throw new InvalidArgumentException(
+            sprintf("No candidate encoding (%s) matches the input bytes.", implode(', ', $candidates)),
+            argumentName: 'str'
+        );
     }
 
-    #endregion static methods
+    #endregion encoding
 
     #region static utils
 
     /**
-     * convert case
+     * Internal encoding used when callers pass null (platform default).
      *
-     * @param string $str
-     * @param int $mode
-     * @param string|null $encoding
-     * @param string|null $language
-     * @return string
-     *
+     * @return string e.g. "UTF-8"
+     * @api
      */
-    protected static function convertCase(string $str, int $mode, ?string $encoding = null, ?string $language = null): string
+    protected static function getDefaultEncoding(): string
+    {
+        return mb_internal_encoding();
+    }
+
+    /**
+     * Case conversion with optional culture-aware Transliterator.
+     *
+     * Culture path: input is normalized to UTF-8 first (Transliterator
+     * requires UTF-8), converted, then converted back to $encoding.
+     *
+     * @param string $str Input
+     * @param int $mode MB_CASE_UPPER | MB_CASE_LOWER | MB_CASE_TITLE
+     * @param string|null $encoding Encoding of $str (null = platform default)
+     * @param string|null $language BCP-47 tag for culture-aware folding
+     * @return string
+     */
+    private static function convertCase(string $str, int $mode, ?string $encoding = null, ?string $language = null): string
     {
         if (empty($str)) {
             return $str;
         }
         if ($language !== null) {
-            $id = '';
-            switch ($mode) {
-                case self::CASE_LOWER:
-                    $id = '-Lower';
-                    break;
-                case self::CASE_UPPER:
-                    $id = '-Upper';
-                    break;
-                case self::CASE_TITLE:
-                    $id = '-Title';
-                    break;
-            }
-            $translitator = Transliterator::create($language . $id);
-            if (empty($translitator)) {
-                $translitator = Transliterator::create('Any' . $id);
-            }
-            if (!empty($translitator)) {
-                $result = $translitator->transliterate($str);
-                if ($encoding === null) {
-                    $encoding = "UTF-8"; // mb_detect_encoding($str);
-                    // $encoding = ($encoding === false) ? 'UTF-8' : $encoding;
+            $operation = match ($mode) {
+                self::CASE_LOWER => 'Lower',
+                self::CASE_UPPER => 'Upper',
+                self::CASE_TITLE => 'Title',
+                default => throw new InvalidArgumentException('Unknown case mode.', argumentName: 'mode'),
+            };
+            $transliterator = self::getTransliterator($language, $operation);
+            if ($transliterator !== null) {
+                $work = ($encoding === null || $encoding === 'UTF-8')
+                    ? $str
+                    : mb_convert_encoding($str, 'UTF-8', $encoding);
+                $result = $transliterator->transliterate($work);
+                if ($result !== false) {
+                    if ($encoding !== null && $encoding !== 'UTF-8') {
+                        $result = mb_convert_encoding($result, $encoding, 'UTF-8');
+                    }
+                    return $result;
                 }
-                return mb_convert_encoding($result, $encoding);
             }
         }
         if ($encoding === null) {
             $encoding = mb_detect_encoding($str);
             $encoding = ($encoding === false) ? null : $encoding;
         }
-        $result = mb_convert_case($str, $mode, $encoding);
-        return $result;
+        return mb_convert_case($str, $mode, $encoding);
     }
 
+    /**
+     * Cached Transliterator lookup (language + operation).
+     *
+     * @param string $language BCP-47 tag ('tr', 'de', ...)
+     * @param string $operation 'Lower' | 'Upper' | 'Title'
+     * @return Transliterator|null null when no rule set exists for the locale
+     * @internal
+     */
+    private static function getTransliterator(string $language, string $operation): ?Transliterator
+    {
+        $key = $language . '-' . $operation;
+        if (!array_key_exists($key, self::$transliteratorCache)) {
+            $t = Transliterator::create($language . '-' . $operation)
+                ?: Transliterator::create('Any-' . $operation);
+            self::$transliteratorCache[$key] = $t instanceof Transliterator ? $t : null;
+        }
+        return self::$transliteratorCache[$key];
+    }
 
     #endregion static utils
 

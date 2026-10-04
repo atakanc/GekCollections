@@ -215,7 +215,7 @@ class OfTypeIterator implements OuterIterator
     private function parseType(string $typeName): array
     {
         $res = [];
-        $charArr = Str::toArray($typeName, 'UTF-8');
+        $charArr = Str::chars($typeName, 'UTF-8');
         $temp = '';
         foreach ($charArr as $c) {
             if (in_array($c, [' ', "\t", "\n", "\r"])) {
