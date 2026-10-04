@@ -3,16 +3,19 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.5c TAMAM (5/5) + F.5 İLERLEME (README commit 725ce14,
-> örnekler smoke-test ile kanıtlı 11/11) + F.5d KAPANDI (commit 21c3f6b):
-> `OfTypeIterator`'daki `eval` KALDIRILDI — recursive-descent type-expression
-> parser + 15 yeni test + F.7 KAPANDI (commit b85b0a8): Exceptions faz —
-> istisna ailesi (interface'e getArgumentName), tüm mesajlar İngilizce +
-> typo temizliği, semantik kararları (duplicate key / null key / add() KVP
-> → GekInvalidArgumentException), HashTableIterator ölü kol temizliği,
-> ExceptionContractTest (10 test), README Exceptions bölümü. Kalan:
-> `v1.0.0` annotate tag + GitHub push + Packagist (kullanıcı tarafı,
-> manuel).**
+> Son güncelleme: **F.8 KAPANDI (5 commit, 8bb3ab5→a19fb73): i18n/encoding
+> temeli — composer.json ext-mbstring+ext-intl HARD require (kütüphane
+> zaten kullanıyordu; beyan eksikti) + suggest cuni2006/languagedetector;
+> Str yeniden inşası (toUtf8/detectEncoding BOM-first + aday listesi,
+> caseInsensitiveEquals .NET tr çiftleri I=ı/İ=i + de ß=SS, chars() O(n);
+> eval'li unicodeToEscapedUnicode + 8 metot SİLİNDİ); Comparer fabrikaları
+> (ordinal/ordinalIgnoreCase/culture/invariant; `new Comparer('tr')` BC) +
+> YENİ StringEqualityComparer (3 mod, hash-tutarlılık sözleşmesi:
+> cultureAware = Collator SECONDARY sortKey hash, equals⇒hash testle
+> kilitli); StringIterator O(n²)→O(n) + geçersiz byte temiz istisna.
+> 555 test / 18497 assertion. Kalan: `v1.0.0` annotate tag (YENİ HEAD'e —
+> mevcut tag e9e2c22'de SAKLİ, geçersiz) + GitHub push + Packagist
+> (kullanıcı tarafı, manuel).**
 > Ana kapı `phpstan.neon` **level 6, ignoreSIZ, 0 hata**.
 > Yeşil checkpoint: `phpstan (level 6, src) = 0 hata`,
 > `flow-check = 22/22 YEŞİL`, `phpunit = 521 test / 18380 assertion`.
@@ -37,7 +40,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 521 test / 18380 assertion  OLMALI
+#  → 555 test / 18497 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -678,6 +681,112 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
    F.7'de kapatildi (aile temizliginin parçasi).
 - **Kanıt (üçlü kapı):** analyse 0 + flow 22/22 + phpunit
   **511 / 18349**.
+### F.8 — i18n/encoding temeli — KAPANDI (5 commit: `8bb3ab5`, `bd6a658`, `59864c7`, `830d460`, `a19fb73`)
+
+**Kullanıcı motivasyonu (2026-10-03):** "Kendi dilimde alfabetik
+sıralayamadığım bir kütüphane benim için çöptür" — multibyte + multilingual
+çalışma zorunlu; sıfır-bağımlılık kuralı "doğru çalışmak" karşısında
+esnetilebilir (karar: PHP uzantıları hard dependency, yeni composer paketi
+YOK — dil tespiti `suggest` olarak).
+
+**F.8.0 — Dependency beyanı (commit `8bb3ab5`):**
+- `composer.json` → `"ext-mbstring": "*"`, `"ext-intl": "*"` HARD require.
+  Gerekçe: kütüphane ZATEN sessizce bağlıydı (`Comparer` = `Collator` +
+  `Locale`; `StringIterator`/`Str` = `mb_*`) ama beyan edilmemişti —
+  intl'siz ortamda `new Comparer()` FATAL'ı.
+- `suggest`: `cuni2006/languagedetector` (opsiyonel dil tespiti; .NET
+  `LanguageInfo` paraleli — .NET de çekirdek dil tespiti yapmaz).
+- Doğrulama: WAMP PHP 8.2.4'da intl+mbstring+ICU 71.1+Transliterator
+  mevcut. Docker daemon kapalıyken çalıştırılamadı (F.5a'daki
+  `php:8.2.4-cli` image'ı intl'yi içerir — risk düşük, ilk ölçümde
+  doğrulanacak).
+
+**F.8.1 — Str yeniden inşası (commit `bd6a658`):**
+- Kullanım haritası (kanıtlı): src'de TEK canlı kullanım
+  `OfTypeIterator::parseType` → `Str::toArray` (artık `Str::chars`).
+- TUTULAN/GENİŞLETİLEN: `format` (DateTime format specifier'lı),
+  `chars` (YENİ — `mb_str_split` tek O(n) çağrı + geçersiz byte'da temiz
+  `InvalidArgumentException`), `toLowerCase/UpperCase/TitleCase`
+  (language parametresi: `Transliterator` `tr-Lower`/`Any-Lower`; cache'li),
+  `ucFirst/lcFirst`, `startsWith/endsWith/contains/containsCount/
+  indexOf/lastIndexOf/len/equals` (encoding+language parametreli),
+  `toUtf8` (YENİ: açık encoding → `mb_check_encoding` VALIDASYONU + convert;
+  bilinmeyen kaynak → BOM-first (UTF-8/32LE/32BE/16LE/16BE) + aday listesi
+  UTF-8→ISO-8859-9→windows-1254), `detectEncoding` (YENİ: sıralı aday +
+  yapısal `mb_check_encoding`; HEURİSTİK `mb_detect_encoding` YOK —
+  sahte-pozitif sorunu).
+- SİLİLEN: `unicodeToEscapedUnicode` (eval + bozuk davranış: UTF-8
+  byte'larını kod noktasıymış gibi kaçışlıyordu — F.5d'de ertelenen eval
+  böyle kapatıldı), `fixSpaces`, `ensureMaximumLength`, `toArray`
+  (`chars` ile ikame), eski `detectEncoding` (heuristic), `checkEncoding`,
+  `convertEncoding` (`toUtf8` ile birleşti), `bc` (double base64,
+  dokümansız).
+- **`Str` adı KULLANICI KARARI ile korundu** (kısa; F.8.1'de "kullanıcı
+  direk kullanmayacağı için anlamlı isim" tartışması → kullanıcı Str
+  tercihi).
+- **ICU 71.1 ÖLÇÜM BULGULARI (testlerin dayandığı gerçekler):**
+  - .NET tr kuralı Collator'da 2 ÇİFT olarak korunur (SECONDARY strength):
+    `I == ı`, `İ == i`; `I != i`, `İ != ı`. "Dört sembol tek sınıf"
+    HEVESİ YANLIŞTI — ölçümle düzeltildi (tr-Lower: I→ı, İ→i).
+  - tr'de `isik != ISIK` (I/i karışık) ama `isik == İSİK` (I→i, I→i) —
+    pratik kanıt testte.
+  - `mb_strtolower('İ')` = `i`+COMBINING DOT (dil-nötr fold) → 'İ'
+    dil-nötrde 'i'ye EŞİT DEĞİL; 'I' → 'i' (eşit).
+  - `tr-Upper('ß')` = 'SS' (Transliterator üstel yol de'de karar veriyor).
+  - `mb_str_split` geçersiz byte'da U+FFFD üretir (istisna ATMAZ) →
+    `chars`/`toUtf8` ön-validasyonla temiz istisnaya çevrildi.
+  - `mb_convert_encoding` UTF-16LE'de byte sıralamasına duyarlı (test
+    vektörleri `\x64\x00\xFC\x00...` formatında yazıldı).
+- Kanıt (üçlü kapı): analyse 0 + flow 22/22 + phpunit 538/18419.
+
+**F.8.2 — Comparer fabrikaları + StringEqualityComparer (commit `59864c7`):**
+- `Comparer`: ctor `?string $culture` (BC: `new Comparer('tr')` = culture
+  modu, eski davranış birebir). Yeni fabrikalar: `ordinal()` (`<=>`/strcmp,
+  Collator YOK), `ordinalIgnoreCase()` (string: `mb_strtolower` fold),
+  `culture(?locale)`, `invariant()` (root 'und'). Null sıralaması
+  (null önce) + `ComparableInterface` + `<=>` fallback korundu.
+- `StringEqualityComparer` (YENİ, `EqualityComparer` soyut sınıftan):
+  - `ordinal()` → `===`; hash = byte hash (`strGetIntHashCode`).
+  - `ordinalIgnoreCase()` → `mb_strtolower` fold; hash = fold edilmiş
+    formun hash'i.
+  - `cultureAware(?locale)` → `Collator` **SECONDARY** strength
+    (case-insensitive, diacritic-sensitive — .NET culture-aware
+    ignore-case eşitliği); hash = **sort key'in hash'i** (Collator-eşit
+    stringler byte-aynı sort key üretir ⇒ hash eşitliği GARANTİ).
+  - Non-string değerler: `HashCodeHelper::getIntHashCode` ile
+    `DefaultEqualityComparer` ile AYNI hash'i üretir (karışık anahtar
+    senaryosu).
+  - `equals()` identity: mod + (culture'da locale) eşitliği.
+  - **Hash-tutarlılık sözleşmesi testle kilitli**
+    (`testStringEqHashContract` + `testStringEqInDictionary/InHashSet`):
+    equals⇒hash ve gerçek Dictionary/HashSet entegrasyonu (tr: 'isik' vs
+    'ISIK' FARKLI anahtar; 'isik' vs 'İSİK' AYNI anahtar — overwrite).
+- Kanıt (üçlü kapı): analyse 0 + flow 22/22 + phpunit 552/18491.
+
+**F.8.3 — StringIterator yeniden inşası (commit `830d460`):**
+- Eski: her `current()` → `mb_substr($str, $pos, 1)` = **O(n²)**.
+- Yeni: ctor'da tek `Str::chars()` (O(n)); geçersiz byte'da temiz
+  `InvalidArgumentException` (U+FFFD sızıntısı YOK).
+- `Enumerable::wrap("...")` semantiği AYNI (karakter akışı); multibyte +
+  rewind testleri eklendi (555/18497).
+
+**F.8.4 — README (commit `a19fb73`):**
+- Requirements: ext-intl+ext-mbstring HARD + languagedetector suggest.
+- Yeni "Encoding and locale" bölümü: toUtf8/detectEncoding, Comparer
+  fabrika tablosu (.NET karşılıkları), TR/EN sıralama kanıtı (`ıtır/iş`
+  çifti), StringEqualityComparer mod tablosu + hash-tutarlılık, case
+  conversion + language, dil tespiti politikası (çekirdek HEURİSTİK
+  YAPMAZ; .NET paraleli + suggest). Örnekler smoke-test ile doğrulandı
+  (`f8_readme_verify.php`).
+- Test sayıları: 521/18380 → **555/18497**.
+
+**Donan/ertelenen (F.8 kapsamı DIŞI, bilinçli):**
+- `cuni2006/languagedetector` SARMALAYICI sınıfı yazılmadı (suggest +
+  README yetiyor; kullanıcı entegrasyon kararı).
+- `ComparableInterface`/`EquatableInterface` sözleşme metinleri
+  (interface'lere dokunulmadı — F.8 somut katmanda tamamlandı).
+- Docker'da intl doğrulaması (daemon kapalı; ilk benchmark'ta doğrulanır).
+
 ### F.7 — Exceptions fazı — KAPANDI (commit `b85b0a8`)
 
 - **Soru (kullanıcı teşhisi, kod incelemesi):** `src/Exceptions` ailesi
@@ -1007,6 +1116,19 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
 
 ## 7. Tahmini kalan iş
 
+**F.8 KAPANDI (2026-10-03, 5 commit):** i18n/encoding temeli — ext beyanları
++ Str yeniden inşası + Comparer fabrikaları + StringEqualityComparer +
+StringIterator O(n) + README bölümü. Kütüphane artık kendi dilinde (TR
+ç/ğ/ı/i/ö/ş/ü) alfabetik sıralıyor; multibyte/multilingual eşitlik
+case-insensitive + culture-aware modlarda hash-tutarlılık sözleşmesiyle
+kilitli. 555 test / 18497 assertion.
+
+**KALAN (yayın):** `v1.0.0` annotate tag — **yeni HEAD'e** (`a19fb73`);
+MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını söylemedi —
+otomatik bir proses mi, bilinmiyor; taşımak için kullanıcı onayı beklenir:
+`git tag -f -a v1.0.0 <yeni-head>`). Sonra GitHub push + Packagist
+(kullanıcı tarafı, manuel).
+
 F.4'ün tamamı kapandı (F.4-1: silecek yok; F.4-2: OrDefault conditional;
 F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a kapandı (benchmark altyapısı
 + Queue yeniden mimarisi: SPL tabanlı tek `Queue`, array sürüm gitti). F.5b
@@ -1207,5 +1329,48 @@ constructor'ına geçersiz `argumentName` named arg'ı (PHPStan `argument.unknow
   sözleşme testleri (32 dosya, 394+/140-).
 
 ### 12.3 Sıradaki
-`v1.0.0` annotate tag (`b85b0a8`'e) + GitHub push + Packagist (kullanıcı
+`v1.0.0` annotate tag + GitHub push + Packagist (kullanıcı
 tarafı, manuel) — bkz. §4 F.5 "KALAN".
+
+---
+
+## 13. Oturum kapanış notu — 2026-10-03 (F.8: i18n/encoding temeli)
+
+### 13.1 Bu oturumda ne yapıldı
+Kullanıcı motivasyonu: multibyte/multilingual çalışma zorunlu
+("kendi dilimde sıralayamıyorsa çöp"); sıfır-bağımlılık kuralı esnetilebilir
+(doğru çalışmak öncelik). Önce Str kullanım haritası çıkarıldı (src'de TEK
+canlı kullanım: OfTypeIterator) + `unicodeToEscapedUnicode`'in eval'inin
+ASLİ sorununun bozuk davranış olduğu (UTF-8 byte'larını kod noktası gibi
+kaçışlama) kanıtlandı. F.8 beş commit'te kapandı (detay §4 F.8):
+(1) composer.json ext-mbstring+ext-intl HARD + languagedetector suggest
+(`8bb3ab5`); (2) Str yeniden inşası — encoding normalizasyonu (BOM-first +
+aday listesi), `caseInsensitiveEquals` (.NET tr çiftleri I=ı/İ=i; de ß=SS),
+`chars()` O(n); eval'li metot + 8 metot silindi (`bd6a658`); (3) Comparer
+fabrikaları + `StringEqualityComparer` (hash-tutarlılık sözleşmesi,
+cultureAware = SECONDARY sortKey hash) (`59864c7`); (4) StringIterator
+O(n²)→O(n) + geçersiz byte istisnası (`830d460`); (5) README "Encoding and
+locale" + Requirements (`a19fb73`). ICU 71.1 ölçüm bulguları (tr çiftleri,
+mb_strtolower combining-dot, mb_str_split U+FFFD sessizliği,
+mb_convert_encoding UTF-16LE byte duyarlılığı) §4 F.8.1'de — aynı taşlara
+çarpma kılavuzu. Üçlü kapı YEŞİL: analyse 0 + flow 22/22 + phpunit
+**555 / 18497**.
+
+### 13.2 Bu oturumun commit'leri (main)
+- `8bb3ab5` F.8.0: composer.json ext beyanları + suggest.
+- `bd6a658` F.8.1: Str yeniden inşası (encoding + case + chars; silinenler).
+- `59864c7` F.8.2: Comparer fabrikaları + StringEqualityComparer.
+- `830d460` F.8.3: StringIterator O(n) + istisna.
+- `a19fb73` F.8.4: README Encoding and locale + Requirements.
+- (bu commit) F.8 REFACTOR-PLAN kapanış notu.
+
+### 13.3 Bekleyen / dikkat
+- **`v1.0.0` tag'i `e9e2c22`'de MEVCUT** (kullanıcı attığını söylemedi —
+  kaynağı belirsiz). Tag yeni HEAD'e (`a19fb73`) taşınacak; taşıma
+  kullanıcı onayıyla.
+- `.gitignore`'a `/playground.php` eklendi (kullanıcının müsvette dosyası;
+  commit `6f295ef`).
+- Docker daemon kapalıydı — intl doğrulaması ilk benchmark'ta yapılacak
+  (F.5a `php:8.2.4-cli` image'ı intl içeriyor, risk düşük).
+- Workspace'deki f8_* geçici dosyaları görev bitti (silinebilir; proje
+  dizinine script bırakılmadı).
