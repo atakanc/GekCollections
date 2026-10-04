@@ -1,0 +1,219 @@
+<?php
+
+namespace Gek\Collections;
+
+use Collator;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Utils\HashCodeHelper;
+use Locale;
+
+/**
+ * String-specific equality comparer with three modes.
+ *
+ * Mode consistency guarantee:
+ *   equalsObjects(a, b) === true  ⟹  getHashCodeObject(a) === getHashCodeObject(b)
+ *
+ * This is the fundamental hash/equality contract required by Dictionary,
+ * HashSet, and all hash-based collections.
+ *
+ * Modes:
+ * - ordinal:          strict `===` on strings (byte-level). Same as
+ *                     DefaultEqualityComparer for string values.
+ * - ordinalIgnoreCase: mb_strtolower fold (language-neutral). 'I' == 'i';
+ *                     'ı' is distinct. Hash = hash of the lower-folded form.
+ * - cultureAware:     ICU Collator at SECONDARY strength (case-insensitive,
+ *                     diacritic-sensitive). Under 'tr', 'isik' == 'ISIK'.
+ *                     Hash = hash of the Collator sort key (guarantees
+ *                     Collator-equal strings produce identical hashes).
+ *
+ * Usage:
+ *   new Dictionary($source, null, StringEqualityComparer::ordinalIgnoreCase());
+ *   new HashSet($items, 0, StringEqualityComparer::cultureAware('tr'));
+ *
+ * @api
+ */
+class StringEqualityComparer extends EqualityComparer
+{
+
+    private const MODE_ORDINAL          = 0;
+    private const MODE_ORDINAL_IC       = 1;
+    private const MODE_CULTURE          = 2;
+
+    private int $mode;
+    private ?string $locale;
+
+    /** @internal */
+    private ?Collator $collator;
+
+    #region ctor
+
+    private function __construct(int $mode, ?string $locale = null)
+    {
+        $this->mode   = $mode;
+        $this->locale = $locale;
+        $this->collator = null;
+
+        if ($mode === self::MODE_CULTURE) {
+            $this->collator = new Collator($locale ?? Locale::getDefault());
+            // SECONDARY: case-insensitive, diacritic-sensitive.
+            // This is the strength that .NET's "culture-aware ignore-case"
+            // equality uses.
+            $this->collator->setStrength(Collator::SECONDARY);
+        }
+    }
+
+    #endregion ctor
+
+    #region factory methods
+
+    /**
+     * Strict byte-level string equality (`===`).
+     *
+     * @return self
+     * @api
+     */
+    public static function ordinal(): self
+    {
+        return new self(self::MODE_ORDINAL);
+    }
+
+    /**
+     * Language-neutral case-insensitive equality (mb_strtolower fold).
+     *
+     * 'I' == 'i'; 'ı' is distinct from both. Suitable for ASCII/Latin-1
+     * content where Turkish İ/ı rules do not apply.
+     *
+     * @return self
+     * @api
+     */
+    public static function ordinalIgnoreCase(): self
+    {
+        return new self(self::MODE_ORDINAL_IC);
+    }
+
+    /**
+     * Culture-aware (ICU) case-insensitive equality.
+     *
+     * Uses the ICU Collator at SECONDARY strength. Under 'tr', the Turkish
+     * dotted/dotless-I rules apply: 'isik' == 'ISIK'. The hash is derived
+     * from the Collator sort key, guaranteeing that Collator-equal strings
+     * always produce the same hash (the hash/equality consistency contract).
+     *
+     * @param string|null $locale BCP-47 tag ('tr', 'de', ...); null = platform default
+     * @return self
+     * @api
+     */
+    public static function cultureAware(?string $locale = null): self
+    {
+        return new self(self::MODE_CULTURE, $locale);
+    }
+
+    #endregion factory methods
+
+    #region EqualityComparerInterface
+
+    /**
+     * @param mixed $x
+     * @param mixed $y
+     * @return bool
+     */
+    public function equalsObjects(mixed $x, mixed $y): bool
+    {
+        if ($x === $y) {
+            return true;
+        }
+        // Non-string values: fall back to strict comparison.
+        if (!is_string($x) || !is_string($y)) {
+            return false;
+        }
+
+        return match ($this->mode) {
+            self::MODE_ORDINAL      => $x === $y,
+            self::MODE_ORDINAL_IC   => mb_strtolower($x) === mb_strtolower($y),
+            self::MODE_CULTURE      => $this->collator->compare($x, $y) === 0,
+            default                 => throw new \LogicException('Unknown StringEqualityComparer mode.'),
+        };
+    }
+
+    /**
+     * @param mixed $obj
+     * @return int
+     */
+    public function getHashCodeObject(mixed $obj): int
+    {
+        if (!is_string($obj)) {
+            // Non-strings: delegate to the standard hash (consistent with
+            // DefaultEqualityComparer for non-string values).
+            return HashCodeHelper::getIntHashCode($obj, true) & 0x7FFFFFFFFFFFFFFF;
+        }
+
+        return match ($this->mode) {
+            // Raw byte hash — same as DefaultEqualityComparer for strings.
+            self::MODE_ORDINAL =>
+                HashCodeHelper::strGetIntHashCode($obj) & 0x7FFFFFFFFFFFFFFF,
+
+            // Hash of the lower-folded form: equal strings → equal hashes.
+            self::MODE_ORDINAL_IC =>
+                HashCodeHelper::strGetIntHashCode(mb_strtolower($obj)) & 0x7FFFFFFFFFFFFFFF,
+
+            // Hash of the Collator sort key: Collator-equal strings produce
+            // byte-identical sort keys, hence identical hashes.
+            self::MODE_CULTURE =>
+                HashCodeHelper::strGetIntHashCode($this->collator->getSortKey($obj)) & 0x7FFFFFFFFFFFFFFF,
+            default =>
+                throw new \LogicException('Unknown StringEqualityComparer mode.'),
+        };
+    }
+
+    /**
+     * @param mixed $x
+     * @param mixed $y
+     * @return bool
+     */
+    public function __invoke(mixed $x, mixed $y): bool
+    {
+        return $this->equalsObjects($x, $y);
+    }
+
+    #endregion EqualityComparerInterface
+
+    #region EqualityComparer (identity)
+
+    /**
+     * Two StringEqualityComparer instances are considered equal when they
+     * use the same mode and (for cultureAware) the same locale.
+     *
+     * @param mixed $other
+     * @return bool
+     */
+    public function equals(mixed $other): bool
+    {
+        if (!$other instanceof self) {
+            return false;
+        }
+        if ($this->mode !== $other->mode) {
+            return false;
+        }
+        if ($this->mode === self::MODE_CULTURE) {
+            return ($this->locale ?? Locale::getDefault())
+                 === ($other->locale ?? Locale::getDefault());
+        }
+        return true;
+    }
+
+    /**
+     * @return int
+     */
+    public function getHashCode(): int
+    {
+        $tag = match ($this->mode) {
+            self::MODE_ORDINAL    => 'ordinal',
+            self::MODE_ORDINAL_IC => 'ordinal-ic',
+            self::MODE_CULTURE    => 'culture:' . ($this->locale ?? Locale::getDefault()),
+            default               => throw new \LogicException('Unknown StringEqualityComparer mode.'),
+        };
+        return HashCodeHelper::strGetIntHashCode('StringEqualityComparer<' . $tag . '>') & 0x7FFFFFFFFFFFFFFF;
+    }
+
+    #endregion EqualityComparer
+}

@@ -6,7 +6,10 @@ use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\ComparableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\DefaultEqualityComparer;
+use Gek\Collections\Dictionary;
 use Gek\Collections\EqualityComparer;
+use Gek\Collections\HashSet;
+use Gek\Collections\StringEqualityComparer;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
 
@@ -96,6 +99,78 @@ class ComparerTest extends TestCase
         $c = Comparer::Default();
         $this->assertSame(-1, $c->compare($a, $b));
         $this->assertSame(1, $c->compare($b, $a));
+    }
+
+    // ---- Comparer: F.8 fabrikalari -----------------------------------------
+
+    public function testComparerOrdinal(): void
+    {
+        $c = Comparer::ordinal();
+        // Byte karsilastirma: buyuk harf (ASCII 65-90) kucuk harften (97-122) KUCUK
+        $this->assertLessThan(0, $c->compare('ABC', 'abc'));
+        $this->assertSame(0, $c->compare('abc', 'abc'));
+        $this->assertNotSame(0, $c->compare('ABC', 'abc'));
+        // Sayilar normal
+        $this->assertSame(-1, $c->compare(1, 2));
+        $this->assertSame(0, $c->compare(1, 1.0));
+        // null hala ilk siralanir
+        $this->assertSame(-1, $c->compare(null, 'a'));
+    }
+
+    public function testComparerOrdinalIgnoreCase(): void
+    {
+        $c = Comparer::ordinalIgnoreCase();
+        $this->assertSame(0, $c->compare('ABC', 'abc'));
+        $this->assertLessThan(0, $c->compare('apple', 'banana'));
+        // Sayilar ordinal yolunda
+        $this->assertSame(1, $c->compare(2, 1));
+        // Dil-notr: I == i (platform Unicode fold)
+        $this->assertSame(0, $c->compare('I', 'i'));
+    }
+
+    public function testComparerCultureTurkishSortOrder(): void
+    {
+        $c = Comparer::culture('tr');
+        // TR alfabe sirasi: c < c+cedilla, g < g+breve, s < s+cedilla
+        $this->assertLessThan(0, $c->compare('cal', 'cel'));
+        $this->assertLessThan(0, $c->compare('cel', 'ceş'));
+        $this->assertLessThan(0, $c->compare('gel', 'gol'));
+        $this->assertLessThan(0, $c->compare('gol', 'göl'));
+        $this->assertLessThan(0, $c->compare('sol', 'söl'));
+        // ı (dotless) i (dotted) ONCE gelir (TR kurali) — EN'de tam tersi
+        $this->assertLessThan(0, $c->compare('ıtır', 'iş'));
+        $en = Comparer::culture('en');
+        $this->assertLessThan(0, $en->compare('iş', 'ıtır'));
+        // c < d gibi normal siralama korunur
+        $this->assertLessThan(0, $c->compare('cafe', 'dag'));
+    }
+
+    public function testComparerCultureMixedTypesFallBackToOrdinal(): void
+    {
+        $c = Comparer::culture('tr');
+        // String/string -> Collator
+        $this->assertLessThan(0, $c->compare('a', 'b'));
+        // int/int -> ordinal (Collator string disi tiplere dokunmaz)
+        $this->assertSame(-1, $c->compare(1, 2));
+        $this->assertSame(0, $c->compare(1, 1.0));
+        // null -> ilk
+        $this->assertSame(-1, $c->compare(null, 'a'));
+    }
+
+    public function testComparerInvariant(): void
+    {
+        $c = Comparer::invariant();
+        $this->assertNotSame(0, $c->compare('a', 'b'));
+        $this->assertSame(0, $c->compare('a', 'a'));
+    }
+
+    public function testComparerConstructorBackCompat(): void
+    {
+        // new Comparer('tr') henuz culture('tr') ile esdeger
+        $a = new Comparer('tr');
+        $b = Comparer::culture('tr');
+        $this->assertSame($a->compare('cal', 'ceş'), $b->compare('cal', 'ceş'));
+        $this->assertLessThan(0, $a->compare('cal', 'ceş'));
     }
 
     // ---- EqualityComparer ------------------------------------------------
@@ -245,5 +320,122 @@ class ComparerTest extends TestCase
         $kvp->setValue('v2');
         $this->assertSame('k2', $kvp->getKey());
         $this->assertSame('v2', $kvp->getValue());
+    }
+
+    // ---- StringEqualityComparer (F.8) -------------------------------------
+
+    public function testStringEqOrdinal(): void
+    {
+        $ec = StringEqualityComparer::ordinal();
+        $this->assertTrue($ec->equalsObjects('abc', 'abc'));
+        $this->assertFalse($ec->equalsObjects('abc', 'ABC'));
+        // Non-string: strict
+        $this->assertTrue($ec->equalsObjects(1, 1));
+        $this->assertFalse($ec->equalsObjects(1, '1'));
+    }
+
+    public function testStringEqOrdinalIgnoreCase(): void
+    {
+        $ec = StringEqualityComparer::ordinalIgnoreCase();
+        $this->assertTrue($ec->equalsObjects('Merhaba', 'merhaba'));
+        $this->assertFalse($ec->equalsObjects('Merhaba', 'MERHABA '));
+        // Dil-notr fold: I == i; I/ı AYRI
+        $this->assertTrue($ec->equalsObjects('I', 'i'));
+        $this->assertFalse($ec->equalsObjects('I', 'ı'));
+        // Non-string: strict
+        $this->assertFalse($ec->equalsObjects(1, '1'));
+    }
+
+    public function testStringEqCultureAwareTurkish(): void
+    {
+        $ec = StringEqualityComparer::cultureAware('tr');
+        // .NET tr kurali (SECONDARY): I == ı, İ == i; I != i, İ != ı
+        $this->assertTrue($ec->equalsObjects('I', 'ı'));
+        $this->assertTrue($ec->equalsObjects('İ', 'i'));
+        $this->assertFalse($ec->equalsObjects('I', 'i'));
+        $this->assertFalse($ec->equalsObjects('İ', 'ı'));
+        // Kelime duzeyinde: 'isik' ve 'ISIK' ESIT DEĞILDIR (I/i, ı/ı karisik)
+        // AMA 'İSİK' == 'isik' (I->i, S=S, I->i, K=K) — bu turkce kuralinin
+        // pratik kanitidir (buyuk-I kucuk-ı oldugundan 'ISIK'.lower() != 'isik').
+        $this->assertFalse($ec->equalsObjects('isik', 'ISIK'));
+        $this->assertTrue($ec->equalsObjects('isik', 'İSİK'));
+        $this->assertTrue($ec->equalsObjects('ıSık', 'ISIK'));
+    }
+
+    public function testStringEqHashContract(): void
+    {
+        // KRITIK SOZLESME: equalsObjects(a,b) === true => hash(a) === hash(b)
+        // Turkiye senaryosu (I/ı, İ/i ciftleri)
+        $tr = StringEqualityComparer::cultureAware('tr');
+        foreach ([['I','ı'], ['İ','i'], ['isik','İSİK'], ['ıSık','ISIK']] as [$a, $b]) {
+            $this->assertTrue($tr->equalsObjects($a, $b), "equalsObjects('$a','$b') olmalı");
+            $this->assertSame(
+                $tr->getHashCodeObject($a),
+                $tr->getHashCodeObject($b),
+                "hash('$a') === hash('$b') olmali (esitlik/hash sozlesmesi)"
+            );
+        }
+        // ordinalIgnoreCase: lower-fold esitligi => ayni hash
+        $ic = StringEqualityComparer::ordinalIgnoreCase();
+        $this->assertTrue($ic->equalsObjects('Merhaba', 'merhaba'));
+        $this->assertSame($ic->getHashCodeObject('Merhaba'), $ic->getHashCodeObject('merhaba'));
+        // ordinal: === => ayni hash (byte hash)
+        $o = StringEqualityComparer::ordinal();
+        $this->assertSame($o->getHashCodeObject('abc'), $o->getHashCodeObject('abc'));
+    }
+
+    public function testStringEqNonStringDelegates(): void
+    {
+        $ec = StringEqualityComparer::ordinalIgnoreCase();
+        // Int key'ler DefaultEqualityComparer ile ayni hash'i uretmeli
+        // (Dictionary karisik int+string anahtarinda tutarlilik)
+        $def = EqualityComparer::Default();
+        $this->assertSame($def->getHashCodeObject(42), $ec->getHashCodeObject(42));
+        $this->assertTrue($ec->equalsObjects(42, 42));
+        $this->assertFalse($ec->equalsObjects(42, '42'));
+    }
+
+    public function testStringEqIdentity(): void
+    {
+        $this->assertTrue(StringEqualityComparer::ordinal()->equals(StringEqualityComparer::ordinal()));
+        $this->assertFalse(StringEqualityComparer::ordinal()->equals(StringEqualityComparer::ordinalIgnoreCase()));
+        $this->assertTrue(StringEqualityComparer::cultureAware('tr')->equals(StringEqualityComparer::cultureAware('tr')));
+        $this->assertFalse(StringEqualityComparer::cultureAware('tr')->equals(StringEqualityComparer::cultureAware('de')));
+        $this->assertIsInt(StringEqualityComparer::ordinal()->getHashCode());
+        $this->assertNotSame(
+            StringEqualityComparer::ordinal()->getHashCode(),
+            StringEqualityComparer::ordinalIgnoreCase()->getHashCode()
+        );
+    }
+
+    public function testStringEqInDictionary(): void
+    {
+        // Entegrasyon: Dictionary + cultureAware('tr') comparer
+        // 'ISIK' (I=buyuk-I) ve 'isik' FARKLI anahtar (I != i turkce kurali)
+        // AMA 'İSİK' ve 'isik' AYNI anahtar (I->i, I->i) — overwrite
+        $dict = new Dictionary(null, null, StringEqualityComparer::cultureAware('tr'));
+        $dict->addKeyValue('isik', 1);
+        $dict['İSİK'] = 2;               // ayni anahtar (I->i tr kurali) -> overwrite
+        $dict->addKeyValue('ISIK', 3);   // FARKLI anahtar (I != i cifti) -> yeni
+        $this->assertSame(2, $dict->count());
+        $this->assertTrue($dict->containsKey('isik'));
+        $this->assertTrue($dict->containsKey('ISIK'));
+        $v = null;
+        $this->assertTrue($dict->tryGetValue('isik', $v));
+        $this->assertSame(2, $v);
+    }
+
+    public function testStringEqInHashSet(): void
+    {
+        $set = new HashSet(null, 0, StringEqualityComparer::cultureAware('tr'));
+        $set->add('isik');
+        $set->add('İSİK');   // ayni anahtar -> eklenmez
+        $set->add('ISIK');   // FARKLI anahtar -> eklenir
+        $this->assertSame(2, $set->count());
+        $this->assertTrue($set->contains('isik'));
+        $this->assertTrue($set->contains('ISIK'));
+        // 'ısık' == 'ISIK' (I->ı tr kurali) ->iceride; 'işık' (ş) FARKLI
+        $this->assertTrue($set->contains('ısık'));
+        $this->assertFalse($set->contains('işık'));
     }
 }

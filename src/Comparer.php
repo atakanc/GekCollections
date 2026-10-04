@@ -3,48 +3,163 @@
 namespace Gek\Collections;
 
 use Collator;
-use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\ComparableInterface;
+use Gek\Collections\Contracts\ComparerInterface;
 use Locale;
 
-
+/**
+ * Ordinal and culture-aware (ICU) object comparer.
+ *
+ * Comparison modes:
+ * - ordinal:          plain PHP `<=>` for everything (byte comparison for
+ *                     strings). Fastest, no locale involved.
+ * - ordinalIgnoreCase: strings compared via mb_strtolower (language-neutral
+ *                     fold); other types fall back to ordinal. 'I' == 'i'.
+ * - culture:          ICU Collator for strings (.NET culture-aware string
+ *                     comparison — the mode that makes Turkish ç/ğ/ı/i/ö/ş/ü
+ *                     sort correctly); other types fall back to ordinal.
+ * - invariant:        ICU Collator on the root ('und') locale.
+ *
+ * .NET equivalents:
+ *   Comparer::ordinal()           ≈ Comparer<T>.Ordinal
+ *   Comparer::ordinalIgnoreCase() ≈ StringComparer.OrdinalIgnoreCase
+ *   Comparer::culture('tr')       ≈ Comparer<string>.Default (CurrentCulture)
+ *   Comparer::invariant()         ≈ Comparer<string>.InvariantCulture
+ *
+ * The constructor `new Comparer('tr')` remains available and is equivalent
+ * to `Comparer::culture('tr')` (backward-compatible).
+ *
+ * @api
+ */
 class Comparer implements ComparerInterface
 {
 
+    private const MODE_ORDINAL         = 0;
+    private const MODE_ORDINAL_IC      = 1;
+    private const MODE_CULTURE         = 2;
+
+    protected int $mode;
+
     protected ?Collator $collator = null;
 
+    #region ctor
+
+    /**
+     * @param string|null $culture BCP-47 tag ('tr', 'de', ...). Creates a
+     *                             culture-aware comparer (Collator).
+     */
     public function __construct( ?string $culture = null )
     {
-        if($culture === null){
-            $culture = Locale::getDefault();
-        }
-        $this->collator = new Collator($culture);
+        $this->mode = self::MODE_CULTURE;
+        $this->collator = new Collator($culture ?? Locale::getDefault());
     }
 
+    #endregion ctor
 
+    #region factory methods
+
+    /**
+     * Ordinal comparer: `<=>` for scalars, byte (strcmp) comparison for
+     * strings. No locale, no case folding — the fastest mode.
+     *
+     * @return self
+     * @api
+     */
+    public static function ordinal(): self
+    {
+        $c = new self(null);
+        $c->mode = self::MODE_ORDINAL;
+        $c->collator = null;
+        return $c;
+    }
+
+    /**
+     * Ordinal case-insensitive comparer: strings via mb_strtolower
+     * (language-neutral fold), everything else ordinal.
+     *
+     * @return self
+     * @api
+     */
+    public static function ordinalIgnoreCase(): self
+    {
+        $c = new self(null);
+        $c->mode = self::MODE_ORDINAL_IC;
+        $c->collator = null;
+        return $c;
+    }
+
+    /**
+     * Culture-aware string comparer (ICU Collator).
+     *
+     * Strings use the Collator for $culture (Turkish ç/ğ/ı/i/ö/ş/ü order
+     * under 'tr'); other types fall back to ordinal rules. This is the
+     * mode .NET's `Comparer<string>.Default` represents.
+     *
+     * @param string|null $culture BCP-47 tag ('tr', 'de', ...); null = platform default
+     * @return self
+     * @api
+     */
+    public static function culture(?string $culture = null): self
+    {
+        return new self($culture);
+    }
+
+    /**
+     * Invariant (root 'und') culture comparer: stable ordering that does
+     * not depend on the platform's default locale.
+     *
+     * @return self
+     * @api
+     */
+    public static function invariant(): self
+    {
+        return new self('und');
+    }
+
+    #endregion factory methods
+
+    #region ComparerInterface
+
+    /**
+     * Compares $a and $b.
+     *
+     * - `===` shortcut first (zero cost, catches the common case).
+     * - null ordering: null sorts before every non-null value.
+     * - strings: mode-dependent (ordinal / lower-fold / Collator).
+     * - ComparableInterface: delegates to compareTo().
+     * - fallback: PHP `<=>`.
+     *
+     * @param mixed $a
+     * @param mixed $b
+     * @return int Negative when $a < $b, zero when equal, positive when $a > $b
+     */
     public function compare(mixed $a, mixed $b): int
     {
-        if ($a === $b){
+        if ($a === $b) {
             return 0;
         }
         if ($a === null) {
             return -1;
         }
-        if ($b === null){
+        if ($b === null) {
             return 1;
         }
 
-        if($this->collator !== null){
-            if(is_string($a) && is_string($b)){
-                return $this->collator->compare($a,$b);
+        if ($this->mode === self::MODE_ORDINAL_IC) {
+            if (is_string($a) && is_string($b)) {
+                return strcmp(mb_strtolower($a), mb_strtolower($b));
+            }
+        } elseif ($this->mode === self::MODE_CULTURE && $this->collator !== null) {
+            if (is_string($a) && is_string($b)) {
+                return $this->collator->compare($a, $b);
             }
         }
 
-        if($a instanceof ComparableInterface){
+        if ($a instanceof ComparableInterface) {
             return $a->compareTo($b);
         }
 
-        if($b instanceof ComparableInterface){
+        if ($b instanceof ComparableInterface) {
             return -$b->compareTo($a);
         }
 
@@ -56,16 +171,20 @@ class Comparer implements ComparerInterface
 
     public function __invoke(mixed $a, mixed $b): int
     {
-        return $this->compare($a,$b);
+        return $this->compare($a, $b);
     }
 
+    #endregion ComparerInterface
+
     /**
+     * Platform default culture comparer (singleton).
+     *
      * @return self
      */
     public static function Default():self{
         static $def = null;
         if($def === null){
-            $def = new self();
+            $def = self::culture();
         }
         return $def;
     }
