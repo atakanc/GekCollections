@@ -40,7 +40,7 @@ composer analyse
 composer flow:check
 #  → "[YESIL] ... 22 akis dogrulandi." OLMALI  (level 8, sadece probe)
 composer test
-#  → 555 test / 18497 assertion  OLMALI
+#  → 562 test / 18524 assertion  OLMALI
 ```
 
 PHP: `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4). PSR-4 (`Gek\Collections\`
@@ -681,7 +681,7 @@ göreli sıralama; Linux'ta aynı sırada, oran ~11-25×). Dictionary/HashTable
    F.7'de kapatildi (aile temizliginin parçasi).
 - **Kanıt (üçlü kapı):** analyse 0 + flow 22/22 + phpunit
   **511 / 18349**.
-### F.8 — i18n/encoding temeli — KAPANDI (5 commit: `8bb3ab5`, `bd6a658`, `59864c7`, `830d460`, `a19fb73`)
+### F.8 — i18n/encoding temeli — KAPANDI (6 commit: `8bb3ab5`, `bd6a658`, `59864c7`, `830d460`, `a19fb73`, `20c23ad`)
 
 **Kullanıcı motivasyonu (2026-10-03):** "Kendi dilimde alfabetik
 sıralayamadığım bir kütüphane benim için çöptür" — multibyte + multilingual
@@ -778,7 +778,33 @@ YOK — dil tespiti `suggest` olarak).
   conversion + language, dil tespiti politikası (çekirdek HEURİSTİK
   YAPMAZ; .NET paraleli + suggest). Örnekler smoke-test ile doğrulandı
   (`f8_readme_verify.php`).
-- Test sayıları: 521/18380 → **555/18497**.
+- Test sayıları: 521/18380 → **562/18524**.
+
+**F.8 ek — Cince + Arapça (RTL) testleri (commit `20c23ad`):**
+- **zh (Cince):** `Comparer::culture('zh')` **PINYIN** sırası kullanıyor
+  (kanıt: `ai < beijing < nihao < shijie < zhongguo`); byte/ordinal'da TERSİ
+  (unicode codepoint sırası). `zh-Hans` aynı sonuç.
+- **ar (Arapça/RTL):**
+  - Harf sırası kanıtı: `bab(ب) < cemel(ج) < ramag(ر) < samak(س) < kitab(ك)`
+    (Unicode codepoint sırasıyla AYNI çıktı bu fixture'da — ayırt edici
+    senaryo tashkeel).
+  - **Tashkeel (diacritic):** PRIMARY'de sıralamayı ETKİLİYOR (farklı),
+    **SECONDARY'de YOK SAYILIYOR** (eşit + aynı sortKey/hash) →
+    `StringEqualityComparer::cultureAware('ar')`'da tashkeel farkı =
+    AYNI anahtar (Dictionary entegrasyon testi: overwrite); alef-hamza
+    (0623) vs alef (0627) = FARKLI anahtar (ICU'da ikincil güçte de ayrım).
+  - **BIDI/RTL:** ek kod GEREKMEZ — Collator yönü umursamaz, codepoint
+    sırasını karşılaştırır; yön yalnızca RENDER konusudur. LTR+RTL karışık
+    string'lerde sonuç deterministik (testle kilitli: `helloسلام` <
+    `helloسلامx` ar VE en'de).
+  - **`chars()`/`wrap` notu:** Arapça tashkeelli kelimede `chars()`
+    CODE-POINT sayısını verir (kitab+tashkeel = 6; görsel harf/grapheme
+    olsaydı 4). `grapheme_strsplit` (ext-intl) ortamda YÜKLENMİŞ DEĞİL
+    (ICU 71.1 bile `grapheme` fonksiyonlarını getirmiyor — PHP 8.3+
+    `grapheme` eklentisi ayrı). `Enumerable::wrap("...")` sözleşmesi
+    code-point; Arapça tashkeel/grapheme ihtiyacı gelirse `grapheme`
+    eklentisi önerilir (ayrı karar).
+- Testler: 7 yeni (555→562 test / 18524 assertion).
 
 **Donan/ertelenen (F.8 kapsamı DIŞI, bilinçli):**
 - `cuni2006/languagedetector` SARMALAYICI sınıfı yazılmadı (suggest +
@@ -1116,12 +1142,13 @@ YOK — dil tespiti `suggest` olarak).
 
 ## 7. Tahmini kalan iş
 
-**F.8 KAPANDI (2026-10-03, 5 commit):** i18n/encoding temeli — ext beyanları
+**F.8 KAPANDI (2026-10-03, 6 commit):** i18n/encoding temeli — ext beyanları
 + Str yeniden inşası + Comparer fabrikaları + StringEqualityComparer +
-StringIterator O(n) + README bölümü. Kütüphane artık kendi dilinde (TR
-ç/ğ/ı/i/ö/ş/ü) alfabetik sıralıyor; multibyte/multilingual eşitlik
-case-insensitive + culture-aware modlarda hash-tutarlılık sözleşmesiyle
-kilitli. 555 test / 18497 assertion.
+StringIterator O(n) + README bölümü + Cince(pinyin)/Arapça(RTL) testleri.
+Kütüphane artık kendi dilinde (TR ç/ğ/ı/i/ö/ş/ü) alfabetik sıralıyor;
+multibyte/multilingual eşitlik case-insensitive + culture-aware modlarda
+hash-tutarlılık sözleşmesiyle kilitli (ar tashkeel/hamza + zh pinyin
+kanıtlı). 562 test / 18524 assertion.
 
 **KALAN (yayın):** `v1.0.0` annotate tag — **yeni HEAD'e** (`a19fb73`);
 MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını söylemedi —
@@ -1363,6 +1390,8 @@ mb_convert_encoding UTF-16LE byte duyarlılığı) §4 F.8.1'de — aynı taşla
 - `830d460` F.8.3: StringIterator O(n) + istisna.
 - `a19fb73` F.8.4: README Encoding and locale + Requirements.
 - (bu commit) F.8 REFACTOR-PLAN kapanış notu.
+- `20c23ad` F.8 ek: Cince(pinyin) + Arapça(RTL) testleri (7 yeni test,
+  562/18524) — detay §4 F.8 ek.
 
 ### 13.3 Bekleyen / dikkat
 - **`v1.0.0` tag'i `e9e2c22`'de MEVCUT** (kullanıcı attığını söylemedi —

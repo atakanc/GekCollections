@@ -519,7 +519,7 @@ composer install
 composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
 composer analyse      # PHPStan level 6, zero ignores
 composer flow:check   # 22 type-flow probes (level 8, dedicated config)
-composer test         # 555 tests / 18,497 assertions
+composer test         # 562 tests / 18,524 assertions
 composer benchmark    # 7-scenario benchmark suite
 ```
 
