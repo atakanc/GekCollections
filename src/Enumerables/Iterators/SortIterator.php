@@ -59,6 +59,7 @@ class SortIterator implements IteratorAggregate
      * @return Traversable<array-key, mixed>
      * @throws Exception on failure.
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
 

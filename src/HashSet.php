@@ -67,7 +67,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @param EqualityComparerInterface|null $comparer
      * @throws InvalidOperationException
      */
-    public function __construct(?iterable $collection = null, int $capacity = 0, EqualityComparerInterface $comparer = null)
+    public function __construct(?iterable $collection = null, int $capacity = 0, ?EqualityComparerInterface $comparer = null)
     {
         if ($comparer === null) {
             $comparer = EqualityComparer::Default();
@@ -573,6 +573,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      *
      * @return int Testi geçen öğe sayısı
      */
+    #[\Override]
     public function count(): int
     {
         // remove() silinen slotlari fiziksel olarak geri kazanmaz;
@@ -588,6 +589,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function add(mixed $item): void
     {
         $this->addIfNotPresent($item, $_);
@@ -598,6 +600,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function addRange(iterable $items): void
     {
         foreach ($items as $item) {
@@ -612,6 +615,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function contains(mixed $item): bool
     {
         return $this->findItemIndex($item) >= 0;
@@ -657,6 +661,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function remove(mixed $item): bool
     {
         if ($this->_buckets != null) {
@@ -713,6 +718,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return EnumerableInterface<TValue>
      * @throws Exception
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this->getIterator());
@@ -727,6 +733,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      *
      * @return list<TValue>
      */
+    #[\Override]
     public function toArray(): array
     {
         return iterator_to_array($this->getIterator(), false);
@@ -735,6 +742,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @return void
      */
+    #[\Override]
     public function clear(): void
     {
         $count = $this->_count;
@@ -758,6 +766,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function addSet(mixed $item): bool
     {
         return $this->addIfNotPresent($item, $_);
@@ -768,6 +777,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function exceptWith(iterable $other): void
     {
         if ($this->_count == 0) {
@@ -790,6 +800,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function intersectWith(iterable $other): void
     {
         if ($this->_count == 0 || $other === $this) {
@@ -821,6 +832,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function isProperSubsetOf(iterable $other): bool
     {
         if ($other === $this) {
@@ -846,6 +858,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function isProperSupersetOf(iterable $other): bool
     {
         if ($this->count() == 0 || $other === $this) {
@@ -881,6 +894,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function isSubsetOf(iterable $other): bool
     {
         if ($this->count() == 0 || $other === $this) {
@@ -901,6 +915,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function isSupersetOf(iterable $other): bool
     {
         if ($other === $this) {
@@ -930,6 +945,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function overlaps(iterable $other): bool
     {
         if ($this->_count == 0) {
@@ -952,6 +968,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function setEquals(iterable $other): bool
     {
         if ($other === $this) {
@@ -978,6 +995,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function symmetricExceptWith(iterable $other): void
     {
         if ($this->_count == 0) {
@@ -1002,6 +1020,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function unionWith(iterable $other): void
     {
         foreach ($other as $item) {
@@ -1039,6 +1058,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return Iterator<int, TValue>
      * @throws Exception on failure.
      */
+    #[\Override]
     public function getIterator(): Iterator
     {
         return new HashSetIterator($this);
@@ -1054,6 +1074,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return string|null The string representation of the object or null
      * @throws Exception Returning other type than string or null
      */
+    #[\Override]
     public function serialize()
     {
         return serialize($this->__serialize());
@@ -1065,6 +1086,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @param string $data The string representation of the object.
      * @return void
      */
+    #[\Override]
     public function unserialize(string $data)
     {
         $this->__unserialize(unserialize($data));
@@ -1118,6 +1140,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * which is a value of any type other than a resource.
      * @since 5.4
      */
+    #[\Override]
     public function jsonSerialize(): mixed
     {
         $data = [];

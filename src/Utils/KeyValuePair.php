@@ -84,6 +84,7 @@ class KeyValuePair implements EquatableInterface
      * @param mixed $other
      * @return bool
      */
+    #[\Override]
     public function equals(mixed $other): bool
     {
         if($other instanceof KeyValuePair){
@@ -108,6 +109,7 @@ class KeyValuePair implements EquatableInterface
     /**
      * @return int
      */
+    #[\Override]
     public function getHashCode(): int
     {
         $k = EqualityComparer::Default()->getHashCodeObject($this->key);

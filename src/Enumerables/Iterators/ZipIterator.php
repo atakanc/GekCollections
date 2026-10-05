@@ -135,6 +135,7 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
      * @link https://php.net/manual/en/iterator.current.php
      * @return mixed Can return any type.
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->zipIterator->current();
@@ -145,6 +146,7 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->zipIterator->next();
@@ -155,6 +157,7 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
      * @link https://php.net/manual/en/iterator.key.php
      * @return int|null TKey on success, or null on failure.
      */
+    #[\Override]
     public function key(): ?int
     {
         return $this->zipIterator->key();
@@ -166,6 +169,7 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->zipIterator->valid();
@@ -176,6 +180,7 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->zipIterator = $this->createZipIterator();
@@ -186,6 +191,7 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
      * @link https://php.net/manual/en/outeriterator.getinneriterator.php
      * @return Iterator|null The inner iterator for the current entry.
      */
+    #[\Override]
     public function getInnerIterator(): ?Iterator
     {
         return $this->iterator;
@@ -195,6 +201,7 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
 
     #region SecondIteratorInterface
 
+    #[\Override]
     public function getSecondIterator(): ?Iterator
     {
         return $this->second;

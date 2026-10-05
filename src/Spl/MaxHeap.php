@@ -20,6 +20,7 @@ class MaxHeap extends SplMaxHeap implements AsEnumerableInterface
 
     #region overrides
 
+    #[\Override]
     public function count(): int
     {
         return parent::count();
@@ -32,6 +33,7 @@ class MaxHeap extends SplMaxHeap implements AsEnumerableInterface
     /**
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this);

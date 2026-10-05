@@ -197,15 +197,15 @@ class SplWrappersTest extends TestCase
         $obj1 = new \stdClass();
         $obj2 = new \stdClass();
 
-        $os->attach($obj1);
-        $os->attach($obj2);
+        $os->offsetSet($obj1);
+        $os->offsetSet($obj2);
 
         $this->assertSame(2, $os->count());
-        $this->assertTrue($os->contains($obj1));
+        $this->assertTrue($os->offsetExists($obj1));
 
-        $os->detach($obj1);
+        $os->offsetUnset($obj1);
         $this->assertSame(1, $os->count());
-        $this->assertFalse($os->contains($obj1));
+        $this->assertFalse($os->offsetExists($obj1));
     }
 
     public function testObjectStorageAsEnumerable(): void
@@ -213,7 +213,7 @@ class SplWrappersTest extends TestCase
         $os = new ObjectStorage();
         $obj = new \stdClass();
         $obj->value = 42;
-        $os->attach($obj);
+        $os->offsetSet($obj);
 
         $en = $os->asEnumerable();
         $this->assertSame(1, $en->count());
@@ -225,9 +225,9 @@ class SplWrappersTest extends TestCase
         $a = new \stdClass(); $a->n = 1;
         $b = new \stdClass(); $b->n = 2;
         $c = new \stdClass(); $c->n = 3;
-        $os->attach($a);
-        $os->attach($b);
-        $os->attach($c);
+        $os->offsetSet($a);
+        $os->offsetSet($b);
+        $os->offsetSet($c);
 
         $this->assertSame(3, $os->count());
         $this->assertSame(2, $os->asEnumerable()->count(fn($o) => $o->n > 1));

@@ -18,6 +18,7 @@ class DoublyLinkedList extends \SplDoublyLinkedList implements AsEnumerableInter
 {
     #region overrides
 
+    #[\Override]
     public function count(): int
     {
         return parent::count();
@@ -30,6 +31,7 @@ class DoublyLinkedList extends \SplDoublyLinkedList implements AsEnumerableInter
     /**
      * @return \Gek\Collections\Enumerables\Contracts\EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this);

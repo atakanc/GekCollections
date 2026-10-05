@@ -36,11 +36,13 @@ class StreamIterator implements Iterator
     /**
      * @return string
      */
+    #[\Override]
     public function current(): mixed
     {
         return fread($this->stream, 1);
     }
 
+    #[\Override]
     public function next(): void
     {
         return;
@@ -49,16 +51,19 @@ class StreamIterator implements Iterator
     /**
      * @return int|false
      */
+    #[\Override]
     public function key(): mixed
     {
         return ftell($this->stream);
     }
 
+    #[\Override]
     public function valid(): bool
     {
         return !feof($this->stream);
     }
 
+    #[\Override]
     public function rewind(): void
     {
         rewind($this->stream);

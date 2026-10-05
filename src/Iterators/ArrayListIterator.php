@@ -39,11 +39,13 @@ class ArrayListIterator implements Iterator, Countable
     /**
      * @return TValue
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->arrayList[$this->position];
     }
 
+    #[\Override]
     public function next(): void
     {
         ++$this->position;
@@ -52,16 +54,19 @@ class ArrayListIterator implements Iterator, Countable
     /**
      * @return int
      */
+    #[\Override]
     public function key(): int
     {
         return $this->position;
     }
 
+    #[\Override]
     public function valid(): bool
     {
         return $this->position < $this->arrayList->count();
     }
 
+    #[\Override]
     public function rewind(): void
     {
         $this->position = 0;
@@ -71,6 +76,7 @@ class ArrayListIterator implements Iterator, Countable
 
     #region Countable
 
+    #[\Override]
     public function count(): int
     {
         return $this->arrayList->count();

@@ -16,6 +16,7 @@ class GekCollectionsException extends Exception implements GekCollectionsExcepti
     /**
      * @return string|null
      */
+    #[\Override]
     public function getArgumentName(): ?string
     {
         return null;

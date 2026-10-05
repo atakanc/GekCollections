@@ -58,6 +58,7 @@ class DictionaryIterator implements Iterator
      * @link https://php.net/manual/en/iterator.current.php
      * @return TKey|TValue
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->tempIterator?->current();
@@ -68,6 +69,7 @@ class DictionaryIterator implements Iterator
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
          $this->tempIterator?->next();
@@ -78,6 +80,7 @@ class DictionaryIterator implements Iterator
      * @link https://php.net/manual/en/iterator.key.php
      * @return TKey|TValue
      */
+    #[\Override]
     public function key(): mixed
     {
        return $this->tempIterator?->key();
@@ -89,6 +92,7 @@ class DictionaryIterator implements Iterator
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return (bool) $this->tempIterator?->valid();
@@ -99,6 +103,7 @@ class DictionaryIterator implements Iterator
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->tempIterator = $this->createTempIterator();

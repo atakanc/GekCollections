@@ -70,6 +70,7 @@ class ExceptByIterator implements OuterIterator, SecondIteratorInterface
      * @return mixed Can return any type.
      * @since 5.0.0
      */
+    #[\Override]
     public function current():mixed
     {
         return  $this->iterator->current();
@@ -81,6 +82,7 @@ class ExceptByIterator implements OuterIterator, SecondIteratorInterface
      * @return void Any returned value is ignored.
      * @since 5.0.0
      */
+    #[\Override]
     public function next():void
     {
         $this->iterator->next();
@@ -92,6 +94,7 @@ class ExceptByIterator implements OuterIterator, SecondIteratorInterface
      * @return mixed scalar on success, or null on failure.
      * @since 5.0.0
      */
+    #[\Override]
     public function key():mixed
     {
         return $this->iterator->key();
@@ -104,6 +107,7 @@ class ExceptByIterator implements OuterIterator, SecondIteratorInterface
      * Returns true on success or false on failure.
      * @since 5.0.0
      */
+    #[\Override]
     public function valid():bool
     {
         $selectorFn = $this->selectorFn;
@@ -122,6 +126,7 @@ class ExceptByIterator implements OuterIterator, SecondIteratorInterface
      * @return void Any returned value is ignored.
      * @since 5.0.0
      */
+    #[\Override]
     public function rewind():void
     {
 
@@ -143,6 +148,7 @@ class ExceptByIterator implements OuterIterator, SecondIteratorInterface
      * @link https://php.net/manual/en/outeriterator.getinneriterator.php
      * @return Iterator|null The inner iterator for the current entry.
      */
+    #[\Override]
     public function getInnerIterator(): ?Iterator
     {
         return $this->iterator;
@@ -152,6 +158,7 @@ class ExceptByIterator implements OuterIterator, SecondIteratorInterface
 
     #region SecondIteratorInterface
 
+    #[\Override]
     public function getSecondIterator(): ?Iterator
     {
         return $this->exceptedIterator;

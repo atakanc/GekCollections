@@ -145,6 +145,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return Iterator<array-key, TValue>
      * @throws Exception on failure.
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
         return $this->_iterable;
@@ -174,6 +175,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return mixed
      * @throws InvalidOperationException dizi boşsa
      */
+    #[\Override]
     public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed    {
         $this->_iterable->rewind();
         if (!$this->_iterable->valid()) {
@@ -197,6 +199,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): bool) $fn
      * @return bool
      */
+    #[\Override]
     public function all(callable $fn): bool
     {
         foreach ($this->_iterable as $k => $v) {
@@ -213,6 +216,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): bool)|null $fn
      * @return bool
      */
+    #[\Override]
     public function any(?callable $fn = null): bool
     {
         if ($fn === null) {
@@ -237,6 +241,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param mixed|null $key Eklenecek değerin anahtarı
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function append(mixed $item, mixed $key = null): EnumerableInterface
     {
         $ai = new AppendIterator();
@@ -251,6 +256,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): (int|float|null))|null $fn
      * @return float
      */
+    #[\Override]
     public function average(?callable $fn = null): float
     {
         $sum = 0;
@@ -284,6 +290,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param class-string<TCast>|callable(mixed): TCast $type Tür adı veya dönüşüm işlevi.
      * @return EnumerableInterface<TCast>
      */
+    #[\Override]
     public function cast(callable|string $type): EnumerableInterface
     {
 
@@ -298,6 +305,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return EnumerableInterface<TValue> Giriş dizisinin boyut parçalarına bölünmüş öğelerini içeren bir iterable.
      * @throws ArgumentOutOfRangeException $size değeri 1^in altında olduğunda
      */
+    #[\Override]
     public function chunk(int $size): EnumerableInterface
     {
         return new self(new ChunkIterator($this->_iterable, $size));
@@ -310,6 +318,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param iterable<TValue> $second
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function concat(iterable $second): EnumerableInterface
     {
         $i = new AppendIterator();
@@ -324,6 +333,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param iterable<TValue> ...$others İlk diziyle birleştirilecek diziler.
      * @return EnumerableInterface<TValue> Dizilerin birleştirilmiş öğelerini içeren bir \Gek\Collections\Enumerables\Enumerable
      */
+    #[\Override]
     public function concatAll(iterable ...$others): EnumerableInterface
     {
         $i = new AppendIterator();
@@ -341,6 +351,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
      * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
      */
+    #[\Override]
     public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool
     {
         $comparer = $comparer ?? EqualityComparer::Default();
@@ -358,6 +369,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): bool)|null $fn
      * @return int
      */
+    #[\Override]
     public function count(?callable $fn = null): int
     {
         if ($fn !== null) {
@@ -391,6 +403,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param mixed|null $defaultKey Kaynak boşsa tek öğeli iterable için anahtar.
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function defaultIfEmpty(mixed $default, mixed $defaultKey = null): EnumerableInterface
     {
         return new self(new DefaultIfEmptyIterator($this->_iterable, $default, $defaultKey));
@@ -402,6 +415,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer Değerleri karşılaştırmak için bir EqualityComparer .
      * @return EnumerableInterface<TValue> Tekrar eden öğeleri filtrelenmiş iterable
      */
+    #[\Override]
     public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
         return new self(new DistinctIterator($this->_iterable, $equalityComparer));
@@ -415,6 +429,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $equalityComparer
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
         return new self(new DistinctByIterator($this->_iterable, $keySelectorFn, $equalityComparer));
@@ -428,6 +443,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
      * @throws ArgumentOutOfRangeException anahtar, dizinin sınırları dışındasa
      */
+    #[\Override]
     public function elementAt(mixed $key, bool $includeKey = false): mixed
     {
         if ($this->_iterable instanceof ArrayAccess) {
@@ -467,6 +483,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param mixed|null $defaultKey öğe bulunamamsı durumunda döndürülecek varsayılan değerin anahtarı.
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
+    #[\Override]
     public function elementAtOrDefault(mixed $key, mixed $default, bool $includeKey = false, mixed $defaultKey = null): mixed
     {
         if ($this->_iterable instanceof ArrayAccess) {
@@ -506,6 +523,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
      */
+    #[\Override]
     public function elementAtOrNull(mixed $key, bool $includeKey = false): mixed
     {
         if ($this->_iterable instanceof ArrayAccess) {
@@ -534,6 +552,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      *  boş bir IEnumerable döndürür.
      * @return EnumerableInterface<mixed>
      */
+    #[\Override]
     public static function Empty(): EnumerableInterface
     {
         return new self(new EmptyIterator());
@@ -546,6 +565,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return new self(new ExceptIterator($this->_iterable, self::convertToIterator($second), $comparer));
@@ -560,6 +580,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return new self(new ExceptByIterator($this->_iterable, self::convertToIterator($second), $selectorFn, $comparer));
@@ -573,6 +594,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function first(?callable $whereFn = null, bool $includeKey = false): mixed
     {
         if ($whereFn === null) {
@@ -605,6 +627,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değerin anahtarı.
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
+    #[\Override]
     public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
     {
         if ($whereFn === null) {
@@ -640,6 +663,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param bool $includeKey
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
      */
+    #[\Override]
     public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
     {
         if ($whereFn === null) {
@@ -673,6 +697,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<\Gek\Collections\Enumerables\Contracts\GroupingInterface<TKey, TElement>>
      */
+    #[\Override]
     public function groupBy(callable $keySelector, ?callable $elementSelector = null, ?callable $resultSelector = null, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         if ($elementSelector === null) {
@@ -694,6 +719,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TResult>
      */
+    #[\Override]
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return new self(new GroupJoinIterator($this->_iterable, self::convertToIterator($inner), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer));
@@ -706,6 +732,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return new self(new IntersectIterator($this->_iterable, self::convertToIterator($second), $comparer));
@@ -720,6 +747,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function intersectBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
 
@@ -739,6 +767,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TResult>
      */
+    #[\Override]
     public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return new self(new JoinIterator($this->_iterable, self::convertToIterator($inner), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer));
@@ -752,6 +781,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function last(?callable $whereFn = null, bool $includeKey = false): mixed
     {
         $last = $this->lastOrNull($whereFn, $includeKey);
@@ -771,6 +801,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değer,m anahtarı.
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      */
+    #[\Override]
     public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
     {
         $last = $this->lastOrNull($whereFn, $includeKey);
@@ -787,6 +818,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param bool $includeKey
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
      */
+    #[\Override]
     public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
     {
         if ($whereFn === null) {
@@ -813,6 +845,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
      * @return int|float Dizideki maksimum değer.
      */
+    #[\Override]
     public function max(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
     {
         if ($selectorFn !== null) {
@@ -858,6 +891,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param bool $includeKey
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
      */
+    #[\Override]
     public function maxBy(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null, bool $includeKey = false): mixed
     {
         if ($comparer === null) {
@@ -898,6 +932,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
      * @return int|float Dizideki minimum değer.
      */
+    #[\Override]
     public function min(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
     {
         if ($selectorFn !== null) {
@@ -943,6 +978,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param bool $includeKey
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
      */
+    #[\Override]
     public function minBy(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null, bool $includeKey = false): mixed
     {
         if ($comparer === null) {
@@ -994,6 +1030,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return EnumerableInterface<mixed>
      * @throws \Gek\Collections\Exceptions\InvalidArgumentException $typeName string gecersizse
      */
+    #[\Override]
     public function ofType(string|callable $typeName): EnumerableInterface
     {
         return new self(new OfTypeIterator($this->_iterable, $typeName));
@@ -1005,6 +1042,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param ComparerInterface|(callable(TValue, TValue): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
+    #[\Override]
     public function order(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, false));
@@ -1017,6 +1055,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
+    #[\Override]
     public function orderBy(callable $selectorFn, callable|ComparerInterface|null $comparer): OrderedEnumerableInterface
     {
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, false));
@@ -1029,6 +1068,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
+    #[\Override]
     public function orderByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer): OrderedEnumerableInterface
     {
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, true));
@@ -1040,6 +1080,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
      * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
      */
+    #[\Override]
     public function orderByKey(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, false));
@@ -1051,6 +1092,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
      * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
      */
+    #[\Override]
     public function orderByKeyDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, true));
@@ -1062,6 +1104,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
      * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
      */
+    #[\Override]
     public function orderDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, true));
@@ -1074,6 +1117,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param mixed|null $key Kaynak dizinin başına eklenecek değerin anahtarı
      * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
      */
+    #[\Override]
     public function prepend(mixed $item, mixed $key = null): EnumerableInterface
     {
         $it = new AppendIterator();
@@ -1092,6 +1136,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return EnumerableInterface<int> Bir dizi sıralı tamsayı içeren bir \Gek\Collections\Enumerables\Enumerable
      * @throws ArgumentOutOfRangeException count0'dan küçükse
      */
+    #[\Override]
     public static function range(int $start, int $count): EnumerableInterface
     {
         // RangeIterator artik EnumerableInterface degil (sadece Iterator +
@@ -1107,6 +1152,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return EnumerableInterface<mixed> Yinelenen bir değer içeren bir \Gek\Collections\Enumerables\Enumerable
      * @throws ArgumentOutOfRangeException count0'dan küçükse
      */
+    #[\Override]
     public static function repeat(mixed $item, int $count): EnumerableInterface
     {
         return new self(new RepeatIterator($item, $count));
@@ -1117,6 +1163,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      *
      * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
      */
+    #[\Override]
     public function reverse(): EnumerableInterface
     {
         return new self(new ReverseIterator($this->_iterable));
@@ -1130,6 +1177,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): array-key)|null $keySelectorFn
      * @return EnumerableInterface<TSelected>
      */
+    #[\Override]
     public function select(callable $selectorFn, ?callable $keySelectorFn = null): EnumerableInterface
     {
         return new self(new SelectIterator($this->_iterable, $selectorFn, $keySelectorFn));
@@ -1142,6 +1190,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): iterable<TSelected>) $collectionSelector
      * @return EnumerableInterface<TSelected>
      */
+    #[\Override]
     public function selectMany(callable $collectionSelector): EnumerableInterface
     {
         return new self(new SelectManyIterator($this->_iterable, $collectionSelector));
@@ -1154,6 +1203,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return bool trueiki kaynak dizisi eşit uzunluktaysa ve karşılık gelen elemanları şuna göre eşitse comparer; Aksi takdirde, false.
      */
+    #[\Override]
     public function sequenceEqual(iterable $second, ?EqualityComparerInterface $comparer = null): bool
     {
         if ($this === $second) {
@@ -1209,6 +1259,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
      * @throws InvalidOperationException Hiçbir öğe koşulu karşılamazsa veya birden fazla eleman koşulu sağlarsa ya da kaynak dizisi boş.
      */
+    #[\Override]
     public function single(?callable $whereFn = null, bool $includeKey = false): mixed
     {
         $kvp = $this->singleOrNull($whereFn, $includeKey);
@@ -1229,6 +1280,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
      * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
      */
+    #[\Override]
     public function singleOrDefault(mixed $defaultValue, mixed $defaultValueKeu = null, ?callable $whereFn = null, bool $includeKey = false): mixed
     {
         $kvp = $this->singleOrNull($whereFn, $includeKey);
@@ -1248,6 +1300,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
      * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
      */
+    #[\Override]
     public function singleOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
     {
         $hasValue = false;
@@ -1285,6 +1338,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param int $count Kalan öğeler döndürülmeden önce atlanacak öğe sayısı.
      * @return EnumerableInterface<TValue> Girdi dizisinde belirtilen "count"tan sonra oluşan öğeleri içeren bir \Gek\Collections\Enumerables\Enumerable.
      */
+    #[\Override]
     public function skip(int $count): EnumerableInterface
     {
         return new self(new SkipIterator($this->_iterable, $count));
@@ -1296,6 +1350,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param int $count Koleksiyonun sonundan çıkarılacak öğelerin sayısı.
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function skipLast(int $count): EnumerableInterface
     {
         return new self(new SkipLastIterator($this->_iterable, $count));
@@ -1307,6 +1362,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function skipWhile(callable $whereFn): EnumerableInterface
     {
         return new self(new SkipWhileIterator($this->_iterable, $whereFn));
@@ -1318,6 +1374,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): (int|float|\GMP))|null $selectorFn
      * @return int|float|\GMP
      */
+    #[\Override]
     public function sum(?callable $selectorFn = null): int|float|\GMP
     {
         $sum = 0;
@@ -1348,6 +1405,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param int $count Döndürülecek öğelerin sayısı.
      * @return EnumerableInterface<TValue> Giriş dizisinin başlangıcından itibaren belirtilen sayıda öğeyi içeren bir \Gek\Collections\Enumerables\Enumerable
      */
+    #[\Override]
     public function take(int $count): EnumerableInterface
     {
         return new self(new TakeIterator($this->_iterable, $count));
@@ -1359,6 +1417,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param int $count Koleksiyonun sonundan alınacak öğe sayısı.
      * @return EnumerableInterface<TValue> Kaynak dizinin sonundan belirtilen sayıda  öğelerini içeren yeni bir \Gek\Collections\Enumerables\Enumerable.
      */
+    #[\Override]
     public function takeLast(int $count): EnumerableInterface
     {
         return new self(new TakeLastIterator($this->_iterable, $count));
@@ -1370,6 +1429,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function takeWhile(callable $whereFn): EnumerableInterface
     {
         return new self(new TakeWhileIterator($this->_iterable, $whereFn));
@@ -1382,6 +1442,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return array<array-key, TValue>
      * @throws \TypeError
      */
+    #[\Override]
     public function toArray(bool $preserveKeys = false): array
     {
         return iterator_to_array($this->_iterable, $preserveKeys);
@@ -1398,6 +1459,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return Dictionary<TKey, TValue2>
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): Dictionary
     {
         $d = new Dictionary(comparer:$comparer);
@@ -1419,6 +1481,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return HashSet<TValue>
      */
+    #[\Override]
     public function toHashSet(?EqualityComparerInterface $comparer = null): HashSet
     {
         // HashSet::__construct(?iterable $collection, int $capacity, comparer $comparer)
@@ -1432,6 +1495,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      *
      * @return ArrayList<TValue>
      */
+    #[\Override]
     public function toArrayList(): ArrayList
     {
         return new ArrayList($this->_iterable);
@@ -1511,6 +1575,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param int $count Bu yöntem geri döndüğünde, kaynaktaki öğelerin sayısını veya numaralandırma olmadan sayı belirlenemezse 0'ı içerir.
      * @return bool true kaynak sayısı numaralandırma olmadan belirlenebiliyorsa; Aksi takdirde, false.
      */
+    #[\Override]
     public function tryGetNonEnumeratedCount(int &$count): bool
     {
         return $this->tryCountCalculate($this->_iterable,$count);
@@ -1523,6 +1588,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return new self(new UnionIterator($this->_iterable, self::convertToIterator($second), $comparer));
@@ -1537,6 +1603,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function unionBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return new self(new UnionByIterator($this->_iterable, self::convertToIterator($second), $keySelector, $comparer));
@@ -1548,6 +1615,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): bool) $fn
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function where(callable $fn): EnumerableInterface
     {
        return new self(new \CallbackFilterIterator($this->_iterable, $fn));
@@ -1564,6 +1632,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, TSecond, TThird): TResult)|null $resultSelector
      * @return EnumerableInterface<TResult>
      */
+    #[\Override]
     public function zip(iterable $second, ?iterable $third = null, ?callable $resultSelector = null): EnumerableInterface
     {
         if ($third !== null) {
@@ -1578,6 +1647,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param int $take
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function limit(int $skip, int $take = -1): EnumerableInterface
     {
         return new self(new LimitIterator($this->_iterable, $skip, $take));
@@ -1587,6 +1657,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(mixed, mixed): int)|null $compareFn
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
+    #[\Override]
     public function sort(?callable $compareFn = null): EnumerableInterface
     {
         return new self(new SortIterator($this->_iterable, $compareFn));
@@ -1596,6 +1667,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(mixed, mixed): int)|null $compareFn
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
+    #[\Override]
     public function sortDesc(?callable $compareFn = null): EnumerableInterface
     {
         return new self(new SortIterator($this->_iterable, $compareFn, true));
@@ -1605,6 +1677,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(mixed, mixed): int)|null $compareFn
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
+    #[\Override]
     public function sortKey(?callable $compareFn = null): EnumerableInterface
     {
         return new self(new SortIterator($this->_iterable, $compareFn, false, true));
@@ -1614,6 +1687,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(mixed, mixed): int)|null $compareFn
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
+    #[\Override]
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface
     {
         return new self(new SortIterator($this->_iterable, $compareFn, true, true));
@@ -1622,6 +1696,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     /**
      * @return SplFixedArray<TValue>
      */
+    #[\Override]
     public function toSplFixedArray(): SplFixedArray
     {
         return SplFixedArray::fromArray($this->toArray());
@@ -1634,6 +1709,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
      * @return array<TKey, list<TItem|TValue>>
      */
+    #[\Override]
     public function toGroupedArray(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): array
     {
         $res = [];
@@ -1656,6 +1732,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
      * @return Dictionary<TKey, ArrayList<TItem|TValue>>
      */
+    #[\Override]
     public function toGroupedDictionary(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): Dictionary
     {
         $res = new Dictionary();
@@ -1675,6 +1752,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param bool $preverseOldKeys
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function normalizeKeys(bool $preverseOldKeys = false): EnumerableInterface
     {
         return new self(new NormalizeKeysIterator($this->_iterable,$preverseOldKeys));
@@ -1684,6 +1762,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param bool $executeIterator
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function cache(bool $executeIterator = false):EnumerableInterface{
         return new self(new CachedIterator($this->_iterable,$executeIterator));
     }

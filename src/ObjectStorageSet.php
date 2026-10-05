@@ -56,7 +56,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      */
     public function tryGetValue(object $equalValue, mixed &$actualValue): bool
     {
-        if($this->contains($equalValue)){
+        if($this->offsetExists($equalValue)){
             $actualValue = $equalValue;
             return true;
         }
@@ -74,6 +74,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @noinspection PhpParameterNameChangedDuringInheritanceInspection
      * @param int $mode
      */
+    #[\Override]
     public function count($mode = COUNT_NORMAL): int
     {
         return parent::count($mode);
@@ -83,6 +84,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
     /**
      * @return Enumerable<TValue>
      */
+    #[\Override]
     public function asEnumerable(): Enumerable
     {
         return new Enumerable($this);
@@ -96,6 +98,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      *
      * @return list<TValue>
      */
+    #[\Override]
     public function toArray(): array
     {
         return iterator_to_array($this, false);
@@ -104,6 +107,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
     /**
      * @return void
      */
+    #[\Override]
     public function clear(): void
     {
         $this->removeAll($this);
@@ -115,12 +119,13 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param mixed $item
      * @return bool
      */
+    #[\Override]
     public function addSet(mixed $item): bool
     {
-        if (!is_object($item) || $this->contains($item)){
+        if (!is_object($item) || $this->offsetExists($item)){
            return false;
         }
-        $this->attach($item);
+        $this->offsetSet($item);
         return true;
     }
 
@@ -128,6 +133,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return void
      */
+    #[\Override]
     public function exceptWith(iterable $other): void
     {
         if($this->count() == 0){
@@ -150,6 +156,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return void
      */
+    #[\Override]
     public function intersectWith(iterable $other): void
     {
         if ($this->count() == 0) {
@@ -165,8 +172,8 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
         }
         $os = $this->iterableToSplObjectStorage($other);
         foreach ($this as $obj){
-            if(!$os->contains($obj)){
-                $this->detach($obj);
+            if(!$os->offsetExists($obj)){
+                $this->offsetUnset($obj);
             }
         }
     }
@@ -175,6 +182,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return bool
      */
+    #[\Override]
     public function isProperSubsetOf(iterable $other): bool
     {
         if ($this->count() == 0) {
@@ -194,7 +202,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
             return false;
         }
         foreach ($this as $item){
-            if(!$os->contains($item)){
+            if(!$os->offsetExists($item)){
                 return false;
             }
         }
@@ -205,6 +213,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return bool
      */
+    #[\Override]
     public function isProperSupersetOf(iterable $other): bool
     {
         if ($this->count() == 0) {
@@ -227,6 +236,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return bool
      */
+    #[\Override]
     public function isSubsetOf(iterable $other): bool
     {
         if ($this->count() == 0) {
@@ -238,7 +248,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
         }
 
         foreach ($this as $item){
-            if(!$os->contains($item)){
+            if(!$os->offsetExists($item)){
                 return false;
             }
         }
@@ -250,6 +260,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return bool
      */
+    #[\Override]
     public function isSupersetOf(iterable $other): bool
     {
         if (is_array($other) && count($other) == 0) {
@@ -275,6 +286,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return bool
      */
+    #[\Override]
     public function overlaps(iterable $other): bool
     {
         if ($this->count() == 0) {
@@ -293,6 +305,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return bool
      */
+    #[\Override]
     public function setEquals(iterable $other): bool
     {
         if($this->count() == 0){
@@ -308,20 +321,21 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
             /** @var SplObjectStorage<TValue, mixed> $oStorage */
             $oStorage = new SplObjectStorage();
             foreach ($other as $item){
-                $oStorage->attach($item);
+                $oStorage->offsetSet($item);
             }
         }else{
             $oStorage = $other;
         }
 
         return $this->count() == $oStorage->count() &&
-            $this->asEnumerable()->all(fn($o) => $oStorage->contains($o));
+            $this->asEnumerable()->all(fn($o) => $oStorage->offsetExists($o));
     }
 
     /**
      * @param iterable<TValue> $other
      * @return void
      */
+    #[\Override]
     public function symmetricExceptWith(iterable $other): void
     {
         if ($this->count() == 0) {
@@ -335,7 +349,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
 
         foreach ($other as $item) {
             if (!$this->remove($item)) {
-                $this->attach($item);
+                $this->offsetSet($item);
             }
         }
 
@@ -345,6 +359,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @param iterable<TValue> $other
      * @return void
      */
+    #[\Override]
     public function unionWith(iterable $other): void
     {
         if($other instanceof SplObjectStorage){
@@ -352,7 +367,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
             return;
         }
         foreach ($other as $item){
-            $this->attach($item);
+            $this->offsetSet($item);
         }
     }
 
@@ -361,16 +376,18 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * non-object deger sessizce yok sayilir (SplObjectStorage zaten yalnizca
      * object kabul eder; eski imza `object` daralmasiydi, arayuz genisletti).
      */
+    #[\Override]
     public function add(mixed $item): void
     {
         if (is_object($item)) {
-            $this->attach($item);
+            $this->offsetSet($item);
         }
     }
 
     /**
      * @param iterable<TValue> $items
      */
+    #[\Override]
     public function addRange(iterable $items): void
     {
         foreach ($items as $item){
@@ -382,20 +399,22 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * SplObjectStorage::contains(object) dar imzasini CollectionInterface'in
      * mixed sozlesmesine uyacak sekilde genisletir. Non-object daima false.
      */
+    #[\Override]
     public function contains(mixed $item): bool
     {
         if (!is_object($item)) {
             return false;
         }
-        return parent::contains($item);
+        return parent::offsetExists($item);
     }
 
+    #[\Override]
     public function remove(mixed $item): bool
     {
         if (!is_object($item) || !$this->containsItem($item)){
             return false;
         }
-        $this->detach($item);
+        $this->offsetUnset($item);
         return true;
     }
 
@@ -414,7 +433,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
             /** @var SplObjectStorage<TValue, mixed> $res */
             $res = new SplObjectStorage();
         foreach ($items as $itm){
-            $res->attach($itm);
+            $res->offsetSet($itm);
         }
         return $res;
     }

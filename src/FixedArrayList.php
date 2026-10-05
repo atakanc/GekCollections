@@ -74,6 +74,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     /**
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this->getIterator());
@@ -82,6 +83,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     /**
      * @return void
      */
+    #[\Override]
     public function clear(): void
     {
         $this->splFixedArray = new SplFixedArray(self::DEFAULT_CAPACITY);
@@ -101,6 +103,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * <p>
      * The return value will be casted to boolean if non-boolean was returned.
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         return $offset > 0 && $offset < $this->listCount;
@@ -114,6 +117,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * </p>
      * @return TValue
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         if ($offset < 0 || $offset >= $this->listCount) {
@@ -134,6 +138,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param TValue $value
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         if ($offset < 0 || $offset >= $this->listCount) {
@@ -153,6 +158,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         if ($offset < 0 || $offset >= $this->listCount) {
@@ -170,6 +176,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param TValue $item
      * @return int
      */
+    #[\Override]
     public function indexOf(mixed $item): int
     {
         // Eski halde array_search dogrudan donduruluyordu; bulunamayan
@@ -184,6 +191,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param TValue $item
      * @return void
      */
+    #[\Override]
     public function insert(int $index, mixed $item): void
     {
         if ($index < 0 || $index > $this->listCount) {
@@ -206,6 +214,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param iterable<TValue> $items
      * @return void
      */
+    #[\Override]
     public function insertRange(int $index, iterable $items): void
     {
         if ($index < 0 || $index > $this->listCount) {
@@ -240,6 +249,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param int $index
      * @return void
      */
+    #[\Override]
     public function removeAt(int $index): void
     {
         if ($index < 0 || $index >= $this->listCount) {
@@ -258,6 +268,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param int $count
      * @return void
      */
+    #[\Override]
     public function removeRange(int $index, int $count): void
     {
         if ($index < 0 || $index >= $this->listCount) {
@@ -281,6 +292,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param (callable(TValue, mixed, mixed): bool) $fn
      * @return int
      */
+    #[\Override]
     public function removeAll(callable $fn): int
     {
         $removedCount = 0;
@@ -302,6 +314,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param TValue $item
      * @return void
      */
+    #[\Override]
     public function add(mixed $item): void
     {
         $this->ensureCapacity($this->listCount + 1);
@@ -313,6 +326,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param iterable<TValue> $items
      * @return void
      */
+    #[\Override]
     public function addRange(iterable $items): void
     {
         $this->insertRange($this->listCount,$items);
@@ -322,6 +336,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param TValue $item
      * @return bool
      */
+    #[\Override]
     public function contains(mixed $item): bool{
         return $this->indexOf($item) > -1;
     }
@@ -330,6 +345,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @param TValue $item
      * @return bool
      */
+    #[\Override]
     public function remove(mixed $item): bool
     {
         $index = $this->indexOf($item);
@@ -399,6 +415,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     /**
      * @return int
      */
+    #[\Override]
     public function count(): int
     {
         return $this->listCount;
@@ -414,6 +431,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      *
      * @return list<TValue>
      */
+    #[\Override]
     public function toArray(): array
     {
         return iterator_to_array($this->getIterator(), false);
@@ -449,6 +467,7 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @return Traversable<int, TValue>
      * @throws Exception on failure.
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
         return new ListIterator($this);

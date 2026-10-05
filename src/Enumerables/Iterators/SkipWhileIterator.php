@@ -46,6 +46,7 @@ class SkipWhileIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.current.php
      * @return mixed Can return any type.
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->iterator->current();
@@ -56,6 +57,7 @@ class SkipWhileIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->iterator->next();
@@ -66,6 +68,7 @@ class SkipWhileIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.key.php
      * @return mixed|null TKey on success, or null on failure.
      */
+    #[\Override]
     public function key(): mixed
     {
         return $this->iterator->key();
@@ -77,6 +80,7 @@ class SkipWhileIterator implements OuterIterator
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         if ($this->check) {
@@ -98,6 +102,7 @@ class SkipWhileIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->iterator->rewind();
@@ -109,6 +114,7 @@ class SkipWhileIterator implements OuterIterator
      * @link https://php.net/manual/en/outeriterator.getinneriterator.php
      * @return Iterator|null The inner iterator for the current entry.
      */
+    #[\Override]
     public function getInnerIterator(): ?Iterator
     {
         return $this->iterator;

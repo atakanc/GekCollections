@@ -55,6 +55,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * @param callable|null $fn Her öğeyi bir koşul için test etme işlevi.
      * @return int Testi geçen öğe sayısı
      */
+    #[\Override]
     public function count(?callable $fn = null): int
     {
         if($fn === null){
@@ -80,6 +81,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * <p>
      * The return value will be casted to boolean if non-boolean was returned.
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         return $offset >= 0 && $offset < $this->count;
@@ -93,6 +95,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * </p>
      * @return int Can return all value types.
      */
+    #[\Override]
     public function offsetGet(mixed $offset): int
     {
         if($offset < 0 || $offset >= $this->count){
@@ -112,6 +115,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         throw new NotSupportedException('This collection does not support modification.');
@@ -125,6 +129,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         throw new NotSupportedException('This collection does not support removing elements.');
@@ -139,6 +144,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * @link https://php.net/manual/en/iterator.current.php
      * @return int Can return any type.
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->offsetGet($this->index);
@@ -149,6 +155,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->index++;
@@ -159,6 +166,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * @link https://php.net/manual/en/iterator.key.php
      * @return int|null TKey on success, or null on failure.
      */
+    #[\Override]
     public function key(): mixed
     {
         return $this->index;
@@ -170,6 +178,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->index < $this->count;
@@ -180,6 +189,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->index = 0;
@@ -192,6 +202,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
     /**
      * @return EnumerableInterface<int>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this);
@@ -336,6 +347,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
         }
     }
 
+    #[\Override]
     public function reversedCopy(): Iterator
     {
         return $this->createReversed();

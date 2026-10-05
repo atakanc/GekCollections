@@ -71,6 +71,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * @link https://php.net/manual/en/iterator.current.php
      * @return TValue
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->list[$this->index];
@@ -81,6 +82,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->index++;
@@ -91,6 +93,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * @link https://php.net/manual/en/iterator.key.php
      * @return int
      */
+    #[\Override]
     public function key(): int
     {
         return $this->index;
@@ -102,6 +105,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->index < $this->list->count();
@@ -112,6 +116,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->index = 0;
@@ -129,6 +134,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * The return value is cast to an integer.
      * </p>
      */
+    #[\Override]
     public function count(): int
     {
         return $this->list->count();
@@ -149,6 +155,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * <p>
      * The return value will be casted to boolean if non-boolean was returned.
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         return $this->list->offsetExists($offset);
@@ -162,6 +169,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * </p>
      * @return TValue
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         return $this->list->offsetGet($offset);
@@ -178,6 +186,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         throw new NotSupportedException('This collection does not support modification.');
@@ -191,6 +200,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         throw new NotSupportedException('This collection does not support removing elements.');
@@ -206,6 +216,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * @return Iterator<int, TValue>|null The inner iterator for the current entry.
      */
     #[ReturnTypeWillChange]
+    #[\Override]
     public function getInnerIterator(): ?Iterator
     {
         // AsEnumerableInterface artik IteratorAggregate degil; `ListInterface`
@@ -227,6 +238,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      * </p>
      * @return void
      */
+    #[\Override]
     public function seek(int $offset): void
     {
         if($offset < 0 || $offset >= $this->list->count()){
@@ -239,6 +251,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
 
     #region ReversedCopyInterface
 
+    #[\Override]
     public function reversedCopy(): Iterator
     {
         if($this->list->count() <= 0){

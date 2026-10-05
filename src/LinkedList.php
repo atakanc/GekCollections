@@ -378,6 +378,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     /**
      * @return int
      */
+    #[\Override]
     public function count(): int
     {
         return $this->count;
@@ -399,6 +400,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @param bool $useKeys
      * @return array<array-key, TValue>
      */
+    #[\Override]
     public function toArray(bool $useKeys = false): array
     {
         return iterator_to_array($this, $useKeys);
@@ -430,6 +432,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     /**
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this);
@@ -439,6 +442,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @param TValue $item
      * @return void
      */
+    #[\Override]
     public function add(mixed $item): void
     {
         $this->addLast($item);
@@ -448,6 +452,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @param iterable<TValue> $items
      * @return void
      */
+    #[\Override]
     public function addRange(iterable $items): void
     {
         foreach ($items as $item) {
@@ -458,6 +463,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     /**
      * @return void
      */
+    #[\Override]
     public function clear(): void
     {
         $current = $this->head;
@@ -474,6 +480,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @param TValue $item
      * @return bool
      */
+    #[\Override]
     public function contains(mixed $item): bool
     {
         return $this->find($item) !== null;
@@ -483,6 +490,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @param TValue $item
      * @return bool
      */
+    #[\Override]
     public function remove(mixed $item): bool
     {
         $node = $this->find($item);
@@ -503,6 +511,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @return Traversable<int, TValue>
      * @throws Exception on failure.
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
         return new LinkedListIterator($this);
@@ -596,6 +605,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * which is a value of any type other than a resource.
      * @since 5.4
      */
+    #[\Override]
     public function jsonSerialize(): mixed
     {
         return $this->toArray();
@@ -611,6 +621,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @return string|null The string representation of the object or null
      * @throws Exception Returning other type than string or null
      */
+    #[\Override]
     public function serialize()
     {
         return serialize($this->__serialize());
@@ -622,6 +633,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @param string $data The string representation of the object.
      * @return void
      */
+    #[\Override]
     public function unserialize(string $data)
     {
         $this->__unserialize(unserialize($data));

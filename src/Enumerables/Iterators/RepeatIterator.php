@@ -47,6 +47,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * @link https://php.net/manual/en/iterator.current.php
      * @return TValue
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->value;
@@ -57,6 +58,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->index++;
@@ -67,6 +69,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * @link https://php.net/manual/en/iterator.key.php
      * @return int TKey on success, or null on failure.
      */
+    #[\Override]
     public function key(): int
     {
         return $this->index;
@@ -78,6 +81,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->index < $this->count;
@@ -88,6 +92,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->index = 0;
@@ -105,6 +110,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * The return value is cast to an integer.
      * </p>
      */
+    #[\Override]
     public function count(): int
     {
         return $this->count;
@@ -125,6 +131,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * <p>
      * The return value will be casted to boolean if non-boolean was returned.
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         return $offset >= 0 && $offset < $this->count;
@@ -138,6 +145,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * </p>
      * @return mixed Can return all value types.
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         if($offset <= 0 || $offset > $this->count){
@@ -157,6 +165,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         throw new NotSupportedException('This collection does not support modification.');
@@ -170,6 +179,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         throw new NotSupportedException('This collection does not support removing elements.');
@@ -189,6 +199,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
         }
     }
 
+    #[\Override]
     public function reversedCopy(): Iterator
     {
         return $this->createReversed();

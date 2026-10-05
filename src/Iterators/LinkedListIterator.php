@@ -55,6 +55,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
      * @link https://php.net/manual/en/iterator.current.php
      * @return TValue
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->current;
@@ -65,6 +66,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         if($this->reversedMode){
@@ -88,6 +90,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
      * @link https://php.net/manual/en/iterator.key.php
      * @return int TKey on success.
      */
+    #[\Override]
     public function key(): int
     {
         return $this->index;
@@ -99,6 +102,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->node !== null;
@@ -109,6 +113,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         if($this->reversedMode){
@@ -128,6 +133,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
      * @return Iterator<int, TValue>|null The inner iterator for the current entry.
      */
     #[ReturnTypeWillChange]
+    #[\Override]
     public function getInnerIterator(): ?Iterator
     {
         return $this->linkedList->getIterator();
@@ -145,6 +151,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
      * The return value is cast to an integer.
      * </p>
      */
+    #[\Override]
     public function count(): int
     {
         return $this->linkedList->count();
@@ -154,6 +161,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
 
     #region ReversedCopyInterface
 
+    #[\Override]
     public function reversedCopy(): Iterator
     {
         return new self($this->linkedList, !$this->reversedMode);

@@ -57,6 +57,7 @@ class Queue extends SplQueue implements QueueInterface
      *
      * @return int
      */
+    #[\Override]
     public function count(): int
     {
         return parent::count();
@@ -69,6 +70,7 @@ class Queue extends SplQueue implements QueueInterface
     /**
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this);
@@ -81,6 +83,7 @@ class Queue extends SplQueue implements QueueInterface
      * @param TValue $item
      * @return void
      */
+    #[\Override]
     public function enqueue(mixed $item): void
     {
         $this->push($item);
@@ -96,6 +99,7 @@ class Queue extends SplQueue implements QueueInterface
      *
      * @return TValue|null
      */
+    #[\Override]
     public function peek(): mixed
     {
         if (parent::count() === 0) {

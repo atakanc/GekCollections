@@ -31,6 +31,7 @@ class InvalidArgumentException extends \InvalidArgumentException implements GekC
     /**
      * @return string|null
      */
+    #[\Override]
     public function getArgumentName(): ?string
     {
         return $this->argumentName;

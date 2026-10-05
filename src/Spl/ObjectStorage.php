@@ -20,6 +20,7 @@ class ObjectStorage extends SplObjectStorage implements AsEnumerableInterface
 {
     #region overrides
 
+    #[\Override]
     public function count(int $flags = COUNT_NORMAL): int
     {
         return parent::count($flags);
@@ -38,6 +39,7 @@ class ObjectStorage extends SplObjectStorage implements AsEnumerableInterface
      *
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         /** @var Enumerable<TValue> $enumerable */

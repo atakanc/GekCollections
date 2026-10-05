@@ -37,12 +37,14 @@ class DefaultEqualityComparer extends EqualityComparer
      * @param mixed $y
      * @return bool
      */
+    #[\Override]
     public function equalsObjects(mixed $x, mixed $y): bool
     {
         return $x === $y;
         //return $this->getHashCode($x) === $this->getHashCode($y);
     }
 
+    #[\Override]
     public function __invoke(mixed $x, mixed $y):bool{
         return $this->equalsObjects($x,$y);
     }
@@ -53,6 +55,7 @@ class DefaultEqualityComparer extends EqualityComparer
      * @param mixed $obj
      * @return int
      */
+    #[\Override]
     public function getHashCodeObject(mixed $obj): int
     {
         /*
@@ -87,6 +90,7 @@ class DefaultEqualityComparer extends EqualityComparer
      * @param mixed $other
      * @return bool
      */
+    #[\Override]
     public function equals(mixed $other): bool
     {
         if(!is_object($other)){

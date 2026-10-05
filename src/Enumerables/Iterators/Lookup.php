@@ -157,6 +157,7 @@ class Lookup implements LookupInterface, IteratorAggregate
      * <p>
      * The return value will be casted to boolean if non-boolean was returned.
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         return $this->contains($offset);
@@ -170,6 +171,7 @@ class Lookup implements LookupInterface, IteratorAggregate
      * </p>
      * @return Grouping<TKey, TValue>|\Gek\Collections\Enumerables\Contracts\EnumerableInterface<mixed>
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         $g = $this->getGrouping($offset,false);
@@ -190,6 +192,7 @@ class Lookup implements LookupInterface, IteratorAggregate
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         throw new NotSupportedException('This collection does not support modification.');
@@ -203,6 +206,7 @@ class Lookup implements LookupInterface, IteratorAggregate
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         throw new NotSupportedException('This collection does not support removing elements.');
@@ -216,11 +220,13 @@ class Lookup implements LookupInterface, IteratorAggregate
      * The return value is cast to an integer.
      * </p>
      */
+    #[\Override]
     public function count(): int
     {
         return $this->count;
     }
 
+    #[\Override]
     public function contains(mixed $key): bool
     {
         return $this->getGrouping($key,false) !== null;
@@ -240,6 +246,7 @@ class Lookup implements LookupInterface, IteratorAggregate
     /**
      * @return \Generator<TKey, Grouping<TKey, TValue>, mixed, void>
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
         return $this->iteratorFn();

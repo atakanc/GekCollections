@@ -20,7 +20,6 @@ class HashSetTest extends TestCase
         $default = new DefaultEqualityComparer();
         $ref = new ReflectionClass($hs);
         $ecProp = $ref->getProperty("_comparer");
-        $ecProp->setAccessible(true);
         $ec = $ecProp->getValue($hs);
         $this->assertTrue($default->equals($ec));
 
@@ -62,7 +61,6 @@ class HashSetTest extends TestCase
         $hs = new HashSet(comparer: $ecCls);
         $ref = new ReflectionClass($hs);
         $ecProp = $ref->getProperty("_comparer");
-        $ecProp->setAccessible(true);
         $ec = $ecProp->getValue($hs);
         $this->assertTrue($ecCls->equals($ec));
 

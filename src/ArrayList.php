@@ -59,6 +59,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     /**
      * @return int
      */
+    #[\Override]
     public function count(): int
     {
         return count($this->innerArray);
@@ -67,6 +68,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     /**
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
+    #[\Override]
     public function asEnumerable(): Enumerable
     {
         return new Enumerable($this->getIterator());
@@ -77,6 +79,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param TValue $item
      * @return void
      */
+    #[\Override]
     public function add(mixed $item): void
     {
         $this->innerArray[] = $item;
@@ -86,6 +89,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param iterable<TValue> $items
      * @return void
      */
+    #[\Override]
     public function addRange(iterable $items): void
     {
         $items = is_array($items) ?
@@ -99,6 +103,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
 
     }
 
+    #[\Override]
     public function clear(): void
     {
         $this->innerArray = array();
@@ -108,6 +113,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param TValue $item
      * @return bool
      */
+    #[\Override]
     public function contains(mixed $item): bool
     {
         return $this->indexOf($item) !== -1;
@@ -117,6 +123,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param TValue $item
      * @return bool
      */
+    #[\Override]
     public function remove(mixed $item): bool
     {
         $index = $this->indexOf($item);
@@ -131,11 +138,13 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     /**
      * @return Traversable<int, TValue>
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
         return new ListIterator($this);
     }
 
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         if ($offset < 0 || $offset >= count($this->innerArray)) {
@@ -148,6 +157,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param int $offset
      * @return TValue
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         $this->checkIndex($offset);
@@ -159,6 +169,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param TValue   $value
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         // $list[] = $value -> $offset === null olur. Eski halde checkIndex(null)
@@ -173,6 +184,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
         $this->innerArray[$offset] = $value;
     }
 
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         $this->checkIndex($offset);
@@ -183,6 +195,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param TValue $item
      * @return int
      */
+    #[\Override]
     public function indexOf(mixed $item): int
     {
         $ec = EqualityComparer::Default();
@@ -200,6 +213,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param TValue $item
      * @return void
      */
+    #[\Override]
     public function insert(int $index, mixed $item): void
     {
         if ($index !== $this->count()) {
@@ -213,6 +227,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param iterable<TValue> $items
      * @return void
      */
+    #[\Override]
     public function insertRange(int $index, iterable $items): void
     {
         if ($index !== $this->count()) {
@@ -225,6 +240,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
         array_splice($this->innerArray, $index, 0, $items);
     }
 
+    #[\Override]
     public function removeAt(int $index): void
     {
         $this->checkIndex($index);
@@ -237,6 +253,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @return void
      * @throws ArgumentOutOfRangeException $index veya $count sinirlari disindaysa
      */
+    #[\Override]
     public function removeRange(int $index, int $count): void
     {
         $this->checkIndex($index);
@@ -250,6 +267,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param (callable(TValue, mixed, mixed): bool) $fn
      * @return int
      */
+    #[\Override]
     public function removeAll(callable $fn): int
     {
         $tmpArr = [];
@@ -299,6 +317,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * which is a value of any type other than a resource.
      * @since 5.4
      */
+    #[\Override]
     public function jsonSerialize(): mixed
     {
         return $this->innerArray;
@@ -314,6 +333,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @return string|null The string representation of the object or null
      * @throws Exception Returning other type than string or null
      */
+    #[\Override]
     public function serialize()
     {
         return serialize($this->__serialize());
@@ -325,6 +345,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param string $data The string representation of the object.
      * @return void
      */
+    #[\Override]
     public function unserialize(string $data)
     {
         $this->__unserialize(unserialize($data));
@@ -364,6 +385,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
      * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
      */
+    #[\Override]
     public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool
     {
         if ($comparer === null) {
@@ -437,6 +459,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @return array<array-key, TValue>
      * @throws \TypeError Anahtar türü array için geçersiz tür olduğunda.
      */
+    #[\Override]
     public function toArray(bool $preserveKeys = false): array
     {
         // innerArray normalde 0..n-1 indekslidir; ancak API sozlesmesine sadik

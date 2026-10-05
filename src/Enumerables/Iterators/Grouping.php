@@ -65,6 +65,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
     #endregion methods
 
     #region GroupingInterface
+    #[\Override]
     public function getKey(): mixed
     {
         return $this->key;
@@ -77,6 +78,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
     /**
      * @return \Gek\Collections\Enumerables\Contracts\EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this);
@@ -91,6 +93,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * @link https://php.net/manual/en/iterator.current.php
      * @return mixed Can return any type.
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->elements[$this->index];
@@ -101,6 +104,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->index++;
@@ -111,6 +115,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * @link https://php.net/manual/en/iterator.key.php
      * @return int|null TKey on success, or null on failure.
      */
+    #[\Override]
     public function key(): mixed
     {
         return $this->index;
@@ -122,6 +127,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->index < count($this->elements);
@@ -132,6 +138,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->index = 0;
@@ -201,6 +208,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * @param callable|null $fn Her öğeyi bir koşul için test etme işlevi.
      * @return int Testi geçen öğe sayısı
      */
+    #[\Override]
     public function count(?callable $fn = null): int
     {
         if($fn === null){
@@ -387,6 +395,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * <p>
      * The return value will be casted to boolean if non-boolean was returned.
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         return $offset < count($this->elements) && $offset >= 0;
@@ -400,6 +409,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * </p>
      * @return mixed Can return all value types.
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         if($offset < 0 || $offset >= count($this->elements)){
@@ -419,6 +429,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         throw new NotSupportedException('This collection does not support modification.');
@@ -432,6 +443,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         throw new NotSupportedException('This collection does not support removing elements.');

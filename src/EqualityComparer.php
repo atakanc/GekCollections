@@ -18,6 +18,7 @@ abstract class EqualityComparer implements EqualityComparerInterface
      * @param mixed $other
      * @return bool
      */
+    #[\Override]
     public function equals(mixed $other): bool
     {
         if($other instanceof EqualityComparerInterface){
@@ -29,6 +30,7 @@ abstract class EqualityComparer implements EqualityComparerInterface
     /**
      * @return int
      */
+    #[\Override]
     public function getHashCode(): int
     {
         $s = "EqualityComparer<=>". static::class;

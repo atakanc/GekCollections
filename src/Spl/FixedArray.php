@@ -18,6 +18,7 @@ class FixedArray extends \SplFixedArray implements AsEnumerableInterface
 {
     #region overrides
 
+    #[\Override]
     public function count(): int
     {
         return parent::count();
@@ -30,6 +31,7 @@ class FixedArray extends \SplFixedArray implements AsEnumerableInterface
     /**
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         // SplFixedArray bos slotlarda null tasiyabilir (TValue|null);

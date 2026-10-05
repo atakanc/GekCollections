@@ -117,6 +117,7 @@ class StringEqualityComparer extends EqualityComparer
      * @param mixed $y
      * @return bool
      */
+    #[\Override]
     public function equalsObjects(mixed $x, mixed $y): bool
     {
         if ($x === $y) {
@@ -139,6 +140,7 @@ class StringEqualityComparer extends EqualityComparer
      * @param mixed $obj
      * @return int
      */
+    #[\Override]
     public function getHashCodeObject(mixed $obj): int
     {
         if (!is_string($obj)) {
@@ -170,6 +172,7 @@ class StringEqualityComparer extends EqualityComparer
      * @param mixed $y
      * @return bool
      */
+    #[\Override]
     public function __invoke(mixed $x, mixed $y): bool
     {
         return $this->equalsObjects($x, $y);
@@ -186,6 +189,7 @@ class StringEqualityComparer extends EqualityComparer
      * @param mixed $other
      * @return bool
      */
+    #[\Override]
     public function equals(mixed $other): bool
     {
         if (!$other instanceof self) {
@@ -204,6 +208,7 @@ class StringEqualityComparer extends EqualityComparer
     /**
      * @return int
      */
+    #[\Override]
     public function getHashCode(): int
     {
         $tag = match ($this->mode) {

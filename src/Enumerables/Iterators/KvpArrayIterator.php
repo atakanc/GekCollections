@@ -70,6 +70,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
      * @link https://php.net/manual/en/iterator.current.php
      * @return TValue
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->kvpArray[$this->pos]->getValue();
@@ -80,6 +81,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->pos++;
@@ -90,6 +92,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
      * @link https://php.net/manual/en/iterator.key.php
      * @return TKey
      */
+    #[\Override]
     public function key(): mixed
     {
         return $this->kvpArray[$this->pos]->getKey();
@@ -101,6 +104,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->pos >= 0 && $this->pos < count($this->kvpArray);
@@ -111,6 +115,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         $this->pos = 0;
@@ -130,6 +135,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
         }
     }
 
+    #[\Override]
     public function reversedCopy(): Iterator
     {
         return $this->createReversed();
@@ -147,6 +153,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
      * The return value is cast to an integer.
      * </p>
      */
+    #[\Override]
     public function count(): int
     {
         return count($this->kvpArray);
@@ -164,6 +171,7 @@ class KvpArrayIterator implements Iterator, ReversedCopyInterface, Countable, Se
      * </p>
      * @return void
      */
+    #[\Override]
     public function seek(int $offset): void
     {
         if($offset < 0 || $offset >= $this->count()){

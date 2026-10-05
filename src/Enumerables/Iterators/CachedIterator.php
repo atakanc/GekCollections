@@ -76,6 +76,7 @@ class CachedIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.current.php
      * @return mixed Can return any type.
      */
+    #[\Override]
     public function current(): mixed
     {
         return $this->cachedIterator->current();
@@ -86,6 +87,7 @@ class CachedIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.next.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function next(): void
     {
         $this->cachedIterator->next();
@@ -96,6 +98,7 @@ class CachedIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.key.php
      * @return mixed|null TKey on success, or null on failure.
      */
+    #[\Override]
     public function key(): mixed
     {
         return $this->cachedIterator->key();
@@ -107,6 +110,7 @@ class CachedIterator implements OuterIterator
      * @return bool The return value will be casted to boolean and then evaluated.
      * Returns true on success or false on failure.
      */
+    #[\Override]
     public function valid(): bool
     {
         return $this->cachedIterator->valid();
@@ -117,6 +121,7 @@ class CachedIterator implements OuterIterator
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
+    #[\Override]
     public function rewind(): void
     {
         if($this->cachedIterator === null){
@@ -130,6 +135,7 @@ class CachedIterator implements OuterIterator
      * @link https://php.net/manual/en/outeriterator.getinneriterator.php
      * @return Iterator|null The inner iterator for the current entry.
      */
+    #[\Override]
     public function getInnerIterator(): ?Iterator
     {
         return $this->iterator;

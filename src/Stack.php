@@ -119,6 +119,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @param bool $preserveKeys
      * @return array<array-key, TValue>
      */
+    #[\Override]
     public function toArray(bool $preserveKeys = false): array
     {
         if ($preserveKeys) {
@@ -153,6 +154,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      *
      * @return int Testi geçen öğe sayısı
      */
+    #[\Override]
     public function count(): int
     {
         return count($this->_array);
@@ -161,6 +163,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     /**
      * @return void
      */
+    #[\Override]
     public function clear(): void
     {
         $this->_array = [];
@@ -171,6 +174,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @param EqualityComparerInterface|callable|null   $equalityComparer
      * @return bool
      */
+    #[\Override]
     public function contains(mixed $item, EqualityComparerInterface|callable|null $equalityComparer = null): bool
     {
         if ($equalityComparer === null) {
@@ -188,6 +192,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     /**
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this->getIterator());
@@ -197,6 +202,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @param TValue $item
      * @return void
      */
+    #[\Override]
     public function add(mixed $item): void
     {
         $this->push($item);
@@ -206,6 +212,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @param iterable<TValue> $items
      * @return void
      */
+    #[\Override]
     public function addRange(iterable $items): void
     {
         array_push($this->_array, ...$items);
@@ -215,6 +222,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @param TValue $item
      * @return bool
      */
+    #[\Override]
     public function remove(mixed $item): bool
     {
         $eq = EqualityComparer::Default();
@@ -241,6 +249,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @return Traversable<int, TValue>
      * @throws Exception on failure.
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
         return new StackIterator($this);
@@ -256,6 +265,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @return string|null The string representation of the object or null
      * @throws Exception Returning other type than string or null
      */
+    #[\Override]
     public function serialize()
     {
         return serialize($this->__serialize());
@@ -267,6 +277,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @param string $data The string representation of the object.
      * @return void
      */
+    #[\Override]
     public function unserialize(string $data)
     {
         $this->__unserialize(unserialize($data));
@@ -304,6 +315,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * which is a value of any type other than a resource.
      * @since 5.4
      */
+    #[\Override]
     public function jsonSerialize(): mixed
     {
         return $this->_array;

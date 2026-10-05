@@ -28,6 +28,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
      * @param ComparerInterface|callable|null          $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
+    #[\Override]
     public function thenBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         if ($this->_iterable instanceof OrderedIterator) {
@@ -44,6 +45,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
      * @param ComparerInterface|callable|null          $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
+    #[\Override]
     public function thenByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         if ($this->_iterable instanceof OrderedIterator) {

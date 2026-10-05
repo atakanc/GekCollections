@@ -129,6 +129,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
         return $this->_comparer ?? EqualityComparer::Default();
     }
 
+    #[\Override]
     public function count(): int
     {
         return $this->_count - $this->_freeCount;
@@ -139,6 +140,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      *
      * @return EnumerableInterface<TKey>
      */
+    #[\Override]
     public function getKeys():EnumerableInterface{
         if($this->_keys === null){
             $this->_keys = new Enumerable(new DictionaryIterator($this,DictionaryIterator::OnlyKeys));
@@ -151,6 +153,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      *
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function getValues():EnumerableInterface{
         if($this->_values === null){
             $this->_values = new Enumerable(new DictionaryIterator($this,DictionaryIterator::OnlyValues));
@@ -167,6 +170,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @return EnumerableInterface<TValue>
      * @throws Exception
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         // Davranis AYNEN korunur: eskiden `new Enumerable($this->getIterator())`
@@ -175,6 +179,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
         return new Enumerable($this->getIterator());
     }
 
+    #[\Override]
     public function add(mixed $item): void
     {
         if ($item instanceof KeyValuePair) {
@@ -184,6 +189,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
         throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
     }
 
+    #[\Override]
     public function addRange(iterable $items): void
     {
         foreach ($items as $key => $item) {
@@ -191,6 +197,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
         }
     }
 
+    #[\Override]
     public function clear(): void
     {
         $count = $this->_count;
@@ -210,6 +217,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @param mixed $item
      * @return bool
      */
+    #[\Override]
     public function contains(mixed $item): bool
     {
         return $this->containsKey($item);
@@ -220,6 +228,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @return bool
      * @throws GekCollectionsException
      */
+    #[\Override]
     public function remove(mixed $item): bool
     {
         return $this->removeByKey($item);
@@ -277,6 +286,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     /**
      * @return Traversable<TKey, TValue>&Iterator
      */
+    #[\Override]
     public function getIterator(): Traversable
     {
         return new DictionaryIterator($this,DictionaryIterator::Normal);
@@ -286,6 +296,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @param mixed $offset
      * @return bool
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         if($offset === null){
@@ -299,6 +310,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @return TValue
      * @throws GekCollectionsException anahtar sozlukte yoksa
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         if($offset !== null){
@@ -316,6 +328,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @param TValue $value
      * @return void
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         $modified = $this->tryInsert($offset, $value, DictionaryInsertionBehavior::OverwriteExisting );
@@ -326,6 +339,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @param mixed $offset
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
        $this->removeByKey($offset);
@@ -337,6 +351,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @return void
      * @throws GekCollectionsException
      */
+    #[\Override]
     public function addKeyValue(mixed $key, mixed $value): void
     {
         $modified = $this->tryInsert($key, $value, DictionaryInsertionBehavior::ThrowOnExisting);
@@ -348,6 +363,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @param TValue $value
      * @return bool
      */
+    #[\Override]
     public function tryAddKeyValue(mixed $key, mixed $value): bool
     {
        return $this->tryInsert($key,$value,DictionaryInsertionBehavior::None);
@@ -357,6 +373,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @param TKey $key
      * @return bool
      */
+    #[\Override]
     public function containsKey(mixed $key): bool
     {
         $v = $this->findValue($key);
@@ -385,6 +402,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      * @return bool
      * @throws InvalidArgumentException $key null ise
      */
+    #[\Override]
     public function removeByKey(mixed $key): bool
     {
         if($key === null){
@@ -703,6 +721,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      *
      * @return ListInterface<KeyValuePair<TKey, TValue>>
      */
+    #[\Override]
     public function toList(): ListInterface
     {
         // `asEnumerable()` deger-odakli bir akis (EnumerableInterface<TValue>)
@@ -731,6 +750,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
      *
      * @return list<KeyValuePair<TKey|null, TValue|null>>
      */
+    #[\Override]
     public function toArray(): array
     {
         $result = [];

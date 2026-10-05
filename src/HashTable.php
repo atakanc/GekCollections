@@ -374,6 +374,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @param mixed $item
      * @return bool
      */
+    #[\Override]
     public function remove(mixed $item): bool
     {
         return $this->removeByKey($item);
@@ -383,6 +384,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @param mixed $item
      * @return bool
      */
+    #[\Override]
     public function contains(mixed $item): bool
     {
         return $this->containsKey($item);
@@ -393,6 +395,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function add(mixed $item): void
     {
         if (!($item instanceof KeyValuePair)) {
@@ -406,6 +409,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function addRange(iterable $items): void
     {
         foreach ($items as $k => $v) {
@@ -417,6 +421,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return EnumerableInterface<mixed>
      * @throws Exception
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this->getIterator());
@@ -425,6 +430,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     /**
      * @return void
      */
+    #[\Override]
     public function clear(): void
     {
         for ($i = 0; $i < count($this->_buckets); $i++) {
@@ -448,6 +454,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * <p>
      * The return value will be casted to boolean if non-boolean was returned.
      */
+    #[\Override]
     public function offsetExists(mixed $offset): bool
     {
         return $this->containsKey($offset);
@@ -461,6 +468,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * </p>
      * @return mixed Can return all value types.
      */
+    #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         if ($offset === null) {
@@ -503,6 +511,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
         $this->insert($offset,$value,false);
@@ -516,6 +525,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * </p>
      * @return void
      */
+    #[\Override]
     public function offsetUnset(mixed $offset): void
     {
         $this->removeByKey($offset);
@@ -527,6 +537,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return void
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function addKeyValue(mixed $key, mixed $value): void
     {
         $this->insert($key, $value, true);
@@ -538,6 +549,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return bool
      * @throws InvalidOperationException
      */
+    #[\Override]
     public function tryAddKeyValue(mixed $key, mixed $value): bool
     {
         if ($this->containsKey($key)) {
@@ -551,6 +563,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @param mixed $key
      * @return bool
      */
+    #[\Override]
     public function containsKey(mixed $key): bool
     {
         if ($key === null) {
@@ -582,6 +595,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return int
      * @throws Exception
      */
+    #[\Override]
     public function count(): int
     {
         return $this->_count;
@@ -591,6 +605,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @param mixed $key
      * @return bool
      */
+    #[\Override]
     public function removeByKey(mixed $key): bool
     {
         $hashcode = $this->initHash($key, count($this->_buckets), $seed, $incr);
@@ -621,6 +636,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     /**
      * @return EnumerableInterface<mixed>
      */
+    #[\Override]
     public function getKeys(): iterable|EnumerableInterface
     {
         if($this->_keys === null){
@@ -632,6 +648,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     /**
      * @return EnumerableInterface<mixed>
      */
+    #[\Override]
     public function getValues(): iterable|EnumerableInterface
     {
         if($this->_values === null){
@@ -643,6 +660,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
     /**
      * @return ListInterface<KeyValuePair<mixed, mixed>>
      */
+    #[\Override]
     public function toList(): ListInterface
     {
         return $this->asEnumerable()->select(fn($v,$k) => new KeyValuePair($k,$v) )
@@ -663,6 +681,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      *
      * @return list<KeyValuePair<mixed, mixed>>
      */
+    #[\Override]
     public function toArray(): array
     {
         $result = [];
@@ -688,6 +707,7 @@ class HashTable implements DictionaryInterface, IteratorAggregate
      * @return HashTableIterator<mixed, mixed>
      * @throws Exception on failure.
      */
+    #[\Override]
     public function getIterator(): Traversable|Iterator
     {
         return new HashTableIterator($this);

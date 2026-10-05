@@ -133,6 +133,7 @@ class Comparer implements ComparerInterface
      * @param mixed $b
      * @return int Negative when $a < $b, zero when equal, positive when $a > $b
      */
+    #[\Override]
     public function compare(mixed $a, mixed $b): int
     {
         if ($a === $b) {
@@ -169,6 +170,7 @@ class Comparer implements ComparerInterface
         return $a <=> $b;
     }
 
+    #[\Override]
     public function __invoke(mixed $a, mixed $b): int
     {
         return $this->compare($a, $b);

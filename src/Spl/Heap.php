@@ -19,6 +19,7 @@ abstract class Heap extends \SplHeap implements AsEnumerableInterface
 
     #region overrides
 
+    #[\Override]
     public function count(): int
     {
         return parent::count();
@@ -31,6 +32,7 @@ abstract class Heap extends \SplHeap implements AsEnumerableInterface
     /**
      * @return EnumerableInterface<TValue>
      */
+    #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
         return new Enumerable($this);
