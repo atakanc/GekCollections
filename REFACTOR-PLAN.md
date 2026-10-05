@@ -15,10 +15,15 @@
 > equalsObjects'in C tarafına taşınması 1.1.0 adayı). Adım 8 grapheme:
 > **KARAR = KAPATILDI, emülasyon YOK** (WAMP 8.5.11 build'inde
 > IntlBreakIterator::next() sonsuz döngüye giriyor — 8.2.4'teki build
-> bug'ı 8.5'te de var; grapheme eklentisi yok). Adım 6 benchmark: Windows
-> tam alındı (göreli sıralama korundu; native 15-25×); **Linux bekliyor**
-> (Docker daemon kapalıydı — daemon açılınca re-measure). Kalan: Linux
-> benchmark + `v1.0.0` annotate tag (YENİ HEAD'e) + GitHub push + Packagist
+> bug'ı 8.5'te de var; grapheme eklentisi yok). Adım 6 benchmark: **çift
+> platform TAM** (Windows + Docker/Linux 8.5.11; göreli sıralama her iki
+> platformda korundu — native ≫ Dictionary ≳ HashTable; Windows'ta
+> oran 15-25×, Linux'ta ~20-25×). Docker dersleri: resmi `php:8.5-cli`
+> **intl'i içermez** (libicu-dev + docker-php-ext-install zorunlu, Dockerfile'a
+> işlendi); PHP 8.5'te `intl_get_icu_version()` fonksiyonu YOK →
+> `INTL_ICU_DATA_VERSION` sabiti (Docker 8.5.11'de ICU 76.1). **F.9 TAMAM.
+> Kalan YAYIN:** `v1.0.0` annotate tag (YENİ HEAD'e — mevcut tag e9e2c22'de
+> SAKLI, geçersiz; taşıma kullanıcı onayıyla) + GitHub push + Packagist
 > (kullanıcı tarafı, manuel).
 >
 > Önceki: **F.8 KAPANDI (2026-10-03, 8 commit 8bb3ab5→aeaad41):
@@ -261,7 +266,7 @@ runtime guard (F.5'te README'ye örnek).
 
 ## 4. KALAN PLAN
 
-### F.9 — PHP ^8.5 upgrade — ADIMLAR 1-5 KAPANDI (commit `f64b054`)
+### F.9 — PHP ^8.5 upgrade — TAMAM (2026-10-04; commit `f64b054` + Linux yarısı)
 
 **YAPILAN (kanıtla):**
 
@@ -269,12 +274,12 @@ runtime guard (F.5'te README'ye örnek).
 |---|---|---|
 | 0 | ✅ | WAMP PHP 8.5.11 kuruldu, PATH'te (`php -v`, `composer --version` doğrulandı). ext-mbstring+ext-intl yüklü (ICU 77.1); grapheme eklentisi YOK. |
 | 1 | ✅ | `composer.json` → `"php": "^8.5"` |
-| 2 | ✅ (Linux PENDING) | `Dockerfile` → `php:8.5-cli` + `RUN` satırında mbstring/intl doğrulaması (eksikse build BASARISIZ — sessiz geçiş yok). **Docker daemon kapalıydı → build/run yapılamadı; daemon açılınca: `docker build -t gek-bench .` + benchmark (Linux sütunu).** |
+| 2 | ✅ | `Dockerfile` → `php:8.5-cli` + mbstring/intl doğrulama `RUN`. Build'de 3 ders çıkarıldı (Dockerfile yorumlarında da): (a) resmi imaj **intl'i içermiyor** → `libicu-dev` + `docker-php-ext-install intl` eklendi; (b) PHP 8.5'te `intl_get_icu_version()` YOK → `INTL_ICU_DATA_VERSION`; (c) `RUN php -r '...'` tek-dış-tırnak kuralı. Doğrulama satırı build'de: `ext dogrulandi: mbstring+intl, ICU 76.1`. |
 | 3 | ✅ | Implicit nullable: token tabanlı tarama (workspace `f9_scan2.php`) → **tek gerçek aday**: `HashSet::__construct(..., EqualityComparerInterface $comparer = null)` → `?EqualityComparerInterface`. (3 statik singleton yereli FP idi — `?` ön kontrolü + parametre filtresiyle elendi.) |
 | 4 | ✅ | `#[\Override]` **557 metot / 70 sınıf** (callback tabanlı uygulama; önce dry-run). Kurallar: (a) parent SINIF veya implement edilen ARAYÜZ metodu; (b) `__invoke` DAHİL (interface `__invoke`'ları gerçek override — probe'la kanıtlı); (c) diğer magic HARIÇ — **CONSTRUCTOR TRAP KANITLANDI**: parent'ta ctor YOKSA `#[\Override]` compile FATAL ("no matching parent method"); (d) **TRAIT KURALI (kanıt)**: trait metodu kopyalandığı sınıf için override ise attribute TRAIT'TE gider (kullanan sınıf interface uygulayınca geçerli — probe'la kanıtlı); `CollectionTrait::containsItem` buna göre attribute aldı. Kapsam: 74 dosya, +600/−37. Lint temiz + üçlü kapı yeşil. |
 | 5 | ✅ RED | `array_find` A/B (workspace `f9_arrayfind_ab.php`, n=100k, 7 tur, opcapcli off): C döngüsü + AYNI closure ile bile **0.78×** (yavaş) → `ArrayList::indexOf`'a A/B YAPILMADI. Sonuç: eşitlik semantiği (closure hop) C fonksiyonunu geçiyor; `equalsObjects`'in C tarafına (native) taşınması ancak PHP tarafında → **1.1.0 performansı adayı**, F.9 kapsamı dışı. |
-| 6 | 🟡 Windows ✅ / Linux ⏳ | Üçlü kapı 8.5.11'de YEŞİL: analyse 0 + flow 22/22 + **562/18524, 0 deprecation**. Benchmark Windows tam (7 senaryo; `bench/bench-WINNT-php-8-5-11-f9.txt` + workspace `f9_bench_win.txt`): göreli sıralama 8.2.4 ile AYNI (native ≫ Dictionary ≳ HashTable; oranlar 15-25×'e açıldı). PHPStan 2.2 + PHPUnit 10.5.64, 8.5'te çalışır (kanıtlandı). **Linux re-measure: Docker daemon kapalı — bekliyor.** |
-| 7 | ✅ | README: Requirements `^8.5` (tested 8.5.11), "Measured reference" 8.5.11 Windows tablosu (Linux sütunu PENDING notuyla), "honest guide" oranı 15-25×. |
+| 6 | ✅ | Üçlü kapı 8.5.11'de YEŞİL: analyse 0 + flow 22/22 + **562/18524, 0 deprecation**. Benchmark **çift platform TAM** (7 senaryo; Windows `bench/bench-WINNT-php-8-5-11-f9.txt`, Linux `bench/LINUX-php-8-5-11-f9.txt` + workspace `f9_bench_win.txt`/`f9_bench_linux.txt`): göreli sıralama 8.2.4 ile AYNI her iki platformda (native ≫ Dictionary ≳ HashTable; int insert'te native ~17-20×). PHPStan 2.2 + PHPUnit 10.5.64, 8.5'te çalışır (kanıtlandı). |
+| 7 | ✅ | README: Requirements `^8.5` (tested 8.5.11, Windows + Linux/Docker), "Measured reference" 8.5.11 **çift platform** tablosu, "honest guide" oranı 15-25×. |
 | 8 | ✅ KARAR | **Grapheme: KAPATILDI, emülasyon YOK.** İki kapı da kapalı: (a) `grapheme` eklentisi WAMP build'inde YÜKLENMİŞ DEĞİL (`grapheme_strsplit` yok; `grapheme_strlen/strpos` intl içinde ama `strsplit` ayrı eklenti); (b) **WAMP 8.5.11 build'inde `IntlBreakIterator::next()` son boundary'de `false` DÖNMÜYOR — sonsuz döngü** (guard'lı probe: 1000 iterasyonda cap; 8.2.4'teki build bug'ı 8.5'te de mevcut). Kendi segmentasyonumuzu yazmak = ICU'nun işini yeniden yapmak → yapılmaz. `Enumerable::wrap("...")` ve `Str::chars()` sözleşmesi **code-point** olarak KALIYOR (Arapça tashkeel'de görsel grapheme ≠ codepoint — README'de not). Üretici build'inde (resmi PHP, Linux, Docker) BreakIterator islevliyse bile 8.5'te ayrı `grapheme` eklentisi gerektirir → dependency politikasına uymaz. **1.1.0'da PHP 9 non-blocking çekirdeği ile birlikte yeniden açılabilir.** |
 
 **F.9 riskleri (gerçekleşme):** 8.5 deprecation'ları: implicit nullable
@@ -1276,6 +1281,17 @@ YOK — dil tespiti `suggest` olarak).
 49. **`pack("U*")` PHP'de YOK** (unknown format code) — codepoint dizisi
     → UTF-8 string için `mb_convert_encoding(pack("n*", ...), "UTF-8",
     "UCS-2BE")` (BMP içi; >0xFFFF'de surrogates gerekli).
+50. **Docker `php:8.5-cli` + intl (F.9 kanıtı, 3 ders):** (a) resmi imaj
+    **intl'i varsayılan olarak İÇERMEZ** (libicu bağımlılığı) — F.8
+    hard-require'i için `apt-get install libicu-dev` + `docker-php-ext-install
+    intl` zorunlu (ilk build'in doğrulama satırı tam da bunu yakaladı —
+    istenen davranış: sessiz geçiş yok). (b) **PHP 8.5'te
+    `intl_get_icu_version()` FONKSİYONU YOK** (uzantının geri kalanı
+    var; hem WAMP 8.5.11 hem Docker 8.5.11 aynı) → `INTL_ICU_DATA_VERSION`
+    sabiti (Docker'da ICU 76.1; WAMP'te 77.1). (c) `RUN php -r '...'`
+    kalıbı TEK-dış-tırnak + iç çift-tırnak; `\"` kaçağı sh parse'ini bozup
+    PHP'ye bozuk kod ulaştırıyor (ilk denemede "eksik uzantı" sahte
+    alarmı da bundan geldi).
 ---
 
 ## 6. İletişim / çalışma kararı (kullanıcı tercihi — asla unutma)
@@ -1305,7 +1321,7 @@ YOK — dil tespiti `suggest` olarak).
 
 ## 7. Tahmini kalan iş
 
-**F.9 ADIMLAR 1-5 KAPANDI (2026-10-04, commit `f64b054`):** PHP 8.5.11'e geçiş — detay ve kanıtlar §4 F.9 tablosunda. Üçlü kapı 8.5.11'de yeşil (562/18524, 0 deprecation). **Kalan:** (1) Docker daemon açılınca Linux benchmark yarısı (Dockerfile build + re-measure → README Linux sütunu), (2) `v1.0.0` annotate tag → F.9 son HEAD'i'ne (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla), (3) GitHub push + Packagist (kullanıcı tarafı, manuel). **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
+**F.9 TAMAM (2026-10-04):** PHP 8.5.11'e geçiş — detay ve kanıtlar §4 F.9 tablosunda (8 adımın tamamı ✅; Linux benchmark Docker'da alındı). Üçlü kapı 8.5.11'de yeşil (562/18524, 0 deprecation). **Kalan YALNIZCA YAYIN:** (1) `v1.0.0` annotate tag → F.9 son HEAD'i'ne (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla), (2) GitHub push + Packagist (kullanıcı tarafı, manuel). **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
 
 **KALAN (yayın, F.9 SONRA):** `v1.0.0` annotate tag — **F.9'un son
 HEAD'i'ne**; MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını
@@ -1601,9 +1617,14 @@ mb_convert_encoding UTF-16LE byte duyarlılığı) §4 F.8.1'de — aynı taşla
 - `aeaad41` F.8 ek: REFACTOR-PLAN + README (zh/ar olgu notları, test sayıları).
 - (bu commit) F.8 oturum kapanışı + F.9/F.10 plan taslakları.
 
-### 14.3 F.9 sonu — sonraki adım (2026-10-04)
-F.9 adımlar 1-5 tamam (commit `f64b054`). Kalan F.9 alt adımları:
-- **Adım 2/6 Linux yarısı:** Docker daemon açılınca `docker build -t gek-bench .` (php:8.5-cli; RUN satırı ext doğrular) + `docker run ... php -d memory_limit=1G tools/benchmark.php` → README Linux sütunu + §4 F.5c.2 notu güncellenir.
-- **`v1.0.0` annotate tag** → **F.9 son HEAD'i'ne** (mevcut tag `e9e2c22`'de saklı, geçersiz; taşıma `git tag -f -a v1.0.0 <yeni-head>` kullanıcı onayıyla).
+### 14.3 F.9 SONU — yayın adımı (2026-10-04)
+**F.9 TAMAM** (2 commit: `f64b054` adımlar 1-5, `c39400e` adımlar 6-8; Linux
+yarısı bu oturumda tamamlandı — commit bekliyor). Kalan YALNIZCA YAYIN:
+- **`v1.0.0` annotate tag** → **F.9 son HEAD'i'ne** (mevcut tag `e9e2c22`'de
+  SAKLI, geçersiz; taşıma `git tag -f -a v1.0.0 <yeni-head>` **kullanıcı
+  onayıyla**).
 - GitHub push + Packagist (kullanıcı tarafı, manuel).
-- **1.1.0 adayı (kod YOK, not):** `equalsObjects`'in C tarafına taşınması (F.9 adım 5 A/B'si C fonksiyonunun dahi yavaş kaldığını kanıtladı); `asParallel`/async (§4 F.10); PHP 9 non-blocking çekirdeğiyle grapheme yeniden açılımı.
+- **1.1.0 adayı (kod YOK, not):** `equalsObjects`'in C tarafına taşınması
+  (F.9 adım 5 A/B'si C fonksiyonunun dahi yavaş kaldığını kanıtladı);
+  `asParallel`/async (§4 F.10); PHP 9 non-blocking çekirdeğiyle grapheme
+  yeniden açılımı.

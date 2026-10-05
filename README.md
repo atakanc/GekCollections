@@ -16,8 +16,7 @@ modern PHP.
 
 ## Requirements
 
-- PHP 8.5 or newer (tested on 8.5.11, Windows; Linux/Docker re-measure
-  pending — see [Measured reference](#measured-reference))
+- PHP 8.5 or newer (tested on 8.5.11, Windows + Linux/Docker)
 - PHP extensions: `ext-mbstring` (multibyte string handling) and
   `ext-intl` (ICU collation for culture-aware sorting/comparison). Both are
   hard requirements: the comparer family and `Enumerable::wrap("...")`
@@ -241,19 +240,17 @@ size of the other collection, `b` = HashTable bucket count.
 Windows / Linux medians differ in absolute terms (different platform) —
 compare **relative order within one platform**, never across platforms.
 
-| Workload (ms) | Windows — Dictionary | Windows — HashTable | Windows — native array |
-|---|---|---|---|
-| int insert | 105.0 | 147.8 | **6.2** |
-| int lookup | 70.0 | 77.7 | **6.6** |
-| int remove | 64.7 | 96.6 | **6.2** |
-| str8 insert | 229.0 | — | **9.4** |
-| str8 lookup | 164.9 | — | **7.4** |
+| Workload (ms) | Windows — Dictionary | Windows — HashTable | Windows — native array | Linux — Dictionary | Linux — HashTable | Linux — native array |
+|---|---|---|---|---|---|---|
+| int insert | 105.0 | 147.8 | **6.2** | 58.2 | 67.2 | **3.0** |
+| int lookup | 70.0 | 77.7 | **6.6** | 34.8 | 32.4 | **2.6** |
+| int remove | 64.7 | 96.6 | **6.2** | 34.1 | 39.7 | **2.5** |
+| str8 insert | 229.0 | — | **9.4** | 133.2 | — | **5.6** |
+| str8 lookup | 164.9 | — | **7.4** | 81.0 | — | **2.8** |
 
-Linux column: pending — the Docker daemon was not available when the 8.5
-suite was measured (Windows-only this round); the previous 8.2.4 Linux
-medians are in `REFACTOR-PLAN.md` (§4 F.5c.2) and in git history. The
-relative order (native ≫ Dictionary ≳ HashTable) is expected to hold;
-the Linux re-measure will replace this note.
+Both columns are PHP 8.5.11, same patch level — the relative order
+(native ≫ Dictionary ≳ HashTable) holds on both platforms, as in the
+previous 8.2.4 measurements (git history).
 
 **Full suite** (queue/stack/dict/set/list/contains/hash) lives in
 `tools/benchmark.php`:
