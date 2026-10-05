@@ -3,7 +3,25 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.8 KAPANDI (2026-10-03, 8 commit 8bb3ab5→aeaad41):
+> Son güncelleme: **F.9 ADIMLAR 1-5 KAPANDI (2026-10-04, commit `f64b054`):**
+> PHP 8.5.11'e geçiş — composer.json `^8.5`, Dockerfile `php:8.5-cli` (+ext
+> doğrulama RUN), implicit nullable düzeltmesi, **SplObjectStorage
+> attach/detach/contains → offset API** (8.5 deprecation; src+tests),
+> **`#[\Override]` 557 metot / 70 sınıf** (constructor trap kanıtlı: parent
+> ctor YOKSA attribute FATAL → constructor'lar hariç, `__invoke` dahil),
+> `setAccessible` kalıntısı temizlendi. Üçlü kapı 8.5.11: analyse 0 +
+> flow 22/22 + phpunit 562/18524, **0 deprecation**. Adım 5 (array_find)
+> RED (0.78× — C döngüsü bile PHP foreach+equalsObjects'ten yavaş;
+> equalsObjects'in C tarafına taşınması 1.1.0 adayı). Adım 8 grapheme:
+> **KARAR = KAPATILDI, emülasyon YOK** (WAMP 8.5.11 build'inde
+> IntlBreakIterator::next() sonsuz döngüye giriyor — 8.2.4'teki build
+> bug'ı 8.5'te de var; grapheme eklentisi yok). Adım 6 benchmark: Windows
+> tam alındı (göreli sıralama korundu; native 15-25×); **Linux bekliyor**
+> (Docker daemon kapalıydı — daemon açılınca re-measure). Kalan: Linux
+> benchmark + `v1.0.0` annotate tag (YENİ HEAD'e) + GitHub push + Packagist
+> (kullanıcı tarafı, manuel).
+>
+> Önceki: **F.8 KAPANDI (2026-10-03, 8 commit 8bb3ab5→aeaad41):
 > i18n/encoding temeli — composer.json ext-mbstring+ext-intl HARD require +
 > suggest cuni2006/languagedetector; Str yeniden inşası (toUtf8/detectEncoding
 > BOM-first, caseInsensitiveEquals .NET tr çiftleri I=ı/İ=i + de ß=SS, chars()
@@ -59,10 +77,10 @@ composer test
 #  → 562 test / 18524 assertion  OLMALI
 ```
 
-PHP: WAMP `C:\wamp64\bin\php\php8.2.4\php.exe` (PHP 8.2.4) — **F.9'a kadar geçerli**.
-Kullanıcı WAMP'e PHP 8.5 kuracak; F.9'da path `C:\wamp64\bin\php\php8.5.x\php.exe`
-olacak. Yeni oturum ÖNCE `php -v` ile aktif sürümü doğrulasın, sonra üçlü
-kapıyı o PHP üzerinde çalıştırsın. PSR-4 (`Gek\Collections\`
+PHP: WAMP `C:\wamp64\bin\php\php8.5.11\php.exe` (PHP 8.5.11) — `php` ve
+`composer` PATH'te (tam yol gerekmez). F.9 adım 1-5 tamam (bkz. başlık).
+Yeni oturum ÖNCE `php -v` ile aktif sürümü doğrulasın, sonra üçlü kapıyı
+çalıştırsın. PSR-4 (`Gek\Collections\`
 → `src/`); yeni dosya/silme sonrası `composer dump-autoload` gerekmez.
 Proje **LOKAL GIT'TE** (`main`): ilk commit `2235d94` = yeşil baseline
 (F.1+F.2+F.3 + Adım E). GitHub yayını daha sonra — şimdilik lokal yeterli.
@@ -80,8 +98,8 @@ Kurallar:
 
 ## 1. Proje bağlamı
 
-- Kütüphane: `gek/collections`, PHP ^8.2 (**F.9'da ^8.5 olacak — kullanıcı
-  kararı 2026-10-03**), zero composer paketi (F.8'den beri ext-mbstring +
+- Kütüphane: `gek/collections`, PHP ^8.5 (F.9 adımlar 1-5 tamam, 2026-10-04),
+  zero composer paketi (F.8'den beri ext-mbstring +
   ext-intl HARD require — "zero-runtime-dependency" artık yalnız
   composer-paketi anlamında). .NET `System.Collections` + LINQ portu.
   Yayınlanmadı → **BC-break serbest**.
@@ -243,7 +261,29 @@ runtime guard (F.5'te README'ye örnek).
 
 ## 4. KALAN PLAN
 
-### F.9 — PHP ^8.5 upgrade — AÇIK (SIRADAKİ FAZ)
+### F.9 — PHP ^8.5 upgrade — ADIMLAR 1-5 KAPANDI (commit `f64b054`)
+
+**YAPILAN (kanıtla):**
+
+| Adım | Durum | Kanıt / Not |
+|---|---|---|
+| 0 | ✅ | WAMP PHP 8.5.11 kuruldu, PATH'te (`php -v`, `composer --version` doğrulandı). ext-mbstring+ext-intl yüklü (ICU 77.1); grapheme eklentisi YOK. |
+| 1 | ✅ | `composer.json` → `"php": "^8.5"` |
+| 2 | ✅ (Linux PENDING) | `Dockerfile` → `php:8.5-cli` + `RUN` satırında mbstring/intl doğrulaması (eksikse build BASARISIZ — sessiz geçiş yok). **Docker daemon kapalıydı → build/run yapılamadı; daemon açılınca: `docker build -t gek-bench .` + benchmark (Linux sütunu).** |
+| 3 | ✅ | Implicit nullable: token tabanlı tarama (workspace `f9_scan2.php`) → **tek gerçek aday**: `HashSet::__construct(..., EqualityComparerInterface $comparer = null)` → `?EqualityComparerInterface`. (3 statik singleton yereli FP idi — `?` ön kontrolü + parametre filtresiyle elendi.) |
+| 4 | ✅ | `#[\Override]` **557 metot / 70 sınıf** (callback tabanlı uygulama; önce dry-run). Kurallar: (a) parent SINIF veya implement edilen ARAYÜZ metodu; (b) `__invoke` DAHİL (interface `__invoke`'ları gerçek override — probe'la kanıtlı); (c) diğer magic HARIÇ — **CONSTRUCTOR TRAP KANITLANDI**: parent'ta ctor YOKSA `#[\Override]` compile FATAL ("no matching parent method"); (d) **TRAIT KURALI (kanıt)**: trait metodu kopyalandığı sınıf için override ise attribute TRAIT'TE gider (kullanan sınıf interface uygulayınca geçerli — probe'la kanıtlı); `CollectionTrait::containsItem` buna göre attribute aldı. Kapsam: 74 dosya, +600/−37. Lint temiz + üçlü kapı yeşil. |
+| 5 | ✅ RED | `array_find` A/B (workspace `f9_arrayfind_ab.php`, n=100k, 7 tur, opcapcli off): C döngüsü + AYNI closure ile bile **0.78×** (yavaş) → `ArrayList::indexOf`'a A/B YAPILMADI. Sonuç: eşitlik semantiği (closure hop) C fonksiyonunu geçiyor; `equalsObjects`'in C tarafına (native) taşınması ancak PHP tarafında → **1.1.0 performansı adayı**, F.9 kapsamı dışı. |
+| 6 | 🟡 Windows ✅ / Linux ⏳ | Üçlü kapı 8.5.11'de YEŞİL: analyse 0 + flow 22/22 + **562/18524, 0 deprecation**. Benchmark Windows tam (7 senaryo; `bench/bench-WINNT-php-8-5-11-f9.txt` + workspace `f9_bench_win.txt`): göreli sıralama 8.2.4 ile AYNI (native ≫ Dictionary ≳ HashTable; oranlar 15-25×'e açıldı). PHPStan 2.2 + PHPUnit 10.5.64, 8.5'te çalışır (kanıtlandı). **Linux re-measure: Docker daemon kapalı — bekliyor.** |
+| 7 | ✅ | README: Requirements `^8.5` (tested 8.5.11), "Measured reference" 8.5.11 Windows tablosu (Linux sütunu PENDING notuyla), "honest guide" oranı 15-25×. |
+| 8 | ✅ KARAR | **Grapheme: KAPATILDI, emülasyon YOK.** İki kapı da kapalı: (a) `grapheme` eklentisi WAMP build'inde YÜKLENMİŞ DEĞİL (`grapheme_strsplit` yok; `grapheme_strlen/strpos` intl içinde ama `strsplit` ayrı eklenti); (b) **WAMP 8.5.11 build'inde `IntlBreakIterator::next()` son boundary'de `false` DÖNMÜYOR — sonsuz döngü** (guard'lı probe: 1000 iterasyonda cap; 8.2.4'teki build bug'ı 8.5'te de mevcut). Kendi segmentasyonumuzu yazmak = ICU'nun işini yeniden yapmak → yapılmaz. `Enumerable::wrap("...")` ve `Str::chars()` sözleşmesi **code-point** olarak KALIYOR (Arapça tashkeel'de görsel grapheme ≠ codepoint — README'de not). Üretici build'inde (resmi PHP, Linux, Docker) BreakIterator islevliyse bile 8.5'te ayrı `grapheme` eklentisi gerektirir → dependency politikasına uymaz. **1.1.0'da PHP 9 non-blocking çekirdeği ile birlikte yeniden açılabilir.** |
+
+**F.9 riskleri (gerçekleşme):** 8.5 deprecation'ları: implicit nullable
+(8.4'ten beri — temiz), `__sleep/__wakeup` (biz `__serialize` → temiz),
+`SplObjectStorage::attach/contains/detach` (**YENİ, 8.5'te deprecat →
+offset API'ye geçildi**), `ReflectionProperty::setAccessible` (**test
+kalıntısı, temizlendi**), non-canonical cast / backtick / argsız
+`get_class` (taramada 0). PHPStan 2.2, 8.5 syntax'ını (`#[\Override]`)
+parse etti (analyse 0 ile kanıtlı).
 
 **KARAR (kullanıcı, 2026-10-03): `php: ^8.5`.** 8.4'de değil. Gerekçe:
 
@@ -1209,6 +1249,33 @@ YOK — dil tespiti `suggest` olarak).
     ifadesi API'lerinde (ofType) template KULLANMA; `@return <mixed>` +
     açık PHPDoc notu (daraltma tüketici tarafında). `cast()` class-string
     contractını gerçekten tuttuğu için `TCast`'ini KORUR.
+45. **`#[\Override]` CONSTRUCTOR TRAP (8.5, F.9 kanıtı):** parent'ta ctor
+    YOKSA attribute FATAL ("no matching parent method"); parent'ın ctor'ı
+    varken farklı imzayla attribute'lı kendi ctor'ı **de** FATAL (imza
+    uyumu isteniyor). Kural: attribute YALNIZCA (a) parent SINIF metodu
+    veya (b) implement edilen ARAYÜZ metodu varsa; constructor'lar HARIÇ.
+    `__invoke` kapsam dışı KALMAZ: interface `__invoke`'u varsa gerçek
+    override'tır.
+46. **TRAIT METODU + `#[\Override]` (8.5, F.9 kanıtı):** trait metodu
+    kopyalandığı sınıf için override ise (kullanan sınıf interface
+    uyguluyor) attribute TRAIT'TE gider ve geçerlidir (probe'la kanıtlı).
+    Bazı kullanıcılar için override, bazıları için değilse attribute
+    EKLENMEMELİ (compile fatal). Sürpriz mekanizma: `getDeclaringClass()`
+    kopyalanan metotta SINIFI döner ama `getFileName()` TRAIT dosyasını
+    döner — dosya-bazlı transform ikili kontrol yapmalı (declaring === class
+    VE getFileName() === dosya).
+47. **PowerShell `findstr` çoklu kalıp + `(` parse PATLAR** ("Missing
+    closing ')'") — `(`, PS komut satırı parse'inde sorunlu. Çözüm: tek
+    kalıp + PowerShell tarafında filtreleme veya PHP token tabanlı tarama
+    (F.9 taramaları böyle yapıldı; hata defteri 5'in güncel hali).
+48. **IntlBreakIterator BOZUK BUILD'DE sonsuz döngü** (8.2.4 VE 8.5.11
+    WAMP): `next()` son boundary'de `false` DÖNMÜYOR (int dönmeye devam
+    ediyor). Her probe'da iterasyon tavanı + `set_time_limit` ZORUNLU
+    (F.9 probe'su tavansız dondu; kullanıcı zorla durdurdu). Ders: ICU
+    build'lerini asla "çalışır" varsayımıyla döngüye sokma.
+49. **`pack("U*")` PHP'de YOK** (unknown format code) — codepoint dizisi
+    → UTF-8 string için `mb_convert_encoding(pack("n*", ...), "UTF-8",
+    "UCS-2BE")` (BMP içi; >0xFFFF'de surrogates gerekli).
 ---
 
 ## 6. İletişim / çalışma kararı (kullanıcı tercihi — asla unutma)
@@ -1238,17 +1305,7 @@ YOK — dil tespiti `suggest` olarak).
 
 ## 7. Tahmini kalan iş
 
-**F.8 KAPANDI (2026-10-03, 6 commit):** i18n/encoding temeli — ext beyanları
-+ Str yeniden inşası + Comparer fabrikaları + StringEqualityComparer +
-StringIterator O(n) + README bölümü + Cince(pinyin)/Arapça(RTL) testleri.
-Kütüphane artık kendi dilinde (TR ç/ğ/ı/i/ö/ş/ü) alfabetik sıralıyor;
-multibyte/multilingual eşitlik case-insensitive + culture-aware modlarda
-hash-tutarlılık sözleşmesiyle kilitli (ar tashkeel/hamza + zh pinyin
-kanıtlı). 562 test / 18524 assertion.
-
-**SIRADAKİ FAZ: F.9 — PHP ^8.5 upgrade** (kullanıcı kararı 2026-10-03;
-plan §4 F.9). Kullanıcı WAMP'e PHP 8.5 kuracak → F.9.1'den devam.
-**asParallel/async → 1.1.0** (tasarım taslağı §4 F.10).
+**F.9 ADIMLAR 1-5 KAPANDI (2026-10-04, commit `f64b054`):** PHP 8.5.11'e geçiş — detay ve kanıtlar §4 F.9 tablosunda. Üçlü kapı 8.5.11'de yeşil (562/18524, 0 deprecation). **Kalan:** (1) Docker daemon açılınca Linux benchmark yarısı (Dockerfile build + re-measure → README Linux sütunu), (2) `v1.0.0` annotate tag → F.9 son HEAD'i'ne (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla), (3) GitHub push + Packagist (kullanıcı tarafı, manuel). **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
 
 **KALAN (yayın, F.9 SONRA):** `v1.0.0` annotate tag — **F.9'un son
 HEAD'i'ne**; MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını
@@ -1544,9 +1601,9 @@ mb_convert_encoding UTF-16LE byte duyarlılığı) §4 F.8.1'de — aynı taşla
 - `aeaad41` F.8 ek: REFACTOR-PLAN + README (zh/ar olgu notları, test sayıları).
 - (bu commit) F.8 oturum kapanışı + F.9/F.10 plan taslakları.
 
-### 14.3 Sıradaki oturum — F.9 (PHP ^8.5)
-**Kullanıcı WAMP'e PHP 8.5'i kuracak.** Kurulum bittikten sonra F.9 planı
-(§4 F.9) adım 1'den başlar: `composer.json ^8.5` → Dockerfile `php:8.5-cli`
-→ implicit nullable düzeltmesi (dry-run önce) → `#[\Override]` →
-(ops. array_find/any) → üçlü kapı + tam benchmark (8.5) → README →
-grapheme kararı. Sonra `v1.0.0` tag + GitHub + Packagist.
+### 14.3 F.9 sonu — sonraki adım (2026-10-04)
+F.9 adımlar 1-5 tamam (commit `f64b054`). Kalan F.9 alt adımları:
+- **Adım 2/6 Linux yarısı:** Docker daemon açılınca `docker build -t gek-bench .` (php:8.5-cli; RUN satırı ext doğrular) + `docker run ... php -d memory_limit=1G tools/benchmark.php` → README Linux sütunu + §4 F.5c.2 notu güncellenir.
+- **`v1.0.0` annotate tag** → **F.9 son HEAD'i'ne** (mevcut tag `e9e2c22`'de saklı, geçersiz; taşıma `git tag -f -a v1.0.0 <yeni-head>` kullanıcı onayıyla).
+- GitHub push + Packagist (kullanıcı tarafı, manuel).
+- **1.1.0 adayı (kod YOK, not):** `equalsObjects`'in C tarafına taşınması (F.9 adım 5 A/B'si C fonksiyonunun dahi yavaş kaldığını kanıtladı); `asParallel`/async (§4 F.10); PHP 9 non-blocking çekirdeğiyle grapheme yeniden açılımı.

@@ -4,7 +4,7 @@ A lightweight, performance-focused collection library for PHP with LINQ-style
 `Enumerable` support — a port of .NET `System.Collections` + LINQ idioms to
 modern PHP.
 
-- **PHP ^8.2**, zero runtime dependencies
+- **PHP ^8.5**, zero runtime dependencies
 - **Type-safe LINQ**: generic type flow through 70+ operators (verified by
   PHPStan level 6 + a dedicated type-flow probe suite)
 - **Hash collections with first-class key types**: `Dictionary` and `HashTable`
@@ -16,7 +16,8 @@ modern PHP.
 
 ## Requirements
 
-- PHP 8.2 or newer (tested on 8.2.4, Windows + Linux)
+- PHP 8.5 or newer (tested on 8.5.11, Windows; Linux/Docker re-measure
+  pending — see [Measured reference](#measured-reference))
 - PHP extensions: `ext-mbstring` (multibyte string handling) and
   `ext-intl` (ICU collation for culture-aware sorting/comparison). Both are
   hard requirements: the comparer family and `Enumerable::wrap("...")`
@@ -235,21 +236,24 @@ size of the other collection, `b` = HashTable bucket count.
 | | `join` / set ops | O(n+m) | |
 | | `reverse` / `cache` | O(n) | buffer |
 
-### Measured reference (n=100,000, median of 7 runs, PHP 8.2.4, opcache_cli off)
+### Measured reference (n=100,000, median of 7 runs, PHP 8.5.11, opcache_cli off)
 
 Windows / Linux medians differ in absolute terms (different platform) —
 compare **relative order within one platform**, never across platforms.
 
-| Workload (ms) | Windows — Dictionary | Windows — HashTable | Windows — native array | Linux — Dictionary | Linux — HashTable | Linux — native array |
-|---|---|---|---|---|---|---|
-| int insert | 102.7 | 108.9 | **5.7** | 60.2 | 64.0 | **2.9** |
-| int lookup | 72.2 | 59.4 | **6.0** | 34.6 | 34.5 | **2.6** |
-| int remove | 60.8 | 71.9 | **5.8** | 31.1 | 39.4 | **2.6** |
-| str8 insert | 179.6 | — | **7.7** | 196.2* | — | **5.5** |
-| str8 lookup | 131.1 | — | **6.1** | 150.5* | — | **2.8** |
+| Workload (ms) | Windows — Dictionary | Windows — HashTable | Windows — native array |
+|---|---|---|---|
+| int insert | 105.0 | 147.8 | **6.2** |
+| int lookup | 70.0 | 77.7 | **6.6** |
+| int remove | 64.7 | 96.6 | **6.2** |
+| str8 insert | 229.0 | — | **9.4** |
+| str8 lookup | 164.9 | — | **7.4** |
 
-\* Linux string numbers measured before the crc32 string-hash upgrade; the
-Windows numbers are post-upgrade.
+Linux column: pending — the Docker daemon was not available when the 8.5
+suite was measured (Windows-only this round); the previous 8.2.4 Linux
+medians are in `REFACTOR-PLAN.md` (§4 F.5c.2) and in git history. The
+relative order (native ≫ Dictionary ≳ HashTable) is expected to hold;
+the Linux re-measure will replace this note.
 
 **Full suite** (queue/stack/dict/set/list/contains/hash) lives in
 `tools/benchmark.php`:
@@ -265,7 +269,7 @@ docker run --rm -v "$(pwd):/app:ro" gek-bench php -d memory_limit=1G tools/bench
 PHP's native array is a C-implemented hash table. If your keys are
 `int|string` and performance is the priority, **a plain `array` + `isset` /
 `unset` / `in_array` is faster than any collection in this library** — by
-roughly 10–20× on insert/lookup at 100k elements. This is by design and the
+roughly 15–25× on insert/lookup at 100k elements. This is by design and the
 library does not hide it.
 
 Use `Dictionary` / `HashTable` when you need what a native array cannot do:
