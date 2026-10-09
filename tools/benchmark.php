@@ -10,7 +10,7 @@ declare(strict_types=1);
  * SENARYOLAR (--scenario):
  *   queue     — Queue (SPL) vs Spl\Queue wrapper: enqueue/dequeue
  *   stack     — Stack (array) vs Spl\Stack wrapper: push/pop
- *   dict      — Dictionary vs HashTable vs PHP native array:
+ *   dict      — Dictionary (yeni native-array-backing motor) vs PHP native array:
  *               insert / lookup / remove (int ve string anahtar)
  *   set       — HashSet vs PHP native array (set): add / contains / remove
  *   list      — ArrayList vs native array vs LinkedList:
@@ -59,7 +59,6 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
-use Gek\Collections\HashTable;
 use Gek\Collections\LinkedList;
 use Gek\Collections\Queue;
 use Gek\Collections\Stack;
@@ -297,25 +296,6 @@ $scenarios['dict']['workloads'] = [
             }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
                 /** @var Dictionary $d */
-                return $d->removeByKey($dictIntKeys[$i]) ? 1 : 0;
-            }],
-        ],
-    ],
-    [
-        'name' => 'HashTable<int> (open addr)',
-        'mode' => 'sequential',
-        'make' => static fn(): object => new HashTable(),
-        'phases' => [
-            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): void {
-                /** @var HashTable $d */
-                $d->addKeyValue($dictIntKeys[$i], $i);
-            }],
-            ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
-                /** @var HashTable $d */
-                return $d->containsKey($dictIntKeys[$i]) ? 1 : 0;
-            }],
-            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
-                /** @var HashTable $d */
                 return $d->removeByKey($dictIntKeys[$i]) ? 1 : 0;
             }],
         ],

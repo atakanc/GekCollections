@@ -3,7 +3,16 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.9 ADIMLAR 1-5 KAPANDI (2026-10-04, commit `f64b054`):**
+> Son güncelleme: **F.11-pre KAPANDI (2026-10-07):** `HashTable` SİLİNDİ
+> (tombstone-OOM bug'ı + 3× yavaşlık; detay §4 F.11-pre); `Dictionary` yeni
+> motorda — "native array backing" (native array = asıl hashtable; kısa
+> zincirler; flat `[key,value]` öğeleri; rehash/tombstone YOK). Insert
+> ~2.5-3× hızlandı, bellek 535→495.7 byte/öge; native'e uzaklık yapısal
+> (6-25×) — userland tavanı. Üçlü kapı: analyse 0 + flow 22/22 +
+> **544/18.464**. Kalan YAYIN: `v1.0.0` annotate tag (YENİ HEAD'e) +
+> GitHub push + Packagist (kullanıcı tarafı, manuel).
+>
+> Önceki: **F.9 ADIMLAR 1-5 KAPANDI (2026-10-04, commit `f64b054`):**
 > PHP 8.5.11'e geçiş — composer.json `^8.5`, Dockerfile `php:8.5-cli` (+ext
 > doğrulama RUN), implicit nullable düzeltmesi, **SplObjectStorage
 > attach/detach/contains → offset API** (8.5 deprecation; src+tests),
@@ -328,6 +337,78 @@ parse etti (analyse 0 ile kanıtlı).
 - PHPStan 2.2'nin 8.5 syntax'ını (`#[\Override]` v.s.) parse edememesi
   olası → gerekirse phpstan phar yükseltmesi (composer.json constraint'ı
   `^2.2` zaten esnek).
+
+### F.11-pre — Dictionary yeni motor ("native array backing") + HashTable SİLİNDİ — KAPANDI (2026-10-07)
+
+- **KARAR (kullanıcı, 2026-10-06/07):**
+  1. Eski iki motor (Dictionary: chaining+free list; HashTable: open addressing
+     + double hashing) **aynı işi yapıyordu** → tek sınıf kalır, isim
+     **`Dictionary`** (.NET alışkanlığı; `Hashtable` legacy; `Dictionary`
+     algoritma-agnostik, `HashTable` motor-detayı).
+  2. `HashTable` **tamamen silindi** (class_alias bile bırakılmadı — 1.0 öncesi
+     BC borcu yok).
+  3. `Dictionary`'nin iç motoru **yeni mimari**ye geçti: "native array
+     backing" — PHP native array'in kendisi asıl hashtable; sınıfın tablosu
+     = `hash int → kısa zincir (native list)` haritası; öğe = **flat list
+     `[key, value]`** ("k"/"v" anahtarlı dizi DEĞİL). Rehash/expand/
+     load-factor/tombstone YOK (dış tablo PHP'nin C tarafı büyüme
+     stratejisini kullanır; spike'siz).
+- **Tetikleyici kanıt (workspace'de `pb_*` probe'ları):**
+  - Eski motorlar native'e göre 15-35× gerideydi; farkın büyük kısmı
+    **yapısal** (her op'ta PHP metot dispatch + hash çağrısı). Userland
+    tavanı ~5-10× kabul edildi; hedef "değer önerisini koruyarak fiyatı
+    düşürmek" (object/float/array key + comparer = native'in giremediği saha).
+  - **`HashTable::removeByKey` KRİTİK BUG (silinmesi gerekçesi):** .NET
+    tombstone'ı (`entry.key = null`) PHP'ye `$this->_buckets[$bn]["k"] =
+    $this->_buckets;` olarak taşınmıştı; PHP array value-semantics → her
+    collision-bitli kovada silme **tablonun TAM KOPYASINI** üretiyordu.
+    Ölçüm: 100k int-key tablodan 1400 silme = **4.6 GB** (3.26 MB/silme);
+    tam silme = OOM. `pb_ht_tombstone_probe.php`.
+- **Benchmark (Windows, PHP 8.5.11, opcache_cli off, 7 tur+1 warmup, medyan,
+  FAZ ISOLATION — her faz yalnızca kendi op'unu ölçer; `php playground.php bench`):**
+
+  | İş (n=100k) | native | eski Dictionary | **yeni Dictionary** | oran (yeni/native) |
+  |---|---|---|---|---|
+  | int insert | 6.5 ms | 105.0 | **41.7** (416.7 ns/op) | 6.4× |
+  | int lookup | 4.7 ms | 70.0 | **77.1** (770.7 ns/op) | 16.4× |
+  | int remove | 5.1 ms | 64.7 | **43.9** (438.7 ns/op) | 8.5× |
+  | str8 insert | 7.1 ms | 229.0 | **71.5** (714.6 ns/op) | 10.0× |
+  | str8 lookup | 5.0 ms | 164.9 | **124.4** (1243.8 ns/op) | 25.0× |
+  | object insert | — (native object key taşıyamaz) | ~226 (eski) | **60.7** (607.3 ns/op) | — |
+  | object lookup | — | ~222 (eski) | **108.9** (1088.8 ns/op) | — |
+  | küçük-N churn (n=50, ~100k op) | 5.1 ms | ~90 | **44.3** (443.5 ns/op) | 8.7× |
+  | BELLEK 100k int-key (byte/öge) | 62.9 | 535.5 (eski) | **495.7** | 7.9× |
+
+  - insert tarafı ~2.5-3.2× hızlandı; bellek 535→495.7 byte/öge
+    (flat list düzeltmesi + free list yokluğu).
+  - **Açık gözlem (mimari tartışma maddesi):** `DefaultEqualityComparer`
+    (type-hash XOR + gettype çağrısı) sıcak yolda ~%30 maliyet taşıyor —
+    int hızlı yolunda hash = `typeHash ^ value` (identity değil; 2 op +
+    gettype + array lookup). Hafif comparer'lı playground kopyası insert'te
+    36.1 ms (yeni Dictionary 41.7 ms) → **int hızlı yolunun `getHashCodeObject`
+    içinde `is_int → value` (saf identity) olarak yeniden yazımı** 1.1.0
+    adayı (hash uzayı değişir → yalnız pre-1.0 yapılabilirdi; 1.0'da
+    değişmez).
+- **Semantik (F.7 kararları aynen korundu, değişim YOK):** null key ATAR
+  (D3); duplicate ATAR (D2, argumentName 'key'); `offsetSet` = OVERWRITE;
+  `offsetGet` yoksa `GekCollectionsException` ('Key not found.'), null offset
+  ATAR; `removeByKey` null ATAR; `tryAddKeyValue` = null guard + containsKey
+  (try/catch YOK). Null VALUE serbest.
+- **Gezinti:** `DictionaryIterator` 3 mod (Normal/OnlyKeys/OnlyValues);
+  bucket sırasıyla İLERİ (native array'in insertion sırası); tekil hash'lerde
+  eski insertion-order birebir; zincir içi sıra daima insertion order.
+  Sıra sözleşme DEĞİL (içerik eşitliği sözleşmedir; F.5b deseni).
+- **Kodu silinenler:** `src/HashTable.php`, `src/Iterators/HashTableIterator.php`,
+  `src/Utils/DictionaryInsertionBehavior.php`, `src/Utils/NullRef.php`,
+  `tests/Collections/HashTableTest.php` (19 test).
+- **Kanıt (üçlü kapı, 2026-10-07):** analyse 0 hata (level 6, phpVersion
+  80500'ye güncellendi — F.9'da kaçan tek satır) + flow 22/22 + **phpunit
+  544 test / 18.464 assertion, 0 hata, 0 deprecation**.
+- **Dokümantasyon:** README güncellendi (HashTable satırları silindi,
+  benchmark tablosu yeni motorla, "honest guide" güncellendi).
+- **Kalan:** Linux (Docker) benchmark değerleri TBD — `composer benchmark`
+  Docker'da koşulunca README tablosuna işlenir (karar değişmez: native ≫
+  Dictionary; oranlar Windows ile aynı sınıfta beklenir).
 
 ### F.10 — `asParallel`/async — 1.1.0 TASARIM TASLAĞI (kod YOK)
 

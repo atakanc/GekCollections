@@ -5,7 +5,6 @@ namespace Gek\Collections\Tests\Regression;
 use Gek\Collections\ArrayList;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\HashTable;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
 use Gek\Collections\Stack;
@@ -75,11 +74,13 @@ class StressAndEdgeCaseTest extends TestCase
         }
     }
 
-    // ---- HashTable stress ------------------------------------------------
+    // ---- Dictionary (yeni motor) stress ---------------------------------
+    // F.11-pre: HashTable sinifi silindi; stresi Dictionary (native array
+    // backing motor) uzerine tasinir.
 
-    public function testHashTable10kInsertLookup(): void
+    public function testDictionary10kInsertLookup(): void
     {
-        $ht = new HashTable();
+        $ht = new Dictionary();
 
         for ($i = 0; $i < self::LARGE_SIZE; $i++) {
             $ht->addKeyValue("ht-$i", $i);
@@ -91,9 +92,9 @@ class StressAndEdgeCaseTest extends TestCase
         }
     }
 
-    public function testHashTableRemoveAndReinsert(): void
+    public function testDictionaryRemoveAndReinsert(): void
     {
-        $ht = new HashTable();
+        $ht = new Dictionary();
         for ($i = 0; $i < 1000; $i++) {
             $ht->addKeyValue("k$i", $i);
         }
@@ -260,7 +261,6 @@ class StressAndEdgeCaseTest extends TestCase
     {
         $this->assertSame(0, (new ArrayList())->count());
         $this->assertSame(0, (new Dictionary())->count());
-        $this->assertSame(0, (new HashTable())->count());
         $this->assertSame(0, (new HashSet())->count());
         $this->assertSame(0, (new LinkedList())->count());
         $this->assertSame(0, (new Stack())->count());

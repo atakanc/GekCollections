@@ -3,7 +3,7 @@ parameters:
     # 7 bilincli ignore TAMAMEN tüketildi; ham level-6 tablosu (ignore'siz)
     # artik 0 hata (kanit: workspace/f4_raw_l6.neon, o seans calisti).
     level: 6
-    phpVersion: 80200
+    phpVersion: 80500
     paths:
         - src
 

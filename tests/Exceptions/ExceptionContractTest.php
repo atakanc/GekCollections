@@ -119,10 +119,9 @@ final class ExceptionContractTest extends TestCase
             $this->assertSame('item', $e->getArgumentName());
         }
 
-        $h = new \Gek\Collections\HashTable();
-        $h->addKeyValue('a', 1);
+        $d->addKeyValue('a', 1);
         try {
-            $h->addKeyValue('a', 2);
+            $d->addKeyValue('a', 2);
             $this->fail('duplicate key atılmalı');
         } catch (GekInvalidArgumentException $e) {
             $this->assertSame('key', $e->getArgumentName());
@@ -133,7 +132,8 @@ final class ExceptionContractTest extends TestCase
 
     public function testDuplicateKeyIsInvalidArgumentOnBothDictionaries(): void
     {
-        // Dictionary (.NET: ArgumentException) ve HashTable artık AYNI sınıfta atar.
+        // Dictionary (.NET: ArgumentException). F.11-pre: HashTable sınıfı
+        // silindi — bu sözleşme Dictionary'de kalıcı.
         $d = new \Gek\Collections\Dictionary();
         $d->addKeyValue('k', 1);
         try {

@@ -7,8 +7,8 @@ modern PHP.
 - **PHP ^8.5**, zero runtime dependencies
 - **Type-safe LINQ**: generic type flow through 70+ operators (verified by
   PHPStan level 6 + a dedicated type-flow probe suite)
-- **Hash collections with first-class key types**: `Dictionary` and `HashTable`
-  accept `object`, `float` and `resource` keys — not just `int|string`
+- **Hash collections with first-class key types**: `Dictionary` accepts
+  `object`, `float` and `resource` keys — not just `int|string`
 - **LINQ terminal chain**: `first/last/single/elementAt`, `where/select`,
   `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toHashSet`, `aggregate`,
   `zip`, set operations and more
@@ -58,8 +58,7 @@ Do not persist or branch on those key values.
 | `Queue` | `Queue<T>` | `SplQueue` | FIFO (see [Queue design](#queue-design)) |
 | `HashSet` | `HashSet<T>` | Chaining hash table | Unique elements + set algebra |
 | `ObjectStorageSet` | `ObjectSet<T>` | `SplObjectStorage` | Identity-based object set |
-| `Dictionary` | `Dictionary<TKey,TValue>` | Chaining + free list | Rich API, `object/float` keys |
-| `HashTable` | `Hashtable` | Open addressing + double hashing | Non-generic, `.NET Hashtable` fidelity |
+| `Dictionary` | `Dictionary<TKey,TValue>` | Native array + chaining | Rich API, `object/float` keys |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
 | `Gek\Collections\Spl\*` | — | SPL wrappers | Thin wrappers: `asEnumerable()` on 9 SPL types |
 
@@ -114,10 +113,10 @@ Key semantics differ by family (a written rule, enforced by contract tests):
 | Family | `toArray()` returns |
 |---|---|
 | List/set/stack (`ArrayList`, `FixedArrayList`, `LinkedList`, `Stack`, `Queue`, `HashSet`, `ObjectStorageSet`) | `list<TValue>` — keys dropped |
-| Dictionaries (`Dictionary`, `HashTable`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs |
+| Dictionaries (`Dictionary`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs |
 
 Why KVPs for dictionaries? PHP array keys can only be `int|string`, while
-`Dictionary`/`HashTable` accept `object/float` keys. Keys cannot be preserved,
+`Dictionary` accepts `object/float` keys. Keys cannot be preserved,
 so every entry is emitted as a `KeyValuePair` (the .NET
 `KeyValuePair<K,V>[]` schema):
 
@@ -192,7 +191,7 @@ flow-probe suite, not just by convention.
 ## Performance / Complexity
 
 Amortized worst-case complexity per operation. `n` = element count, `m` =
-size of the other collection, `b` = HashTable bucket count.
+size of the other collection.
 
 | Collection | op | Big-O | Note |
 |---|---|---|---|
@@ -215,14 +214,9 @@ size of the other collection, `b` = HashTable bucket count.
 | | `contains` / `remove` | O(n) | |
 | **Queue** | `enqueue` / `dequeue` / `peek` | O(1) | SPL internal (the old array-based queue was O(n) dequeue — removed in 1.0) |
 | | `clear` | O(n) | n × dequeue |
-| **Dictionary** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | chaining; resize at collision threshold 100 |
+| **Dictionary** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | native array + short chains (no resize/rehash phase — the outer table is a PHP array, growth is handled in C) |
 | | `containsValue` | **O(n)** | entry scan (comparer-supported) |
-| | iteration | O(n) | **insertion order** |
-| | `resize` | O(n) | |
-| **HashTable** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | open addressing, load factor 0.72, double hashing |
-| | `containsValue` | **O(b)** | scans buckets — **independent of entry count** (empty buckets scanned too) |
-| | iteration | **O(b)** | physical bucket order (reversed), **not insertion order** |
-| | `expand` / `rehash` / `clear` | O(b) | |
+| | iteration | O(n) | bucket order (= insertion order when hashes are unique; chain-internal order is always insertion order). Order is **not a contract** |
 | **HashSet** | `add` / `contains` / `remove` | O(1) amortized | |
 | | `unionWith` / `exceptWith` / `intersectWith` | O(m) | |
 | | `isSubsetOf` / `isSupersetOf` / `overlaps` / `setEquals` | O(n+m) | fast path when both are `HashSet` with equal comparers |
@@ -240,17 +234,17 @@ size of the other collection, `b` = HashTable bucket count.
 Windows / Linux medians differ in absolute terms (different platform) —
 compare **relative order within one platform**, never across platforms.
 
-| Workload (ms) | Windows — Dictionary | Windows — HashTable | Windows — native array | Linux — Dictionary | Linux — HashTable | Linux — native array |
-|---|---|---|---|---|---|---|
-| int insert | 105.0 | 147.8 | **6.2** | 58.2 | 67.2 | **3.0** |
-| int lookup | 70.0 | 77.7 | **6.6** | 34.8 | 32.4 | **2.6** |
-| int remove | 64.7 | 96.6 | **6.2** | 34.1 | 39.7 | **2.5** |
-| str8 insert | 229.0 | — | **9.4** | 133.2 | — | **5.6** |
-| str8 lookup | 164.9 | — | **7.4** | 81.0 | — | **2.8** |
+Dictionary numbers are the F.11 engine (native array + chaining, flat
+`[key, value]` entries). Both platforms are PHP 8.5.11 — compare relative
+order within one platform, never across platforms.
 
-Both columns are PHP 8.5.11, same patch level — the relative order
-(native ≫ Dictionary ≳ HashTable) holds on both platforms, as in the
-previous 8.2.4 measurements (git history).
+| Workload (ms) | Windows — Dictionary | Windows — native array | Linux — Dictionary | Linux — native array |
+|---|---|---|---|---|
+| int insert | 41.7 | **6.5** | TBD | TBD |
+| int lookup | 77.1 | **4.7** | TBD | TBD |
+| int remove | 43.9 | **5.1** | TBD | TBD |
+| str8 insert | 71.5 | **7.1** | TBD | TBD |
+| str8 lookup | 124.4 | **5.0** | TBD | TBD |
 
 **Full suite** (queue/stack/dict/set/list/contains/hash) lives in
 `tools/benchmark.php`:
@@ -269,21 +263,21 @@ PHP's native array is a C-implemented hash table. If your keys are
 roughly 15–25× on insert/lookup at 100k elements. This is by design and the
 library does not hide it.
 
-Use `Dictionary` / `HashTable` when you need what a native array cannot do:
+Use `Dictionary` when you need what a native array cannot do:
 
 - **`object`, `float` or `resource` keys** (strict `===` semantics by default)
+  — at 100k elements the Dictionary is the only option here (a native array
+  cannot hold object keys at all)
 - **custom `EqualityComparer`** (e.g. case-insensitive string keys)
 - **`containsValue(?comparer)`**, `tryGetValue`, `removeAndOutValue`
 - the **KVP `toArray()` schema** and `DictionaryInterface` typing for
   dependency injection
 - **`.NET` parity**: `Dictionary` = `Dictionary<TKey,TValue>` (chaining,
-  insertion-order iteration, rich API — the default choice); `HashTable` =
-  `Hashtable` (non-generic, open addressing, physical-order iteration — when
-  `.NET Hashtable` behavior matters)
+  rich API)
 
 ## Equality and hashing
 
-Hash collections (`Dictionary`, `HashTable`, `HashSet`) compare keys by
+Hash collections (`Dictionary`, `HashSet`) compare keys by
 **strict equality** (`===`) and hash them through the default
 `EqualityComparer`:
 
@@ -461,9 +455,8 @@ Contract notes (pinned by `tests/Exceptions/ExceptionContractTest`):
 - **All messages are in English**; no message is part of the contract —
   catch by type, not by text.
 - **Argument validation throws `InvalidArgumentException`** (null key,
-  duplicate key, unknown type name, non-`KeyValuePair` on `add()`) — the same
-  class on `Dictionary` and `HashTable`, so code against
-  `DictionaryInterface` can rely on one type.
+  duplicate key, unknown type name, non-`KeyValuePair` on `add()`), so code
+  against `DictionaryInterface` can rely on one type.
 - **`getArgumentName()` is on the interface**: argument-validation
   exceptions carry the argument name (without `$`, e.g. `'key'`,
   `'offset'`); state exceptions return `null`.
@@ -520,7 +513,7 @@ composer install
 composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
 composer analyse      # PHPStan level 6, zero ignores
 composer flow:check   # 22 type-flow probes (level 8, dedicated config)
-composer test         # 562 tests / 18,524 assertions
+composer test         # 544 tests / 18,464 assertions
 composer benchmark    # 7-scenario benchmark suite
 ```
 

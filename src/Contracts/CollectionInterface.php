@@ -99,7 +99,7 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      *    Stack, Queue, HashSet, ObjectStorageSet): `TValue` ogelerden olusan
      *    dizi. Kume tiplerinde (HashSet, ObjectStorageSet) anahtarlar her
      *    zaman dusurulur (hash kodlari anlamsiz olurdu).
-     *  - Sozluk tipleri (Dictionary, HashTable): PHP array anahtari yalnizca
+     *  - Sozluk tipleri (Dictionary): PHP array anahtari yalnizca
      *    int|string tasir; sozluk ise object/float/resource anahtar da
      *    tutabildigi icin anahtarlar KORUNAMAZ. Her girdi
      *    `KeyValuePair<TKey, TValue>` olarak sirali (0,1,2,...) int anahtarli

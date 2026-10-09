@@ -212,6 +212,15 @@ class DictionaryTest extends TestCase
         $d->addKeyValue(null, 1);
     }
 
+    public function testNegativeCapacityThrows(): void
+    {
+        // F.11-pre: capacity artik "bilgi amacili" (buyuma C tarafinda);
+        // negatif deger yine de gecersiz giris olarak ATAR.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Capacity must not be negative.');
+        new Dictionary(null, -1);
+    }
+
     public function testManyInsertionsAndLookups(): void
     {
         $d = new Dictionary();

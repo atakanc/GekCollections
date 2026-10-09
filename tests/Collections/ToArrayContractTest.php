@@ -8,7 +8,6 @@ use Gek\Collections\ArrayList;
 use Gek\Collections\Dictionary;
 use Gek\Collections\FixedArrayList;
 use Gek\Collections\HashSet;
-use Gek\Collections\HashTable;
 use Gek\Collections\LinkedList;
 use Gek\Collections\ObjectStorageSet;
 use Gek\Collections\Queue;
@@ -21,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  *
  * Dört semasi test edilir:
  *  1) Liste/kume tipleri: degerlerden olusan liste, anahtarlar dusurulur.
- *  2) Sozluk tipleri (Dictionary, HashTable): list<KeyValuePair> — anahtarlar
+ *  2) Sozluk tipleri (Dictionary): list<KeyValuePair> — anahtarlar
  *     PHP array anahtari OLARAK degil, KVP icinde tasinir (object key testi).
  *  3) ArrayList::toArray(true) — LSP uyumlu opsiyonel preserveKeys override'i.
  *  4) Queue: sozlesme-disi pratik toArray (FIFO sira).
@@ -152,28 +151,6 @@ final class ToArrayContractTest extends TestCase
     public function testDictionaryToArrayEmpty(): void
     {
         $this->assertSame([], (new Dictionary())->toArray());
-    }
-
-    public function testHashTableToArrayReturnsKeyValuePairs(): void
-    {
-        $table = new HashTable(['x' => 10, 'y' => 20]);
-
-        $pairs = $table->toArray();
-        $this->assertCount(2, $pairs);
-        foreach ($pairs as $pair) {
-            $this->assertInstanceOf(KeyValuePair::class, $pair);
-        }
-
-        $byKey = [];
-        foreach ($pairs as $pair) {
-            $byKey[$pair->getKey()] = $pair->getValue();
-        }
-        $this->assertSame(['x' => 10, 'y' => 20], $byKey);
-    }
-
-    public function testHashTableToArrayEmpty(): void
-    {
-        $this->assertSame([], (new HashTable())->toArray());
     }
 
     // ---- 4) Queue: sozlesme disi pratik konfor ---------------------------

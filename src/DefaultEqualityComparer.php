@@ -80,7 +80,7 @@ class DefaultEqualityComparer extends EqualityComparer
         // (Dictionary ekleme O(n^2) degradasyonu; 10k anahtar ~34 sn).
         // ctor'daki $this->hashMask kullanilir: 64-bit PHP'de 63-bit
         // (0x7FFFFFFFFFFFFFFF), 32-bit PHP'de eski davranisla birebir ayni
-        // (0x7FFFFFFF). Dictionary/HashTable zaten 63-bit maskeledigi icin
+        // (0x7FFFFFFF). Dictionary zaten 63-bit maskeledigi icin
         // (custom comparer'larda) davranis tutarli; equalsObjects === oldugu
         // icin dogruluk etkilenmez.
         return HashCodeHelper::getIntHashCode($obj,true) & $this->hashMask;
