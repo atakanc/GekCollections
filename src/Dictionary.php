@@ -33,9 +33,10 @@ use Traversable;
  *     duplicate ATAR (D2, argumentName 'key').
  *   - tryAddKeyValue: null key -> false; mevcut key -> false (try/catch YOK).
  *   - offsetSet: OVERWRITE (.NET Dictionary indexer sadagati).
- *   - offsetGet: varlik YOKSA `GekCollectionsException` ('Key not found.');
- *     null offset -> atar (D3). Null VALUE serbest (serbest degil;
- *     varlik ayrimi containsKey/offsetExists/tryGetValue ile).
+ *   - offsetGet: YOKSA `null` (PHP native array ruhu; F.11-pre kullanici
+ *     karari — .NET KeyNotFoundException sapmasi bilincli). Null offset
+ *     -> `null` (asla atmaz). Null VALUE serbest; varlik ayrimi
+ *     containsKey/offsetExists/tryGetValue ile.
  *   - removeByKey: null key ATAR (D3).
  *
  * Generic akis: `new Dictionary(['a' => 1])` PHPStan tarafindan
@@ -287,16 +288,24 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     }
 
     /**
+     * "YOKSA NULL" sozlesmesi (PHP native array ruhu — F.11-pre, 2026-10-07
+     * kullanici karari): `$dict['yok']` istisna ATMAZ, `null` doner (native
+     * array'in `$arr['yok']` davranisi; tek fark: sessiz, uyarissiz).
+     * Varlik ayrimi icin `isset` / `containsKey` / `tryGetValue` mevcut.
+     * (.NET `Dictionary` indexer'inda KeyNotFoundException atar; bilincli
+     * sapma — PHP tarafinda indexer = null idiomi.)
+     *
+     * Null offset: null anahtar tablodaki asla bulunamaz (ekleme D3 ile
+     * yasak) → `null` doner; ATMAZ (offsetGet asla istisna atmaz).
+     *
      * @param mixed $offset
-     * @return TValue
-     * @throws \Gek\Collections\Exceptions\GekCollectionsException anahtar yoksa
-     * @throws InvalidArgumentException null offset'te (D3)
+     * @return TValue|null yoksa (veya null value ise) null
      */
     #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
         if ($offset === null) {
-            throw new InvalidArgumentException('Offset must not be null.', argumentName: 'offset');
+            return null;
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($offset);
@@ -308,7 +317,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
                 }
             }
         }
-        throw new \Gek\Collections\Exceptions\GekCollectionsException('Key not found.');
+        return null;
     }
 
     /**

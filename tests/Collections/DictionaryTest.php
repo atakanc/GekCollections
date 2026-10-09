@@ -163,11 +163,37 @@ class DictionaryTest extends TestCase
         $this->assertSame(1, $d->count());
     }
 
-    public function testOffsetGetMissingThrows(): void
+    /**
+     * F.11-pre (2026-10-07) sozlesme: offsetGet YOKSA null doner (PHP native
+     * array ruhu; .NET KeyNotFoundException'dan bilincli sapma — PHP
+     * tarafinda indexer = null idiomi). Varlik ayrimi icin
+     * isset/containsKey/tryGetValue.
+     */
+    public function testOffsetGetMissingReturnsNull(): void
     {
         $d = new Dictionary(['a' => 1]);
-        $this->expectException(\Gek\Collections\Exceptions\GekCollectionsException::class);
-        $d['missing'];
+        $this->assertNull($d['missing']);
+        $this->assertFalse(isset($d['missing']));
+        $this->assertNull($d[null]); // null offset de null (asla atmaz)
+    }
+
+    public function testOffsetGetNullValueVsMissing(): void
+    {
+        // null VALUE serbest; 'yok' ile 'null-deger' offsetGet ile ayrilMAZ
+        // (native array aynisi) — ayrim containsKey/tryGetValue'de.
+        $d = new Dictionary();
+        $d['var'] = null;
+        $this->assertNull($d['var']);
+        $this->assertTrue($d->containsKey('var'));
+        $this->assertFalse($d->containsKey('yok'));
+        $this->assertTrue($d->offsetExists('var'));
+        $this->assertFalse($d->offsetExists('yok'));
+
+        $v = 'x';
+        $this->assertTrue($d->tryGetValue('var', $v));
+        $this->assertNull($v);
+        $this->assertFalse($d->tryGetValue('yok', $v));
+        $this->assertNull($v);
     }
 
     public function testGetKeysAndValues(): void

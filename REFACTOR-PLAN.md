@@ -9,7 +9,7 @@
 > zincirler; flat `[key,value]` öğeleri; rehash/tombstone YOK). Insert
 > ~2.5-3× hızlandı, bellek 535→495.7 byte/öge; native'e uzaklık yapısal
 > (6-25×) — userland tavanı. Üçlü kapı: analyse 0 + flow 22/22 +
-> **544/18.464**. Kalan YAYIN: `v1.0.0` annotate tag (YENİ HEAD'e) +
+> **545/18.475**. Kalan YAYIN: `v1.0.0` annotate tag (YENİ HEAD'e) +
 > GitHub push + Packagist (kullanıcı tarafı, manuel).
 >
 > Önceki: **F.9 ADIMLAR 1-5 KAPANDI (2026-10-04, commit `f64b054`):**
@@ -409,6 +409,42 @@ parse etti (analyse 0 ile kanıtlı).
 - **Kalan:** Linux (Docker) benchmark değerleri TBD — `composer benchmark`
   Docker'da koşulunca README tablosuna işlenir (karar değişmez: native ≫
   Dictionary; oranlar Windows ile aynı sınıfta beklenir).
+
+### F.11-pre.2 — identity hash hızlı yolları + offsetGet "yoksa null" — KAPANDI (2026-10-07)
+
+İki kullanıcı kararı, tek commit:
+
+- **Karar 1 — `DefaultEqualityComparer` identity hızlı yolları:**
+  `getHashCodeObject`'in başına `is_int → return $obj` ve
+  `is_object → return spl_object_id($obj)` eklendi (eski yol: `gettype()` +
+  tip-hash tablo bakımı + XOR + maske — sıcak yolda ~%30-50 maliyet;
+  benchmark kanıtı F.11-pre bölümündeki Dictionary vs TestHashTable
+  karşılaştırması). Hash uzayı DEĞİŞTİ (bilincli, pre-1.0): int ve object
+  anahtarlarda bucket indeksi artık saf identity. Doğruluk etkilenmez
+  (equalsObjects `===`; çakışma zincirde çözülmeye devam ediyor).
+  Yan etki 1: `HashSet`'in "sözleşme değil" iteration key'leri int/object
+  öğelerde değişti (README'de belgeli). Yan etki 2 (bulundu + düzeltildi):
+  `StringEqualityComparer::getHashCodeObject`'in non-string kolu inline
+  kopya ifadedi (`getIntHashCode($obj,true) & mask`) — identity yolları
+  eklendiğinde bu kolu 42 → `typeHash^42` üretip Default ile tutarsızlaştırdı
+  (`ComparerTest::testStringEqNonStringDelegates` yakaladı);
+  `EqualityComparer::Default()->getHashCodeObject($obj)` delegasyonuna
+  çevrildi (tek kaynak — tekrar asla kaymaz).
+  Benchmark etkisi (Windows, n=100k, medyan): int insert 41.7→**30.4**,
+  int lookup 77.1→**51.0**, int remove 43.9→**30.7**, object insert 60.7→
+  **37.4**, object lookup 108.9→**65.1**, küçük-N churn 44.3→**31.1** ms.
+  (str8 değerleri ölçüm gürültüsü içinde: 71.5→79.7 / 124.4→130.4 —
+  identity yolu string'i etkileyemez; 7 tur medyanı arası varyans.)
+- **Karar 2 — `Dictionary::offsetGet` "YOKSA NULL":** .NET
+  `KeyNotFoundException` atma davranışı KALDIRILDI; `$d['yok']` artık `null`
+  döner (PHP native array ruhu; native'ten tek fark = uyarı yok). Null
+  offset de `null` (asla atmaz). Varlık ayrımı: `isset` / `containsKey` /
+  `tryGetValue` (null value ile "yok" ayrımı yalnız bunlarda). Test:
+  `testOffsetGetMissingThrows` → `testOffsetGetMissingReturnsNull` +
+  `testOffsetGetNullValueVsMissing` (null-value vs missing ayrımı).
+- **Kanıt (üçlü kapı):** phpunit **545 test / 18.475 assertion**, 0 deprecation;
+  analyse 0; flow 22/22. README güncellendi (hash tablosu + exception
+  örneği).
 
 ### F.10 — `asParallel`/async — 1.1.0 TASARIM TASLAĞI (kod YOK)
 

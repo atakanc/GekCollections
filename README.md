@@ -240,11 +240,11 @@ order within one platform, never across platforms.
 
 | Workload (ms) | Windows — Dictionary | Windows — native array | Linux — Dictionary | Linux — native array |
 |---|---|---|---|---|
-| int insert | 41.7 | **6.5** | TBD | TBD |
-| int lookup | 77.1 | **4.7** | TBD | TBD |
-| int remove | 43.9 | **5.1** | TBD | TBD |
-| str8 insert | 71.5 | **7.1** | TBD | TBD |
-| str8 lookup | 124.4 | **5.0** | TBD | TBD |
+| int insert | 30.4 | **6.4** | TBD | TBD |
+| int lookup | 51.0 | **4.7** | TBD | TBD |
+| int remove | 30.7 | **4.9** | TBD | TBD |
+| str8 insert | 79.7 | **6.7** | TBD | TBD |
+| str8 lookup | 130.4 | **5.0** | TBD | TBD |
 
 **Full suite** (queue/stack/dict/set/list/contains/hash) lives in
 `tools/benchmark.php`:
@@ -283,11 +283,12 @@ Hash collections (`Dictionary`, `HashSet`) compare keys by
 
 | Key type | Hash | Note |
 |---|---|---|
-| `int` | identity (XOR type hash) | |
+| `int` | identity (the value itself) | fast path — no per-call `gettype`/table work (F.11-pre) |
 | `float` | IEEE-754 bit pattern | |
 | `string` | `crc32($s) \| (crc32(strrev($s)) << 32)` — two 32-bit CRCs combined into 64 bits | 8.4× faster and ~9× better avalanche (1 kr flip: 3.4 → 30.8 bits) than the original unpack+XOR scheme (1.0) |
-| `bool` / `null` | 1/0, 0 | |
-| `object` | `spl_object_id` (identity) | two different objects never collide |
+| `bool` | 1/0 | |
+| `null` | 0 | (null keys are rejected on insert — D3) |
+| `object` | `spl_object_id` (identity) | two different objects never collide; fast path (F.11-pre) |
 | `array` | hash of a serialized form (md5-based) | |
 
 Rules of thumb:
@@ -441,7 +442,7 @@ use Gek\Collections\Exceptions\GekCollectionsExceptionInterface;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 
 try {
-    $value = $dictionary['maybe-missing'];   // GekCollectionsException
+    $value = $dictionary['maybe-missing'];   // null (PHP array ruhu — no exception)
     $dictionary->addKeyValue(null, 1);       // InvalidArgumentException
 } catch (InvalidArgumentException $e) {
     // argument validation only ($e->getArgumentName() => 'key')
@@ -513,7 +514,7 @@ composer install
 composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
 composer analyse      # PHPStan level 6, zero ignores
 composer flow:check   # 22 type-flow probes (level 8, dedicated config)
-composer test         # 544 tests / 18,464 assertions
+composer test         # 545 tests / 18,475 assertions
 composer benchmark    # 7-scenario benchmark suite
 ```
 

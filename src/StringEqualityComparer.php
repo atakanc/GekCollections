@@ -145,8 +145,12 @@ class StringEqualityComparer extends EqualityComparer
     {
         if (!is_string($obj)) {
             // Non-strings: delegate to the standard hash (consistent with
-            // DefaultEqualityComparer for non-string values).
-            return HashCodeHelper::getIntHashCode($obj, true) & 0x7FFFFFFFFFFFFFFF;
+            // DefaultEqualityComparer for non-string values — F.11-pre
+            // identity hizli yollari dahil: int = deger, object =
+            // spl_object_id). Inline kopya DEGIL: F.11-pre oncesi inline
+            // ifadede int tip-hash XOR'u kaldi (42 -> typeHash^42) ve
+            // Default'in identity yoluyla tutarsizlasti.
+            return EqualityComparer::Default()->getHashCodeObject($obj);
         }
 
         return match ($this->mode) {

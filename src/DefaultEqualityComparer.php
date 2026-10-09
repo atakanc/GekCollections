@@ -83,6 +83,24 @@ class DefaultEqualityComparer extends EqualityComparer
         // (0x7FFFFFFF). Dictionary zaten 63-bit maskeledigi icin
         // (custom comparer'larda) davranis tutarli; equalsObjects === oldugu
         // icin dogruluk etkilenmez.
+        //
+        // F.11-pre (2026-10-07) — identity hizli yollari:
+        //   int    -> kendisi (eski: typeHash XOR value + gettype + tablo)
+        //   object -> spl_object_id (eski: class-tip XOR + get_class)
+        // Gerekce: sıcak yolda (insert/containsKey/offsetGet) hash uretimi
+        // ~%30-50 maliyetti (deneysel: Playground'in hafif comparer'li
+        // kopyasi int lookup 36.5 ms vs Dictionary 77.1 ms; object 43.4 vs
+        // 108.9 ms — benchmark kaniti: REFACTOR-PLAN F.11-pre).
+        // Dogruluk: equalsObjects === oldugu icin hash = bucket INDEKSIDIR;
+        // cakisma zincirde === ile cozulur. Hash UZAYI DEGIYOR (bilincli,
+        // pre-1.0): README'de "sozlesme degil" olarak belgelenen HashSet
+        // iteration key'leri int/object ogelerde degisir — BC borcu yok.
+        if (is_int($obj)) {
+            return $obj;
+        }
+        if (is_object($obj)) {
+            return spl_object_id($obj);
+        }
         return HashCodeHelper::getIntHashCode($obj,true) & $this->hashMask;
     }
 
