@@ -101,6 +101,17 @@ class DefaultEqualityComparer extends EqualityComparer
         if (is_object($obj)) {
             return spl_object_id($obj);
         }
+        // F.11-pre.4 (2026-10-07): string SICAK YOLU direkt crc-cifti.
+        // Eski: getIntHashCode(obj, true) → strGetIntHashCode + gettype()
+        // + typeHash tablo bakimi + XOR + maske = ~346 ns/op. Yeni:
+        // strGetIntHashCode + maske = ~115 ns/op (deneysel, workspace/
+        // pb_hash_micro.php). gettype/typeHash string'ler icin SABIT bir
+        // XOR idi — distinctness'i etkilemez, sadece sabit kaydirir;
+        // dolayısıyla cikarilabilir. Dogruluk: equalsObjects === oldugu
+        // icin hash = bucket INDEKSIDIR (ayni int/object notu).
+        if (is_string($obj)) {
+            return HashCodeHelper::strGetIntHashCode($obj) & $this->hashMask;
+        }
         return HashCodeHelper::getIntHashCode($obj,true) & $this->hashMask;
     }
 

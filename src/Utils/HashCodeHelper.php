@@ -3,7 +3,6 @@
 namespace Gek\Collections\Utils;
 
 use Gek\Collections\Contracts\EquatableInterface;
-use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 
 class HashCodeHelper
@@ -65,11 +64,17 @@ class HashCodeHelper
         }
 
         if (is_float($value)) {
-            $hash = unpack("q*", pack("d", $value));
-            $hash = count($hash) == 1 ? $hash[1] :
-                Enumerable::wrap($hash)->aggregate(function (int &$r, int $i) {
-                    $r ^= $i;
-                });
+            // F.11-pre.4 (2026-10-07): bit-pattern (pack/unpack) YERINE
+            // string temsil — algoritma deseniyle ayni yol (crc-cifti).
+            // PHP 7.1+ float-to-string round-trip GARANTILIDIR (kisayol
+            // temsil): farkli double → farkli string → farkli hash; esit
+            // float → ayni string → ayni hash. Tutarlilik (equals ⇒ hash)
+            // korunur. Yan fayda: pack/unpack + olu aggregate kolu
+            // (64-bit PHP'de count() hep 1 → asla calismazdi) kalkti;
+            // hash uretimi 1 C cagrili (crc32) ~3-4x ucuz (deneysel:
+            // str8 string yolunda Default 346 ns → ~115 ns/op hedef).
+            // -0.0/0.0: her ikisi de "0" → ayni hash (=== ile esit; tutarli).
+            $hash = self::strGetIntHashCode((string) $value);
             if (!$includeTypeHash) {
                 return $hash;
             }
