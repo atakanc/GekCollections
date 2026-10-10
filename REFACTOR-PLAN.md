@@ -22,7 +22,7 @@
 > (BitHelper slot-mark kalıntısı silindi). Üçlü kapı: 553/19757 yeşil.
 > Kalan: **YAYIN** (`v1.0.0` annotate tag yeni HEAD'e — mevcut tag
 > `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla) + GitHub push +
-> Packagist. **LINUX BENCHMARK TAM (2026-10-10):** Docker 8.5.11 (ICU 76.1)
+> Packagist — **kullanıcı erteledi: önce Ordered/Sorted** (bkz. §4 F.12, §15.3). **LINUX BENCHMARK TAM (2026-10-10):** Docker 8.5.11 (ICU 76.1)
 > uc-lu kapi yeşil (analyse 0 + flow 22/22 + 553/19757) + dict/set
 > senaryoları okundu, README tabloları TBD'den çıktı; göreli sıralama iki
 > platformda AYNI (native ≫ Dictionary/HashSet; oranlar Win 4-15×, Linux
@@ -314,6 +314,22 @@ runtime guard (F.5'te README'ye örnek).
 ---
 
 ## 4. KALAN PLAN
+
+### F.12 — Ordered / Sorted koleksiyonlar — AÇIK (sonraki oturum; 2026-10-10 kullanıcı kararı)
+
+**Tema (kullanıcı, 2026-10-10):** sıradaki oturumda Ordered ve Sorted koleksiyonları tartışılacak. Yayın (v1.0.0) bu faza SONRA kalır ("yayın aşamasına daha var").
+
+**Bilinen temeller (önceki fazlardan):**
+- `OrderedEnumerable` (`thenBy/thenByDescending`) zaten var — LINQ sıralama tarafı ayakta.
+- **Red-Black altyapısı Utils'ta HAZIR:** `SortedSetNode` / `TreeRotation` / `NodeColor` (F.5c.1 versiyonlama notunda MINOR adayı olarak yazılmış: `SortedSet`).
+- .NET karşılıkları: `IOrderedEnumerable<T>` (bizde `OrderedEnumerable`), `SortedSet<T>` (Java `TreeSet` benzeri), `SortedDictionary<K,V>`.
+
+**Tartışılacak tasarım düğümleri (sonraki oturumda):**
+1. **Kapsam:** yalnız `SortedSet` mi, `SortedDictionary` de mi?
+2. **Comparer semantiği:** `ComparerInterface` (sıralama) vs `EqualityComparerInterface` (hash) ayrımı; null sıralaması (null önce — `Comparer`'daki mevcut kural) sorted'a taşınır mı?
+3. **Gezinti anahtarı sözleşmesi:** SORT SIRASI sözleşme olur mu? (Hash ailelerindeki "anahtar contract değil" istisnasının tersi — sorted koleksiyonda sıra = özü, contract olmalı.)
+4. **Motor:** Red-Black (hazır altyapı) — ikili katman deseni sorted'a UYGUN DEĞİL (sıra korunmalı, hash tablosu sıra vermez); farklı motor gerekiyor.
+5. **Faz disiplini (F.11 deseni):** karar → kararname (çift platform benchmark) → üçlü kapı → README → commit.
 
 ### F.9 — PHP ^8.5 upgrade — TAMAM (2026-10-04; commit `f64b054` + Linux yarısı)
 
@@ -1683,7 +1699,7 @@ YOK — dil tespiti `suggest` olarak).
 
 ## 7. Tahmini kalan iş
 
-**F.9 TAMAM (2026-10-04):** PHP 8.5.11'e geçiş — detay ve kanıtlar §4 F.9 tablosunda (8 adımın tamamı ✅; Linux benchmark Docker'da alındı). **F.11 AİLESİ (2026-10-07):** HashTable silindi (tombstone-OOM), Dictionary = **ikili katman** motor (kullanıcı algoritması; F.11-pre.3/4) — str8 insert 71.5→43.3 ms, bellek 535.5→279.9 byte/öge; collision katmanı zayıf-hash regresyon testinde kilitli (8 test). Üçlü kapı 8.5.11'de yeşil (553/19757, 0 deprecation). **Kalan YALNIZCA YAYIN:** (1) `v1.0.0` annotate tag → F.9 son HEAD'i'ne (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla), (2) GitHub push + Packagist (kullanıcı tarafı, manuel). **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
+**F.9 TAMAM (2026-10-04):** PHP 8.5.11'e geçiş (8 adımın tamamı ✅; §4 F.9). **F.11 AİLESİ TAMAM (2026-10-10):** HashTable silindi (tombstone-OOM); Dictionary = **ikili katman** motor (kullanıcı algoritması; F.11-pre.3/4); **HashSet de ikili katmana geçti + in-place silme** (F.11-pre.5, `98f6918` — int add 77.0→16.4 ms, bellek 545.3→41.9 byte/öge); **Linux (Docker) üçlü kapı + benchmark TAM** (F.11-pre.6, `b925128`). Üçlü kapı çift platformda yeşil (553/19757, 0 deprecation). **KALAN:** (1) **Ordered/Sorted koleksiyonlar** — kullanıcı kararı (2026-10-10): SONRAKİ OTURUMUN konusu (bkz. §4 F.12; Red-Black altyapısı Utils'ta hazır — F.5c.1 notu). (2) **YAYIN** (kullanıcı: "yayın aşamasına daha var" — Ordered/Sorted'dan SONRA): `v1.0.0` annotate tag yeni HEAD'e (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla) + GitHub push + Packagist (kullanıcı tarafı, manuel). (3) **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
 
 **KALAN (F.11 ailesi, 2026-10-10):** (1) **HashSet motoru KAPANDI**
 (F.11-pre.5, `98f6918`): ikili katman + in-place silme; karar süreci ve
@@ -1691,11 +1707,13 @@ kararnamesi başlık bloğunda. (2) ~~Linux (Docker) benchmark TBD → README
 tablosu~~ → **KAPANDI (F.11-pre.6, 2026-10-10)**: üçlü kapı Linux'ta yeşil
 + README tabloları TBD'den çıktı.
 
-**KALAN (yayın, F.9 SONRA):** `v1.0.0` annotate tag — **F.9'un son
-HEAD'i'ne**; MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını
-söylemedi — otomatik bir proses mi, bilinmiyor; taşımak için kullanıcı
-onayı beklenir: `git tag -f -a v1.0.0 <yeni-head>`). Sonra GitHub push +
-Packagist (kullanıcı tarafı, manuel).
+**KALAN (yayın, ERTELENDİ — kullanıcı 2026-10-10: "yayın aşamasına
+daha var"):** `v1.0.0` annotate tag — **SONRAKİ OTURUMUN bitimindeki
+HEAD'e** (şu an `b925128`, F.11-pre.6; F.12 bitince o günkü HEAD); MEVCUT
+`v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını söylemedi — otomatik bir
+proses mi, bilinmiyor; taşımak için kullanıcı onayı beklenir: `git tag -f
+-a v1.0.0 <yeni-head>`). Sonra GitHub push + Packagist (kullanıcı tarafı,
+manuel).
 
 F.4'ün tamamı kapandı (F.4-1: silecek yok; F.4-2: OrDefault conditional;
 F.4-4: ignore SIFIR; F.4-3: bilinçli kalır). F.5a kapandı (benchmark altyapısı
@@ -1996,3 +2014,52 @@ yarısı bu oturumda tamamlandı — commit bekliyor). Kalan YALNIZCA YAYIN:
   (F.9 adım 5 A/B'si C fonksiyonunun dahi yavaş kaldığını kanıtladı);
   `asParallel`/async (§4 F.10); PHP 9 non-blocking çekirdeğiyle grapheme
   yeniden açılımı.
+
+
+---
+
+## 15. Oturum kapanış notu — 2026-10-10 (F.11-pre.5 + F.11-pre.6)
+
+### 15.1 Bu oturumda ne yapıldı
+1. **V1 vs V2 (`SimpleDictionaryV2`) A/B kararı:** kullanıcının `algoTest.php`'deki yeni algoritması karşılaştırıldı (workspace `f11_v1v2_compare.php`; doğruluk kapısı: 5 anahtar tipi × karışık op, bağımsız sade-liste referansına karşı — iki sınıf BİREBİR çıktı). Sıcak yol/bellek: EŞİT; çakışma insert: V1 ~%18 ÖNDE; V2'nin tek galibiyeti çakışma remove'ı (1.75-1.9×, yerinde mutasyondan). V2'nin `create()`/clone'u `new` ile değiştirilmesi FARK YARATMADI (prototype boş nesne; bedel zincir property hop'larında). **Kullanıcı kararı: V1 + in-place silme.**
+2. **In-place silme (kullanıcı gözlemi, kanıtla doğrulandı):** `Dictionary::removeByKey`/`removeAndOutValue` → `$chain = &$this->_chains[$hash]` (eski değer-kopya + yeniden atama = her silmede COW zincir kopyası). Benchmark: %100 çakışmada remove 12.2 → 7.0 ms (V2'nin yerinde mutasyonuyla birebir eşit).
+3. **F.11-pre.5 — HashSet iki-katman motor** (kullanıcı kararı: "HashSet'e v1 algoritmasını uygulayabilirsin"): eski motor (free list + prime resize + `_buckets`/`_entries`) SİLİNDİ; kararname int add 77.0→16.4 ms (4.7×), str8 add 131.8→36.4 ms (3.6×), bellek 545.3→41.9 byte/öge (13×). **Test yakaladığı bug:** negatif hash → native array'de `|value|` normalizasyonu → `PHP_INT_MAX`'da sıkışma (10k eklemede 1 öge kaybı) → `hashKey()` sign-bit temizliği (eski `getBucketRef` kuralı). Set operasyonları değer-tabanlı yeniden yazıldı (BitHelper slot-mark kalıntısı silindi; `checkUniqueAndUnfoundElements` hash+equals iki kademeli).
+4. **F.11-pre.6 — Linux (Docker) üçlü kapı + benchmark:** Docker `php:8.5.11` (ICU 76.1) — üçlü kapı YEŞİL (analyse 0 + flow 22/22 + 553/19757); dict/set senaryoları okundu; README tabloları TBD'den çıktı; göreli sıralama iki platformda AYNI (native ≫ HashSet ≈ Dictionary; oranlar Win 4-15×, Linux 3.3-8.9× → "honest guide" 3-15×).
+5. **`algoTest.php` → `.gitignore`** (kullanıcı kararı; motor kütüphanede, taslağın git karşılığı yok).
+
+### 15.2 Bu oturumun commit'leri (main)
+- `98f6918` F.11-pre.5: HashSet iki-katman motor + in-place silme (Dictionary+HashSet).
+- `e8d5523` F.11-pre.5 docs: README (HashSet motor + benchmark tablosu) + REFACTOR-PLAN.
+- `505f554` Cleanup: algoTest.php gitignore.
+- `b925128` F.11-pre.6: Linux (Docker) benchmark + üçlü kapı.
+
+### 15.3 Sonraki oturum (kullanıcı kararı, 2026-10-10)
+- **Ordered/Sorted koleksiyonlar** — tartışma + tasarım (bkz. §4 F.12: kapsam,
+  Comparer semantiği, sıra sözleşmesi, Red-Black motor; Utils'ta hazır
+  altyapı: `SortedSetNode`/`TreeRotation`/`NodeColor`).
+- **YAYIN ERTELENDİ:** `v1.0.0` tag + GitHub push + Packagist — kullanıcı:
+  "yayın aşamasına daha var" → F.12 bitiminden SONRA.
+- Oturum başı üçlü kapı: **553/19757** (Windows WAMP 8.5.11; Linux Docker'da
+  aynı — F.11-pre.6).
+
+### 15.4 Yeni dersler (hata defterine özet; detay faz bölümlerinde)
+- **Negatif hash → native array anahtarı:** PHP native array negatif int
+  anahtarını `|value|`'ye normalize eder → native array'i ASIL TABLO yapan
+  motorlarda hash→anahtar haritası TEK YÖNLÜ olmak zorunda (`HashSet::hashKey()`,
+  sign-bit temizliği). Yakalayan test: `StressAndEdgeCaseTest::testLargeNumbers`
+  (10k `PHP_INT_MAX` → count 9999).
+- **Docker kanalı:** ro mount'a `composer install` yazılamaz → `cp -r /src /app`
+  + image içinde taze kurulum (`.dockerignore` host vendor'ı dışarı atar).
+  PowerShell `bash -lc "..."` quoting'İ güvenilmez (backtick/parens/`$` yutma) →
+  her zaman **betik dosyası + LF** (CRLF bash'i patlatır).
+- **PowerShell + CRLF markdown:** REFACTOR-PLAN.md CRLF (CR adedi == LF adedi);
+  çok satırlı search blokları CRLF'ye çevrilmeden bulunmuyor (önce probe).
+  PowerShell konsol çıktısı doğru bayt'ları mojibake GÖSTEREBİLİR — doğrulama
+  PHP okumasıyla yapılır, konsolla değil (hata defteri 5'in yeni kolu).
+- **Bellek ölçümü AYRI SÜREÇ:** aynı süreçte art-ber-art iki sınıf ölçülürse
+  GC/gauge artefaktı (V2 0 byte göründü; taze süreçte gerçek değer geldi).
+  Bellek karşılaştırması her zaman ayrı süreçle.
+- **Gereksiz dosya kuralı:** bu oturumun workspace geçicileri (`f11_*`,
+  `hs_old/`, `algoTest.before-v2-new.php`, `f11_linux_gate*`, `f11_*_out*.txt`)
+  görevi bitirdi; silinmeleri sonraki oturumun ilk adımı (proje dizinine
+  script BIRAKILMADI).
