@@ -56,7 +56,7 @@ Do not persist or branch on those key values.
 | `LinkedList` | `LinkedList<T>` | Custom nodes | Fast head/tail insert/remove |
 | `Stack` | `Stack<T>` | PHP array | LIFO |
 | `Queue` | `Queue<T>` | `SplQueue` | FIFO (see [Queue design](#queue-design)) |
-| `HashSet` | `HashSet<T>` | Chaining hash table | Unique elements + set algebra |
+| `HashSet` | `HashSet<T>` | Native array + chaining | Unique elements + set algebra |
 | `ObjectStorageSet` | `ObjectSet<T>` | `SplObjectStorage` | Identity-based object set |
 | `Dictionary` | `Dictionary<TKey,TValue>` | Native array + chaining | Rich API, `object/float` keys |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
@@ -247,6 +247,19 @@ compare relative order within one platform, never across platforms.
 | str8 insert | 43.3 | **7.1** | TBD | TBD |
 | str8 lookup | 72.9 | **5.0** | TBD | TBD |
 | str8 remove | 44.2 | **5.5** | TBD | TBD |
+
+HashSet numbers are the F.11-pre.5 two-layer engine (same design as
+Dictionary, element = value; in-place chain mutation on remove).
+Measured with the same suite:
+
+| Workload (ms) | Windows — HashSet | Windows — native array | Linux — HashSet | Linux — native array |
+|---|---|---|---|---|
+| int add | 21.0 | **5.0** | TBD | TBD |
+| int contains | 22.3 | **5.4** | TBD | TBD |
+| int remove | 21.3 | **5.0** | TBD | TBD |
+| str8 add | 35.6 | **6.4** | TBD | TBD |
+| str8 contains | 36.6 | **5.5** | TBD | TBD |
+| str8 remove | 36.0 | **5.7** | TBD | TBD |
 
 **Full suite** (queue/stack/dict/set/list/contains/hash) lives in
 `tools/benchmark.php`:

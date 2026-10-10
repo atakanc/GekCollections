@@ -3,7 +3,28 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.11-pre.4 KAPANDI (2026-10-07):** `Dictionary`
+> Son güncelleme: **F.11-pre.5 KAPANDI (2026-10-10, commit `98f6918`):**
+> **HashSet yeni ikili-katman motora geçti** (Dictionary deseni; kullanıcı
+> kararı: "HashSet'e v1 algoritmasını uygulayabilirsin") + **in-place
+> silme** Dictionary+HashSet (kullanıcı gözlemi: V1'in remove'sundaki
+> `$tempArr` kopyası gereksiz; referans mutasyonu V2 kadar hızlı).
+> Karar süreci: `algoTest.php`'deki `SimpleDictionary` (V1) vs
+> `SimpleDictionaryV2` A/B'si — sıcak yol/bellek EŞİT, çakışma insert'te
+> V1 %18 ÖNDE, V2'nin tek galibiyeti çakışma remove'ı (1.75-1.9×);
+> V2'nin `create()`/clone yerine `new`'a çevrilmesi FARK YARATMADI
+> (prototype boş nesne; bedel property hop'larında). Sonra V1'in remove'su
+> in-place'a çekildi → **remove avantajı da kapandı** (7.0 ms, V2 ile
+> birebir). **Karar: V1.** HashSet kararnamesi (n=100k med ms):
+> int add 77.0→**16.4** (4.7×), str8 add 131.8→**36.4** (3.6×); bellek
+> int 545.3→**41.9** byte/öge (13×). Test yakaladı: negatif hash →
+> `PHP_INT_MAX`'da sıkışma (10k eklemede 1 öge kaybı) → `hashKey()`
+> normalizasyonu. Set operasyonları değer-tabanlı yeniden yazıldı
+> (BitHelper slot-mark kalıntısı silindi). Üçlü kapı: 553/19757 yeşil.
+> Kalan: **YAYIN** (`v1.0.0` annotate tag yeni HEAD'e — mevcut tag
+> `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla) + GitHub push +
+> Packagist + Linux (Docker) benchmark TBD.
+>
+> Önceki: **F.11-pre.4 KAPANDI (2026-10-07):** `Dictionary`
 > motoru KULLANICI ALGORİTMASI (algoTest.php `SimpleDictionary`) ile
 > yeniden yazıldı — **"ikili katman"**: `_data[$hash]=[K,V]` TEKIL slot
 > (çakışmasız hızlı yol, SIFIR ek katman) + `ChainSentinel` +
@@ -534,14 +555,108 @@ Commit `a3061e2`.
   satırı + honest guide oranı + test sayıları).
 
 **Kalan (F.11 ailesi):**
-- **HashSet motoru** (kullanıcı kararı bekleniyor, 2026-10-07): HashSet
-  hâlâ eski altyapıda (free list + prime resize). Karar düğümü:
-  (a) .NET sadakati — kendi motoru kalsın (~2.5× yavaş kalır),
-  (b) HashSet yeni ikili-katman deseniyle yeniden yazılsın (öğesi
-  `value`; set operasyonları ayrı kalır). Kullanıcı: "karşılaştırma
-  sonrası hangisi iyiyse hem HashSet'e hem Dictionary'e uygularız" —
-  Dictionary tarafı artık net (ikili katman).
+- ~~**HashSet motoru** (kullanıcı kararı bekleniyor, 2026-10-07)~~ →
+  **KAPANDI (F.11-pre.5, 2026-10-10):** karar = (b) ikili katman;
+  detay aşağıda.
 - Linux (Docker) benchmark TBD — README tablosu.
+
+### F.11-pre.5 — HashSet iki-katman motor + in-place silme — KAPANDI (2026-10-10, commit `98f6918`)
+
+**Karar süreci (kullanıcı + ajan):**
+1. `algoTest.php`'de kullanıcı `SimpleDictionaryV2` yazdı (tek tablo;
+   çakışma slotu `ConflitData` nesnesi; static prototype + `clone` ile
+   `create()`). V1 vs V2 A/B (workspace `f11_v1v2_compare.php`;
+   doğruluk kapısı: 5 anahtar tipi × karışık op, bağımsız sade-liste
+   referansına karşı — iki sınıf BİREBİR çıktı):
+   - Sıcak yol (n=100k): EŞİT (21-40 ms aralığı, gürültü içinde).
+   - Bellek: BİREBİR (int 251.7 / str8 293.6 byte/öge).
+   - Çakışma insert: V1 ~%18 ÖNDE (V2 promosyon bedeli).
+   - Çakışma remove: V2 ~1.75-1.9× ÖNDE (V1 `$tempArr` kopya +
+     `array_values`; V2 yerinde mutasyon).
+2. **Kullanıcı sorusu:** `create()`/clone yerine `new` → FARK YOK
+   (prototype boş nesne; `clone` ≈ `new`). Bedel nesne oluşturmada değil,
+   zincir erişimindeki property hop'larda.
+3. **Kullanıcı kararı:** V1 tarafında + "remove'daki `tempArr`
+   kısmını kullanmayıp ana array üzerinden işlem yaparsak remove da
+   V2'den hızlı olur" + "HashSet'e v1 algoritmasını uygulayabilirsin".
+4. **Uygulama + ölçüm:** V1 taslağına in-place silme (referans mutasyon)
+   → remove **12.2 → 7.0 ms** (V2 7.0 ile birebir; kullanıcı haklıydı).
+   Aynı düzeltme kütüphane `Dictionary`'ye de taşındı
+   (`removeByKey` + `removeAndOutValue`: `$chain = &$this->_chains[$hash]`).
+
+**HashSet portu (kütüphane):**
+- Eski motor SİLİNDİ: `_buckets`/`_entries` (free list + prime resize +
+  bagli kova zincirleri), `resize`/`trimExcess`/`initialize`/
+  `ShrinkThreshold`/`StartOfFreeList`/`_freeList`/`_freeCount`/`_version`.
+- Yeni: `_data[$hash] = TValue | ChainSentinel` + `_chains[$hash] =
+  list<TValue>` + `settleChain` (Dictionary deseni birebir; öğe
+  `value`). `count()` = `$_count` (free-list düzeltmesi kalktı).
+- **BULUNAN BUG (test yakaladı):** `StressAndEdgeCaseTest::testLargeNumbers`
+  — `crc32(strrev($s)) << 32` üstyarı → negatif hash; PHP native array
+  NEGATİF int anahtarını `|value|`'ye normalize eder → `-PHP_INT_MAX`
+  ve `PHP_INT_MAX` aynı slot → **PHP_INT_MAX'ın kendisiyle hash çakışması**
+  (slot'ı kapıyor, değer zincirde aranmaz) → 10k `PHP_INT_MAX` eklemede
+  1 öge KAYBI (count 9999). Düzeltme: `hashKey()` = sign bit temizliği
+  (`< 0 ? $hash & 0x7FFFFFFFFFFFFFFF : $hash`) — eski motorun
+  `getBucketRef` kuralı; sonuç [0, PHP_INT_MAX] (native anahtar olarak
+  güvenli), eşit hash → eşit anahtar (sözleşme korunur), normalizasyon
+  çakışmaları zincirde çözülür. **DERS:** native array'i asıl tablo
+  yapan motorlarda hash→anahtar haritası tek yönlü olmak zorunda.
+- **Set operasyonları değer-tabanlı yeniden yazıldı** (BitHelper
+  slot-mark mekanizması entries-indeksli motorun kalıntısı idi — yeni
+  motorda "slot indeksi" tanımı yok):
+  - `symmetricExceptWithIterable`: `addIfNotPresent` + `both[]` listesi
+    (var olan → sil; eklenen → kal — .NET `SymmetricExceptWith`
+    semantiği `(A∪B)\(A∩B)`).
+  - `intersectWithIterable`: keep-set (aynı comparer) + tek geçiş filtre.
+  - `checkUniqueAndUnfoundElements`: `findItemIndex` artık HASH
+    döndürüyor (eski: entries-indeksi) → aynı hash'i paylaşan FARKLI
+    değerler aynı indeksi paylaşırdı → **iki kademe**: hash +
+    `equalsObjects` (zayıf-hash comparer'da tek bucket'ta 100k değer
+    olurdu).
+  - `intersectWithHashSetWithSameComparer`/`removeWhere`:
+    `array_keys` snapshot iterasyonu (foreach sırasında `_data`
+    mutate edilmez — `settleChain` yerinde unset yapabilir).
+- **Kapasite kavramı kalktı** (resize/trimExcess yok); ctor `$capacity`
+  bilgi amaçlı (negatif atar — sözleşme aynen). `ensureCapacity(int): int`
+  bilgi amaçlı dolu sayı döndürür (BC: imza aynen).
+- `constructFrom` = 3 dizi ataması (COW). `tryGetValue` doğrudan tablo
+  okuması. `createIterator` = generator (hash → öğe; anahtar contract
+  DEĞİL — README notu aynen geçerli). `addIfNotPresent(mixed, &int): bool`
+  imzası KALDI (internal; `&location` = hash, contract değil).
+- `HashSetIterator` DOKUNULMADI (createIterator'ı sarar; `tempIterator`
+  `?Iterator` — `\Generator`'a uyumlu).
+
+**Kararname (Windows, PHP 8.5.11, opcache_cli off, n=100k, med ms;
+workspace `f11_set_old_new_bench.php` + `tools/benchmark.php --scenario=set`):**
+
+| İş | eski HashSet | **yeni HashSet** | native array |
+|---|---|---|---|
+| int add | 77.0 | **16.4** (bench suite: 21.0) | 5.0 |
+| int contains | 35.3 | **17.6** (22.3) | 5.4 |
+| int remove | 39.8 | **16.0** (21.3) | 5.0 |
+| str8 add | 131.8 | **36.4** (35.6) | 6.4 |
+| str8 contains | 77.5 | **35.1** (36.6) | 5.5 |
+| str8 remove | 81.2 | **33.3** (36.0) | 5.7 |
+| bellek int (byte/öge) | 545.3 | **41.9** | — |
+| bellek str8 (byte/öge) | 545.3 | **62.9** | — |
+| churn (n=50, 100k op) | 41.1 | **17.7** | — |
+
+(Hızlanma: int 2.0-4.7×, str8 2.2-3.6×, bellek 8.7-13×. `tools/benchmark.php`
+değerleri kendi workload'unda (sequential, anti-DCE) — metodoloji 5.34.)
+
+**Kanıt (üçlü kapı):** analyse 0 + flow 22/22 + **553/19757**, 0 hata.
+
+**README:** "The collections" tablosu `HashSet` Base → "Native array +
+chaining"; "Measured reference"'e HashSet tablosu eklendi (Windows;
+Linux TBD — F.11-pre ile aynı TBD).
+
+**Geçici dosyalar (workspace, görev bitti — silinebilir):**
+`f11_v1v2_compare.php`, `f11_mem_probe.php`, `f11_set_old_new_bench.php`,
+`f11_set_mem_probe.php`, `f11_fix_hsold*.php`, `hs_old/`,
+`algoTest.before-v2-new.php`, `f11_commit_msg.txt`, `hs_test.txt`.
+Proje kökü `algoTest.php` (kullanıcı müsvetteleri) — akıbeti yayında
+karar verilecek (gitignore'a eklenebilir, `playground.php` deseni).
 
 ### F.10 — `asParallel`/async — 1.1.0 TASARIM TASLAĞI (kod YOK)
 
@@ -1537,11 +1652,10 @@ YOK — dil tespiti `suggest` olarak).
 
 **F.9 TAMAM (2026-10-04):** PHP 8.5.11'e geçiş — detay ve kanıtlar §4 F.9 tablosunda (8 adımın tamamı ✅; Linux benchmark Docker'da alındı). **F.11 AİLESİ (2026-10-07):** HashTable silindi (tombstone-OOM), Dictionary = **ikili katman** motor (kullanıcı algoritması; F.11-pre.3/4) — str8 insert 71.5→43.3 ms, bellek 535.5→279.9 byte/öge; collision katmanı zayıf-hash regresyon testinde kilitli (8 test). Üçlü kapı 8.5.11'de yeşil (553/19757, 0 deprecation). **Kalan YALNIZCA YAYIN:** (1) `v1.0.0` annotate tag → F.9 son HEAD'i'ne (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla), (2) GitHub push + Packagist (kullanıcı tarafı, manuel). **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
 
-**KALAN (F.11 ailesi, 2026-10-07):** (1) **HashSet motoru kararı**
-(kullanıcı, bekleniyor): HashSet hâlâ eski altyapıda (free list + prime
-resize); karar düğümü §4 F.11-pre.4 "Kalan" maddesinde — kullanıcı
-algoritmasının (ikili katman) HashSet'e de uyarlanması en güçlü aday.
-(2) Linux (Docker) benchmark TBD → README tablosu.
+**KALAN (F.11 ailesi, 2026-10-10):** (1) **HashSet motoru KAPANDI**
+(F.11-pre.5, `98f6918`): ikili katman + in-place silme; karar süreci ve
+kararnamesi başlık bloğunda. (2) Linux (Docker) benchmark TBD → README
+tablosu.
 
 **KALAN (yayın, F.9 SONRA):** `v1.0.0` annotate tag — **F.9'un son
 HEAD'i'ne**; MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını
