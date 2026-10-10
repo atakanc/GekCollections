@@ -5,6 +5,7 @@
 /.phpunit.cache/
 composer.lock
 /playground.php
+/algoTest.php
 *.log
 .DS_Store
 Thumbs.db
