@@ -22,7 +22,11 @@
 > (BitHelper slot-mark kalıntısı silindi). Üçlü kapı: 553/19757 yeşil.
 > Kalan: **YAYIN** (`v1.0.0` annotate tag yeni HEAD'e — mevcut tag
 > `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla) + GitHub push +
-> Packagist + Linux (Docker) benchmark TBD.
+> Packagist. **LINUX BENCHMARK TAM (2026-10-10):** Docker 8.5.11 (ICU 76.1)
+> uc-lu kapi yeşil (analyse 0 + flow 22/22 + 553/19757) + dict/set
+> senaryoları okundu, README tabloları TBD'den çıktı; göreli sıralama iki
+> platformda AYNI (native ≫ Dictionary/HashSet; oranlar Win 4-15×, Linux
+> 3.3-8.9×).
 >
 > Önceki: **F.11-pre.4 KAPANDI (2026-10-07):** `Dictionary`
 > motoru KULLANICI ALGORİTMASI (algoTest.php `SimpleDictionary`) ile
@@ -442,9 +446,8 @@ parse etti (analyse 0 ile kanıtlı).
   544 test / 18.464 assertion, 0 hata, 0 deprecation**.
 - **Dokümantasyon:** README güncellendi (HashTable satırları silindi,
   benchmark tablosu yeni motorla, "honest guide" güncellendi).
-- **Kalan:** Linux (Docker) benchmark değerleri TBD — `composer benchmark`
-  Docker'da koşulunca README tablosuna işlenir (karar değişmez: native ≫
-  Dictionary; oranlar Windows ile aynı sınıfta beklenir).
+- **Kalan:** ~~Linux (Docker) benchmark değerleri TBD~~ → **TAM (2026-10-10,
+  F.11-pre.6):** README tablosuna işlendi (aşağıda).
 
 ### F.11-pre.2 — identity hash hızlı yolları + offsetGet "yoksa null" — KAPANDI (2026-10-07)
 
@@ -558,7 +561,37 @@ Commit `a3061e2`.
 - ~~**HashSet motoru** (kullanıcı kararı bekleniyor, 2026-10-07)~~ →
   **KAPANDI (F.11-pre.5, 2026-10-10):** karar = (b) ikili katman;
   detay aşağıda.
-- Linux (Docker) benchmark TBD — README tablosu.
+- ~~Linux (Docker) benchmark TBD — README tablosu~~ → **KAPANDI (F.11-pre.6,
+  2026-10-10)**: üçlü kapı Linux'ta yeşil + README tabloları TBD'den çıktı.
+
+### F.11-pre.6 — Linux (Docker) benchmark + üçlü kapı (F.11-pre.5 motoru) — KAPANDI (2026-10-10)
+
+**Kanal (workspace `f11_linux_gate.sh`):** ro mount'lu `/src` + workspace
+mount'lu betik. Composer image'da YOK → betik içinde `getcomposer.org`
+installer ile kuruldu + `/app`'e kopyalanıp `composer install` (ro mount'a
+yazılamaz — `cp -r /src /app`; `.dockerignore` vendor'ı dışarı attığı için
+host vendor ASLA kullanılmaz, taze kurulur). Ders: PowerShell `bash -lc
+"..."` quoting'i güvenilmez (backtick/parens yutma) → her zaman **betik
+dosyası + LF** (CRLF bash'i patlatır — `f11_lf_fix.php` ile LF'ye çevir;
+hata defteri 5'in PowerShell kolu).
+
+**Sonuç (Linux, Docker `php:8.5-cli`, ICU 76.1, opcache_cli off, n=100k,
+medyan):**
+- Üçlü kapı YEŞİL: analyse 0 + flow 22/22 + **553/19757** (F.11-pre.5
+  motoru Linux'ta da düz).
+- Dict (med ms): int insert/lookup/remove = 11.6/13.3/11.4 (native
+  2.9/2.6/2.6 → oran 4.4-5.1×); str8 = 22.7/25.0/26.5 (native
+  5.1/2.9/3.1 → oran 4.4-8.9×).
+- Set (F.11-pre.5 motoru, med ms): int add/contains/remove = 9.4/10.8/9.7
+  (native 2.9/2.6/2.5 → oran 3.3-4.3×); str8 = 24.2/25.2/22.9 (native
+  5.6/3.3/3.4 → oran 4.3-7.6×).
+- **Göreli sıralama iki platformda AYNI** (native ≫ HashSet ≈ Dictionary;
+  mutlak oranlar Linux'ta biraz daralıyor — platform farkı, karar
+  değişmiyor: int/string anahtar + performans = native array).
+- README: "Measured reference" tabloları TBD'den çıktı (iki tablo);
+  "honest guide" oranı 4.5-14× → **3-15×** (Linux'ta dar alan).
+
+**Kalan:** YALNIZCA YAYIN (v1.0.0 tag + GitHub push + Packagist).
 
 ### F.11-pre.5 — HashSet iki-katman motor + in-place silme — KAPANDI (2026-10-10, commit `98f6918`)
 
@@ -649,7 +682,7 @@ değerleri kendi workload'unda (sequential, anti-DCE) — metodoloji 5.34.)
 
 **README:** "The collections" tablosu `HashSet` Base → "Native array +
 chaining"; "Measured reference"'e HashSet tablosu eklendi (Windows;
-Linux TBD — F.11-pre ile aynı TBD).
+Linux değerleri F.11-pre.6'da dolduruldu).
 
 **Geçici dosyalar (workspace, görev bitti — silinebilir):**
 `f11_v1v2_compare.php`, `f11_mem_probe.php`, `f11_set_old_new_bench.php`,
@@ -1654,8 +1687,9 @@ YOK — dil tespiti `suggest` olarak).
 
 **KALAN (F.11 ailesi, 2026-10-10):** (1) **HashSet motoru KAPANDI**
 (F.11-pre.5, `98f6918`): ikili katman + in-place silme; karar süreci ve
-kararnamesi başlık bloğunda. (2) Linux (Docker) benchmark TBD → README
-tablosu.
+kararnamesi başlık bloğunda. (2) ~~Linux (Docker) benchmark TBD → README
+tablosu~~ → **KAPANDI (F.11-pre.6, 2026-10-10)**: üçlü kapı Linux'ta yeşil
++ README tabloları TBD'den çıktı.
 
 **KALAN (yayın, F.9 SONRA):** `v1.0.0` annotate tag — **F.9'un son
 HEAD'i'ne**; MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını

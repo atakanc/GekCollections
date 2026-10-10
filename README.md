@@ -241,12 +241,12 @@ compare relative order within one platform, never across platforms.
 
 | Workload (ms) | Windows — Dictionary | Windows — native array | Linux — Dictionary | Linux — native array |
 |---|---|---|---|---|
-| int insert | 26.7 | **6.4** | TBD | TBD |
-| int lookup | 44.9 | **4.7** | TBD | TBD |
-| int remove | 27.4 | **5.1** | TBD | TBD |
-| str8 insert | 43.3 | **7.1** | TBD | TBD |
-| str8 lookup | 72.9 | **5.0** | TBD | TBD |
-| str8 remove | 44.2 | **5.5** | TBD | TBD |
+| int insert | 26.7 | **6.4** | 11.6 | **2.9** |
+| int lookup | 44.9 | **4.7** | 13.3 | **2.6** |
+| int remove | 27.4 | **5.1** | 11.4 | **2.6** |
+| str8 insert | 43.3 | **7.1** | 22.7 | **5.1** |
+| str8 lookup | 72.9 | **5.0** | 25.0 | **2.9** |
+| str8 remove | 44.2 | **5.5** | 26.5 | **3.1** |
 
 HashSet numbers are the F.11-pre.5 two-layer engine (same design as
 Dictionary, element = value; in-place chain mutation on remove).
@@ -254,12 +254,12 @@ Measured with the same suite:
 
 | Workload (ms) | Windows — HashSet | Windows — native array | Linux — HashSet | Linux — native array |
 |---|---|---|---|---|
-| int add | 21.0 | **5.0** | TBD | TBD |
-| int contains | 22.3 | **5.4** | TBD | TBD |
-| int remove | 21.3 | **5.0** | TBD | TBD |
-| str8 add | 35.6 | **6.4** | TBD | TBD |
-| str8 contains | 36.6 | **5.5** | TBD | TBD |
-| str8 remove | 36.0 | **5.7** | TBD | TBD |
+| int add | 21.0 | **5.0** | 9.4 | **2.9** |
+| int contains | 22.3 | **5.4** | 10.8 | **2.6** |
+| int remove | 21.3 | **5.0** | 9.7 | **2.5** |
+| str8 add | 35.6 | **6.4** | 24.2 | **5.6** |
+| str8 contains | 36.6 | **5.5** | 25.2 | **3.3** |
+| str8 remove | 36.0 | **5.7** | 22.9 | **3.4** |
 
 **Full suite** (queue/stack/dict/set/list/contains/hash) lives in
 `tools/benchmark.php`:
@@ -275,7 +275,7 @@ docker run --rm -v "$(pwd):/app:ro" gek-bench php -d memory_limit=1G tools/bench
 PHP's native array is a C-implemented hash table. If your keys are
 `int|string` and performance is the priority, **a plain `array` + `isset` /
 `unset` / `in_array` is faster than any collection in this library** — by
-roughly 4.5–14× on insert/lookup/remove at 100k elements (measured, table
+roughly 3–15× on insert/lookup/remove at 100k elements (measured, table
 above). This is by design and the library does not hide it: the userland
 dispatch per operation is a hard floor that no PHP-side engine can remove.
 
