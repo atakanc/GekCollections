@@ -14,14 +14,16 @@ use Iterator;
  * Not: Deger tipi runtime moduna bagli (Normal→TValue, OnlyKeys→TKey,
  * OnlyValues→TValue). Statik olarak `mixed` en dogru annotation.
  *
- * F.11-pre (2026-10-07): yeni "native array backing" motoruna uyarlandi.
- * Tablo = hash int -> kisa zincir (native list); oge = flat list
- * `[key, value]`. Gezinti: bucket sirasiyla ILERI (native array'in
- * insertion sirasi = dis tablo anahtari sirasi); tekil hash'lerde bu,
- * eski Dictionary'nin insertion order gezintisini birebir korur. Cakisma
- * oldugunda (ayni hash, farkli anahtar) sira cerceve icinde kayabilir —
- * gezinti SIRASI sozlesme DEGILDIR (icerik esitligi sozlesmedir; F.5b
- * deseni). Zincir ici sirasi daima insertion order'dur.
+ * F.11-pre.3 (2026-10-07): "ikili katman" motoruna uyarlandi.
+ * Tablo = `_data[hash]` (tekil `[k,v]` slotu VEYA ChainSentinel) +
+ * `_chains[hash]` (sentinel'li hash'lerin kisa zincirleri). Gezinti: bucket
+ * sirasiyla ILERI (native array'in insertion sirasi = dis tablo anahtari
+ * sirasi). Tekil slotlar dogrudan yield edilir; sentinel'li bucket'larda
+ * zincir tek atilda (zincir sirasiyla) gezilir. Cakisma yokken (pratikte
+ * her zaman) gezinti birebir insertion order'dur; cakisma oldugunda
+ * sira cerceve icinde kayabilir — gezinti SIRASI sozlesme DEGILDIR
+ * (icerik esitligi sozlesmedir; F.5b deseni). Zincir ici sirasi daima
+ * insertion order'dur.
  */
 class DictionaryIterator implements Iterator
 {
@@ -43,9 +45,11 @@ class DictionaryIterator implements Iterator
     protected int $_bucket = 0;
 
     /**
-     * @var array<int, array{0: mixed, 1: mixed}>|null
-     * Mevcut bucket'in zinciri (deger snapshot'i; COW — gezinti sirasindaki
-     * tablo degisikliklerini gecikmeli yansitir, asla sonsuz dongu yapmaz).
+     * @var list<array{0: mixed, 1: mixed}>|null
+     * Mevcut bucket'in zinciri (sentinel'li bucket icin; deger snapshot'i).
+     * Tekil slotlar bu alana YAZILMAZ — dogrudan yield edilir. Gezinti
+     * sirasindaki tablo degisikliklerini gecikmeli yansitir, asla sonsuz
+     * dongu yapmaz.
      */
     protected ?array $_chainCursor = null;
 
@@ -153,7 +157,7 @@ class DictionaryIterator implements Iterator
         $this->_chainPos = 0;
         // Snapshot: gezinti sirasindaki silme/ekleme iterator'u etkilemez
         // (bucket hash listesi aninda dondurulur).
-        $this->_bucketKeys = array_keys($this->_dictionary->_buckets);
+        $this->_bucketKeys = array_keys($this->_dictionary->_data);
         $this->_bucket = 0;
         $this->advance();
     }
@@ -189,10 +193,12 @@ class DictionaryIterator implements Iterator
      */
     protected function advance(): void
     {
-        $buckets = &$this->_dictionary->_buckets;
+        $data = &$this->_dictionary->_data;
+        $chains = &$this->_dictionary->_chains;
         $keys = $this->_bucketKeys ?? [];
         $total = count($keys);
         while (true) {
+            // (1) Mevcut zincirde kaldiyorsa oradan devam.
             $chain = $this->_chainCursor;
             if ($chain !== null && $this->_chainPos < count($chain)) {
                 $kvp = $chain[$this->_chainPos++];
@@ -202,14 +208,30 @@ class DictionaryIterator implements Iterator
                 $this->_index++;
                 return;
             }
+            $this->_chainCursor = null;
+            // (2) Bitti mi?
             if ($this->_bucket >= $total) {
                 break;
             }
-            // Mevcut zincir bitti (veya yoktu) → sonraki bucket.
-            $this->_chainCursor = null;
-            $this->_chainPos = 0;
+            // (3) Yeni bucket.
             $bucketHash = $keys[$this->_bucket++];
-            $this->_chainCursor = $buckets[$bucketHash] ?? null;
+            $slot = $data[$bucketHash] ?? null;
+            if ($slot === null) {
+                // Stale (gezinti sirasinda silinmis) — atla.
+                continue;
+            }
+            if (is_array($slot)) {
+                // TEKIL slot: dogrudan yield (zincir kursoru yok).
+                $this->_currentKey = $slot[0];
+                $this->_currentValue = $slot[1];
+                $this->_current = true;
+                $this->_index++;
+                return;
+            }
+            // Sentinel: zinciri yukle (1+ oge; settleChain ile 1 oge
+            // zincir asla kalmaz ama snapshot tutarli). 
+            $this->_chainCursor = $chains[$bucketHash] ?? null;
+            $this->_chainPos = 0;
         }
         $this->_current = false;
     }
