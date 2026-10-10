@@ -2,24 +2,40 @@
 namespace Gek\Collections;
 
 use Countable;
-use Exception;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\CollectionTrait;
 use Gek\Collections\Iterators\HashSetIterator;
-use Gek\Collections\Utils\BitHelper;
-use Gek\Collections\Utils\HashHelpers;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
-use Gek\Collections\Exceptions\InvalidOperationException;
-use Iterator;
 use IteratorAggregate;
 use JsonSerializable;
 use Serializable;
+use Traversable;
 
 /**
  * Benzersiz ogeler kumesi (hash tabanli). .NET HashSet<T> karsiligi.
+ *
+ * MOTOR (F.11-pre.5, 2026-10-07): "native array backing + ikili katman" —
+ * Dictionary motoru ile AYNI desen (kullanici karari: Dictionary'de
+ * kanitlanan desen HashSet'e uyarlandi). Eski motor (free list + prime
+ * resize + bagli kova zincirleri) silindi.
+ *
+ * Iki tablo (PHP native array'in KENDISI asil hashtable; buyuma C
+ * tarafinda, spike'siz):
+ *   _data[$hash]   = TValue                 → TEKIL oge (cakismasiz hizli yol)
+ *   _data[$hash]   = ChainSentinel          → o hash icin zincir var:
+ *   _chains[$hash] = [V1, V2, ...]
+ *
+ * Cakisma OLMAYAN yol (pratikte tum is yuku — crc32-cifti 100k'da 0
+ * cakisma olcumu) SIFIR ek katman. Zincir TEK OGEYE duserse `_data`'ya
+ * geri dusurulur (settleChain; hizli yol yeniden). Rehash/expand/
+ * load-factor/tombstone YOK.
+ *
+ * GEZINTI ANAHTARI: `_data` iterasyonu `hash → oge` verir (bkz.
+ * createIterator). Anahtarlar contract DEGILDIR (README'de belgeli).
  *
  * @template TValue Kumeyi olusturan ogelerin turu.
  *
@@ -30,32 +46,55 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
 {
     use CollectionTrait;
 
-    #region consts
+    /**
+     * `findItemIndex` cikti icin "bulunamadi" isareti.
+     * @internal
+     */
+    public const NOT_FOUND = -1;
 
-    private const ShrinkThreshold = 3;
-    private const  StartOfFreeList = -3;
-
-    #endregion consts
+    /**
+     * PHP native array negatif int anahtari MUTLAK DEGERE normalize eder
+     * (`[-1][1]` ayni slot) → negatif hash'lere dogrudan anahtar olarak
+     * gidilmez. Normalizasyon (eski motorun getBucketRef kurali): sign bit
+     * silinir, sonuç [0, PHP_INT_MAX]. Esit hash → esit anahtar (sozlesme
+     * korunur); normalizasyon cakismalari zincirde cozulur.
+     * @internal
+     */
+    private const HASH_KEY_MASK = 0x7FFFFFFFFFFFFFFF;
 
     #region fields
 
-    /** @var array<int,int>|int[]|null */
-    protected ?array $_buckets = null;
+    /**
+     * Ana tablo: hash → TEKIL oge (TValue) VEYA `ChainSentinel`
+     * (o hash icin `_chains`'de zincir var — tespit her zaman is_object
+     * ile; sentinel kimligi onemli degil).
+     *
+     * NOTE (TValue tip akisi): PHPStan 2.x union'da `ChainSentinel`
+     * (object) tasinca TValue'nin object oldugunu varsaymasin diye
+     * kullanim noktalarinda `@var` bridge'i (bkz. createIterator).
+     *
+     * @var array<int, TValue|ChainSentinel>
+     * @internal
+     */
+    public array $_data = [];
 
-    /** @var array<int, array{h: int, n: int, v: TValue|null}>|null */
-    protected ?array $_entries = null;
+    /**
+     * Cakisma tablosu: hash → zincir (native list, gap'siz). Zincir hic
+     * zaman bos/tekil KALMAZ: remove bos zinciri ikisinden de unset
+     * eder, tek ogeligi `_data`'ya geri dusurur.
+     *
+     * @var array<int, list<TValue>>
+     * @internal
+     */
+    public array $_chains = [];
 
-    /** @var int */
-    protected int $_count = 0;
-
-    protected int $_freeList = 0;
-
-    protected int $_version = 0;
-
-    protected int $_freeCount = 0;
+    /**
+     * @var int
+     * @internal
+     */
+    public int $_count = 0;
 
     protected EqualityComparerInterface|null $_comparer = null;
-
 
     #endregion fields
 
@@ -63,42 +102,28 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
 
     /**
      * @param iterable<TValue>|null   $collection
-     * @param int                     $capacity
+     * @param int                     $capacity (ikili-katman motorda
+     *                                          bilgi amacili; buyuma C
+     *                                          tarafinda otomatik).
+     *                                          Negatif deger atar.
      * @param EqualityComparerInterface|null $comparer
-     * @throws InvalidOperationException
+     * @throws ArgumentOutOfRangeException negatif $capacity'de
      */
     public function __construct(?iterable $collection = null, int $capacity = 0, ?EqualityComparerInterface $comparer = null)
     {
-        if ($comparer === null) {
-            $comparer = EqualityComparer::Default();
+        if ($capacity < 0) {
+            throw new ArgumentOutOfRangeException('Capacity must not be negative.', argumentName: 'capacity');
         }
-        $this->_comparer = $comparer;
+        $this->_comparer = $comparer ?? EqualityComparer::Default();
 
         if ($collection === null) {
-            if ($capacity < 0) {
-                throw new ArgumentOutOfRangeException('Capacity must not be negative.', argumentName: 'capacity');
-            }
-
-            if ($capacity > 0) {
-                $this->initialize($capacity);
-            }
-        } else {
-            if ($collection instanceof self && self::equalityComparersAreEqual($this, $collection)) {
-                $this->constructFrom($collection);
-            } else {
-                if ($collection instanceof Countable) {
-                    $count = $collection->count();
-                    if ($count > 0) {
-                        $this->initialize($count);
-                    }
-                }
-                $this->unionWith($collection);
-                if ($this->_count > 0 && count($this->_entries) / $this->_count > self::ShrinkThreshold) {
-                    $this->trimExcess();
-                }
-            }
+            return;
         }
-
+        if ($collection instanceof self && self::equalityComparersAreEqual($this, $collection)) {
+            $this->constructFrom($collection);
+            return;
+        }
+        $this->unionWith($collection);
     }
 
     #endregion ctor
@@ -106,44 +131,246 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     #region utils
 
     /**
-     * @param iterable<TValue> $other
-     * @return void
-     * @throws InvalidOperationException
+     * @param int $hash
+     * @return int<0,max> native array anahtari olarak guvenli hash
      */
-    protected function symmetricExceptWithIterable(iterable $other): void
+    private function hashKey(int $hash): int
     {
-        $originalCount = $this->_count;
-        $intArrayLength = BitHelper::ToIntArrayLength($originalCount);
-
-        $itemsToRemoveArr = array_fill(0,$intArrayLength,0);
-        $itemsToRemove = new BitHelper($itemsToRemoveArr);
-
-        $itemsAddedFromOtherArr = array_fill(0,$intArrayLength,0);
-        $itemsAddedFromOther = new BitHelper($itemsAddedFromOtherArr);
-
-        foreach ($other as $item) {
-
-            if ($this->addIfNotPresent($item, $location)) {
-                $itemsAddedFromOther->markBit($location);
-            } else {
-                if ($location < $originalCount && !$itemsAddedFromOther->isMarked($location)) {
-                    $itemsToRemove->markBit($location);
-                }
-            }
-        }
-
-        for ($i = 0; $i < $originalCount; $i++) {
-            if ($itemsToRemove->isMarked($i)) {
-                $this->remove($this->_entries[$i]["v"]);
-            }
-        }
-
+        return $hash < 0 ? $hash & self::HASH_KEY_MASK : $hash;
     }
 
     /**
-     * @param HashSet<TValue> $other
+     * Insert cekirdegi (set semantigi: mevcut ogeler sessizce yok sayilir).
+     *
+     * @param TValue $value
+     * @param int    $location Cikti: eklendiyse -1 DEGIL — eklenen ogenin
+     *                         "slot" isareti; bulunamadiysa NOT_FOUND
+     *                         (-1); mevcut ogeler icin hash kodu. Eski
+     *                         motorun BitHelper tabanli set operasyonlari
+     *                         artik deger tabanli calisir (F.11-pre.5).
+     * @return bool true = eklendi (yeni benzersiz), false = zaten mevcut
+     */
+    public function addIfNotPresent(mixed $value, &$location): bool
+    {
+        $comparer = $this->_comparer;
+        $hash = $this->hashKey($value !== null ? $comparer->getHashCodeObject($value) : 0);
+        $slot = $this->_data[$hash] ?? null;
+        // HIZLI YOL: slot bos veya TEKIL.
+        if ($slot === null) {
+            $this->_data[$hash] = $value;
+            $this->_count++;
+            $location = $hash;
+            return true;
+        }
+        if (!is_object($slot)) {
+            if ($comparer->equalsObjects($slot, $value)) {
+                $location = $hash;
+                return false;
+            }
+            // Cakisma: tekil oge zincire tasinir (slot, sonra yeni oge).
+            $this->_data[$hash] = ChainSentinel::get();
+            $this->_chains[$hash] = [$slot, $value];
+            $this->_count++;
+            $location = $hash;
+            return true;
+        }
+        // ZINCIR yolu (senaryoda nadir; crc32-cifti 100k'da 0 cakisma).
+        foreach ($this->_chains[$hash] as $item) {
+            if ($comparer->equalsObjects($item, $value)) {
+                $location = $hash;
+                return false;
+            }
+        }
+        $this->_chains[$hash][] = $value;
+        $this->_count++;
+        $location = $hash;
+        return true;
+    }
+
+    /**
+     * @param TValue $value
+     * @return int Bulunan ogeye ait hash (yoksa NOT_FOUND = -1).
+     */
+    protected function findItemIndex(mixed $value): int
+    {
+        $comparer = $this->_comparer;
+        $hash = $this->hashKey($value !== null ? $comparer->getHashCodeObject($value) : 0);
+        $slot = $this->_data[$hash] ?? null;
+        if ($slot === null) {
+            return self::NOT_FOUND;
+        }
+        if (!is_object($slot)) {
+            return $comparer->equalsObjects($slot, $value) ? $hash : self::NOT_FOUND;
+        }
+        foreach ($this->_chains[$hash] as $item) {
+            if ($comparer->equalsObjects($item, $value)) {
+                return $hash;
+            }
+        }
+        return self::NOT_FOUND;
+    }
+
+    /**
+     * @param TValue $value
+     * @return bool
+     */
+    #[\Override]
+    public function remove(mixed $value): bool
+    {
+        $comparer = $this->_comparer;
+        $hash = $this->hashKey($value !== null ? $comparer->getHashCodeObject($value) : 0);
+        $slot = $this->_data[$hash] ?? null;
+        if ($slot === null) {
+            return false;
+        }
+        if (!is_object($slot)) {
+            if ($comparer->equalsObjects($slot, $value)) {
+                unset($this->_data[$hash]);
+                $this->_count--;
+                return true;
+            }
+            return false;
+        }
+        // YERINDE silme (F.11-pre.5): zincir REFERANS uzerinden mutasyon
+        // (Dictionary ile ayni desen; eski `$chain = ...` deger kopyasi
+        // her silmede COW zincir kopyasi uretiyordu).
+        $chain = &$this->_chains[$hash];
+        foreach ($chain as $i => $item) {
+            if ($comparer->equalsObjects($item, $value)) {
+                unset($chain[$i]);
+                $this->_count--;
+                $chain = array_values($chain);
+                $this->settleChain($hash, $chain);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
+     * unset; TEK OGE → `_data`'ya geri dus (hizli yol yeniden); 2+ →
+     * ayni kalsin.
+     *
+     * @param int           $hash
+     * @param list<TValue> $chain array_values'li (gap'siz)
+     */
+    protected function settleChain(int $hash, array $chain): void
+    {
+        $n = count($chain);
+        if ($n === 0) {
+            unset($this->_data[$hash]);
+            unset($this->_chains[$hash]);
+            return;
+        }
+        if ($n === 1) {
+            $this->_data[$hash] = $chain[0];
+            unset($this->_chains[$hash]);
+            return;
+        }
+        $this->_chains[$hash] = $chain;
+    }
+
+    /**
+     * @param self<TValue> $other
      * @return void
-     * @throws InvalidOperationException
+     */
+    protected function constructFrom(self $other): void
+    {
+        // PHP array COW: basit atama derin kopya gerektirmez.
+        $this->_data = $other->_data;
+        $this->_chains = $other->_chains;
+        $this->_count = $other->_count;
+    }
+
+    /**
+     * @param self<TValue> $set1
+     * @param self<TValue> $set2
+     */
+    protected static function equalityComparersAreEqual(self $set1, self $set2): bool
+    {
+        return $set1->_comparer->equals($set2->_comparer);
+    }
+
+    /**
+     * @param iterable<TValue> $other
+     * @param bool $returnIfUnfound
+     * @return array{0: int, 1: int} 0: UniqueCount, 1: UnfoundCount
+     */
+    protected function checkUniqueAndUnfoundElements(iterable $other, bool $returnIfUnfound): array
+    {
+        if ($this->_count == 0) {
+            $numElementsInOther = 0;
+
+            /** @noinspection PhpLoopNeverIteratesInspection */
+            foreach ($other as $ignored) {
+                $numElementsInOther++;
+                break;
+            }
+            return [0, $numElementsInOther];
+        }
+
+        $unfoundCount = 0; // count of items in other not found in this
+        $uniqueFoundCount = 0; // count of unique items in other found in this
+        $comparer = $this->_comparer;
+        /** @var array<int, list<mixed>> $seenByHash — hash → sayilan degerler */
+        $seenByHash = [];
+
+        // NOT (F.11-pre.5): eski motor entries-indeksli idi (her degerin
+        // benzersiz indeksi); yeni motorda findItemIndex HASH dondurur —
+        // ayni hash'teki FARKLI iki deger ayni indeksi paylasir. Bu yuzden
+        // deger-benzersizligi equalsObjects ile dogrulanir (hash tek basina
+        // yetmez; zayif-hash comparer'da tek bucket'ta 100k deger olurdu).
+        foreach ($other as $itm) {
+            $hash = $this->findItemIndex($itm);
+            if ($hash >= 0) {
+                $alreadyCounted = false;
+                foreach ($seenByHash[$hash] ?? [] as $prev) {
+                    if ($comparer->equalsObjects($prev, $itm)) {
+                        $alreadyCounted = true;
+                        break;
+                    }
+                }
+                if (!$alreadyCounted) {
+                    $seenByHash[$hash][] = $itm;
+                    $uniqueFoundCount++;
+                }
+            } else {
+                $unfoundCount++;
+                if ($returnIfUnfound) {
+                    break;
+                }
+            }
+        }
+        return [$uniqueFoundCount, $unfoundCount];
+    }
+
+    /**
+     * @param iterable<TValue> $other
+     * @return void
+     */
+    protected function symmetricExceptWithIterable(iterable $other): void
+    {
+        // Deger tabanli akis (F.11-pre.5 — eski BitHelper slot-mark
+        // mekanizmasi entries-indeksli motorun kalinti idi; ikili katman
+        // motorda "slot indeksi" tanimsiz). Semantik (.NET SimmetricExceptWith):
+        // sonucu = (this ∪ other) \ (this ∩ other) → other'da yeni eklenenler
+        // KALIR, iki sette de olanlar SILINIR.
+        $both = [];
+        foreach ($other as $item) {
+            if (!$this->addIfNotPresent($item, $_)) {
+                $both[] = $item; // iki sette de → silinecek
+            }
+            // eklendiyse (yalniz other'daydi) kalir — dokunulmaz.
+        }
+        foreach ($both as $item) {
+            $this->remove($item); // tekrarli girdide 2. remove false doner (zararsiz)
+        }
+    }
+
+    /**
+     * @param self<TValue> $other
+     * @return void
      */
     protected function symmetricExceptWithUniqueHashSet(self $other): void
     {
@@ -159,9 +386,94 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     }
 
     /**
-     * @param HashSet<TValue> $other
+     * @param iterable<TValue> $other
+     * @return void
+     */
+    protected function intersectWithIterable(iterable $other): void
+    {
+        // other'in degerleri ayni comparer'la kisa bir keep-set'te toplanir,
+        // sonra tek geciste filtrele (F.11-pre.5 — eski BitHelper slot-mark
+        // mekanizmasi entries-indeksli motorun kalinti idi). keep-set,
+        // ayni hash'i paylasan FARKLI degerleri dogru ayirt eder (hash
+        // tek basina yetmez).
+        $keepSet = new self();
+        $keepSet->_comparer = $this->_comparer;
+        foreach ($other as $item) {
+            $keepSet->addIfNotPresent($item, $_);
+        }
+        if ($keepSet->_count === 0) {
+            $this->clear();
+            return;
+        }
+
+        // `_data` iterasyonu hash sirasini verir; `_chains` zincir sirasiyla
+        // devam eder. Yeni tablolara yazilir (yerinde mutasyon DEGIL —
+        // foreach sirasinda `_data` degistirilmez).
+        $data = [];
+        $chains = [];
+        $count = 0;
+        foreach ($this->_data as $hash => $slot) {
+            if (is_object($slot)) {
+                $keptChain = [];
+                foreach ($this->_chains[$hash] as $item) {
+                    if ($keepSet->contains($item)) {
+                        $keptChain[] = $item;
+                    }
+                }
+                if ($keptChain !== []) {
+                    $chains[$hash] = $keptChain;
+                    $data[$hash] = ChainSentinel::get();
+                    $count += count($keptChain);
+                }
+                continue;
+            }
+            if ($keepSet->contains($slot)) {
+                $data[$hash] = $slot;
+                $count++;
+            }
+        }
+        $this->_data = $data;
+        $this->_chains = $chains;
+        $this->_count = $count;
+    }
+
+    /**
+     * @param self<TValue> $other
+     * @return void
+     */
+    protected function intersectWithHashSetWithSameComparer(self $other): void
+    {
+        // Snapshot iterasyon (F.11-pre.5): settleChain yerinde `_data`
+        // unset edebilir; foreach sirasinda `_data` degistirilmez.
+        foreach (array_keys($this->_data) as $hash) {
+            $slot = $this->_data[$hash] ?? null;
+            if ($slot === null) {
+                continue; // bu adimda zaten yerlesmis (imkansiz ama guvenli)
+            }
+            if (is_object($slot)) {
+                $chain = &$this->_chains[$hash];
+                $before = count($chain);
+                $chain = array_values(array_filter(
+                    $chain,
+                    static fn($item): bool => $other->contains($item)
+                ));
+                $removed = $before - count($chain);
+                $this->_count -= $removed;
+                if ($removed > 0) {
+                    $this->settleChain($hash, $chain);
+                }
+                continue;
+            }
+            if (!$other->contains($slot)) {
+                unset($this->_data[$hash]);
+                $this->_count--;
+            }
+        }
+    }
+
+    /**
+     * @param self<TValue> $other
      * @return bool
-     * @throws InvalidOperationException
      */
     protected function isSubsetOfHashSetWithSameComparer(self $other): bool
     {
@@ -173,363 +485,44 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
         return true;
     }
 
-    /**
-     * @param iterable<TValue> $other
-     * @param bool $returnIfUnfound
-     * @return int[] 0: UniqueCount, 1 : UnfoundCount
-     * @throws InvalidOperationException
-     */
-    protected function checkUniqueAndUnfoundElements(iterable $other, bool $returnIfUnfound): array
-    {
-        if ($this->_count == 0) {
-            $numElementsInOther = 0;
-
-            /** @noinspection PhpLoopNeverIteratesInspection */
-            foreach ($other as $ignored) {
-                $numElementsInOther++;
-                break;
-            }
-            return [0, $numElementsInOther];
-        }
-        assert(($this->_buckets != null) && ($this->_count > 0), "_buckets was null but count greater than 0");
-        $originalCount = $this->_count;
-        $intArrayLength = BitHelper::ToIntArrayLength($originalCount);
-
-        $bitArr = array_fill(0,$intArrayLength,0);
-        $bitHelper = new BitHelper($bitArr);
-
-
-        $unfoundCount = 0; // count of items in other not found in this
-        $uniqueFoundCount = 0; // count of unique items in other found in this
-
-        foreach ($other as $itm) {
-            $index = $this->findItemIndex($itm);
-            if ($index >= 0) {
-                if (!$bitHelper->isMarked($index)) {
-                    $bitHelper->markBit($index);
-                    $uniqueFoundCount++;
-                }
-            } else {
-                $unfoundCount++;
-                if ($returnIfUnfound) {
-                    break;
-                }
-            }
-        }
-        return [$uniqueFoundCount, $unfoundCount];
-
-    }
-
-    /**
-     * @return Iterator<int, TValue>
-     * @internal
-     */
-    public function createIterator(): Iterator
-    {
-        $index = 0;
-        $count = $this->_count;
-
-        while ($index < $count) {
-            $entry = &$this->_entries[$index];
-            if ($entry["n"] >= -1) {
-                // Anahtar olarak öğenin hash kodu üretilir.
-                yield $entry["h"] => $entry["v"];
-            }
-            $index++;
-        }
-
-    }
-
-    /**
-     * @param HashSet<TValue> $source
-     * @return void
-     * @throws InvalidOperationException
-     */
-    protected function constructFrom(self $source): void
-    {
-        if ($source->count() == 0) {
-            return;
-        }
-        $capacity = $source->_buckets === null ? 0 : count($source->_buckets);
-        $threshold = HashHelpers::ExpandPrime($source->count() + 1);
-
-        if ($threshold >= $capacity) {
-            // Diziler PHP'de değer tipi gibi davranır (copy-on-write);
-            // clone diziler için geçersizdir ve " __clone method called on
-            // non-object" hatası fırlatırdı. Düz atama yeterli ve doğru.
-            $this->_buckets = $source->_buckets;
-            $this->_entries = $source->_entries;
-            $this->_freeList = $source->_freeList;
-            $this->_freeCount = $source->_freeCount;
-            $this->_count = $source->_count;
-        } else {
-            $this->initialize($source->count());
-            $entries = $source->_entries;
-            for ($i = 0; $i < $source->_count; $i++) {
-
-                $entry = $entries[$i];
-                if ($entry["n"] >= -1) {
-                    $this->addIfNotPresent($entry["v"], $_);
-                }
-
-            }
-        }
-        assert($this->count() == $source->count());
-    }
-
-    /**
-     * @param int $capacity
-     * @return int
-     */
-    protected function initialize(int $capacity): int
-    {
-        $size = HashHelpers::GetPrime($capacity);
-        $buckets = array_fill(0,$size,0);
-        $entries = array_fill(0,$size,["h" => 0, "n" => 0, "v" => null]);
-
-        $this->_freeList = -1;
-        $this->_buckets = $buckets;
-        $this->_entries = $entries;
-
-        return $size;
-    }
-
-    /**
-     * @param TValue $value
-     * @param int    $location Bulunan/eklenen slot indeksi (cikti).
-     * @return bool
-     * @throws InvalidOperationException
-     */
-    public function addIfNotPresent(mixed $value, &$location): bool
-    {
-
-
-        if ($this->_buckets == null) {
-            $this->initialize(0);
-        }
-        assert($this->_buckets != null);
-
-        assert($this->_entries != null, "expected entries to be non-null");
-        $comparer = $this->_comparer;
-        $collisionCount = 0;
-
-
-        assert($comparer !== null);
-        $hashCode = $value !== null ? $comparer->getHashCodeObject($value) : 0;
-
-
-        $bucket = &$this->getBucketRef($hashCode);
-
-
-        $i = $bucket - 1; // Value in _buckets is 1-based
-
-
-        while ($i >= 0) {
-
-            $entry = &$this->_entries[$i];
-            if ($entry["h"] == $hashCode && $comparer->equalsObjects($entry["v"], $value)) {
-                $location = $i;
-                return false;
-            }
-
-            $i = $entry["n"];
-
-
-            $collisionCount++;
-            if ($collisionCount > count($this->_entries)) {
-                // The chain of entries forms a loop, which means a concurrent update has happened.
-                throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
-            }
-        }
-
-
-
-        if ($this->_freeCount > 0) {
-            $index = $this->_freeList;
-            $this->_freeCount--;
-            assert((self::StartOfFreeList - $this->_entries[$this->_freeList]["n"]) >= -1, "shouldn't overflow because `next` cannot underflow");
-            $this->_freeList = self::StartOfFreeList - $this->_entries[$this->_freeList]["n"];
-        } else {
-            $count = $this->_count;
-            if ($count == count($this->_entries)) {
-                $this->resize();
-                $bucket = &$this->getBucketRef($hashCode);
-            }
-            $index = $count;
-            $this->_count = $count + 1;
-            //$entries = $this->_entries;
-        }
-
-        $entry = &$this->_entries[$index];
-        $entry["h"] = $hashCode;
-        $entry["n"] = $bucket - 1; // Value in _buckets is 1-based
-        $entry["v"] = $value;
-        $bucket = $index + 1;
-        $this->_version++;
-        $location = $index;
-        return true;
-    }
-
-    protected function resize(?int $newSize = null, bool $forceNewHashCodes = false): void
-    {
-        if ($newSize === null) {
-            $newSize = HashHelpers::ExpandPrime($this->_count);
-        }
-
-        assert($this->_entries != null, "_entries should be non-null");
-        assert($newSize >= count($this->_entries));
-        $count = $this->_count;
-
-        $entries = array_pad($this->_entries,$newSize,["h" => 0, "n" => 0, "v" => null]);
-
-
-
-        if ($forceNewHashCodes) {
-            for ($i = 0; $i < $count; $i++) {
-                $entry = &$entries[$i];
-                if ($entry["n"] >= -1) {
-                    $entry["h"] = $entry["v"] != null ? $this->_comparer->getHashCodeObject($entry["v"]) : 0;
-                }
-            }
-        }
-
-        $this->_buckets = array_fill(0,$newSize,0);
-
-        for ($i = 0; $i < $count; $i++) {
-            $entry = &$entries[$i];
-            if ($entry["n"] >= -1) {
-                $bucket = &$this->getBucketRef($entry["h"]);
-                $entry["n"] = $bucket - 1; // Value in _buckets is 1-based
-                $bucket = $i + 1;
-            }
-        }
-
-        $this->_entries = $entries;
-
-    }
-
-    protected function &getBucketRef(int $hashCode): int
-    {
-        if ($hashCode < 0) {
-            $hashCode = $hashCode & 0x7FFFFFFFFFFFFFFF;
-        }
-        return $this->_buckets[$hashCode % count($this->_buckets)];
-    }
-
-    /**
-     * @param self<TValue> $set1
-     * @param self<TValue> $set2
-     */
-    protected static function equalityComparersAreEqual(self $set1, self $set2): bool
-    {
-        return $set1->_comparer->equals($set2->_comparer);
-    }
-
-    /**
-     * @param HashSet<TValue> $other
-     * @return void
-     * @throws InvalidOperationException
-     */
-    protected function intersectWithHashSetWithSameComparer(self $other): void
-    {
-        for ($i = 0; $i < $this->_count; $i++) {
-            $entry = $this->_entries[$i];
-            if ($entry["n"] >= -1) {
-                $item = $entry["v"];
-                if (!$other->contains($item)) {
-                    $this->remove($item);
-                }
-            }
-        }
-    }
-
-    /**
-     * @param iterable<TValue> $other
-     * @return void
-     * @throws InvalidOperationException
-     */
-    protected function intersectWithIterable(iterable $other): void
-    {
-
-
-        $founded = [];
-
-        foreach ($other as $item) {
-            $index = $this->findItemIndex($item);
-            if ($index >= 0) {
-                $founded[$index] = true;
-            }
-        }
-
-        if (empty($founded)) {
-            $this->clear();
-            return;
-        }
-
-        $originalCount = $this->_count;
-
-        for ($i = 0; $i < $originalCount; $i++) {
-            $entry = &$this->_entries[$i];
-            if ($entry["n"] >= -1 && !isset($founded[$i])) {
-                $this->remove($entry["v"]);
-            }
-        }
-
-    }
-
     #endregion utils
 
     #region methods
 
-    public function trimExcess(): void
-    {
-        $capacity = $this->_count;
-        $newSize = HashHelpers::GetPrime($capacity);
-        $oldEntries = $this->_entries;
-        $currentCapacity = $oldEntries === null ? 0 : count($oldEntries);
-        if ($newSize >= $currentCapacity) {
-            return;
-        }
-        $oldCount = $this->_count;
-        $this->_version++;
-        $this->initialize($newSize);
-        $count = 0;
-
-        for ($i = 0; $i < $oldCount; $i++) {
-            $hashCode = $oldEntries[$i]["h"]; // At this point, we know we have entries.
-            if ($oldEntries[$i]["n"] >= -1) {
-                $entry = &$this->_entries[$count];
-                $entry = $oldEntries[$i];
-                $bucket =  &$this->getBucketRef($hashCode);
-                $entry["n"] = $bucket - 1; // Value in _buckets is 1-based
-                $bucket = $count + 1;
-                $count++;
-            }
-        }
-
-        $this->_count = $capacity;
-        $this->_freeCount = 0;
-    }
-
     /**
      * @param callable $match
      * @return int
-     * @throws InvalidOperationException
      * @noinspection PhpUnused
      */
     public function removeWhere(callable $match): int
     {
         $numRemoved = 0;
-        for ($i = 0; $i < $this->_count; $i++) {
-            $entry = &$this->_entries[$i];
-            if ($entry["n"] >= -1) {
-
-                if ($match($entry["v"])) {
-
-                    if ($this->remove($entry["v"])) {
-                        $numRemoved++;
-                    }
+        // Snapshot iterasyon (F.11-pre.5): settleChain/settle yerinde
+        // `_data` unset edebilir; foreach sirasinda `_data` degistirilmez.
+        foreach (array_keys($this->_data) as $hash) {
+            $slot = $this->_data[$hash] ?? null;
+            if ($slot === null) {
+                continue;
+            }
+            if (is_object($slot)) {
+                $chain = &$this->_chains[$hash];
+                $before = count($chain);
+                $chain = array_values(array_filter(
+                    $chain,
+                    static fn($item): bool => !$match($item)
+                ));
+                $removed = $before - count($chain);
+                $this->_count -= $removed;
+                $numRemoved += $removed;
+                if ($removed > 0) {
+                    $this->settleChain($hash, $chain);
                 }
+                continue;
+            }
+            if ($match($slot)) {
+                unset($this->_data[$hash]);
+                $this->_count--;
+                $numRemoved++;
             }
         }
         return $numRemoved;
@@ -545,49 +538,33 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     }
 
     /**
-     * @noinspection PhpUnused
+     * Yeni motorda kapasite kavrami YOK (buyuma C tarafinda); mevcut
+     * dolu oge sayisini dondurur.
+     *
      * @param int $capacity
      * @return int
      */
     public function ensureCapacity(int $capacity): int
     {
-        $currentCapacity = $this->_entries == null ? 0 : count($this->_entries);
-        if ($currentCapacity >= $capacity) {
-            return $currentCapacity;
-        }
-
-        if ($this->_buckets == null) {
-            return $this->initialize($capacity);
-        }
-
-        $newSize = HashHelpers::GetPrime($capacity);
-        $this->resize($newSize);
-        return $newSize;
+        return $this->_count;
     }
 
     #endregion methods
 
     #region SetInterface
+
     /**
-     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
-     *
-     * @return int Testi geçen öğe sayısı
+     * @return int
      */
     #[\Override]
     public function count(): int
     {
-        // remove() silinen slotlari fiziksel olarak geri kazanmaz;
-        // _freeCount kadar slot yeniden kullanim icin serbesttir.
-        // Gercek dolu ogе sayisi = _count - _freeCount
-        return $this->_count - $this->_freeCount;
+        return $this->_count;
     }
-
-
 
     /**
      * @param TValue $item
      * @return void
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function add(mixed $item): void
@@ -598,7 +575,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $items
      * @return void
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function addRange(iterable $items): void
@@ -606,14 +582,11 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
         foreach ($items as $item) {
             $this->addIfNotPresent($item, $_);
         }
-
     }
-
 
     /**
      * @param TValue $item
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function contains(mixed $item): bool
@@ -622,101 +595,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     }
 
     /**
-     * @param TValue $item
-     * @return int
-     * @throws InvalidOperationException
-     */
-    protected function findItemIndex(mixed $item): int
-    {
-
-        if ($this->_buckets != null) {
-
-            assert($this->_entries != null, "Expected _entries to be initialized");
-            $collisionCount = 0;
-            $comparer = $this->_comparer;
-            assert($comparer !== null);
-            $hashCode = $item !== null ? $comparer->getHashCodeObject($item) : 0;
-            $i = $this->getBucketRef($hashCode) - 1;
-            while ($i >= 0) {
-                $entry = &$this->_entries[$i];
-                if ($entry["h"] == $hashCode && $comparer->equalsObjects($entry["v"], $item)) {
-                    return $i;
-                }
-                $i = $entry["n"];
-
-                $collisionCount++;
-                if ($collisionCount > count($this->_entries)) {
-                    // The chain of entries forms a loop, which means a concurrent update has happened.
-                    throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
-                }
-
-            }
-
-        }
-        return -1;
-    }
-
-    /**
-     * @param TValue $item
-     * @return bool
-     * @throws InvalidOperationException
-     */
-    #[\Override]
-    public function remove(mixed $item): bool
-    {
-        if ($this->_buckets != null) {
-
-            assert($this->_entries != null, "entries should be non-null");
-
-            $collisionCount = 0;
-            $last = -1;
-
-            $comparer = $this->_comparer;
-
-            $hashCode = $item !== null ? $comparer->getHashCodeObject($item) :
-                0;
-
-            $bucket = &$this->getBucketRef($hashCode);
-            $i = $bucket - 1; // Value in buckets is 1-based
-
-            while ($i >= 0) {
-                $entry = &$this->_entries[$i];
-
-                if ($entry["h"] == $hashCode && $comparer->equalsObjects($entry["v"], $item)) {
-                    if ($last < 0) {
-                        $bucket = $entry["n"] + 1; // Value in buckets is 1-based
-                    } else {
-                        $this->_entries[$last]["n"] = $entry["n"];
-                    }
-
-                    assert((self::StartOfFreeList - $this->_freeList) < 0, "shouldn't underflow because max hashtable length is MaxPrimeArrayLength = 0x7FEFFFFD(2146435069) _freelist underflow threshold 2147483646");
-                    $entry["n"] = self::StartOfFreeList - $this->_freeList;
-
-
-                    $this->_freeList = $i;
-                    $this->_freeCount++;
-                    return true;
-                }
-
-                $last = $i;
-                $i = $entry["n"];
-
-                $collisionCount++;
-                if ($collisionCount > count($this->_entries)) {
-                    // The chain of entries forms a loop; which means a concurrent update has happened.
-                    // Break out of the loop and throw, rather than looping forever.
-                    throw new InvalidOperationException('Internal invariant violated: collision chain exceeds entry count (possible structural corruption).');
-                }
-            }
-        }
-
-        return false;
-    }
-
-
-    /**
      * @return EnumerableInterface<TValue>
-     * @throws Exception
      */
     #[\Override]
     public function asEnumerable(): EnumerableInterface
@@ -736,7 +615,18 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     #[\Override]
     public function toArray(): array
     {
-        return iterator_to_array($this->getIterator(), false);
+        $result = [];
+        foreach ($this->_data as $slot) {
+            if (!is_object($slot)) {
+                $result[] = $slot;
+            }
+        }
+        foreach ($this->_chains as $chain) {
+            foreach ($chain as $item) {
+                $result[] = $item;
+            }
+        }
+        return $result;
     }
 
     /**
@@ -745,26 +635,14 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     #[\Override]
     public function clear(): void
     {
-        $count = $this->_count;
-        if ($count > 0) {
-            assert($this->_buckets != null, "_buckets should be non-null");
-            assert($this->_entries != null, "_entries should be non-null");
-
-            $bc = count($this->_buckets);
-            $this->_buckets = array_fill(0,$bc,0) ;
-            $this->_count = 0;
-            $this->_freeList = -1;
-            $this->_freeCount = 0;
-            $ec = count($this->_entries);
-            $this->_entries = array_fill(0,$ec,["h" => 0, "n" => 0, "v" => null])  ;
-
-        }
+        $this->_data = [];
+        $this->_chains = [];
+        $this->_count = 0;
     }
 
     /**
      * @param TValue $item
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function addSet(mixed $item): bool
@@ -775,7 +653,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $other
      * @return void
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function exceptWith(iterable $other): void
@@ -792,13 +669,11 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
         foreach ($other as $item) {
             $this->remove($item);
         }
-
     }
 
     /**
      * @param iterable<TValue> $other
      * @return void
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function intersectWith(iterable $other): void
@@ -812,16 +687,14 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
             return;
         }
 
-        if ($other instanceof Countable) {
-            if ($other->count() == 0) {
-                $this->clear();
-                return;
-            }
+        if ($other instanceof Countable && $other->count() == 0) {
+            $this->clear();
+            return;
+        }
 
-            if ($other instanceof self && $this->equalityComparersAreEqual($this, $other)) {
-                $this->intersectWithHashSetWithSameComparer($other);
-                return;
-            }
+        if ($other instanceof self && $this->equalityComparersAreEqual($this, $other)) {
+            $this->intersectWithHashSetWithSameComparer($other);
+            return;
         }
 
         $this->intersectWithIterable($other);
@@ -830,7 +703,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $other
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function isProperSubsetOf(iterable $other): bool
@@ -856,7 +728,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $other
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function isProperSupersetOf(iterable $other): bool
@@ -869,13 +740,12 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
             if ($other->count() == 0) {
                 return true;
             }
-            if ($other instanceof self && self::equalityComparersAreEqual($this, $other)) {
+            if ($other instanceof self && $this->equalityComparersAreEqual($this, $other)) {
                 if ($other->count() >= $this->count()) {
                     return false;
                 }
                 return $other->isSubsetOfHashSetWithSameComparer($this);
             }
-
         }
 
         $rCnt = 0;
@@ -892,7 +762,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $other
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function isSubsetOf(iterable $other): bool
@@ -913,7 +782,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $other
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function isSupersetOf(iterable $other): bool
@@ -943,7 +811,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $other
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function overlaps(iterable $other): bool
@@ -966,7 +833,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     /**
      * @param iterable<TValue> $other
      * @return bool
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function setEquals(iterable $other): bool
@@ -987,13 +853,11 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
             list($uniqueCount, $unfoundCount) = $this->checkUniqueAndUnfoundElements($other, returnIfUnfound: true);
             return $uniqueCount == $this->count() && $unfoundCount == 0;
         }
-
     }
 
     /**
      * @param iterable<TValue> $other
      * @return void
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function symmetricExceptWith(iterable $other): void
@@ -1012,13 +876,11 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
         } else {
             $this->symmetricExceptWithIterable($other);
         }
-
     }
 
     /**
      * @param iterable<TValue> $other
      * @return void
-     * @throws InvalidOperationException
      */
     #[\Override]
     public function unionWith(iterable $other): void
@@ -1032,18 +894,28 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @param TValue     $equalValue
      * @param TValue|null $actualValue  Esit kayitli deger; bulunamazsa null (cikti).
      * @return bool
-     * @throws InvalidOperationException
      */
     public function tryGetValue(mixed $equalValue, mixed &$actualValue): bool
     {
-        if ($this->_buckets != null) {
-            $index = $this->findItemIndex($equalValue);
-            if ($index >= 0) {
-                $actualValue = $this->_entries[$index]["v"];
+        $comparer = $this->_comparer;
+        $hash = $this->hashKey($equalValue !== null ? $comparer->getHashCodeObject($equalValue) : 0);
+        $slot = $this->_data[$hash] ?? null;
+        if ($slot !== null && !is_object($slot)) {
+            if ($comparer->equalsObjects($slot, $equalValue)) {
+                $actualValue = $slot;
                 return true;
             }
+            $actualValue = null;
+            return false;
         }
-
+        if ($slot !== null) {
+            foreach ($this->_chains[$hash] as $item) {
+                if ($comparer->equalsObjects($item, $equalValue)) {
+                    $actualValue = $item;
+                    return true;
+                }
+            }
+        }
         $actualValue = null;
         return false;
     }
@@ -1053,13 +925,35 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     #region IteratorAggregate
 
     /**
-     * Retrieve an external iterator
-     * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
-     * @return Iterator<int, TValue>
-     * @throws Exception on failure.
+     * Temel gezinti jeneratori. Anahtar = hash kodu (contract DEGIL —
+     * README'de belgeli); deger = oge.
+     *
+     * @return \Generator<int, TValue>
+     */
+    public function createIterator(): \Generator
+    {
+        foreach ($this->_data as $hash => $slot) {
+            if (!is_object($slot)) {
+                /** @var TValue $slot */
+                yield $hash => $slot;
+            } else {
+                /** @var list<TValue> $chain */
+                $chain = $this->_chains[$hash];
+                foreach ($chain as $item) {
+                    yield $hash => $item;
+                }
+            }
+        }
+    }
+
+    /**
+     * Retrieve an external iterator.
+     * @link https://www.php.net/iteratoraggregate.getiterator
+     * @return Traversable<int, TValue>
+     * @throws \Exception on failure.
      */
     #[\Override]
-    public function getIterator(): Iterator
+    public function getIterator(): Traversable
     {
         return new HashSetIterator($this);
     }
@@ -1070,9 +964,9 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
 
     /**
      * String representation of object.
-     * @link https://php.net/manual/en/serializable.serialize.php
-     * @return string|null The string representation of the object or null
-     * @throws Exception Returning other type than string or null
+     * @link https://www.php.net/serializable.serialize
+     * @return string|null The string representation of object or null
+     * @throws \Exception Returning other type than string or null
      */
     #[\Override]
     public function serialize()
@@ -1082,8 +976,8 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
 
     /**
      * Constructs the object.
-     * @link https://php.net/manual/en/serializable.unserialize.php
-     * @param string $data The string representation of the object.
+     * @link https://www.php.net/serializable.unserialize
+     * @param string $data The string representation of object.
      * @return void
      */
     #[\Override]
@@ -1099,33 +993,26 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      */
     public function __serialize(): array
     {
-        $data = [];
-        foreach ($this as $itm){
-            $data[] = $itm;
-        }
-
         return [
-            'c' => $this->_count,
             'cmp' => $this->_comparer !== null ? get_class($this->_comparer) : null,
-            'd' => $data
+            'c' => $this->_count,
+            'd' => $this->toArray()
         ];
     }
 
     /**
      * Restores the object state from the given data array.
      * @param array<string, mixed> $data
-     * @throws InvalidOperationException
+     * @throws \Exception
      * @link https://wiki.php.net/rfc/custom_object_serialization
      * @since 7.4
      */
     public function __unserialize(array $data): void
     {
-        $cmp = $data["cmp"];
-        $this->_comparer = $cmp != null ? new $cmp : EqualityComparer::Default();
-        $c = $data["c"] ?? 0;
-        $this->initialize($c);
-        foreach ($data['d'] as $item){
-            $this->addIfNotPresent($item,$_);
+        $cmp = $data['cmp'] ?? null;
+        $this->_comparer = $cmp != null ? new $cmp() : EqualityComparer::Default();
+        foreach ($data['d'] as $item) {
+            $this->addIfNotPresent($item, $_);
         }
     }
 
@@ -1134,22 +1021,17 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     #region JsonSerializable
 
     /**
-     * Specify data which should be serialized to JSON
-     * @link https://php.net/manual/en/jsonserializable.jsonserialize.php
-     * @return mixed data which can be serialized by <b>json_encode</b>,
+     * Specify data which should be serialized to JSON.
+     * @link https://www.php.net/jsonserializable.jsonserialize
+     * @return mixed data which can be serialized to JSON,
      * which is a value of any type other than a resource.
      * @since 5.4
      */
     #[\Override]
     public function jsonSerialize(): mixed
     {
-        $data = [];
-        foreach ($this as $item){
-            $data[] = $item;
-        }
-        return $data;
+        return $this->toArray();
     }
 
     #endregion JsonSerializable
-
 }

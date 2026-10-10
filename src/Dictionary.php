@@ -279,7 +279,12 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
             return false;
         }
         if ($slot !== null) {
-            $chain = $this->_chains[$hash];
+            // YERINDE silme (F.11-pre.5): zincir REFERANS uzerinden mutasyon;
+            // eski `$chain = $this->_chains[$hash]` deger kopyasi + sonrasindaki
+            // yeniden atama = her silmede COW zincir kopyasi idi (benchmark:
+            // %100 cakisma zincirinde remove 12.2→7.0 ms — V2 taslaginin
+            // yerinde mutasyonuyla birebir esit). Tek atama = array_values.
+            $chain = &$this->_chains[$hash];
             foreach ($chain as $i => $kvp) {
                 if ($comparer->equalsObjects($kvp[0], $key)) {
                     $outValues = $kvp[1];
@@ -487,7 +492,8 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
             }
             return false;
         }
-        $chain = $this->_chains[$hash];
+        // YERINDE silme (F.11-pre.5) — bkz. removeAndOutValue yorumu.
+        $chain = &$this->_chains[$hash];
         foreach ($chain as $i => $kvp) {
             if ($comparer->equalsObjects($kvp[0], $key)) {
                 unset($chain[$i]);
