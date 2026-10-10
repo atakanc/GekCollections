@@ -3,14 +3,29 @@
 > Bu dosya refactor'ün kaldığı yeri ve planı taşır. **Yeni oturumda önce bu
 > dosyayı oku.**
 >
-> Son güncelleme: **F.11-pre KAPANDI (2026-10-07):** `HashTable` SİLİNDİ
-> (tombstone-OOM bug'ı + 3× yavaşlık; detay §4 F.11-pre); `Dictionary` yeni
-> motorda — "native array backing" (native array = asıl hashtable; kısa
-> zincirler; flat `[key,value]` öğeleri; rehash/tombstone YOK). Insert
-> ~2.5-3× hızlandı, bellek 535→495.7 byte/öge; native'e uzaklık yapısal
-> (6-25×) — userland tavanı. Üçlü kapı: analyse 0 + flow 22/22 +
-> **545/18.475**. Kalan YAYIN: `v1.0.0` annotate tag (YENİ HEAD'e) +
-> GitHub push + Packagist (kullanıcı tarafı, manuel).
+> Son güncelleme: **F.11-pre.4 KAPANDI (2026-10-07):** `Dictionary`
+> motoru KULLANICI ALGORİTMASI (algoTest.php `SimpleDictionary`) ile
+> yeniden yazıldı — **"ikili katman"**: `_data[$hash]=[K,V]` TEKIL slot
+> (çakışmasız hızlı yol, SIFIR ek katman) + `ChainSentinel` +
+> `_chains[$hash]` çakışma zinciri; silmede `settleChain` tek öğeyi
+> slot'a geri düşürür. F.11-pre.2'den kalma tekil-slot motorunun her
+> öğedeki zincir dizisi katmanı kalktı. str8 insert 62→43 ms, str8
+> lookup 113→73 ms, str8 remove 63→44 ms; bellek 279.9 byte/öge
+> (native 62.9). `DictionaryCollisionRegressionTest` (8 test, zayıf hash
+> enjeksiyonu) collision katmanını %100 çakışmada kilitliyor.
+> **F.11-pre.4 (aynı gün):** string hash SICAK YOLU direkt crc-cifti
+> (346→115 ns/op, 3.0×) + float hash bit-pattern'den string temsil+crc
+> (pack/unpack ve ölü aggregate kolu silindi; -0.0/0.0 tutarlılığı
+> deneyle kanıtlı). Üçlü kapı: analyse 0 + flow 22/22 + **553/19.757**.
+> Kalan: HashSet motoru (kullanıcı kararı: karşılaştırma sonrası),
+> `v1.0.0` annotate tag (YENİ HEAD'e) + GitHub push + Packagist.
+>
+> Önceki: **F.11-pre KAPANDI (2026-10-07):** `HashTable` SİLİNDİ
+> (tombstone-OOM bug'ı + 3× yavaşlık; detay §4 F.11-pre); `Dictionary`
+> "native array backing" motora geçti (insert ~2.5-3× hızlandı,
+> bellek 535→495.7 byte/öge; native'e uzaklık yapısal — userland
+> tavanı). **F.11-pre.2 (aynı gün):** identity hash hızlı yolları
+> (int→kendisi, object→spl_object_id) + offsetGet "yoksa null".
 >
 > Önceki: **F.9 ADIMLAR 1-5 KAPANDI (2026-10-04, commit `f64b054`):**
 > PHP 8.5.11'e geçiş — composer.json `^8.5`, Dockerfile `php:8.5-cli` (+ext
@@ -445,6 +460,88 @@ parse etti (analyse 0 ile kanıtlı).
 - **Kanıt (üçlü kapı):** phpunit **545 test / 18.475 assertion**, 0 deprecation;
   analyse 0; flow 22/22. README güncellendi (hash tablosu + exception
   örneği).
+
+### F.11-pre.3 — Dictionary "ikili katman" motoru (kullanıcı algoritması) — KAPANDI (2026-10-07)
+
+**Kullanıcı algoritması:** proje kökünde `algoTest.php` (`SimpleDictionary`,
+saf PHP, kütüphane bileşensiz). Çekirdek fikir: **çakışma olmayan yol SIFIR
+ek katman** — `data[hash] = [key, value]` doğrudan; çakışmada ikinci
+katman (`conflitData`) devreye girer. F.11-pre.2'den kalma motorumda zincir
+dizisi **her zaman** vardı (`_buckets[hash] = [[k,v]]`) — her insert/
+overwrite'te gereksiz iç dizi başlığı + kopya bedeli.
+
+**Doğrulama (port öncesi):** 4 düzeltme (noktalı virgül; overwrite kolunda
+eksik `return` — sessiz double-insert; indeksli for→foreach; ctor'a
+`?callable $hashFn` — collision katmanına ulaşmak için zayıf hash
+enjeksiyonu). `workspace/algo_diff_test.php` **farklı test**: bağımsız
+referans (native array) karşısında 60k + 30k zayıf-hash rastgele operasyon
+(int/str/object/float/bool/array anahtarlar) + 15 kenar vakası → **0 hata**.
+
+**Port (kütüphane kurallarına):** D2 (addKeyValue duplicate **atar**;
+offsetSet overwrite — taslaktaki tek yol ikiye bölündü), D3 (null key
+`GekInvalidArgumentException`; containsKey/offsetExists(null)=false;
+offsetGet(null)=null), `ChainSentinel` **static singleton** (taslaktaki
+instance `ConflitPlaceHolder`'ın yerine — küçük-N churn bedeli), comparer =
+`DefaultEqualityComparer` (taslaktaki `EqualHelper` port edilmedi —
+EquatableInterface + resource dağıtımı + identity yolları orada).
+
+**Karne (`workspace/algo_bench.php`, F.11-pre.2 sonrasına karşı, n=100k
+medyan):**
+
+| İş | F.11-pre.2 motoru | **ikili katman** |
+|---|---|---|
+| int insert | 30.4 | **26.6** |
+| int lookup | 51.0 | **44.9** |
+| int remove | 30.7 | **27.4** |
+| str8 insert | 71.5 | **62.1** (F.11-pre.4 ile **43.3**) |
+| str8 lookup | 112.8 | **112.8** (F.11-pre.4 ile **72.9**) |
+| str8 remove | 69.0 | **63.1** (F.11-pre.4 ile **44.2**) |
+| bellek (byte/öge) | 495.7 | **279.9** (native 62.9) |
+
+**Test:** `tests/Regression/DictionaryCollisionRegressionTest` (YENİ, 8
+test) — zayıf hash enjeksiyonu (custom comparer, kütüphanenin resmi yolu)
+ile collision katmanı en sert koşulda: %100 çakışma (500 öge tek bucket,
+tam insert/lookup/remove), 100 bucket × 10 öge, `settleChain` tek-öge
+geri-düşümü, iterator/toArray/toList katman kapsamı. crc32-çifti normal
+hash 100k'da 0 çakışma ürettiği için normal testler bu katmanı ASLA
+tetikleyemezdi — bu test dosyası katmanın tek gerçek muhafızı.
+
+**Kanıt (üçlü kapı):** phpunit 553/19.757, analyse 0, flow 22/22.
+Commit `a3061e2`.
+
+### F.11-pre.4 — string hızlı yolu + float string temsil hash — KAPANDI (2026-10-07)
+
+- **string SICAK YOLU:** `DefaultEqualityComparer::getHashCodeObject` →
+  `is_string` dalı artık **direkt** `strGetIntHashCode & mask`. Eski yol
+  (`getIntHashCode(obj, true)`) strGetIntHashCode + `gettype()` + typeHash
+  tablo bakımı + XOR + maske = **346.3 ns/op**'ti; yeni yol **114.8**
+  (mikro-ölçüm `workspace/pb_hash_micro.php`, 200k str8). `gettype`/typeHash
+  string'ler için SABIT bir XOR idi — distinctness etkilemez (1000 aynı
+  önekli anahtar → 1000 farklı hash; regresyon testleri yeşil), çıkarılabilir.
+- **float:** `HashCodeHelper::getIntHashCode` float kolu **bit-pattern
+  (pack/unpack) yerine string temsil + crc-cifti** (algoritma deseniyle
+  aynı yol). PHP 7.1+ float-to-string **round-trip GARANTİLİ** (kısayol
+  temsil): farklı double → farklı string → farklı hash (tutarlılık korunur;
+  1000 float distinct hash regresyonu yeşil). Yan fayda: `unpack` + ölü
+  `Enumerable::wrap->aggregate` kolu (64-bit'te `count()` hep 1 → asla
+  çalışmazdı) silindi. `-0.0`/`0.0`: ikisi de `"0"` → aynı hash (=== ile
+  eşit — deneyle kanıtlandı; eski yol da tutarlıydı ama bu yol daha ucuz).
+- **Karne (n=100k medyan, F.11-pre.3'e karşı):** str8 insert 62.1→**43.3**,
+  str8 lookup 112.8→**72.9**, str8 remove 63.1→**44.2**. int/object:
+  değişim yok (identity yollar aynı). Bellek değişmedi (279.9 byte/öge).
+- **Kanıt (üçlü kapı):** phpunit 553/19.757, analyse 0, flow 22/22.
+  Commit `7cc1a13`. README güncellendi (benchmark tablosu + float hash
+  satırı + honest guide oranı + test sayıları).
+
+**Kalan (F.11 ailesi):**
+- **HashSet motoru** (kullanıcı kararı bekleniyor, 2026-10-07): HashSet
+  hâlâ eski altyapıda (free list + prime resize). Karar düğümü:
+  (a) .NET sadakati — kendi motoru kalsın (~2.5× yavaş kalır),
+  (b) HashSet yeni ikili-katman deseniyle yeniden yazılsın (öğesi
+  `value`; set operasyonları ayrı kalır). Kullanıcı: "karşılaştırma
+  sonrası hangisi iyiyse hem HashSet'e hem Dictionary'e uygularız" —
+  Dictionary tarafı artık net (ikili katman).
+- Linux (Docker) benchmark TBD — README tablosu.
 
 ### F.10 — `asParallel`/async — 1.1.0 TASARIM TASLAĞI (kod YOK)
 
@@ -1438,7 +1535,13 @@ YOK — dil tespiti `suggest` olarak).
 
 ## 7. Tahmini kalan iş
 
-**F.9 TAMAM (2026-10-04):** PHP 8.5.11'e geçiş — detay ve kanıtlar §4 F.9 tablosunda (8 adımın tamamı ✅; Linux benchmark Docker'da alındı). Üçlü kapı 8.5.11'de yeşil (562/18524, 0 deprecation). **Kalan YALNIZCA YAYIN:** (1) `v1.0.0` annotate tag → F.9 son HEAD'i'ne (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla), (2) GitHub push + Packagist (kullanıcı tarafı, manuel). **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
+**F.9 TAMAM (2026-10-04):** PHP 8.5.11'e geçiş — detay ve kanıtlar §4 F.9 tablosunda (8 adımın tamamı ✅; Linux benchmark Docker'da alındı). **F.11 AİLESİ (2026-10-07):** HashTable silindi (tombstone-OOM), Dictionary = **ikili katman** motor (kullanıcı algoritması; F.11-pre.3/4) — str8 insert 71.5→43.3 ms, bellek 535.5→279.9 byte/öge; collision katmanı zayıf-hash regresyon testinde kilitli (8 test). Üçlü kapı 8.5.11'de yeşil (553/19757, 0 deprecation). **Kalan YALNIZCA YAYIN:** (1) `v1.0.0` annotate tag → F.9 son HEAD'i'ne (mevcut tag `e9e2c22`'de SAKLI, geçersiz; taşıma kullanıcı onayıyla), (2) GitHub push + Packagist (kullanıcı tarafı, manuel). **asParallel/async → 1.1.0** (tasarım taslağı §4 F.10; equalsObjects C-tarafı taşıması da 1.1.0 adayı — F.9 adım 5 A/B'si).
+
+**KALAN (F.11 ailesi, 2026-10-07):** (1) **HashSet motoru kararı**
+(kullanıcı, bekleniyor): HashSet hâlâ eski altyapıda (free list + prime
+resize); karar düğümü §4 F.11-pre.4 "Kalan" maddesinde — kullanıcı
+algoritmasının (ikili katman) HashSet'e de uyarlanması en güçlü aday.
+(2) Linux (Docker) benchmark TBD → README tablosu.
 
 **KALAN (yayın, F.9 SONRA):** `v1.0.0` annotate tag — **F.9'un son
 HEAD'i'ne**; MEVCUT `v1.0.0` tag'i `e9e2c22`'de (kullanıcı attığını

@@ -234,17 +234,19 @@ size of the other collection.
 Windows / Linux medians differ in absolute terms (different platform) —
 compare **relative order within one platform**, never across platforms.
 
-Dictionary numbers are the F.11 engine (native array + chaining, flat
-`[key, value]` entries). Both platforms are PHP 8.5.11 — compare relative
-order within one platform, never across platforms.
+Dictionary numbers are the F.11 two-layer engine (native array backing,
+flat `[key, value]` singleton slots, short collision chains; see
+[The collections](#the-collections)). Both platforms are PHP 8.5.11 —
+compare relative order within one platform, never across platforms.
 
 | Workload (ms) | Windows — Dictionary | Windows — native array | Linux — Dictionary | Linux — native array |
 |---|---|---|---|---|
-| int insert | 30.4 | **6.4** | TBD | TBD |
-| int lookup | 51.0 | **4.7** | TBD | TBD |
-| int remove | 30.7 | **4.9** | TBD | TBD |
-| str8 insert | 79.7 | **6.7** | TBD | TBD |
-| str8 lookup | 130.4 | **5.0** | TBD | TBD |
+| int insert | 26.7 | **6.4** | TBD | TBD |
+| int lookup | 44.9 | **4.7** | TBD | TBD |
+| int remove | 27.4 | **5.1** | TBD | TBD |
+| str8 insert | 43.3 | **7.1** | TBD | TBD |
+| str8 lookup | 72.9 | **5.0** | TBD | TBD |
+| str8 remove | 44.2 | **5.5** | TBD | TBD |
 
 **Full suite** (queue/stack/dict/set/list/contains/hash) lives in
 `tools/benchmark.php`:
@@ -260,8 +262,9 @@ docker run --rm -v "$(pwd):/app:ro" gek-bench php -d memory_limit=1G tools/bench
 PHP's native array is a C-implemented hash table. If your keys are
 `int|string` and performance is the priority, **a plain `array` + `isset` /
 `unset` / `in_array` is faster than any collection in this library** — by
-roughly 15–25× on insert/lookup at 100k elements. This is by design and the
-library does not hide it.
+roughly 4.5–14× on insert/lookup/remove at 100k elements (measured, table
+above). This is by design and the library does not hide it: the userland
+dispatch per operation is a hard floor that no PHP-side engine can remove.
 
 Use `Dictionary` when you need what a native array cannot do:
 
@@ -284,7 +287,7 @@ Hash collections (`Dictionary`, `HashSet`) compare keys by
 | Key type | Hash | Note |
 |---|---|---|
 | `int` | identity (the value itself) | fast path — no per-call `gettype`/table work (F.11-pre) |
-| `float` | IEEE-754 bit pattern | |
+| `float` | string representation + crc double (`(string)$f` → `crc32`/`crc32(strrev)`) | PHP ≥7.1 guarantees float-to-string round-trip: distinct doubles → distinct strings → distinct hashes; `-0.0` and `0.0` are equal under `===` and hash equal (F.11-pre.4) |
 | `string` | `crc32($s) \| (crc32(strrev($s)) << 32)` — two 32-bit CRCs combined into 64 bits | 8.4× faster and ~9× better avalanche (1 kr flip: 3.4 → 30.8 bits) than the original unpack+XOR scheme (1.0) |
 | `bool` | 1/0 | |
 | `null` | 0 | (null keys are rejected on insert — D3) |
@@ -514,13 +517,13 @@ composer install
 composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
 composer analyse      # PHPStan level 6, zero ignores
 composer flow:check   # 22 type-flow probes (level 8, dedicated config)
-composer test         # 545 tests / 18,475 assertions
+composer test         # 553 tests / 19,757 assertions
 composer benchmark    # 7-scenario benchmark suite
 ```
 
 Quality gates:
 
-- **PHPStan level 6** on `src/` with **zero ignores** (`reportUnmatchedIgnoredErrors: true` — a stale ignore fails the build).
+- **PHPStan level 6** on `src/` with **zero ignores** (`reportUnmatchedIgnoredErrors: true` — a stale ignore fails the build), configured for PHP 8.5 (`phpVersion: 80500`).
 - **Flow probes**: `tests/FlowProbes/TypeFlowProbe.php` + `tools/flow-check.php`
   assert that 22 intentional "ghost" type errors *are* caught and that clean
   chains produce *no* errors — a guard against generic regressions that a
