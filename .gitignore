@@ -4,6 +4,7 @@
 /.idea/
 /.phpunit.cache/
 composer.lock
+/.gekasistan/
 /playground.php
 /algoTest.php
 *.log
