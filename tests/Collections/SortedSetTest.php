@@ -1,0 +1,592 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Gek\Collections\Tests\Collections;
+
+use Gek\Collections\Comparer;
+use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use Gek\Collections\Iterators\SortedSetIterator;
+use Gek\Collections\SortedSet;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * F.12 (2026-10-12) — `SortedSet<T>` (sıralı native array + binary search
+ * motoru; karar: `phases/F.12-ordered-sorted.md` D-A..D-E).
+ *
+ * SIRALAMA SIRASI sozlesmesi: testler TAM SIRAYI `assertSame` ile
+ * dogrular (`assertEqualsCanonicalizing` KULLANILMAZ — sorted
+ * koleksiyonda sira = ozu).
+ */
+final class SortedSetTest extends TestCase
+{
+
+    #region ctor / default comparer
+
+    public function testConstructEmptyAndDefaultComparer(): void
+    {
+        $s = new SortedSet();
+        $this->assertSame(0, $s->count());
+        $this->assertInstanceOf(Comparer::class, $s->getComparer());
+        // default = Comparer::invariant() (D-B): deterministik root 'und'
+        $this->assertSame(0, $s->getComparer()->compare('a', 'a'));
+        $this->assertSame(-1, $s->getComparer()->compare('a', 'b'));
+    }
+
+    public function testConstructFromIterableSortsAndDedupes(): void
+    {
+        $s = new SortedSet([3, 1, 2, 3, 1, 5]);
+        $this->assertSame(4, $s->count());
+        $this->assertSame([1, 2, 3, 5], $s->toArray());
+    }
+
+    public function testConstructFromGenerator(): void
+    {
+        $gen = (static function (): iterable {
+            yield 4;
+            yield 2;
+            yield 3;
+            yield 2;
+        })();
+        $s = new SortedSet($gen);
+        $this->assertSame([2, 3, 4], $s->toArray());
+    }
+
+    public function testConstructWithCustomComparer(): void
+    {
+        // (uzunluk, sonra deger) — TOTAL ordering (D-B esitlik = compare()===0;
+        // sadece-uzunluk comparer'da 'b' ve 'd' AYNI uye olacakti — dedup dogru calisir)
+        $byLength = new class implements ComparerInterface {
+            #[\Override]
+            public function compare(mixed $a, mixed $b): int
+            {
+                $la = strlen((string) $a);
+                $lb = strlen((string) $b);
+                $cmp = $la <=> $lb;
+                return $cmp !== 0 ? $cmp : strcmp((string) $a, (string) $b);
+            }
+
+            #[\Override]
+            public function __invoke(mixed $a, mixed $b): int
+            {
+                return $this->compare($a, $b);
+            }
+        };
+        $s = new SortedSet(['aa', 'b', 'ccc', 'd'], $byLength);
+        // sira = [b,d,aa,ccc] (uzunluk: 1,1,2,3); esit uzunlukta girdi sirasi (PHP 8+ usort kararli/stable)
+        $this->assertSame(['b', 'd', 'aa', 'ccc'], $s->toArray());
+        $this->assertSame(3, $s->removeWhere(static fn(string $x): bool => strlen($x) < 3));
+        $this->assertSame(['ccc'], $s->toArray());
+    }
+
+    #endregion ctor / default comparer
+
+    #region add / contains / remove (D-B esitlik = compare() === 0)
+
+    public function testAddContainsRemove(): void
+    {
+        $s = new SortedSet();
+        $this->assertTrue($s->addSet(10));
+        $this->assertFalse($s->addSet(10));
+        $this->assertSame(1, $s->count());
+
+        $s->add(20);
+        $s->add(5);
+        $this->assertSame(3, $s->count());
+        $this->assertSame([5, 10, 20], $s->toArray());
+
+        $this->assertTrue($s->contains(10));
+        $this->assertFalse($s->contains(11));
+
+        $this->assertTrue($s->remove(10));
+        $this->assertFalse($s->remove(10));
+        $this->assertFalse($s->remove(99));
+        $this->assertSame([5, 20], $s->toArray());
+    }
+
+    public function testAddRange(): void
+    {
+        $s = new SortedSet([10, 30]);
+        $s->addRange([20, 10, 5]);
+        $this->assertSame([5, 10, 20, 30], $s->toArray());
+    }
+
+    public function testDedupByComparerNotStrict(): void
+    {
+        // D-B: esitlik = compare() === 0 → `1` int / `1.0` float / `"1"` string
+        // AYNI uye (invariant comparer: PHP <=> sayisal esitlik).
+        $s = new SortedSet();
+        $this->assertTrue($s->addSet(1));
+        $this->assertFalse($s->addSet(1.0), '1.0 float === 1 int (comparer esitlik)');
+        $this->assertFalse($s->addSet('1'), '"1" string === 1 (comparer esitlik)');
+        $this->assertSame(1, $s->count());
+    }
+
+    public function testOrdinalIgnoreCaseComparerDedup(): void
+    {
+        $s = new SortedSet(null, Comparer::ordinalIgnoreCase());
+        $this->assertTrue($s->addSet('I'));
+        $this->assertFalse($s->addSet('i'), 'ordinalIgnoreCase: I === i');
+        $this->assertSame(1, $s->count());
+        $this->assertSame('I', $s->toArray()[0], 'ilk eklenen korunur');
+    }
+
+    #endregion add / contains / remove (D-B esitlik = compare() === 0)
+
+    #region null siralamasi + null uye (D-B)
+
+    public function testNullMemberAndOrdering(): void
+    {
+        $s = new SortedSet();
+        $this->assertTrue($s->addSet(null));
+        $this->assertTrue($s->addSet(1));
+        $this->assertTrue($s->addSet('a'));
+        // null TUM non-null degerlerden ONCE (Comparer::compare kurali)
+        $this->assertSame([null, 1, 'a'], $s->toArray());
+        $this->assertTrue($s->contains(null));
+        $this->assertTrue($s->remove(null));
+        $this->assertSame([1, 'a'], $s->toArray());
+    }
+
+    public function testNullIsFirstOnMixedTypes(): void
+    {
+        $s = new SortedSet([3, 'b', null, 1, 'a', null, 2]);
+        $this->assertSame([null, 1, 2, 3, 'a', 'b'], $s->toArray());
+    }
+
+    #endregion null siralamasi + null uye (D-B)
+
+    #region culture comparer (Collator)
+
+    public function testTurkishCultureSortOrder(): void
+    {
+        $s = new SortedSet(null, Comparer::culture('tr'));
+        $words = ['cal', 'cel', 'ceş', 'gel', 'gol', 'göl', 'cafe'];
+        $s->addRange($words);
+        // TR alfabe: c < ç, g < ğ; "cafe" < "cal" (3. harf: f < l)
+        $this->assertSame(['cafe', 'cal', 'cel', 'ceş', 'gel', 'gol', 'göl'], $s->toArray());
+    }
+
+    public function testInvariantIsDeterministicAcrossConstructs(): void
+    {
+        $data = ['banana', 'apple', 'cherry', 'date', 'aardvark'];
+        $a = new SortedSet($data);
+        $b = new SortedSet($data);
+        $this->assertSame($a->toArray(), $b->toArray());
+    }
+
+    #endregion culture comparer (Collator)
+
+    #region min / max / getByIndex / indexOf + sinir istisnalari
+
+    public function testMinMax(): void
+    {
+        $s = new SortedSet([4, 2, 7, 1]);
+        $this->assertSame(1, $s->min());
+        $this->assertSame(7, $s->max());
+    }
+
+    public function testMinMaxEmptyThrows(): void
+    {
+        $s = new SortedSet();
+        $this->expectException(InvalidOperationException::class);
+        $s->min();
+    }
+
+    public function testGetByIndex(): void
+    {
+        $s = new SortedSet([10, 20, 30]);
+        $this->assertSame(10, $s->getByIndex(0));
+        $this->assertSame(20, $s->getByIndex(1));
+        $this->assertSame(30, $s->getByIndex(2));
+    }
+
+    public function testGetByIndexOutOfRangeThrows(): void
+    {
+        $s = new SortedSet([1, 2]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $s->getByIndex(2);
+    }
+
+    public function testGetByIndexNegativeThrows(): void
+    {
+        $s = new SortedSet([1, 2]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $s->getByIndex(-1);
+    }
+
+    public function testIndexOf(): void
+    {
+        $s = new SortedSet([10, 20, 30]);
+        $this->assertSame(0, $s->indexOf(10));
+        $this->assertSame(1, $s->indexOf(20));
+        $this->assertSame(2, $s->indexOf(30));
+        $this->assertSame(-1, $s->indexOf(15));
+        $this->assertSame(-1, $s->indexOf(-100));
+    }
+
+    #endregion min / max / getByIndex / indexOf + sinir istisnalari
+
+    #region removeWhere
+
+    public function testRemoveWhere(): void
+    {
+        $s = new SortedSet(range(1, 10));
+        $removed = $s->removeWhere(static fn(int $x): bool => $x % 2 === 0);
+        $this->assertSame(5, $removed);
+        $this->assertSame([1, 3, 5, 7, 9], $s->toArray());
+    }
+
+    public function testRemoveWhereNoneMatch(): void
+    {
+        $s = new SortedSet([1, 2, 3]);
+        $removed = $s->removeWhere(static fn(int $x): bool => $x > 100);
+        $this->assertSame(0, $removed);
+        $this->assertSame([1, 2, 3], $s->toArray());
+    }
+
+    #endregion removeWhere
+
+    #region SetInterface sozlesme (tam)
+
+    public function testUnionWithSortedSet(): void
+    {
+        $a = new SortedSet([1, 3, 5, 7]);
+        $b = new SortedSet([2, 3, 6, 8]);
+        $a->unionWith($b);
+        $this->assertSame([1, 2, 3, 5, 6, 7, 8], $a->toArray());
+    }
+
+    public function testUnionWithPlainArray(): void
+    {
+        $a = new SortedSet([1, 3]);
+        $a->unionWith([2, 3, 4]);
+        $this->assertSame([1, 2, 3, 4], $a->toArray());
+    }
+
+    public function testUnionWithSelfAlias(): void
+    {
+        $a = new SortedSet([1, 2, 3]);
+        $a->unionWith($a);
+        $this->assertSame([1, 2, 3], $a->toArray());
+    }
+
+    public function testUnionWithDifferentComparerFallsBack(): void
+    {
+        // farkli comparer → O(m log n) genel yol (dogrulugu korur)
+        $a = new SortedSet([1, 3, 5]);
+        $b = new SortedSet([2, 4, 6], Comparer::ordinal());
+        $a->unionWith($b);
+        $this->assertSame([1, 2, 3, 4, 5, 6], $a->toArray());
+    }
+
+    public function testExceptWithSortedSet(): void
+    {
+        $a = new SortedSet([1, 2, 3, 4, 5]);
+        $b = new SortedSet([2, 4, 9]);
+        $a->exceptWith($b);
+        $this->assertSame([1, 3, 5], $a->toArray());
+    }
+
+    public function testExceptWithSelfAlias(): void
+    {
+        $a = new SortedSet([1, 2]);
+        $a->exceptWith($a);
+        $this->assertSame(0, $a->count());
+    }
+
+    public function testIntersectWithSortedSet(): void
+    {
+        $a = new SortedSet([1, 3, 5, 7]);
+        $b = new SortedSet([3, 5, 6, 8]);
+        $a->intersectWith($b);
+        $this->assertSame([3, 5], $a->toArray());
+    }
+
+    public function testIntersectWithPlainArrayAndGenerator(): void
+    {
+        $a = new SortedSet([1, 2, 3, 4, 5]);
+        $a->intersectWith([4, 5, 6, 4, 7]);
+        $this->assertSame([4, 5], $a->toArray());
+
+        $a = new SortedSet([1, 2, 3, 4, 5]);
+        $a->intersectWith((static function (): iterable {
+            yield 3;
+            yield 5;
+            yield 9;
+        })());
+        $this->assertSame([3, 5], $a->toArray());
+    }
+
+    public function testIntersectWithEmptyClears(): void
+    {
+        $a = new SortedSet([1, 2]);
+        $a->intersectWith([]);
+        $this->assertSame(0, $a->count());
+
+        $a = new SortedSet([1, 2]);
+        $a->intersectWith((static function (): iterable {
+            yield from [];
+        })());
+        $this->assertSame(0, $a->count());
+    }
+
+    public function testSymmetricExceptWithSortedSet(): void
+    {
+        $a = new SortedSet([1, 2, 3, 4]);
+        $b = new SortedSet([3, 4, 5, 6]);
+        $a->symmetricExceptWith($b);
+        // (a ∪ b) \ (a ∩ b) = {1,2} ∪ {5,6}
+        $this->assertSame([1, 2, 5, 6], $a->toArray());
+    }
+
+    public function testSymmetricExceptWithSelfAlias(): void
+    {
+        $a = new SortedSet([1, 2, 3]);
+        $a->symmetricExceptWith($a);
+        $this->assertSame(0, $a->count());
+    }
+
+    public function testSymmetricExceptWithPlainArray(): void
+    {
+        $a = new SortedSet([1, 2, 3]);
+        $a->symmetricExceptWith([2, 4]);
+        // {1,2,3} Δ {2,4} = {1,3,4}
+        $this->assertSame([1, 3, 4], $a->toArray());
+    }
+
+    public function testIsSubsetOfVariants(): void
+    {
+        $sub = new SortedSet([2, 4]);
+        $super = new SortedSet([1, 2, 3, 4, 5]);
+
+        $this->assertTrue($sub->isSubsetOf($super));
+        $this->assertTrue($sub->isProperSubsetOf($super));
+        $this->assertFalse($super->isSubsetOf($sub));
+        $this->assertFalse($super->isProperSubsetOf($sub));
+
+        // kendine: subset evet, proper HAYIR
+        $this->assertTrue($sub->isSubsetOf($sub));
+        $this->assertFalse($sub->isProperSubsetOf($sub));
+
+        // bos set her sette subset
+        $empty = new SortedSet();
+        $this->assertTrue($empty->isSubsetOf($super));
+        $this->assertFalse($empty->isProperSubsetOf($empty));
+
+        // array + generator (genel yol)
+        $this->assertTrue($sub->isSubsetOf([1, 2, 3, 4]));
+        $this->assertTrue($sub->isProperSubsetOf([2, 4, 9]));
+        $this->assertFalse($sub->isProperSubsetOf([2, 4]));
+    }
+
+    public function testIsSupersetOfVariants(): void
+    {
+        $sub = new SortedSet([2, 4]);
+        $super = new SortedSet([1, 2, 3, 4, 5]);
+
+        $this->assertTrue($super->isSupersetOf($sub));
+        $this->assertTrue($super->isProperSupersetOf($sub));
+        $this->assertFalse($sub->isSupersetOf($super));
+        $this->assertFalse($sub->isProperSupersetOf($super));
+
+        $this->assertTrue($super->isSupersetOf($super));
+        $this->assertFalse($super->isProperSupersetOf($super));
+
+        $this->assertTrue($super->isSupersetOf([2, 4]));
+        $this->assertTrue($super->isProperSupersetOf([2, 4]));
+        $this->assertFalse($super->isProperSupersetOf([1, 2, 3, 4, 5]));
+    }
+
+    public function testOverlaps(): void
+    {
+        $a = new SortedSet([1, 2, 3]);
+        $b = new SortedSet([3, 4, 5]);
+        $c = new SortedSet([6, 7]);
+
+        $this->assertTrue($a->overlaps($b));
+        $this->assertTrue($b->overlaps($a));
+        $this->assertFalse($a->overlaps($c));
+        $this->assertTrue($a->overlaps([3, 99]));
+        $this->assertFalse((new SortedSet())->overlaps([1]));
+    }
+
+    public function testSetEquals(): void
+    {
+        $a = new SortedSet([1, 2, 3]);
+        $b = new SortedSet([3, 1, 2]);
+        $c = new SortedSet([1, 2]);
+
+        $this->assertTrue($a->setEquals($b));
+        $this->assertTrue($b->setEquals($a));
+        $this->assertFalse($a->setEquals($c));
+        $this->assertFalse($c->setEquals($a));
+        $this->assertTrue($a->setEquals([3, 2, 1, 2])); // dup toleransi (set)
+        $this->assertTrue($a->setEquals((static function (): iterable {
+            yield 1;
+            yield 2;
+            yield 3;
+        })()));
+        $this->assertFalse($a->setEquals([]));
+    }
+
+    public function testClear(): void
+    {
+        $s = new SortedSet([1, 2, 3]);
+        $s->clear();
+        $this->assertSame(0, $s->count());
+        $s->add(5); // clear sonrasi yeniden kullanilabilir
+        $this->assertSame([5], $s->toArray());
+    }
+
+    public function testContainsItemViaTrait(): void
+    {
+        $s = new SortedSet([1, 2, 3]);
+        $this->assertTrue($s->containsItem(2));
+        $this->assertFalse($s->containsItem(4));
+    }
+
+    #endregion SetInterface sozlesme (tam)
+
+    #region __clone bagimsizligi
+
+    public function testCloneIndependence(): void
+    {
+        $orig = new SortedSet([1, 2, 3, 4]);
+        $clone = clone $orig;
+
+        $clone->add(99);
+        $this->assertSame([1, 2, 3, 4], $orig->toArray());
+        $this->assertSame([1, 2, 3, 4, 99], $clone->toArray());
+
+        $clone->remove(1);
+        $this->assertSame([1, 2, 3, 4], $orig->toArray());
+        $this->assertSame([2, 3, 4, 99], $clone->toArray());
+
+        // clone'dan clone (ikinci derinlik)
+        $clone2 = clone $clone;
+        $clone2->clear();
+        $this->assertSame([2, 3, 4, 99], $clone->toArray());
+        $this->assertSame(0, $clone2->count());
+    }
+
+    #endregion __clone bagimsizligi
+
+    #region iterator (D-D: LIVE + version counter)
+
+    public function testIteratorYieldsSortedOrderWithKeys(): void
+    {
+        $s = new SortedSet([3, 1, 2]);
+        $i = 0;
+        foreach ($s as $k => $v) {
+            $this->assertSame($i, $k, 'key = in-order indeks');
+            $i++;
+        }
+        $this->assertSame(3, $i);
+        $this->assertSame([1, 2, 3], array_values(iterator_to_array($s, false)));
+    }
+
+    public function testIteratorLiveMutationThrows(): void
+    {
+        $s = new SortedSet([1, 2, 3, 4, 5]);
+        $this->expectException(InvalidOperationException::class);
+        foreach ($s as $v) {
+            if ($v === 2) {
+                $s->add(99); // yapisal degisiklik → sonraki adimda hata
+            }
+        }
+    }
+
+    public function testIteratorLiveRemoveThrows(): void
+    {
+        $s = new SortedSet([1, 2, 3, 4, 5]);
+        $this->expectException(InvalidOperationException::class);
+        foreach ($s as $v) {
+            if ($v === 3) {
+                $s->remove(1);
+            }
+        }
+    }
+
+    public function testIteratorClearDuringWalkThrows(): void
+    {
+        $s = new SortedSet([1, 2, 3]);
+        $this->expectException(InvalidOperationException::class);
+        foreach ($s as $v) {
+            $s->clear();
+        }
+    }
+
+    public function testIteratorNoMutationCompletes(): void
+    {
+        $s = new SortedSet([5, 1, 3]);
+        $collected = [];
+        foreach ($s as $v) {
+            $collected[] = $v;
+        }
+        $this->assertSame([1, 3, 5], $collected);
+    }
+
+    public function testNestedForecastsIndependentIterators(): void
+    {
+        // iki foreach = iki bagimsiz iterator ornegi; biri mutasyona ugrarsa
+        // (dis set degisirse) o adiminda atar.
+        $outer = new SortedSet([1, 2, 3]);
+        $inner = new SortedSet([10, 20, 30]);
+        $rows = [];
+        foreach ($outer as $a) {
+            $row = [];
+            foreach ($inner as $b) {
+                $row[] = $a * 10 + $b;
+            }
+            $rows[] = $row;
+        }
+        $this->assertSame(
+            [[20, 30, 40], [30, 40, 50], [40, 50, 60]],
+            $rows
+        );
+    }
+
+    public function testGetIteratorTypeAndCountable(): void
+    {
+        $s = new SortedSet([1, 2]);
+        $it = $s->getIterator();
+        $this->assertInstanceOf(SortedSetIterator::class, $it);
+        $this->assertInstanceOf(\Traversable::class, $it);
+        $this->assertInstanceOf(\Iterator::class, $it);
+        $this->assertSame(2, $it->count());
+    }
+
+    #endregion iterator (D-D: LIVE + version counter)
+
+    #region asEnumerable / toArray
+
+    public function testAsEnumerable(): void
+    {
+        $s = new SortedSet([3, 1, 2]);
+        $this->assertInstanceOf(AsEnumerableInterface::class, $s);
+        $this->assertNotInstanceOf(EnumerableInterface::class, $s);
+        $en = $s->asEnumerable();
+        $this->assertInstanceOf(EnumerableInterface::class, $en);
+        $this->assertInstanceOf(Enumerable::class, $en);
+        $this->assertSame(6, $en->sum());
+        $this->assertSame(1, $en->first());
+        $this->assertSame(3, $en->last());
+    }
+
+    public function testToArrayIsSortedSnapshot(): void
+    {
+        $s = new SortedSet([3, 1, 2]);
+        $arr = $s->toArray();
+        $this->assertSame([1, 2, 3], $arr);
+        $arr[0] = 999; // snapshot: orijinal etkilenmez
+        $this->assertSame([1, 2, 3], $s->toArray());
+    }
+
+    #endregion asEnumerable / toArray
+}
