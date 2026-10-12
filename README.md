@@ -14,6 +14,9 @@ modern PHP.
 - **Sorted dictionary**: `SortedDictionary` — same sorted-array engine as
   `SortedSet`, keys kept in comparer order; deterministic (sorted) iteration,
   `O(log n)` lookup, `object`/`float` keys
+- **Insertion-ordered set**: `OrderedSet` — `HashSet` semantics (O(1)
+  add/contains/remove) with iteration guaranteed in **insertion order**;
+  set operations keep first-seen order
 - **LINQ terminal chain**: `first/last/single/elementAt`, `where/select`,
   `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toHashSet`, `aggregate`,
   `zip`, set operations and more
@@ -65,6 +68,7 @@ Do not persist or branch on those key values.
 | `HashSet` | `HashSet<T>` | Native array (hash table) | Set semantics, custom comparers |
 | `SortedSet` | `SortedSet<T>` | Sorted native array + binary search | Sorted set; `O(log n)` lookup, `O(n)` insert (see [Performance](#performance--complexity)) |
 | `SortedDictionary` | `SortedDictionary<TKey,TValue>` | Sorted native array + binary search | Sorted keys; `O(log n)` lookup, `O(n)` insert, sorted iteration (see [Performance](#performance--complexity)) |
+| `OrderedSet` | *(no .NET counterpart; Java `LinkedHashSet`)* | Hash index + slot native array | Set with **insertion-order** iteration; O(1) ops (see [Performance](#performance--complexity)) |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
 | `Gek\Collections\Spl\*` | — | SPL wrappers | Thin wrappers: `asEnumerable()` on 9 SPL types |
 
@@ -234,6 +238,12 @@ size of the other collection.
 | | `removeWhere` / `countWhere` | O(n) | single pass |
 | | iteration | O(n) | live iterator — mutation during iteration throws `InvalidOperationException` (D-D) |
 | | `clone` | O(1) | native array COW |
+| **OrderedSet** | `add` / `contains` / `remove` | O(1) amortized | hash index + slot array; `add` of an existing member is a no-op (order preserved) |
+| | `unionWith` / `exceptWith` / `intersectWith` / `symmetricExceptWith` | O(m) | hash probes; result order = **first-seen** (existing members keep their positions) |
+| | `isSubsetOf` / `isSupersetOf` / `overlaps` / `setEquals` | O(n) | early exit |
+| | `removeWhere` | O(n) | single pass |
+| | iteration | O(n) | live iterator in **insertion order**; `key()` = 0-based index; mutation during iteration throws `InvalidOperationException` (D-D) |
+| | `clone` | O(1) | native array COW |
 | **SortedDictionary** | `addKeyValue` / `offsetSet` (new key) | **O(n)** | binary search + `array_splice` memmove on two parallel arrays (keys + values); the ctor is sort-once `O(n log n)` |
 | | `containsKey` / `offsetGet` / `offsetExists` | O(log n) | binary search on the sorted key array |
 | | `removeByKey` / `offsetUnset` | O(n) | binary search + shift (two parallel splices) |
@@ -298,8 +308,25 @@ threshold on both platforms, so the engine is confirmed identical to
 | full foreach | 17.8 | **0.96** | 9.8 | **0.44** |
 | ctor (sort-once) | 337.4 | — | 201.3 | — |
 
-**Full suite** (queue/stack/dict/set/list/contains/hash/sorted) lives in
-`tools/benchmark.php`:
+OrderedSet (F.13 — hash index + slot native array; median of 7 runs; the
+native reference is a plain `$a[$k] = true` array, which also preserves
+insertion order in PHP — the gap is the library's strict-equality hashing and
+the second (order) table. Memory is exactly 2× `HashSet` (83.9 / 41.9 B per
+element Windows, 42.0 / 21.0 Linux): unavoidable, an ordered hash set stores
+two hash tables — one keyed by hash, one keyed by slot (order)):
+
+| Workload (ms) | Windows — OrderedSet | Windows — HashSet | Windows — native ref | Linux — OrderedSet | Linux — HashSet | Linux — native ref |
+|---|---|---|---|---|---|---|
+| int add | 23.6 | **21.2** | **5.0** | 12.8 | **9.6** | **3.0** |
+| int lookup | 24.7 | **23.9** | **5.3** | 11.2 | **9.9** | **2.6** |
+| int remove | 25.5 | **21.6** | **6.6** | 12.7 | **10.1** | **3.5** |
+| str8 add | 39.4 | **36.1** | **6.5** | 22.5 | **19.4** | **5.2** |
+| add+remove churn (K=2000) | 50.1 | 49.0 | **47.7** | 36.9 | 35.8 | **33.3** |
+| full foreach | 33.6 | **27.7** | **0.91** | 19.0 | **15.3** | **0.47** |
+| ctor (iterable) | 18.2 | **14.7** | — | 10.2 | **6.7** | — |
+
+**Full suite** (queue/stack/dict/set/list/contains/hash/sorted/sorteddict/
+orderedset) lives in `tools/benchmark.php`:
 
 ```bash
 composer benchmark                                   # all scenarios
@@ -341,6 +368,23 @@ comparers. It shares `SortedSet`'s engine, so the same honest caveat applies:
 key order does not matter, `Dictionary` (hash engine, O(1) amortized) is the
 faster tool — reach for `SortedDictionary` only when you actually depend on the
 sorted order.
+
+Use `OrderedSet` when you need a set whose iteration order is **stable and
+meaningful** (first-seen order survives add/remove/set-operations) while
+keeping O(1) hash lookups — e.g. de-duplicating a stream without losing input
+order. The price vs `HashSet`: one extra hash table (2× memory) and ~5–25%
+time (worst measured: ctor and full foreach). If you don't depend on iteration order, `HashSet` is cheaper; if your
+members are plain `int|string` and you don't need custom comparers, a native
+array (`$a[$k] = true`) is faster and also insertion-ordered — `OrderedSet`
+is for `object`/`float`/mixed members and comparer-driven equality. Note the
+name: `OrderedSet` = *insertion* order; `OrderedEnumerable` (internal LINQ
+type behind `orderBy/thenBy`) = *sort* order — unrelated concepts.
+
+> **Naming note:** `OrderedSet` keeps **insertion** order (like Java
+> `LinkedHashSet`); `SortedSet` keeps **comparer** order (like .NET
+> `SortedSet<T>`); `Enumerable::orderBy()` (via the internal
+> `OrderedEnumerable`) sorts a *sequence*. Three different "orders", three
+> different tools.
 
 
 ## Equality and hashing

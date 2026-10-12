@@ -28,6 +28,12 @@ declare(strict_types=1);
  *               churn (2x memmove, K=2000) / tam foreach / ctor sort-once.
  *               KACIS VALFI: motor F.12'de kanitli; burada yalnizca goreli
  *               esik teyidi (SortedSet ile ayni hiz sinifi olmali).
+ *   orderedset— OrderedSet (F.13, hash index + slot native array) vs HashSet
+ *               (slot katmani yok) vs native referans ($a[$k]=true, PHP'nin
+ *               kendi ekleme sirasi): add / contains / remove (int + str8) /
+ *               tam foreach / add+remove churn (K=2000) / ctor.
+ *               KACIS VALFI: OrderedSet, HashSet ile ayni hiz sinifinda
+ *               olmali ve churn'da native referansi 3x'ten fazla gecmemeli.
  *   all       — hepsi
  *
  * KULLANIM (native, WSL disinda):
@@ -69,6 +75,7 @@ use Gek\Collections\Dictionary;
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
+use Gek\Collections\OrderedSet;
 use Gek\Collections\Queue;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\SortedSet;
@@ -287,6 +294,11 @@ $scenarios = [
         'workloads' => [],
     ],
     'sorted' => [
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+    'orderedset' => [
         'defaultN' => 100000,
         /** @var list<Workload> $wl */
         'workloads' => [],
@@ -924,6 +936,233 @@ $scenarios['sorteddict']['workloads'] = [
     ],
 ];
 
+// orderedset (F.13): hash index + slot native array motoru.
+// KACIS VALFI (F.12b esikleri tasinir):
+//   (1) OrderedSet, HashSet ile ayni hiz sinifinda olmali (slot katmaninin
+//       ek maliyeti kucuk sabit carpan olmali — iki native array yazimi).
+//   (2) churn'da native referansi ($a[$k]=true) 3x'ten fazla gecmemeli.
+// Agir O(n^2) build YOK (motor hash tabanli, add O(1)); add/contains/remove
+// uclusu + tam foreach + churn + ctor olculur.
+$OS_CHURN_K = 2000;
+
+$scenarios['orderedset']['workloads'] = [
+    [
+        'name' => 'OrderedSet<int> (hash index + slot native array)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new OrderedSet(),
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osIntKeys): void {
+                /** @var OrderedSet<int> $s */
+                $s->add($osIntKeys[$i]);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osIntKeys): int {
+                /** @var OrderedSet<int> $s */
+                return $s->contains($osIntKeys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osIntKeys): int {
+                /** @var OrderedSet<int> $s */
+                return (int) $s->remove($osIntKeys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'HashSet<int> (referans: slot katmani YOK)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new HashSet(),
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osIntKeys): void {
+                /** @var HashSet<int> $s */
+                $s->add($osIntKeys[$i]);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osIntKeys): int {
+                /** @var HashSet<int> $s */
+                return $s->contains($osIntKeys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osIntKeys): int {
+                /** @var HashSet<int> $s */
+                return (int) $s->remove($osIntKeys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<int,true> (referans: PHP kendi ekleme sirasi)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$osIntKeys): void {
+                $a[$osIntKeys[$i]] = true;
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$osIntKeys): int {
+                return isset($a[$osIntKeys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$osIntKeys): int {
+                $hit = isset($a[$osIntKeys[$i]]);
+                unset($a[$osIntKeys[$i]]);
+                return (int) $hit;
+            }],
+        ],
+    ],
+    [
+        'name' => 'OrderedSet<str8> (hash index + slot native array)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new OrderedSet(),
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osStr8Keys): void {
+                /** @var OrderedSet<string> $s */
+                $s->add($osStr8Keys[$i]);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osStr8Keys): int {
+                /** @var OrderedSet<string> $s */
+                return $s->contains($osStr8Keys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osStr8Keys): int {
+                /** @var OrderedSet<string> $s */
+                return (int) $s->remove($osStr8Keys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'HashSet<str8> (referans)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new HashSet(),
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osStr8Keys): void {
+                /** @var HashSet<string> $s */
+                $s->add($osStr8Keys[$i]);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osStr8Keys): int {
+                /** @var HashSet<string> $s */
+                return $s->contains($osStr8Keys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$osStr8Keys): int {
+                /** @var HashSet<string> $s */
+                return (int) $s->remove($osStr8Keys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<str8,true> (referans)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'add', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$osStr8Keys): void {
+                $a[$osStr8Keys[$i]] = true;
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$osStr8Keys): int {
+                return isset($a[$osStr8Keys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$osStr8Keys): int {
+                $hit = isset($a[$osStr8Keys[$i]]);
+                unset($a[$osStr8Keys[$i]]);
+                return (int) $hit;
+            }],
+        ],
+    ],
+    [
+        // independent: her faz kendi 100k'lik koleksiyonunu kendisi kurar
+        // (fazlar farkli tipler; make null — ctor workload deseni).
+        'name' => 'iteration: tam foreach (n=100k dolu, her faz kendi koleksiyonu)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'OrderedSet foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$osIntKeys): int {
+                /** @var list<int> $osIntKeys */
+                $s = new OrderedSet($osIntKeys);
+                $sum = 0;
+                foreach ($s as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+            ['name' => 'HashSet foreach', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$osIntKeys): int {
+                /** @var list<int> $osIntKeys */
+                $s = new HashSet($osIntKeys);
+                $sum = 0;
+                foreach ($s as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+            ['name' => 'native array foreach', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$osIntKeys): int {
+                /** @var list<int> $osIntKeys */
+                $sum = 0;
+                foreach ($osIntKeys as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+        ],
+    ],
+    [
+        'name' => 'churn: OrderedSet add+remove (K=2000, 100k dolu)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$osIntKeys): object {
+            /** @var list<int> $osIntKeys */
+            return new OrderedSet($osIntKeys);
+        },
+        'phases' => [
+            ['name' => 'OrderedSet add+remove churn', 'runs' => static fn(int $n): int => $OS_CHURN_K, 'step' => static function (object $s, int $i) use (&$osExtra): int {
+                /** @var OrderedSet<int> $s */
+                $v = $osExtra[$i % count($osExtra)];
+                return (int) $s->add($v) + (int) $s->remove($v);
+            }],
+        ],
+    ],
+    [
+        'name' => 'churn: native array referans (K=2000, 100k dolu)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$osIntKeys): array {
+            /** @var list<int> $osIntKeys */
+            $a = [];
+            foreach ($osIntKeys as $k) {
+                $a[$k] = true;
+            }
+            return $a;
+        },
+        'phases' => [
+            ['name' => 'native add+remove churn', 'runs' => static fn(int $n): int => $OS_CHURN_K, 'step' => static function (array &$a, int $i) use (&$osExtra): int {
+                $v = $osExtra[$i % count($osExtra)];
+                $hit = isset($a[$v]);
+                $a[$v] = true;
+                unset($a[$v]);
+                return (int) $hit;
+            }],
+        ],
+    ],
+    [
+        'name' => 'churn: HashSet (K=2000, 100k dolu)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$osIntKeys): object {
+            /** @var list<int> $osIntKeys */
+            return new HashSet($osIntKeys);
+        },
+        'phases' => [
+            ['name' => 'HashSet add+remove churn', 'runs' => static fn(int $n): int => $OS_CHURN_K, 'step' => static function (object $s, int $i) use (&$osExtra): int {
+                /** @var HashSet<int> $s */
+                $v = $osExtra[$i % count($osExtra)];
+                return (int) $s->add($v) + (int) $s->remove($v);
+            }],
+        ],
+    ],
+    [
+        'name' => 'ctor (iterable, n oge — tek gecis)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'OrderedSet ctor', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$osIntKeys): int {
+                /** @var list<int> $osIntKeys */
+                $s = new OrderedSet($osIntKeys);
+                return $s->count();
+            }],
+            ['name' => 'HashSet ctor', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$osIntKeys): int {
+                /** @var list<int> $osIntKeys */
+                $s = new HashSet($osIntKeys);
+                return $s->count();
+            }],
+        ],
+    ],
+];
+
 // Senaryo filtresi.
 if ($scenarioArg !== 'all') {
     if (!isset($scenarios[$scenarioArg])) {
@@ -1043,6 +1282,11 @@ foreach ($scenarios as $scenario => $def) {
         shuffle($sortedShuffled); // rastgele sira (worst-case egimi)
         $sortedExtra = range($n, 2 * $n - 1); // churn: set'te olmayan yeni degerler
         shuffle($sortedExtra);
+    } elseif ($scenario === 'orderedset') {
+        $osIntKeys = buildIntKeys($n);
+        $osStr8Keys = buildStr8Keys($n);
+        $osExtra = range($n, 2 * $n - 1); // churn: set'te olmayan yeni degerler
+        shuffle($osExtra);
     } elseif ($scenario === 'sorteddict') {
         $sdIntKeys = buildIntKeys($n);
         $sdShuffled = $sdIntKeys;
@@ -1087,6 +1331,45 @@ foreach ($scenarios as $scenario => $def) {
         foreach ($phaseNames as $pn) {
             printf("    %-34s %s\n", $pn . ':', fmt($phaseMs[$pn]));
         }
+    }
+
+    // orderedset senaryosu: bellek profili (olculu disinda, tek sefer).
+    // OLCULEN GERCEK (F.13, 2026-10-12, n=100k int): OrderedSet = HashSet'in
+    // TAM 2.0x'i (Win 83.9/41.9, Linux 42.0/21.0 B/oge). Neden 2x: motor IKI
+    // native hash table tasir — _index (hash->slotKey) + _slots (slotKey->oge,
+    // sira kaynagi). Bu, "ekleme sirasi koruyan hash set" icinin KACINILMAZ
+    // bedelidir; sirayi tutan ikinci bir yapidir. Karsilastirma: node tabanli
+    // alternatif desen 188 B/oge olculmustu (HashSet'in ~4.5x'i) — slot deseni
+    // ona gore %55 ucuz (K-1 kararinin gercek gerekcesi bellek ORANI degil,
+    // node'a gore mutlak tasarruf + COW clone + 2x hiz).
+    if ($scenario === 'orderedset') {
+        $memOf = static function (callable $make) use ($n): float {
+            gc_collect_cycles();
+            $base = memory_get_usage();
+            $keep = $make();
+            $used = memory_get_usage() - $base;
+            unset($keep);
+            gc_collect_cycles();
+            return $used / max(1, $n);
+        };
+        echo '  Bellek profili (N=' . $n . ', int uyeler, B/oge):' . "\n";
+        printf("    %-14s %7.1f B/oge\n", 'OrderedSet:', $memOf(static function () use (&$osIntKeys): OrderedSet {
+            /** @var list<int> $osIntKeys */
+            return new OrderedSet($osIntKeys);
+        }));
+        printf("    %-14s %7.1f B/oge\n", 'HashSet:', $memOf(static function () use (&$osIntKeys): HashSet {
+            /** @var list<int> $osIntKeys */
+            return new HashSet($osIntKeys);
+        }));
+        printf("    %-14s %7.1f B/oge\n", 'native:', $memOf(static function () use (&$osIntKeys): array {
+            /** @var list<int> $osIntKeys */
+            $a = [];
+            foreach ($osIntKeys as $k) {
+                $a[$k] = true;
+            }
+            return $a;
+        }));
+        echo "\n";
     }
 
     // hash senaryosu: carpisma profili (olculu disinda, tek sefer).
