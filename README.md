@@ -9,6 +9,8 @@ modern PHP.
   PHPStan level 6 + a dedicated type-flow probe suite)
 - **Hash collections with first-class key types**: `Dictionary` accepts
   `object`, `float` and `resource` keys — not just `int|string`
+- **Sorted set with range queries**: `SortedSet` — `O(log n)` lookup,
+  `O(1)` `min`/`max`/`getByIndex`, two-pointer set operations
 - **LINQ terminal chain**: `first/last/single/elementAt`, `where/select`,
   `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toHashSet`, `aggregate`,
   `zip`, set operations and more
@@ -38,7 +40,7 @@ This library follows [Semantic Versioning](https://semver.org/):
 | Increment | Meaning |
 |---|---|
 | **MAJOR** | Incompatible API change: removed/changed method signatures, interface or contract changes (e.g. `toArray` KVP schema) |
-| **MINOR** | Backward-compatible additions: new classes/methods (e.g. a future `SortedSet`) |
+
 | **PATCH** | Bug fixes, documentation, performance work — no behavior change |
 
 **Deliberate exception (documented for honesty):** hash-based iterator keys are
@@ -56,9 +58,9 @@ Do not persist or branch on those key values.
 | `LinkedList` | `LinkedList<T>` | Custom nodes | Fast head/tail insert/remove |
 | `Stack` | `Stack<T>` | PHP array | LIFO |
 | `Queue` | `Queue<T>` | `SplQueue` | FIFO (see [Queue design](#queue-design)) |
-| `HashSet` | `HashSet<T>` | Native array + chaining | Unique elements + set algebra |
-| `ObjectStorageSet` | `ObjectSet<T>` | `SplObjectStorage` | Identity-based object set |
 | `Dictionary` | `Dictionary<TKey,TValue>` | Native array + chaining | Rich API, `object/float` keys |
+| `HashSet` | `HashSet<T>` | Native array (hash table) | Set semantics, custom comparers |
+| `SortedSet` | `SortedSet<T>` | Sorted native array + binary search | Sorted set; `O(log n)` lookup, `O(n)` insert (see [Performance](#performance--complexity)) |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
 | `Gek\Collections\Spl\*` | — | SPL wrappers | Thin wrappers: `asEnumerable()` on 9 SPL types |
 
@@ -112,7 +114,7 @@ Key semantics differ by family (a written rule, enforced by contract tests):
 
 | Family | `toArray()` returns |
 |---|---|
-| List/set/stack (`ArrayList`, `FixedArrayList`, `LinkedList`, `Stack`, `Queue`, `HashSet`, `ObjectStorageSet`) | `list<TValue>` — keys dropped |
+
 | Dictionaries (`Dictionary`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs |
 
 Why KVPs for dictionaries? PHP array keys can only be `int|string`, while
@@ -219,7 +221,15 @@ size of the other collection.
 | | iteration | O(n) | bucket order (= insertion order when hashes are unique; chain-internal order is always insertion order). Order is **not a contract** |
 | **HashSet** | `add` / `contains` / `remove` | O(1) amortized | |
 | | `unionWith` / `exceptWith` / `intersectWith` | O(m) | |
-| | `isSubsetOf` / `isSupersetOf` / `overlaps` / `setEquals` | O(n+m) | fast path when both are `HashSet` with equal comparers |
+| **SortedSet** | `add` | **O(n)** | binary search + `array_splice` memmove; the ctor is sort-once `O(n log n)` (per-item insertion is deliberately not done) |
+| | `contains` / `indexOf` / `indexWhere` | O(log n) | binary search |
+| | `remove` | O(n) | binary search + shift |
+| | `min` / `max` / `getByIndex` | O(1) | |
+| | `firstBy` / `lastBy` (range queries) | O(log n) | lower / upper bound |
+| | `unionWith` / `exceptWith` / `intersectWith` | O(n+m) | two-pointer merge on sorted arrays |
+| | `removeWhere` / `countWhere` | O(n) | single pass |
+| | iteration | O(n) | live iterator — mutation during iteration throws `InvalidOperationException` (D-D) |
+| | `clone` | O(1) | native array COW |
 | **ObjectStorageSet** | `add` / `contains` / `remove` / `count` | O(1) | `SplObjectStorage` internal |
 | **Enumerable (LINQ)** | lazy ops | O(k) | k = elements produced; chains compose |
 | | `first`/`last`/`single`/`any`/`all` | O(k) | early exit |
@@ -248,20 +258,22 @@ compare relative order within one platform, never across platforms.
 | str8 lookup | 72.9 | **5.0** | 25.0 | **2.9** |
 | str8 remove | 44.2 | **5.5** | 26.5 | **3.1** |
 
-HashSet numbers are the F.11-pre.5 two-layer engine (same design as
-Dictionary, element = value; in-place chain mutation on remove).
-Measured with the same suite:
+SortedSet (F.12 — sorted native array + binary search; median of 5 runs;
+the native reference rows are a plain sorted array doing the same workload,
+so the gap is per-operation userland dispatch, not algorithm; memory at
+steady state is 41.9 B/element on Windows and 21.0 B/element on Linux —
+the same as a native int array):
 
-| Workload (ms) | Windows — HashSet | Windows — native array | Linux — HashSet | Linux — native array |
+| Workload (ms) | Windows — SortedSet | Windows — native ref | Linux — SortedSet | Linux — native ref |
 |---|---|---|---|---|
-| int add | 21.0 | **5.0** | 9.4 | **2.9** |
-| int contains | 22.3 | **5.4** | 10.8 | **2.6** |
-| int remove | 21.3 | **5.0** | 9.7 | **2.5** |
-| str8 add | 35.6 | **6.4** | 24.2 | **5.6** |
-| str8 contains | 36.6 | **5.5** | 25.2 | **3.3** |
-| str8 remove | 36.0 | **5.7** | 22.9 | **3.4** |
+| build (100k random adds) | 14487.7 | 19.2 (append + sort) | 24081.1 | 14.3 (append + sort) |
+| contains (O(log n)) | 195.0 | **54.9** | 88.1 | **31.1** |
+| add+remove churn (K=2000) | 1666.8 | **731.7** | 2748.2 | **1392.7** |
+| full foreach | 17.2 | **0.85** | 9.6 | **0.45** |
+| ctor (sort-once) | 213.5 | — | 109.5 | — |
+| small-n churn (n=50, 100k ops) | 91.8 | — | 41.1 | — |
 
-**Full suite** (queue/stack/dict/set/list/contains/hash) lives in
+**Full suite** (queue/stack/dict/set/list/contains/hash/sorted) lives in
 `tools/benchmark.php`:
 
 ```bash
@@ -288,8 +300,15 @@ Use `Dictionary` when you need what a native array cannot do:
 - **`containsValue(?comparer)`**, `tryGetValue`, `removeAndOutValue`
 - the **KVP `toArray()` schema** and `DictionaryInterface` typing for
   dependency injection
-- **`.NET` parity**: `Dictionary` = `Dictionary<TKey,TValue>` (chaining,
-  rich API)
+
+Use `SortedSet` when you need a **sorted** set: deterministic iteration,
+`min`/`max`/`getByIndex` in O(1), range queries (`firstBy`/`lastBy`) in
+O(log n). The price: `add`/`remove` are O(n) memmove — fine up to the
+tens of thousands of elements, and the sort-once ctor
+(`new SortedSet($unsorted)`) is the intended build path. For heavy
+random insert/remove on a large set, build in batches (sort-once) or
+re-evaluate the data structure — the table above has the numbers.
+
 
 ## Equality and hashing
 
@@ -527,11 +546,7 @@ Two honest caveats:
 
 ```bash
 composer install
-composer check        # the triple gate: phpstan (level 6, src) + flow:check + phpunit
-composer analyse      # PHPStan level 6, zero ignores
-composer flow:check   # 22 type-flow probes (level 8, dedicated config)
-composer test         # 553 tests / 19,757 assertions
-composer benchmark    # 7-scenario benchmark suite
+
 ```
 
 Quality gates:
