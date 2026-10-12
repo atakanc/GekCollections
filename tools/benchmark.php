@@ -19,6 +19,10 @@ declare(strict_types=1);
  *               contains (indexOf) vs comparer'li containsItem vs in_array
  *   hash      — HashCode/EqualityComparer hash uretimi: int/string/float/object
  *               (konu 4: hash uretimi performansi + carpisma profili)
+ *   sorted    — SortedSet (F.12, sirali native array motoru) vs native referans:
+ *               build (rastgele sira, O(n^2) toplam — bilgi) / contains (binary
+ *               search) / add+remove churn (O(n) memmove, K=2000) / tam foreach
+ *               (LIVE iterator + version check) / kucuk-N churn
  *   all       — hepsi
  *
  * KULLANIM (native, WSL disinda):
@@ -49,7 +53,7 @@ declare(strict_types=1);
  *                    calisir (fill -> probe -> delete; dict/set/queue/stack).
  *      independent — her faz kendi taze koleksiyonuyla olculur (fazlar arasinda
  *                    bagimlilik yok; simdilik yalnizca hash senaryosu).
- *  - Senaryo bazli n varsayilari: queue/stack/dict/set/contains/hash = 100000,
+ *  - Senaryo bazli n varsayilari: queue/stack/dict/set/contains/hash/sorted = 100000,
  *    list = 5000 (insertHead/contains O(n^2) toplam is; n buyuk olursa dakika
  *    alir). --n verilirse TUM secili senaryolar icin override.
  */
@@ -61,6 +65,7 @@ use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
 use Gek\Collections\Queue;
+use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
 use Gek\Collections\Spl\Queue as SplQueueWrapper;
 use Gek\Collections\Spl\Stack as SplStackWrapper;
@@ -271,6 +276,11 @@ $scenarios = [
         'workloads' => [],
     ],
     'hash' => [
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+    'sorted' => [
         'defaultN' => 100000,
         /** @var list<Workload> $wl */
         'workloads' => [],
@@ -651,6 +661,151 @@ $scenarios['hash']['workloads'] = [
     ],
 ];
 
+// sorted (F.12): sirali native array motorunun maliyet haritasi.
+// NOT: "build" fazi O(n^2) toplam is icerir (motorun bilincli maliyeti — D-E
+// karari); n=100k'ta dakikalar surer (raporda bilgi amaclI). Churn K=2000 ile
+// sinirli; kucuk-N churn ayri workload olarak 100k op olculur.
+$SORTED_CHURN_K = 2000;
+
+$scenarios['sorted']['workloads'] = [
+    [
+        'name' => 'SortedSet<int> (sirali native array + binary search)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new SortedSet(),
+        'phases' => [
+            ['name' => 'build: add (rastgele sira, O(n^2) toplam)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$sortedShuffled): void {
+                /** @var SortedSet $s */
+                $s->add($sortedShuffled[$i]);
+            }],
+            ['name' => 'contains (binary search O(log n))', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$sortedShuffled): int {
+                /** @var SortedSet $s */
+                return $s->contains($sortedShuffled[$i]) ? 1 : 0;
+            }],
+            ['name' => 'add+remove churn (O(n) memmove, K=2000)', 'runs' => static fn(int $n): int => $SORTED_CHURN_K, 'step' => static function (object $s, int $i) use (&$sortedExtra): int {
+                /** @var SortedSet $s */
+                $v = $sortedExtra[$i % count($sortedExtra)];
+                return (int) $s->addSet($v) + (int) $s->remove($v);
+            }],
+            ['name' => 'iteration: tam foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $s, int $i): int {
+                /** @var SortedSet $s */
+                $sum = 0;
+                foreach ($s as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+        ],
+    ],
+    [
+        'name' => 'SortedSet<int> ctor (sort-once, O(n log n))',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'ctor (rastgele sira n oge)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$sortedShuffled): int {
+                /** @var list<int> $sortedShuffled */
+                $s = new SortedSet($sortedShuffled);
+                return $s->count();
+            }],
+        ],
+    ],
+    [
+        'name' => 'Native referans (siralı array + binary search)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'build: append (rastgele sira)', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$sortedShuffled): void {
+                $a[] = $sortedShuffled[$i];
+            }],
+            ['name' => 'sort (usort)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): void {
+                sort($a);
+            }],
+            ['name' => 'contains (binary search O(log n))', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$sortedShuffled): int {
+                $v = $sortedShuffled[$i];
+                $lo = 0;
+                $hi = count($a) - 1;
+                while ($lo <= $hi) {
+                    $mid = ($lo + $hi) >> 1;
+                    if ($a[$mid] === $v) {
+                        return 1;
+                    }
+                    if ($a[$mid] < $v) {
+                        $lo = $mid + 1;
+                    } else {
+                        $hi = $mid - 1;
+                    }
+                }
+                return 0;
+            }],
+            ['name' => 'add+remove churn (splice, K=2000)', 'runs' => static fn(int $n): int => $SORTED_CHURN_K, 'step' => static function (array &$a, int $i) use (&$sortedExtra): int {
+                $v = $sortedExtra[$i % count($sortedExtra)];
+                $lo = 0;
+                $hi = count($a) - 1;
+                $pos = count($a);
+                $found = false;
+                while ($lo <= $hi) {
+                    $mid = ($lo + $hi) >> 1;
+                    if ($a[$mid] === $v) {
+                        $pos = $mid;
+                        $found = true;
+                        break;
+                    }
+                    if ($a[$mid] < $v) {
+                        $lo = $mid + 1;
+                    } else {
+                        $hi = $mid - 1;
+                    }
+                }
+                if ($found) {
+                    array_splice($a, $pos, 1);
+                    return 1;
+                }
+                $lo = 0;
+                $hi = count($a) - 1;
+                while ($lo <= $hi) {
+                    $mid = ($lo + $hi) >> 1;
+                    if ($a[$mid] < $v) {
+                        $lo = $mid + 1;
+                    } else {
+                        $hi = $mid - 1;
+                    }
+                }
+                array_splice($a, $lo, 0, [$v]);
+                return 2;
+            }],
+            ['name' => 'iteration: tam foreach (native)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+        ],
+    ],
+    [
+        'name' => 'SortedSet<int> kucuk-N churn (n=50 dolu, 100k op)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'churn (add/remove/contains, K=100000)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i): int {
+                $s = new SortedSet(range(1, 50));
+                $seed = 7;
+                for ($k = 0; $k < 100000; $k++) {
+                    $seed = ($seed * 1103515245 + 12345) & 0x7FFFFFFF;
+                    $r = intdiv($seed, 1048576) % 3;
+                    if ($r === 0) {
+                        $s->add(100 + (($seed >> 8) % 200));
+                    } elseif ($r === 1) {
+                        $s->remove(1 + (($seed >> 4) % 55));
+                    } else {
+                        $s->contains($seed % 300);
+                    }
+                }
+                return $s->count();
+            }],
+        ],
+    ],
+];
+
 // Senaryo filtresi.
 if ($scenarioArg !== 'all') {
     if (!isset($scenarios[$scenarioArg])) {
@@ -764,6 +919,12 @@ foreach ($scenarios as $scenario => $def) {
         $hashFloatKeys = buildFloatKeys($n);
         $hashObjectKeys = buildObjectKeys($n);
         $hashEc = EqualityComparer::Default();
+    } elseif ($scenario === 'sorted') {
+        $sortedIntKeys = buildIntKeys($n);
+        $sortedShuffled = $sortedIntKeys;
+        shuffle($sortedShuffled); // rastgele sira (worst-case egimi)
+        $sortedExtra = range($n, 2 * $n - 1); // churn: set'te olmayan yeni degerler
+        shuffle($sortedExtra);
     }
 
     echo '=== senaryo: ' . $scenario . ' | n=' . $n . ' | iterations=' . $iterations . ' | warmup=1 ===' . "\n";

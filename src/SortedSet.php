@@ -18,18 +18,7 @@ use Traversable;
 /**
  * Sirlanmis, benzersiz ogeler kumesi. .NET SortedSet<T> karsiligi.
  *
- * MOTOR (F.12, D-E karari 2026-10-12): SIRALI NATIVE ARRAY + binary search.
- * "Native array backing" felsefesi (F.11 dersi; kullanici performans
- * cekincesi uzerine probe ile kanitlandi — `changelog/2026-10-12.md`):
- *   - lookup/contains : binary search O(log n)  (~700 ns @ n=100k)
- *   - insert/remove   : array_splice O(n) memmove (~400 us @ n=100k)
- *   - iteration/clone/set-op : native array seviyesi (foreach 9.5 ns/oge)
- *   - bellek          : ~42 B/oge (node tabanli motorun yarisi)
- * Reddedilen alternatifler: bottom-up Red-Black (node obje agi; her adim
- * tip'li property erisimi + pointer chasing — probe 33.8 ns/hop) ve
- * skip list (ayni node agi + probabilistik kuyruk; array'e kazi olmayan
- * tek bolgede RB'den belirgin fark vermiyor). Detay + gerekce:
- * `phases/F.12-ordered-sorted.md` (D-E).
+
  *
  * SIRALAMA VE ESITLIK (D-B): `ComparerInterface`. Esitlik =
  * `compare() === 0` (tek kademeli; HashSet'in hash+equals iki kademeli
@@ -99,10 +88,7 @@ class SortedSet implements SetInterface, IteratorAggregate
      *                                         D-C: ctor callable/closure
      *                                         kabul ETMEZ.
      *
-     * CTOR MALEFETI: ogeler once toplanir + dup'lar filtrelenir + sonda
-     * TEK `usort` calisir (O(n log n); girdi sirasina bagli DEGIL).
-     * Ogre-ogre insert (splice) YAPILMAZ (O(n²) — probe: 100k ogelik
-     * set icin ~14.7 dk karsi, tek-sort ~15 ms).
+
      */
     public function __construct(?iterable $items = null, ?ComparerInterface $comparer = null)
     {
