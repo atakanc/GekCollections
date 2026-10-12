@@ -11,6 +11,9 @@ modern PHP.
   `object`, `float` and `resource` keys — not just `int|string`
 - **Sorted set with range queries**: `SortedSet` — `O(log n)` lookup,
   `O(1)` `min`/`max`/`getByIndex`, two-pointer set operations
+- **Sorted dictionary**: `SortedDictionary` — same sorted-array engine as
+  `SortedSet`, keys kept in comparer order; deterministic (sorted) iteration,
+  `O(log n)` lookup, `object`/`float` keys
 - **LINQ terminal chain**: `first/last/single/elementAt`, `where/select`,
   `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toHashSet`, `aggregate`,
   `zip`, set operations and more
@@ -61,6 +64,7 @@ Do not persist or branch on those key values.
 | `Dictionary` | `Dictionary<TKey,TValue>` | Native array + chaining | Rich API, `object/float` keys |
 | `HashSet` | `HashSet<T>` | Native array (hash table) | Set semantics, custom comparers |
 | `SortedSet` | `SortedSet<T>` | Sorted native array + binary search | Sorted set; `O(log n)` lookup, `O(n)` insert (see [Performance](#performance--complexity)) |
+| `SortedDictionary` | `SortedDictionary<TKey,TValue>` | Sorted native array + binary search | Sorted keys; `O(log n)` lookup, `O(n)` insert, sorted iteration (see [Performance](#performance--complexity)) |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
 | `Gek\Collections\Spl\*` | — | SPL wrappers | Thin wrappers: `asEnumerable()` on 9 SPL types |
 
@@ -115,7 +119,7 @@ Key semantics differ by family (a written rule, enforced by contract tests):
 | Family | `toArray()` returns |
 |---|---|
 
-| Dictionaries (`Dictionary`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs |
+| Dictionaries (`Dictionary`, `SortedDictionary`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs (`SortedDictionary` emits them in sorted key order) |
 
 Why KVPs for dictionaries? PHP array keys can only be `int|string`, while
 `Dictionary` accepts `object/float` keys. Keys cannot be preserved,
@@ -230,6 +234,13 @@ size of the other collection.
 | | `removeWhere` / `countWhere` | O(n) | single pass |
 | | iteration | O(n) | live iterator — mutation during iteration throws `InvalidOperationException` (D-D) |
 | | `clone` | O(1) | native array COW |
+| **SortedDictionary** | `addKeyValue` / `offsetSet` (new key) | **O(n)** | binary search + `array_splice` memmove on two parallel arrays (keys + values); the ctor is sort-once `O(n log n)` |
+| | `containsKey` / `offsetGet` / `offsetExists` | O(log n) | binary search on the sorted key array |
+| | `removeByKey` / `offsetUnset` | O(n) | binary search + shift (two parallel splices) |
+| | `offsetSet` (existing key) | O(log n) | binary search + in-place value write (no shift, no version bump) |
+| | `containsValue` / `containsItem` | **O(n)** | value scan (comparer-supported) |
+| | iteration | O(n) | live iterator in **sorted key order** — mutation during iteration throws `InvalidOperationException` (D-D) |
+| | `clone` | O(1) | native array COW |
 | **ObjectStorageSet** | `add` / `contains` / `remove` / `count` | O(1) | `SplObjectStorage` internal |
 | **Enumerable (LINQ)** | lazy ops | O(k) | k = elements produced; chains compose |
 | | `first`/`last`/`single`/`any`/`all` | O(k) | early exit |
@@ -273,6 +284,20 @@ the same as a native int array):
 | ctor (sort-once) | 213.5 | — | 109.5 | — |
 | small-n churn (n=50, 100k ops) | 91.8 | — | 41.1 | — |
 
+SortedDictionary (F.12b — same sorted-array engine as `SortedSet`, two
+parallel arrays; median of 5 runs; the native reference is a sorted key array
+plus a parallel value array doing the same workload. The churn ratio is the
+2× memmove of the two-array splice — still well under the 3× escape-valve
+threshold on both platforms, so the engine is confirmed identical to
+`SortedSet`):
+
+| Workload (ms) | Windows — SortedDictionary | Windows — native ref | Linux — SortedDictionary | Linux — native ref |
+|---|---|---|---|---|
+| contains (O(log n)) | 199.0 | **58.2** | 89.8 | **32.7** |
+| add+remove churn (K=2000) | 3422.2 | **1558.8** | 5464.7 | **2758.8** |
+| full foreach | 17.8 | **0.96** | 9.8 | **0.44** |
+| ctor (sort-once) | 337.4 | — | 201.3 | — |
+
 **Full suite** (queue/stack/dict/set/list/contains/hash/sorted) lives in
 `tools/benchmark.php`:
 
@@ -308,6 +333,14 @@ tens of thousands of elements, and the sort-once ctor
 (`new SortedSet($unsorted)`) is the intended build path. For heavy
 random insert/remove on a large set, build in batches (sort-once) or
 re-evaluate the data structure — the table above has the numbers.
+
+Use `SortedDictionary` when you need a **sorted-key** dictionary: deterministic
+(sorted) iteration and `O(log n)` lookup with `object`/`float` keys and custom
+comparers. It shares `SortedSet`'s engine, so the same honest caveat applies:
+`add`/`remove` are O(n) memmove (two parallel splices). For a dictionary where
+key order does not matter, `Dictionary` (hash engine, O(1) amortized) is the
+faster tool — reach for `SortedDictionary` only when you actually depend on the
+sorted order.
 
 
 ## Equality and hashing

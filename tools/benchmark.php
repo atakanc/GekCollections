@@ -23,6 +23,11 @@ declare(strict_types=1);
  *               build (rastgele sira, O(n^2) toplam — bilgi) / contains (binary
  *               search) / add+remove churn (O(n) memmove, K=2000) / tam foreach
  *               (LIVE iterator + version check) / kucuk-N churn
+ *   sorteddict— SortedDictionary (F.12b, SortedSet ile AYNI motor; iki paralel
+ *               array) vs native referans: contains (binary search) / add+remove
+ *               churn (2x memmove, K=2000) / tam foreach / ctor sort-once.
+ *               KACIS VALFI: motor F.12'de kanitli; burada yalnizca goreli
+ *               esik teyidi (SortedSet ile ayni hiz sinifi olmali).
  *   all       — hepsi
  *
  * KULLANIM (native, WSL disinda):
@@ -65,6 +70,7 @@ use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
 use Gek\Collections\Queue;
+use Gek\Collections\SortedDictionary;
 use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
 use Gek\Collections\Spl\Queue as SplQueueWrapper;
@@ -806,6 +812,118 @@ $scenarios['sorted']['workloads'] = [
     ],
 ];
 
+// sorteddict (F.12b): SortedDictionary — SortedSet ile AYNI motor (iki paralel
+// array + binary search). KACIS VALFI: motor F.12'de kanitlandi; burada amac
+// yalnizca goreli esik teyidi — SortedDictionary, SortedSet ile ayni hiz
+// sinifinda olmali (2x memmove sabit carpani hariç). Agir build (O(n^2))
+// tekrarlanmaz; ctor sort-once + contains + churn + iteration yeterli.
+$SD_CHURN_K = 2000;
+
+$scenarios['sorteddict']['defaultN'] = 100000;
+$scenarios['sorteddict']['workloads'] = [
+    [
+        'name' => 'SortedDictionary<int> ctor (sort-once, O(n log n))',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'ctor (rastgele sira n oge)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$sdShuffled): int {
+                /** @var list<int> $sdShuffled */
+                $d = new SortedDictionary(array_combine($sdShuffled, $sdShuffled));
+                return $d->count();
+            }],
+        ],
+    ],
+    [
+        // KURULUM NOTU: koleksiyon `make`'TE ctor sort-once ile doldurulur
+        // (O(n log n)); ayri bir O(n^2) 'build' fazi OLCULMEZ — motor F.12'de
+        // kanitlandi, burada amac yalnizca goreli kacis valfi teyidi.
+        'name' => 'SortedDictionary<int> (sirali native array + binary search)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$sdShuffled): object {
+            /** @var list<int> $sdShuffled */
+            return new SortedDictionary(array_combine($sdShuffled, $sdShuffled));
+        },
+        'phases' => [
+            ['name' => 'contains (binary search O(log n))', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$sdShuffled): int {
+                /** @var SortedDictionary $d */
+                return $d->containsKey($sdShuffled[$i]) ? 1 : 0;
+            }],
+            ['name' => 'add+remove churn (2x memmove, K=2000)', 'runs' => static fn(int $n): int => $SD_CHURN_K, 'step' => static function (object $d, int $i) use (&$sdExtra): int {
+                /** @var SortedDictionary $d */
+                $v = $sdExtra[$i % count($sdExtra)];
+                $d->addKeyValue($v, $v);
+                return (int) $d->removeByKey($v);
+            }],
+            ['name' => 'iteration: tam foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $d, int $i): int {
+                /** @var SortedDictionary $d */
+                $sum = 0;
+                foreach ($d as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+        ],
+    ],
+    [
+        'name' => 'Native referans (siralı keys + parallel values + binary search)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$sdShuffled, &$sdValues): array {
+            /** @var list<int> $sdShuffled */
+            $a = $sdShuffled;
+            sort($a);
+            $sdValues = $a; // _keys ile hizali paralel deger listesi
+            return $a;
+        },
+        'phases' => [
+            ['name' => 'contains (binary search O(log n))', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$sdShuffled): int {
+                $v = $sdShuffled[$i];
+                $lo = 0;
+                $hi = count($a) - 1;
+                while ($lo <= $hi) {
+                    $mid = ($lo + $hi) >> 1;
+                    if ($a[$mid] === $v) {
+                        return 1;
+                    }
+                    if ($a[$mid] < $v) {
+                        $lo = $mid + 1;
+                    } else {
+                        $hi = $mid - 1;
+                    }
+                }
+                return 0;
+            }],
+            ['name' => 'add+remove churn (2x splice, K=2000)', 'runs' => static fn(int $n): int => $SD_CHURN_K, 'step' => static function (array &$a, int $i) use (&$sdExtra, &$sdValues): int {
+                $v = $sdExtra[$i % count($sdExtra)];
+                $lo = 0;
+                $hi = count($a) - 1;
+                while ($lo <= $hi) {
+                    $mid = ($lo + $hi) >> 1;
+                    if ($a[$mid] === $v) {
+                        array_splice($a, $mid, 1);
+                        array_splice($sdValues, $mid, 1);
+                        return 1;
+                    }
+                    if ($a[$mid] < $v) {
+                        $lo = $mid + 1;
+                    } else {
+                        $hi = $mid - 1;
+                    }
+                }
+                array_splice($a, $lo, 0, [$v]);
+                array_splice($sdValues, $lo, 0, [$v]);
+                return 2;
+            }],
+            ['name' => 'iteration: tam foreach (native)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+        ],
+    ],
+];
+
 // Senaryo filtresi.
 if ($scenarioArg !== 'all') {
     if (!isset($scenarios[$scenarioArg])) {
@@ -925,6 +1043,13 @@ foreach ($scenarios as $scenario => $def) {
         shuffle($sortedShuffled); // rastgele sira (worst-case egimi)
         $sortedExtra = range($n, 2 * $n - 1); // churn: set'te olmayan yeni degerler
         shuffle($sortedExtra);
+    } elseif ($scenario === 'sorteddict') {
+        $sdIntKeys = buildIntKeys($n);
+        $sdShuffled = $sdIntKeys;
+        shuffle($sdShuffled); // rastgele sira (ctor sort-once girdisi)
+        $sdExtra = range($n, 2 * $n - 1); // churn: sozlukte olmayan yeni anahtarlar
+        shuffle($sdExtra);
+        $sdValues = []; // native referans: _keys ile hizali paralel deger listesi
     }
 
     echo '=== senaryo: ' . $scenario . ' | n=' . $n . ' | iterations=' . $iterations . ' | warmup=1 ===' . "\n";

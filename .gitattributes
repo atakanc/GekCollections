@@ -1,0 +1,42 @@
+# GekCollections — arşiv/paket hijyeni (yayın hazırlığı)
+#
+# export-ignore: Composer "dist" paketine (Packagist/zip) geliştirici
+# dosyaları girmesin. Kaynak klon (git clone / source install) ETKİLENMEZ;
+# yalnızca arşivlenmiş dağıtım filtrelenir.
+#
+# Not: .gekasistan/, bench/, vendor/, build/, .idea/, .phpunit.cache/,
+# playground.php, algoTest.php zaten .gitignore'da — repoya hiç girmez,
+# dolayısıyla burada tekrarlanmaz.
+
+/.github/            export-ignore
+/.gitattributes      export-ignore
+/.gitignore          export-ignore
+/.dockerignore       export-ignore
+/Dockerfile          export-ignore
+/phpstan.neon        export-ignore
+/phpstan-flow.neon   export-ignore
+/phpunit.xml         export-ignore
+/tests/              export-ignore
+/tools/              export-ignore
+
+# Satır sonu tutarlılığı: depoda LF, checkout platform varsayılanı.
+# (Windows/WAMP'ta CRLF PHP için zararsız; ama cross-platform diff
+# gürültüsünü kesmek için normalize ediyoruz.)
+* text=auto
+
+# İkili dosyalar — normalize edilmesin.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+
+# PHP/markdown yapılandırma dosyaları her zaman LF ile normalize edilsin.
+*.php          text eol=lf
+*.md           text eol=lf
+*.json         text eol=lf
+*.neon         text eol=lf
+*.xml          text eol=lf
+*.txt          text eol=lf
