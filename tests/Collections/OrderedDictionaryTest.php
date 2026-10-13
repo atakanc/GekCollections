@@ -1,0 +1,733 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Gek\Collections\Tests\Collections;
+
+use Gek\Collections\Contracts\DictionaryInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\DefaultEqualityComparer;
+use Gek\Collections\EqualityComparer;
+use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\Iterators\OrderedDictionaryIterator;
+use Gek\Collections\OrderedDictionary;
+use Gek\Collections\Utils\KeyValuePair;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * F.14 (2026-10-14) — `OrderedDictionary<TKey,TValue>` (hash index + slot
+ * SoA motoru; K-1..K-10 kullanici kararlari; faz:
+ * `phases/F.14-ordered-dictionary.md`).
+ *
+ * EKLEME SIRASI sozlesmesi: testler TAM SIRAYI `assertSame` ile dogrular
+ * (`assertEqualsCanonicalizing` KULLANILMAZ — ekleme sirasi = ozu).
+ *
+ * K-8 geregi ordinal ailesi (getByIndex/removeAt/insertAt/indexOf) YOK;
+ * SetInterface (unionWith/...) YOK (Dictionary ailesi).
+ */
+final class OrderedDictionaryTest extends TestCase
+{
+    /**
+     * Test amacli ZAYIF-HASH comparer: TUM anahtarlar ayni hash → her
+     * ekleme cakisma zincirine duser (collision + settleChain + sira
+     * dogrulamasi). Eşitlik `===` (Default gibi). K-2 kurali: ctor'a
+     * callable SIZMAZ — anonim EqualityComparerInterface tur.
+     */
+    private static function weakHashComparer(): EqualityComparerInterface
+    {
+        return new class implements EqualityComparerInterface {
+            #[\Override]
+            public function equalsObjects(mixed $x, mixed $y): bool
+            {
+                return $x === $y;
+            }
+
+            #[\Override]
+            public function getHashCodeObject(mixed $obj): int
+            {
+                return 0;
+            }
+
+            #[\Override]
+            public function equals(mixed $other): bool
+            {
+                return $other instanceof self;
+            }
+
+            #[\Override]
+            public function getHashCode(): int
+            {
+                return 0;
+            }
+
+            #[\Override]
+            public function __invoke(mixed $x, mixed $y): bool
+            {
+                return $x === $y;
+            }
+        };
+    }
+
+    #region ctor / default comparer
+
+    public function testConstructEmptyAndDefaultComparer(): void
+    {
+        $d = new OrderedDictionary();
+        $this->assertSame(0, $d->count());
+        // default = EqualityComparer::Default() (K-2 / hash ailesi)
+        $this->assertInstanceOf(EqualityComparerInterface::class, $d->getComparer());
+        $this->assertTrue($d->getComparer()->equalsObjects(1, 1));
+        $this->assertFalse($d->getComparer()->equalsObjects(1, '1'), 'K-2: === (strict)');
+    }
+
+    public function testConstructPreservesInsertionOrder(): void
+    {
+        // EKLEME SIRASI: girdi sirasi aynen korunur (sort YOK)
+        $d = new OrderedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $this->assertSame(3, $d->count());
+        $this->assertSame(['c', 'a', 'b'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([3, 1, 2], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testConstructFromGenerator(): void
+    {
+        $gen = (static function (): iterable {
+            yield 'z' => 26;
+            yield 'm' => 13;
+            yield 'a' => 1;
+        })();
+        $d = new OrderedDictionary($gen);
+        $this->assertSame(['z', 'm', 'a'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([26, 13, 1], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testConstructDuplicateKeyThrows(): void
+    {
+        // PHP array literal duplicate anahtari kendisi colusturur (son kazanir);
+        // gercek duplicate'i generator ile veriyoruz (F.12b hata defteri).
+        $gen = (static function (): iterable {
+            yield 'a' => 1;
+            yield 'b' => 2;
+            yield 'a' => 3;
+        })();
+        $this->expectException(InvalidArgumentException::class);
+        new OrderedDictionary($gen);
+    }
+
+    public function testConstructNullKeyThrows(): void
+    {
+        // PHP array anahtari null -> "" olur; generator ile gercek null verilir
+        $gen = (static function (): iterable {
+            yield null => 1;
+        })();
+        $this->expectException(InvalidArgumentException::class);
+        new OrderedDictionary($gen);
+    }
+
+    public function testConstructFromSelfCowFastPath(): void
+    {
+        // self + ayni comparer → COW hizli yol; sira birebir korunur
+        $orig = new OrderedDictionary(['x' => 1, 'y' => 2, 'z' => 3]);
+        $copy = new OrderedDictionary($orig);
+        $this->assertSame(['x', 'y', 'z'], iterator_to_array($copy->getKeys(), false));
+        $this->assertSame([1, 2, 3], iterator_to_array($copy->getValues(), false));
+        // bagimsizlik (COW): kopyaya yazma orijinali bozmaz
+        $copy['w'] = 9;
+        $this->assertSame(3, $orig->count());
+        $this->assertSame(4, $copy->count());
+    }
+
+    public function testConstructWithCustomComparer(): void
+    {
+        // zayif-hash comparer ile zincir yolu ctor'da da calisir
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3], self::weakHashComparer());
+        $this->assertSame(['a', 'b', 'c'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame(3, $d->count());
+        $this->assertTrue($d->containsKey('b'));
+    }
+
+    #endregion ctor / default comparer
+
+    #region addKeyValue / tryAddKeyValue (D2 / K-7)
+
+    public function testAddKeyValueKeepsInsertionOrder(): void
+    {
+        $d = new OrderedDictionary();
+        $d->addKeyValue('m', 13);
+        $d->addKeyValue('a', 1);
+        $d->addKeyValue('z', 26);
+        $d->addKeyValue('g', 7);
+        // EKLEME sirasi (sort degil)
+        $this->assertSame(['m', 'a', 'z', 'g'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([13, 1, 26, 7], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testAddKeyValueDuplicateThrows(): void
+    {
+        $d = new OrderedDictionary(['a' => 1]);
+        $this->expectException(InvalidArgumentException::class);
+        $d->addKeyValue('a', 2);
+    }
+
+    public function testAddKeyValueNullKeyThrows(): void
+    {
+        $d = new OrderedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->addKeyValue(null, 1);
+    }
+
+    public function testTryAddKeyValue(): void
+    {
+        $d = new OrderedDictionary(['a' => 1]);
+        $this->assertTrue($d->tryAddKeyValue('b', 2), 'yeni anahtar -> true');
+        $this->assertFalse($d->tryAddKeyValue('a', 99), 'mevcut anahtar -> false');
+        $this->assertFalse($d->tryAddKeyValue(null, 5), 'null anahtar -> false (atmaz)');
+        $this->assertSame(2, $d->count());
+        $this->assertSame(1, $d['a'], 'mevcut deger degismedi');
+    }
+
+    #endregion addKeyValue / tryAddKeyValue (D2 / K-7)
+
+    #region offsetSet / offsetGet / offsetExists / offsetUnset (K-4)
+
+    public function testOffsetSetOverwriteKeepsPositionAndCount(): void
+    {
+        // K-4: overwrite → konum KORUNUR (sona TASINMAZ), count sabit
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $d['b'] = 99; // overwrite
+        $this->assertSame(3, $d->count());
+        $this->assertSame(['a', 'b', 'c'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([1, 99, 3], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testOffsetSetNewKeyAppendsToEnd(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'c' => 3]);
+        $d['b'] = 2; // yeni anahtar → SONA eklenir (insertion order)
+        $this->assertSame(['a', 'c', 'b'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([1, 3, 2], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testOffsetSetNullKeyThrows(): void
+    {
+        $d = new OrderedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d[null] = 1;
+    }
+
+    public function testOffsetGetPresentAbsentNull(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $this->assertSame(1, $d['a']);
+        $this->assertNull($d['zz'], 'yoksa null (atmaz)');
+        $this->assertNull($d[null], 'null offset -> null (atmaz)');
+    }
+
+    public function testOffsetExists(): void
+    {
+        $d = new OrderedDictionary(['a' => 1]);
+        $this->assertTrue(isset($d['a']));
+        $this->assertFalse(isset($d['b']));
+        $this->assertFalse(isset($d[null]), 'null -> false (atmaz)');
+    }
+
+    public function testOffsetUnset(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        unset($d['b']);
+        $this->assertSame(['a', 'c'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([1, 3], iterator_to_array($d->getValues(), false));
+        unset($d['yok']); // yoksa sessiz (removeByKey false)
+        $this->assertSame(2, $d->count());
+    }
+
+    public function testOffsetUnsetNullThrows(): void
+    {
+        // K-3: offsetUnset → removeByKey paritesi → null'da ATAR
+        $d = new OrderedDictionary(['a' => 1]);
+        $this->expectException(InvalidArgumentException::class);
+        unset($d[null]);
+    }
+
+    #endregion offsetSet / offsetGet / offsetExists / offsetUnset (K-4)
+
+    #region containsKey / removeByKey / contains / remove (K-3)
+
+    public function testContainsKey(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $this->assertTrue($d->containsKey('a'));
+        $this->assertTrue($d->containsKey('b'));
+        $this->assertFalse($d->containsKey('c'));
+        $this->assertFalse($d->containsKey(null), 'null -> false (atmaz)');
+    }
+
+    public function testRemoveByKey(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->assertTrue($d->removeByKey('b'));
+        $this->assertFalse($d->removeByKey('b'), 'ikinci kez -> false');
+        $this->assertFalse($d->removeByKey('yok'));
+        $this->assertSame(['a', 'c'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([1, 3], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testRemoveByKeyNullThrows(): void
+    {
+        $d = new OrderedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->removeByKey(null);
+    }
+
+    public function testContainsIsContainsKey(): void
+    {
+        // contains = containsKey (anahtar odakli sozlesme — Dictionary paritesi)
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $this->assertTrue($d->contains('a'));
+        $this->assertFalse($d->contains(1), 'deger aramaz; containsKey');
+        $this->assertTrue($d->remove('a'));
+        $this->assertSame(1, $d->count());
+    }
+
+    public function testRemoveMiddlePreservesOrder(): void
+    {
+        // Ortadan silme → kalanlarin ekleme sirasi BOZULMAZ (slot gap)
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4]);
+        $d->removeByKey('b');
+        $this->assertSame(['a', 'c', 'd'], iterator_to_array($d->getKeys(), false));
+        // re-add → SONA eklenir (eski konumuna donmez)
+        $d->addKeyValue('b', 22);
+        $this->assertSame(['a', 'c', 'd', 'b'], iterator_to_array($d->getKeys(), false));
+    }
+
+    #endregion containsKey / removeByKey / contains / remove (K-3)
+
+    #region tryGetValue / removeAndOutValue / containsValue (Dictionary paritesi)
+
+    public function testTryGetValue(): void
+    {
+        $d = new OrderedDictionary(['a' => 10, 'b' => 20]);
+        $this->assertTrue($d->tryGetValue('b', $v));
+        $this->assertSame(20, $v);
+        $this->assertFalse($d->tryGetValue('yok', $v2));
+        $this->assertNull($v2);
+        $this->assertFalse($d->tryGetValue(null, $v3), 'null -> false (atmaz)');
+    }
+
+    public function testRemoveAndOutValue(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->assertTrue($d->removeAndOutValue('b', $out));
+        $this->assertSame(2, $out);
+        $this->assertSame(2, $d->count());
+        $this->assertFalse($d->removeAndOutValue('yok', $out2));
+        $this->assertNull($out2);
+    }
+
+    public function testRemoveAndOutValueNullThrows(): void
+    {
+        $d = new OrderedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->removeAndOutValue(null, $x);
+    }
+
+    public function testContainsValue(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->assertTrue($d->containsValue(2));
+        $this->assertFalse($d->containsValue(99));
+    }
+
+    public function testContainsItemViaTrait(): void
+    {
+        // CollectionTrait::containsItem deger arar (equalsObjects)
+        $d = new OrderedDictionary(['a' => 'x', 'b' => 'y']);
+        $this->assertTrue($d->containsItem('x'));
+        $this->assertFalse($d->containsItem('a'), 'anahtar degil, deger aranir');
+    }
+
+    #endregion tryGetValue / removeAndOutValue / containsValue (Dictionary paritesi)
+
+    #region add / addRange / clear / count
+
+    public function testAddKvpAndNonKvpThrows(): void
+    {
+        $d = new OrderedDictionary();
+        $d->add(new KeyValuePair('b', 2));
+        $d->add(new KeyValuePair('a', 1));
+        $this->assertSame(['b', 'a'], iterator_to_array($d->getKeys(), false));
+        $this->expectException(InvalidArgumentException::class);
+        $d->add('dizi-disi');
+    }
+
+    public function testAddRange(): void
+    {
+        $d = new OrderedDictionary(['m' => 1]);
+        $d->addRange(['a' => 2, 'z' => 3]);
+        $this->assertSame(['m', 'a', 'z'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([1, 2, 3], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testClear(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $d->clear();
+        $this->assertSame(0, $d->count());
+        $d->addKeyValue('x', 9); // clear sonrasi yeniden kullanilabilir
+        $this->assertSame(['x'], iterator_to_array($d->getKeys(), false));
+    }
+
+    #endregion add / addRange / clear / count
+
+    #region getKeys / getValues (K-6: cache yok) / toArray / toList
+
+    public function testGetKeysNoCacheFreshObject(): void
+    {
+        // K-6: her cagrida taze Enumerable (farkli nesne kimligi)
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $k1 = $d->getKeys();
+        $k2 = $d->getKeys();
+        $this->assertNotSame($k1, $k2, 'cache yok: taze nesne');
+        $this->assertInstanceOf(EnumerableInterface::class, $k1);
+    }
+
+    public function testGetKeysValuesInsertionOrder(): void
+    {
+        $d = new OrderedDictionary([3 => 'c', 1 => 'a', 2 => 'b']);
+        $this->assertSame([3, 1, 2], iterator_to_array($d->getKeys(), false));
+        $this->assertSame(['c', 'a', 'b'], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testToArrayKvpSemanticsInsertionOrder(): void
+    {
+        $d = new OrderedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $arr = $d->toArray();
+        $this->assertCount(3, $arr);
+        $this->assertContainsOnlyInstancesOf(KeyValuePair::class, $arr);
+        $this->assertSame('c', $arr[0]->getKey());
+        $this->assertSame(3, $arr[0]->getValue());
+        $this->assertSame('a', $arr[1]->getKey());
+        $this->assertSame('b', $arr[2]->getKey());
+        $this->assertSame(2, $arr[2]->getValue());
+    }
+
+    public function testToListKvpInsertionOrder(): void
+    {
+        $d = new OrderedDictionary(['b' => 2, 'a' => 1]);
+        $list = $d->toList();
+        $this->assertSame(2, $list->count());
+        $arr = $list->toArray();
+        $this->assertInstanceOf(KeyValuePair::class, $arr[0]);
+        $this->assertSame('b', $arr[0]->getKey());
+        $this->assertSame('a', $arr[1]->getKey());
+    }
+
+    #endregion getKeys / getValues (K-6) / toArray / toList
+
+    #region asEnumerable
+
+    public function testAsEnumerable(): void
+    {
+        $d = new OrderedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $this->assertInstanceOf(AsEnumerableInterface::class, $d);
+        $this->assertNotInstanceOf(EnumerableInterface::class, $d);
+        $en = $d->asEnumerable();
+        $this->assertInstanceOf(EnumerableInterface::class, $en);
+        $this->assertInstanceOf(Enumerable::class, $en);
+        // degerler uzerinde akis; degerler EKLEME sirasiyla [3,1,2]
+        $this->assertSame(6, $en->sum());
+        $this->assertSame(3, $en->first());
+        $this->assertSame(2, $en->last());
+    }
+
+    #endregion asEnumerable
+
+    #region iterator (K-5 / D-D: LIVE + version counter)
+
+    public function testIteratorYieldsInsertionOrderWithRealKeys(): void
+    {
+        // Normal mod: key = GERCEK anahtar (Dictionary paritesi)
+        $d = new OrderedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $keys = [];
+        $values = [];
+        foreach ($d as $k => $v) {
+            $keys[] = $k;
+            $values[] = $v;
+        }
+        $this->assertSame(['c', 'a', 'b'], $keys);
+        $this->assertSame([3, 1, 2], $values);
+    }
+
+    public function testIteratorLiveAddThrows(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->expectException(InvalidOperationException::class);
+        foreach ($d as $k => $v) {
+            if ($k === 'b') {
+                $d->addKeyValue('z', 99); // yapisal degisiklik -> sonraki adimda hata
+            }
+        }
+    }
+
+    public function testIteratorLiveRemoveThrows(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $this->expectException(InvalidOperationException::class);
+        foreach ($d as $k => $v) {
+            if ($k === 'b') {
+                $d->removeByKey('a');
+            }
+        }
+    }
+
+    public function testIteratorClearDuringWalkThrows(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $this->expectException(InvalidOperationException::class);
+        foreach ($d as $k => $v) {
+            $d->clear();
+        }
+    }
+
+    public function testIteratorOverwriteDoesNotThrow(): void
+    {
+        // K-4: overwrite sira/boyut degistirmez -> version ARTMAZ -> foreach guvende
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $seen = [];
+        foreach ($d as $k => $v) {
+            $d[$k] = $v * 10; // overwrite
+            $seen[] = $k;
+        }
+        $this->assertSame(['a', 'b', 'c'], $seen);
+        $this->assertSame([10, 20, 30], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testIteratorNestedForeachIndependent(): void
+    {
+        // Anahtar anlik goruntusu (K-5) → iki bagimsiz iterator (nested foreach)
+        // PHP internal pointer'i kirmaz (F.13 K-3 kaniti).
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $pairs = [];
+        foreach ($d as $k1 => $v1) {
+            foreach ($d as $k2 => $v2) {
+                $pairs[] = $k1 . $k2;
+            }
+        }
+        $this->assertSame(['aa', 'ab', 'ba', 'bb'], $pairs);
+    }
+
+    public function testIteratorOnlyKeysOnlyValuesModes(): void
+    {
+        $d = new OrderedDictionary(['x' => 10, 'y' => 20]);
+        $keys = new OrderedDictionaryIterator($d, OrderedDictionaryIterator::OnlyKeys);
+        $values = new OrderedDictionaryIterator($d, OrderedDictionaryIterator::OnlyValues);
+        $k = [];
+        foreach ($keys as $idx => $cur) {
+            $k[] = [$idx, $cur]; // OnlyKeys: key=indeks, current=anahtar
+        }
+        $this->assertSame([[0, 'x'], [1, 'y']], $k);
+        $v = [];
+        foreach ($values as $idx => $cur) {
+            $v[] = [$idx, $cur]; // OnlyValues: key=indeks, current=deger
+        }
+        $this->assertSame([[0, 10], [1, 20]], $v);
+    }
+
+    public function testGetIteratorTypeAndCountable(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $it = $d->getIterator();
+        $this->assertInstanceOf(OrderedDictionaryIterator::class, $it);
+        $this->assertInstanceOf(\Traversable::class, $it);
+        $this->assertInstanceOf(\Iterator::class, $it);
+        $this->assertSame(2, $it->count());
+    }
+
+    #endregion iterator (K-5 / D-D)
+
+    #region removeWhere (K-8 tek eklenti)
+
+    public function testRemoveWhereByValue(): void
+    {
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4]);
+        $removed = $d->removeWhere(static fn(string $k, int $v): bool => $v % 2 === 0);
+        $this->assertSame(2, $removed);
+        $this->assertSame(['a', 'c'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([1, 3], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testRemoveWhereByKey(): void
+    {
+        $d = new OrderedDictionary(['apple' => 1, 'avocado' => 2, 'banana' => 3]);
+        $removed = $d->removeWhere(static fn(string $k, int $v): bool => str_starts_with($k, 'a'));
+        $this->assertSame(2, $removed);
+        $this->assertSame(['banana'], iterator_to_array($d->getKeys(), false));
+    }
+
+    public function testRemoveWhereNoMatchKeepsVersion(): void
+    {
+        // hicbir sey silinmezse version ARTMAZ → iterator kirilmaz
+        $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
+        $removed = $d->removeWhere(static fn(string $k, int $v): bool => false);
+        $this->assertSame(0, $removed);
+        $seen = [];
+        foreach ($d as $k => $v) { // removeWhere sonrasi henuz iterator yok; guvenli
+            $seen[] = $k;
+        }
+        $this->assertSame(['a', 'b'], $seen);
+    }
+
+    #endregion removeWhere (K-8)
+
+    #region __clone bagimsizligi
+
+    public function testCloneIndependence(): void
+    {
+        $orig = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $clone = clone $orig;
+
+        $clone->addKeyValue('d', 4);
+        $this->assertSame(3, $orig->count(), 'orijinal etkilenmedi');
+        $this->assertSame(4, $clone->count());
+
+        $clone->removeByKey('a');
+        $this->assertSame(['a', 'b', 'c'], iterator_to_array($orig->getKeys(), false));
+        $this->assertSame(['b', 'c', 'd'], iterator_to_array($clone->getKeys(), false));
+
+        // deger degisimi de bagimsiz (COW)
+        $clone['b'] = 999;
+        $this->assertSame(2, $orig['b']);
+        $this->assertSame(999, $clone['b']);
+    }
+
+    #endregion __clone bagimsizligi
+
+    #region esitlik semantigi (K-2: hash ailesi, ===) — SortedDictionary'den FARK
+
+    public function testStrictEqualityDistinctKeys(): void
+    {
+        // K-2: esitlik = equalsObjects → ===. 1 int / 1.0 float / "1" string /
+        // true AYRI anahtarlardir (SortedDictionary'de AYNI anahtardi — fark).
+        $d = new OrderedDictionary();
+        $d->addKeyValue(1, 'int');
+        $d->addKeyValue(1.0, 'float');
+        $d->addKeyValue('1', 'string');
+        $d->addKeyValue(true, 'bool');
+        $this->assertSame(4, $d->count(), '=== → dordü de farkli anahtar');
+        $this->assertSame('int', $d[1]);
+        $this->assertSame('float', $d[1.0]);
+        $this->assertSame('string', $d['1']);
+        $this->assertSame('bool', $d[true]);
+    }
+
+    public function testStrictEqualitySameKey(): void
+    {
+        // Ayni deger + ayni tip → ayni anahtar (duplicate)
+        $d = new OrderedDictionary();
+        $d->addKeyValue('a', 1);
+        $this->assertTrue($d->containsKey('a'));
+        $this->assertFalse($d->tryAddKeyValue('a', 2), 'ayni anahtar → duplicate');
+        $this->assertSame(1, $d->count());
+    }
+
+    public function testDefaultEqualityComparerInstance(): void
+    {
+        // getComparer default → EqualityComparer::Default() (hash ailesi)
+        $d = new OrderedDictionary();
+        $this->assertInstanceOf(DefaultEqualityComparer::class, $d->getComparer());
+    }
+
+    #endregion esitlik semantigi (K-2)
+
+    #region cakisma zinciri (zayif-hash) + settleChain + sira
+
+    public function testWeakHashCollisionChainOrderAndLookup(): void
+    {
+        // TUM anahtarlar ayni hash → zincir yolu; sira EKLEME sirasi olmali.
+        $d = new OrderedDictionary(null, self::weakHashComparer());
+        $d->addKeyValue('a', 1);
+        $d->addKeyValue('b', 2);
+        $d->addKeyValue('c', 3);
+        $this->assertSame(['a', 'b', 'c'], iterator_to_array($d->getKeys(), false));
+        $this->assertTrue($d->containsKey('b'));
+        $this->assertSame(2, $d['b']);
+        // duplicate zincirde de ATAR
+        $this->expectException(InvalidArgumentException::class);
+        $d->addKeyValue('b', 99);
+    }
+
+    public function testWeakHashRemoveMiddleSettleChain(): void
+    {
+        // zincirden ortadan silme → settleChain; kalanlarin sirasi korunur.
+        $d = new OrderedDictionary(null, self::weakHashComparer());
+        $d->addKeyValue('a', 1);
+        $d->addKeyValue('b', 2);
+        $d->addKeyValue('c', 3);
+        $this->assertTrue($d->removeByKey('b'));
+        $this->assertSame(['a', 'c'], iterator_to_array($d->getKeys(), false));
+        $this->assertFalse($d->containsKey('b'));
+        $this->assertTrue($d->containsKey('a'));
+        $this->assertTrue($d->containsKey('c'));
+        // zincir 2 → 1'e dustu (settleChain hizli yol); lookup hala calisir
+        $this->assertSame(3, $d['c']);
+        $this->assertTrue($d->removeByKey('a'));
+        $this->assertSame(['c'], iterator_to_array($d->getKeys(), false));
+        $this->assertTrue($d->removeByKey('c'));
+        $this->assertSame(0, $d->count());
+    }
+
+    public function testWeakHashOverwriteInChain(): void
+    {
+        // zincir yolunda overwrite (K-4): deger guncellenir, sira sabit.
+        $d = new OrderedDictionary(null, self::weakHashComparer());
+        $d->addKeyValue('a', 1);
+        $d->addKeyValue('b', 2);
+        $d['a'] = 100; // zincirde overwrite
+        $this->assertSame(['a', 'b'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame(100, $d['a']);
+        $this->assertSame(2, $d->count());
+    }
+
+    #endregion cakisma zinciri (zayif-hash)
+
+    #region object anahtar (varlik sebebi) — foreach limiti yok, getKeys/toArray
+
+    public function testObjectKeysIdentity(): void
+    {
+        $k1 = new \stdClass();
+        $k1->id = 1;
+        $k2 = new \stdClass();
+        $k2->id = 2;
+        $d = new OrderedDictionary();
+        $d->addKeyValue($k1, 'bir');
+        $d->addKeyValue($k2, 'iki');
+        $this->assertSame(2, $d->count());
+        $this->assertTrue($d->containsKey($k1));
+        $this->assertTrue($d->tryGetValue($k2, $v));
+        $this->assertSame('iki', $v);
+        // object anahtar icin getKeys/toArray (foreach anahtar slotu object tasimaz)
+        $keys = iterator_to_array($d->getKeys(), false);
+        $this->assertCount(2, $keys);
+        $this->assertContains($k1, $keys);
+    }
+
+    #endregion object anahtar
+
+    #region arayuz sozlesmesi
+
+    public function testImplementsInterfaces(): void
+    {
+        $d = new OrderedDictionary();
+        $this->assertInstanceOf(DictionaryInterface::class, $d);
+        $this->assertInstanceOf(\ArrayAccess::class, $d);
+        $this->assertInstanceOf(\IteratorAggregate::class, $d);
+        $this->assertInstanceOf(\Countable::class, $d);
+        $this->assertInstanceOf(AsEnumerableInterface::class, $d);
+    }
+
+    #endregion arayuz sozlesmesi
+}

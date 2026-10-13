@@ -34,6 +34,13 @@ declare(strict_types=1);
  *               tam foreach / add+remove churn (K=2000) / ctor.
  *               KACIS VALFI: OrderedSet, HashSet ile ayni hiz sinifinda
  *               olmali ve churn'da native referansi 3x'ten fazla gecmemeli.
+ *   ordereddict— OrderedDictionary (F.14, hash index + slot SoA) vs Dictionary
+ *               (slot katmani yok) vs native referans (assoc array): insert /
+ *               contains / remove (int + str8) / tam foreach / overwrite (K-4) /
+ *               add+remove churn (K=2000) / ctor.
+ *               KACIS VALFI: OrderedDictionary, Dictionary ile ayni hiz
+ *               sinifinda olmali ve churn'da native referansi 3x'ten fazla
+ *               gecmemeli.
  *   all       — hepsi
  *
  * KULLANIM (native, WSL disinda):
@@ -75,6 +82,7 @@ use Gek\Collections\Dictionary;
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
+use Gek\Collections\OrderedDictionary;
 use Gek\Collections\OrderedSet;
 use Gek\Collections\Queue;
 use Gek\Collections\SortedDictionary;
@@ -299,6 +307,11 @@ $scenarios = [
         'workloads' => [],
     ],
     'orderedset' => [
+        'defaultN' => 100000,
+        /** @var list<Workload> $wl */
+        'workloads' => [],
+    ],
+    'ordereddict' => [
         'defaultN' => 100000,
         /** @var list<Workload> $wl */
         'workloads' => [],
@@ -1163,6 +1176,246 @@ $scenarios['orderedset']['workloads'] = [
     ],
 ];
 
+// ordereddict (F.14): hash index + slot SoA motoru (OrderedSet motorunun
+// sozluk versiyonu — uc tablo: _index + _slotKeys + _slotValues).
+// KACIS VALFI (F.13 esikleri tasinir):
+//   (1) OrderedDictionary, Dictionary (hash, sirasiz) ile ayni hiz sinifinda
+//       olmali (slot katmaninin ek maliyeti kucuk sabit carpan).
+//   (2) churn'da native referansi (assoc array) 3x'ten fazla gecmemeli.
+// Agir O(n^2) build YOK (motor hash tabanli, add O(1)); add/contains/remove
+// uclusu + tam foreach + churn + ctor + overwrite olculur.
+$OD_CHURN_K = 2000;
+
+$scenarios['ordereddict']['workloads'] = [
+    [
+        'name' => 'OrderedDictionary<int> (hash index + slot SoA)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new OrderedDictionary(),
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odIntKeys): void {
+                /** @var OrderedDictionary<int, int> $d */
+                $d->addKeyValue($odIntKeys[$i], $i);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odIntKeys): int {
+                /** @var OrderedDictionary<int, int> $d */
+                return $d->containsKey($odIntKeys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odIntKeys): int {
+                /** @var OrderedDictionary<int, int> $d */
+                return (int) $d->removeByKey($odIntKeys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'Dictionary<int> (referans: slot katmani YOK)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new Dictionary(),
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odIntKeys): void {
+                /** @var Dictionary<int, int> $d */
+                $d->addKeyValue($odIntKeys[$i], $i);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odIntKeys): int {
+                /** @var Dictionary<int, int> $d */
+                return $d->containsKey($odIntKeys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odIntKeys): int {
+                /** @var Dictionary<int, int> $d */
+                return (int) $d->removeByKey($odIntKeys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<int> (referans: PHP kendi ekleme sirasi)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$odIntKeys): void {
+                $a[$odIntKeys[$i]] = $i;
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$odIntKeys): int {
+                return isset($a[$odIntKeys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$odIntKeys): int {
+                $hit = isset($a[$odIntKeys[$i]]);
+                unset($a[$odIntKeys[$i]]);
+                return (int) $hit;
+            }],
+        ],
+    ],
+    [
+        'name' => 'OrderedDictionary<str8> (hash index + slot SoA)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new OrderedDictionary(),
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odStr8Keys): void {
+                /** @var OrderedDictionary<string, int> $d */
+                $d->addKeyValue($odStr8Keys[$i], $i);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odStr8Keys): int {
+                /** @var OrderedDictionary<string, int> $d */
+                return $d->containsKey($odStr8Keys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odStr8Keys): int {
+                /** @var OrderedDictionary<string, int> $d */
+                return (int) $d->removeByKey($odStr8Keys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'Dictionary<str8> (referans)',
+        'mode' => 'sequential',
+        'make' => static fn(): object => new Dictionary(),
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odStr8Keys): void {
+                /** @var Dictionary<string, int> $d */
+                $d->addKeyValue($odStr8Keys[$i], $i);
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odStr8Keys): int {
+                /** @var Dictionary<string, int> $d */
+                return $d->containsKey($odStr8Keys[$i]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odStr8Keys): int {
+                /** @var Dictionary<string, int> $d */
+                return (int) $d->removeByKey($odStr8Keys[$i]);
+            }],
+        ],
+    ],
+    [
+        'name' => 'PHP native array<str8> (referans)',
+        'mode' => 'sequential',
+        'make' => static fn(): array => [],
+        'phases' => [
+            ['name' => 'insert', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$odStr8Keys): void {
+                $a[$odStr8Keys[$i]] = $i;
+            }],
+            ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$odStr8Keys): int {
+                return isset($a[$odStr8Keys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$odStr8Keys): int {
+                $hit = isset($a[$odStr8Keys[$i]]);
+                unset($a[$odStr8Keys[$i]]);
+                return (int) $hit;
+            }],
+        ],
+    ],
+    [
+        // independent: her faz kendi 100k'lik koleksiyonunu kendisi kurar.
+        'name' => 'iteration: tam foreach (n=100k dolu, her faz kendi koleksiyonu)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'OrderedDictionary foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$odIntKeys): int {
+                /** @var list<int> $odIntKeys */
+                $d = new OrderedDictionary(array_combine($odIntKeys, $odIntKeys));
+                $sum = 0;
+                foreach ($d as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+            ['name' => 'Dictionary foreach', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$odIntKeys): int {
+                /** @var list<int> $odIntKeys */
+                $d = new Dictionary(array_combine($odIntKeys, $odIntKeys));
+                $sum = 0;
+                foreach ($d as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+            ['name' => 'native array foreach', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$odIntKeys): int {
+                /** @var list<int> $odIntKeys */
+                $a = array_combine($odIntKeys, $odIntKeys);
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+        ],
+    ],
+    [
+        'name' => 'overwrite: mevcut anahtara deger yazimi (K-4, n adim)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$odIntKeys): object {
+            /** @var list<int> $odIntKeys */
+            return new OrderedDictionary(array_combine($odIntKeys, $odIntKeys));
+        },
+        'phases' => [
+            ['name' => 'OrderedDictionary overwrite', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$odIntKeys): void {
+                /** @var OrderedDictionary<int, int> $d */
+                $d[$odIntKeys[$i]] = $i + 1;
+            }],
+        ],
+    ],
+    [
+        'name' => 'churn: OrderedDictionary add+remove (K=2000, 100k dolu)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$odIntKeys): object {
+            /** @var list<int> $odIntKeys */
+            return new OrderedDictionary(array_combine($odIntKeys, $odIntKeys));
+        },
+        'phases' => [
+            ['name' => 'OrderedDictionary add+remove churn', 'runs' => static fn(int $n): int => $OD_CHURN_K, 'step' => static function (object $d, int $i) use (&$odExtra): int {
+                /** @var OrderedDictionary<int, int> $d */
+                $v = $odExtra[$i % count($odExtra)];
+                $d->addKeyValue($v, $v);
+                return (int) $d->removeByKey($v);
+            }],
+        ],
+    ],
+    [
+        'name' => 'churn: native array referans (K=2000, 100k dolu)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$odIntKeys): array {
+            /** @var list<int> $odIntKeys */
+            return array_combine($odIntKeys, $odIntKeys);
+        },
+        'phases' => [
+            ['name' => 'native add+remove churn', 'runs' => static fn(int $n): int => $OD_CHURN_K, 'step' => static function (array &$a, int $i) use (&$odExtra): int {
+                $v = $odExtra[$i % count($odExtra)];
+                $hit = isset($a[$v]);
+                $a[$v] = $v;
+                unset($a[$v]);
+                return (int) $hit;
+            }],
+        ],
+    ],
+    [
+        'name' => 'churn: Dictionary (K=2000, 100k dolu)',
+        'mode' => 'sequential',
+        'make' => static function () use (&$odIntKeys): object {
+            /** @var list<int> $odIntKeys */
+            return new Dictionary(array_combine($odIntKeys, $odIntKeys));
+        },
+        'phases' => [
+            ['name' => 'Dictionary add+remove churn', 'runs' => static fn(int $n): int => $OD_CHURN_K, 'step' => static function (object $d, int $i) use (&$odExtra): int {
+                /** @var Dictionary<int, int> $d */
+                $v = $odExtra[$i % count($odExtra)];
+                $d->addKeyValue($v, $v);
+                return (int) $d->removeByKey($v);
+            }],
+        ],
+    ],
+    [
+        'name' => 'ctor (iterable, n oge — tek gecis)',
+        'mode' => 'independent',
+        'make' => static fn(): null => null,
+        'phases' => [
+            ['name' => 'OrderedDictionary ctor', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$odIntKeys): int {
+                /** @var list<int> $odIntKeys */
+                $d = new OrderedDictionary(array_combine($odIntKeys, $odIntKeys));
+                return $d->count();
+            }],
+            ['name' => 'Dictionary ctor', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$odIntKeys): int {
+                /** @var list<int> $odIntKeys */
+                $d = new Dictionary(array_combine($odIntKeys, $odIntKeys));
+                return $d->count();
+            }],
+        ],
+    ],
+];
+
 // Senaryo filtresi.
 if ($scenarioArg !== 'all') {
     if (!isset($scenarios[$scenarioArg])) {
@@ -1294,6 +1547,11 @@ foreach ($scenarios as $scenario => $def) {
         $sdExtra = range($n, 2 * $n - 1); // churn: sozlukte olmayan yeni anahtarlar
         shuffle($sdExtra);
         $sdValues = []; // native referans: _keys ile hizali paralel deger listesi
+    } elseif ($scenario === 'ordereddict') {
+        $odIntKeys = buildIntKeys($n);
+        $odStr8Keys = buildStr8Keys($n);
+        $odExtra = range($n, 2 * $n - 1); // churn: sozlukte olmayan yeni anahtarlar
+        shuffle($odExtra);
     }
 
     echo '=== senaryo: ' . $scenario . ' | n=' . $n . ' | iterations=' . $iterations . ' | warmup=1 ===' . "\n";
@@ -1368,6 +1626,37 @@ foreach ($scenarios as $scenario => $def) {
                 $a[$k] = true;
             }
             return $a;
+        }));
+        echo "\n";
+    }
+
+    // ordereddict senaryosu: bellek profili (olculu disinda, tek sefer).
+    // F.14 K-1 on-olcumu (workspace/f14_motor_ab.php): Aday A (SoA) int
+    // 126,0 B/oge — Aday B (pair) 300,1 (2,4×) → A secildi. Uc tablo
+    // (_index + _slotKeys + _slotValues) = Dictionary'nin ~2 katina yakin;
+    // kacilmaz bedel: sira + anahtar + deger uc bilgi.
+    if ($scenario === 'ordereddict') {
+        $memOfOd = static function (callable $make) use ($n): float {
+            gc_collect_cycles();
+            $base = memory_get_usage();
+            $keep = $make();
+            $used = memory_get_usage() - $base;
+            unset($keep);
+            gc_collect_cycles();
+            return $used / max(1, $n);
+        };
+        echo '  Bellek profili (N=' . $n . ', int anahtar/deger, B/oge):' . "\n";
+        printf("    %-18s %7.1f B/oge\n", 'OrderedDictionary:', $memOfOd(static function () use (&$odIntKeys): OrderedDictionary {
+            /** @var list<int> $odIntKeys */
+            return new OrderedDictionary(array_combine($odIntKeys, $odIntKeys));
+        }));
+        printf("    %-18s %7.1f B/oge\n", 'Dictionary:', $memOfOd(static function () use (&$odIntKeys): Dictionary {
+            /** @var list<int> $odIntKeys */
+            return new Dictionary(array_combine($odIntKeys, $odIntKeys));
+        }));
+        printf("    %-18s %7.1f B/oge\n", 'native:', $memOfOd(static function () use (&$odIntKeys): array {
+            /** @var list<int> $odIntKeys */
+            return array_combine($odIntKeys, $odIntKeys);
         }));
         echo "\n";
     }

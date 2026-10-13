@@ -1,0 +1,859 @@
+<?php
+/** @noinspection PhpDocMissingThrowsInspection */
+
+namespace Gek\Collections;
+
+use Countable;
+use Gek\Collections\Contracts\DictionaryInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Contracts\ListInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\Iterators\OrderedDictionaryIterator;
+use Gek\Collections\Utils\ChainSentinel;
+use Gek\Collections\Utils\CollectionTrait;
+use Gek\Collections\Utils\KeyValuePair;
+use IteratorAggregate;
+use Traversable;
+
+/**
+ * Ekleme sirasini koruyan, benzersiz anahtarli anahtar/deger sozlugu.
+ *
+ * PORT NOTU (F.14): .NET karsiligi `System.Collections.Specialized.
+ * OrderedDictionary` (legacy, non-generic). API yuzeyi bilincli olarak o
+ * sinifin ORDINAL (index) ailesini PORT ETMEZ (K-8 — `Insert(int,…)`,
+ * `RemoveAt(int)`, index bazli indexer; slot motorunda ordinal erisim
+ * O(n)). Kütüphane ici API çıpasi: `DictionaryInterface` TAM + ArrayAccess
+ * + `Dictionary` paritesi (`getComparer`/`tryGetValue`/`removeAndOutValue`/
+ * `containsValue`). Sira semantisi çıpalari: Java `LinkedHashMap`
+ * (access-order kapali), Python `dict`, JS `Map`.
+ *
+ * AD CARPISMASI (F.13 K-10 notu devam): buradaki "Ordered" = EKLEME sirasi;
+ * `SortedDictionary` = comparer SIRALAMASI; `OrderedEnumerable` = LINQ
+ * siralama ici tipi. Ucu farkli kavram.
+ *
+ * MOTOR (F.14 K-1 "hash index + slot SoA", Aday A — olcumle secildi): uc
+ * katman, hepsi PHP native array (buyume C tarafinda, spike'siz):
+ *   _slotKeys[$slotKey]   = TKey    → SIRA KAYNAGI: PHP native array'in
+ *     KENDI insertion-order garantisi (`unset` kalanlarin sirasini KORUR —
+ *     F.13 probe). Slot numaralari monoton artar, bosalan numaralar geri
+ *     alinmaz (compaction YOK; cezasi F.13 K-1'de olculdu: +17%'de sabit).
+ *   _slotValues[$slotKey] = TValue  → _slotKeys ile AYNI slotKey kumesiyle
+ *     hizali (invariant: iki paralel seyrek array ayni anahtarlari tasir).
+ *   _index[$hash]   = int (slotKey) → TEKIL oge (cakismasiz hizli yol)
+ *   _index[$hash]   = ChainSentinel → o hash icin zincir var:
+ *   _chains[$hash]  = list<slotKey>
+ *
+ * Cakisma OLMAYAN yol (pratikte tum is yuku) SIFIR ek katman; zincir TEK
+ * SLOTKEY'e duserse `_index`'e geri dusurulur (`settleChain`). Rehash/
+ * expand/load-factor/tombstone YOK (F.11/F.13 deseni).
+ *
+ * NEDEN native assoc array DEGIL: PHP array anahtari yalnizca int|string
+ * tasir; bu sinif object/float/resource anahtar + custom equality destekler
+ * (varlik sebebi). NEDEN slot = [key, value] pair DEGIL (Aday B): olcumde
+ * 2,4× bellek (300,1 vs 126,0 B/oge) + iteration 1,8× yavas — her slot icin
+ * ayri alt-array tahsisi; F.12b K-1 SoA karariyla mimari tutarlilik.
+ *
+ * ESITLIK (K-2): `EqualityComparerInterface` (hash ailesi) —
+ * `ComparerInterface` (siralama) bu sinifta YERI YOK. Default:
+ * `EqualityComparer::Default()` (`equalsObjects` = `===`). SONUC: `1` int /
+ * `1.0` float / `"1"` string / `true` AYRI ANAHTARLARDIR
+ * (`SortedDictionary`'de comparer esitligi nedeniyle AYNI anahtardi —
+ * bilincli fark; `Dictionary` ile PARITE). Test ile kilitli.
+ *
+ * CTOR COMPARER KURALI (D-C, Guidelines §1): ctor comparator'u INTERFACE
+ * ONLY — closure/callable YASAK.
+ *
+ * NULL ANAHTAR (K-3 / D3): sozlukte anahtar null OLAMAZ (OrderedSet'in
+ * "null uye izinli" K-5'inden bilincli sapma — bu bir SOZLUK;
+ * Dictionary/SortedDictionary D3'u). addKeyValue/removeByKey/
+ * removeAndOutValue/offsetSet/offsetUnset null'da ATAR; containsKey/
+ * offsetGet/offsetExists/tryAddKeyValue/tryGetValue null'da ATMaz
+ * (false/null). DEGER null OLABILIR (yalniz anahtar kisitli).
+ *
+ * OVERWRITE (K-4): mevcut anahtara deger yazimi (offsetSet / ctor disi
+ * set yollari) → _slotValues YERINDE guncellenir; EKLEME SIRASI KORUNUR
+ * (sona TASINMAZ) ve `_version` ARTMAZ (foreach guvende devam eder —
+ * F.12b K-4). `addKeyValue` ise duplicate'te ATAR (D2, K-7 — Dictionary
+ * paritesi: "add" ekleme, "offsetSet" yazma).
+ *
+ * GEZINTI (K-5): LIVE iterator + version counter — YAPISAL degisiklik
+ * (basarili yeni ekleme / remove / clear / removeWhere) sirasinda foreach →
+ * InvalidOperationException (.NET "collection was modified"). Iterasyon =
+ * EKLEME SIRASI. Normal modda `key()` = GERCEK anahtar (Dictionary/
+ * SortedDictionary paritesi); object/float anahtar PHP foreach limitine
+ * tabi (hata defteri 51 — object anahtar icin getKeys/toArray kullanilir).
+ *
+ * @template TKey   Anahtarin turu.
+ * @template TValue Degerin turu.
+ *
+ * @implements DictionaryInterface<TKey, TValue>
+ * @implements IteratorAggregate<TKey, TValue>
+ */
+class OrderedDictionary implements DictionaryInterface, IteratorAggregate
+{
+    use CollectionTrait;
+
+    /**
+     * `findSlot` cikti icin "bulunamadi" isareti (slotKey'ler >= 0).
+     * @internal
+     */
+    public const NOT_FOUND = -1;
+
+    /**
+     * PHP native array negatif int anahtari MUTLAK DEGERE normalize eder →
+     * negatif hash'lere dogrudan anahtar olarak gidilmez (HashSet/OrderedSet
+     * ile ayni kural). Esit hash → esit anahtar; normalizasyon cakismalari
+     * zincirde cozulur.
+     * @internal
+     */
+    private const HASH_KEY_MASK = 0x7FFFFFFFFFFFFFFF;
+
+    #region fields
+
+    /**
+     * SIRA KAYNAGI: slotKey → anahtar. Anahtarlar seyrektir (gap'li);
+     * gezinti sirasi = PHP array'in kendi ekleme sirasi. `_slotValues`
+     * ile AYNI slotKey kumesini tasir (hiza invariant'i).
+     *
+     * @var array<int, TKey>
+     * @internal
+     */
+    public array $_slotKeys = [];
+
+    /**
+     * Motor: _slotKeys ile slotKey-hizali deger tablosu.
+     *
+     * @var array<int, TValue>
+     * @internal
+     */
+    public array $_slotValues = [];
+
+    /**
+     * Cakisma index'i: hash → TEKIL slotKey VEYA `ChainSentinel` (o hash
+     * icin `_chains`'te zincir var — tespit her zaman `is_object` ile).
+     *
+     * @var array<int, int|ChainSentinel>
+     * @internal
+     */
+    public array $_index = [];
+
+    /**
+     * Cakisma zinciri: hash → slotKey listesi (gap'siz). Zincir hicbir
+     * zaman bos/tekil KALMAZ: remove bos zinciri ikisinden de unset eder,
+     * tek slotKey'i `_index`'e geri dusurur.
+     *
+     * @var array<int, list<int>>
+     * @internal
+     */
+    public array $_chains = [];
+
+    /**
+     * Monoton slot sayaci. HICBIR ZAMAN RESET EDILMEZ (clear dahil) —
+     * bosalan numaralar geri alinmaz; cezasi olculup kabul edildi
+     * (F.13 K-1: 100k dolu uyede sayac 100k → 10M iken bellek +17%'de
+     * sabitleniyor, iteration hizi degismiyor → compaction GEREKSIZ).
+     *
+     * @var int
+     * @internal
+     */
+    public int $_nextSlot = 0;
+
+    /**
+     * @var int
+     * @internal
+     */
+    public int $_count = 0;
+
+    /**
+     * Yapay degisiklik sayaci (version counter, K-5 / D-D mirasi).
+     * Basarili YENI ekleme / remove / clear / removeWhere artirir;
+     * OVERWRITE (mevcut anahtarin degerini degistirme) ARTIRMAZ (K-4).
+     *
+     * @var int
+     * @internal
+     */
+    public int $_version = 0;
+
+    /**
+     * @var EqualityComparerInterface
+     * @internal
+     */
+    public EqualityComparerInterface $_comparer;
+
+    #endregion fields
+
+    #region ctor
+
+    /**
+     * @param iterable<TKey, TValue>|null $items    ekleme sirasiyla kurulur;
+     *                                              duplicate anahtar ATAR
+     *                                              (K-7/D2). `self` + ayni
+     *                                              comparer → COW hizli yol
+     *                                              (sira birebir korunur).
+     * @param EqualityComparerInterface|null $comparer `EqualityComparer::Default()`
+     *                                                 varsayilan (K-2).
+     *                                                 D-C: ctor callable/closure
+     *                                                 kabul ETMEZ.
+     * @throws InvalidArgumentException null anahtar (K-3/D3) / duplicate anahtar (K-7/D2)
+     */
+    public function __construct(?iterable $items = null, ?EqualityComparerInterface $comparer = null)
+    {
+        $this->_comparer = $comparer ?? EqualityComparer::Default();
+        if ($items === null) {
+            return;
+        }
+        if ($items instanceof self && self::equalityComparersAreEqual($this, $items)) {
+            $this->constructFrom($items);
+            return;
+        }
+        $this->addRange($items);
+    }
+
+    #endregion ctor
+
+    #region utils
+
+    /**
+     * @param int $hash
+     * @return int<0,max> native array anahtari olarak guvenli hash
+     */
+    private function hashKey(int $hash): int
+    {
+        return $hash < 0 ? $hash & self::HASH_KEY_MASK : $hash;
+    }
+
+    /**
+     * Anahtarin index anahtari. Null anahtar KAPALI (K-3) — cagiranlar
+     * null'u oncede keser; burada null yolu YOK.
+     *
+     * @param TKey $key
+     * @return int<0,max>
+     */
+    private function hashOf(mixed $key): int
+    {
+        return $this->hashKey($this->_comparer->getHashCodeObject($key));
+    }
+
+    /**
+     * @param TKey $key
+     * @return int Bulunan anahtarin slotKey'i (>= 0); yoksa NOT_FOUND (-1).
+     */
+    protected function findSlot(mixed $key): int
+    {
+        $comparer = $this->_comparer;
+        $hash = $this->hashOf($key);
+        $slot = $this->_index[$hash] ?? null;
+        if ($slot === null) {
+            return self::NOT_FOUND;
+        }
+        if (!is_object($slot)) {
+            return $comparer->equalsObjects($this->_slotKeys[$slot], $key) ? $slot : self::NOT_FOUND;
+        }
+        foreach ($this->_chains[$hash] as $slotKey) {
+            if ($comparer->equalsObjects($this->_slotKeys[$slotKey], $key)) {
+                return $slotKey;
+            }
+        }
+        return self::NOT_FOUND;
+    }
+
+    /**
+     * Insert cekirdegi (sozluk semantigi).
+     *
+     * @param TKey  $key
+     * @param TValue $value
+     * @param bool  $overwrite true  = offsetSet (mevcutsa degeri yazar;
+     *                                  sira KORUNUR, version ARTMAZ — K-4)
+     *                         false = addKeyValue (mevcutsa ATAR; D2/K-7)
+     * @return void
+     * @throws InvalidArgumentException null key (K-3/D3) / (overwrite=false) duplicate (D2/K-7)
+     */
+    protected function insert(mixed $key, mixed $value, bool $overwrite): void
+    {
+        if ($key === null) {
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
+        }
+        $comparer = $this->_comparer;
+        $hash = $this->hashOf($key);
+        $slot = $this->_index[$hash] ?? null;
+        // HIZLI YOL: hash henuz bos → yeni slot SONA eklenir.
+        if ($slot === null) {
+            $slotKey = $this->_nextSlot++;
+            $this->_slotKeys[$slotKey] = $key;
+            $this->_slotValues[$slotKey] = $value;
+            $this->_index[$hash] = $slotKey;
+            $this->_count++;
+            $this->_version++;
+            return;
+        }
+        if (!is_object($slot)) {
+            if ($comparer->equalsObjects($this->_slotKeys[$slot], $key)) {
+                if ($overwrite) {
+                    // K-4: deger YERINDE guncellenir — sira/boyut degismez,
+                    // version ARTMAZ (foreach guvende devam eder).
+                    $this->_slotValues[$slot] = $value;
+                    return;
+                }
+                throw new InvalidArgumentException(
+                    'An item with the same key has already been added.',
+                    argumentName: 'key'
+                );
+            }
+            // Cakisma: tekil anahtar zincire tasinir (eski slot once — sira).
+            $slotKey = $this->_nextSlot++;
+            $this->_slotKeys[$slotKey] = $key;
+            $this->_slotValues[$slotKey] = $value;
+            $this->_index[$hash] = ChainSentinel::get();
+            $this->_chains[$hash] = [$slot, $slotKey];
+            $this->_count++;
+            $this->_version++;
+            return;
+        }
+        // ZINCIR yolu (nadirdir; crc64-cifti 100k'da 0 cakisma olcumu).
+        foreach ($this->_chains[$hash] as $existing) {
+            if ($comparer->equalsObjects($this->_slotKeys[$existing], $key)) {
+                if ($overwrite) {
+                    $this->_slotValues[$existing] = $value;
+                    return;
+                }
+                throw new InvalidArgumentException(
+                    'An item with the same key has already been added.',
+                    argumentName: 'key'
+                );
+            }
+        }
+        $slotKey = $this->_nextSlot++;
+        $this->_slotKeys[$slotKey] = $key;
+        $this->_slotValues[$slotKey] = $value;
+        $this->_chains[$hash][] = $slotKey;
+        $this->_count++;
+        $this->_version++;
+    }
+
+    /**
+     * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
+     * unset; TEK SLOTKEY → `_index`'e geri dus (hizli yol yeniden);
+     * 2+ → ayni kalsin (F.11/F.13 deseni).
+     *
+     * @param int        $hash
+     * @param list<int> $chain array_values'li (gap'siz)
+     */
+    protected function settleChain(int $hash, array $chain): void
+    {
+        $n = count($chain);
+        if ($n === 0) {
+            unset($this->_index[$hash], $this->_chains[$hash]);
+            return;
+        }
+        if ($n === 1) {
+            $this->_index[$hash] = $chain[0];
+            unset($this->_chains[$hash]);
+            return;
+        }
+        $this->_chains[$hash] = $chain;
+    }
+
+    /**
+     * Anahtari (ve slotunu) kaldirir — removeByKey/removeAndOutValue/
+     * removeWhere cekirdegi.
+     *
+     * @param TKey $key
+     * @param mixed $outValues Kaldirilan deger; bulunamadiysa null (by-ref).
+     * @return bool
+     */
+    protected function removeKeyInternal(mixed $key, mixed &$outValues): bool
+    {
+        $comparer = $this->_comparer;
+        $hash = $this->hashOf($key);
+        $slot = $this->_index[$hash] ?? null;
+        if ($slot === null) {
+            $outValues = null;
+            return false;
+        }
+        if (!is_object($slot)) {
+            if (!$comparer->equalsObjects($this->_slotKeys[$slot], $key)) {
+                $outValues = null;
+                return false;
+            }
+            $outValues = $this->_slotValues[$slot];
+            // Hiza invariant'i: AYNI slotKey IKI tablodan da dusurulur.
+            unset($this->_slotKeys[$slot], $this->_slotValues[$slot]);
+            unset($this->_index[$hash]);
+            $this->_count--;
+            $this->_version++;
+            return true;
+        }
+        // YERINDE silme (F.11 deseni): zincir REFERANS uzerinden mutasyon.
+        $chain = &$this->_chains[$hash];
+        foreach ($chain as $i => $slotKey) {
+            if ($comparer->equalsObjects($this->_slotKeys[$slotKey], $key)) {
+                $outValues = $this->_slotValues[$slotKey];
+                unset($this->_slotKeys[$slotKey], $this->_slotValues[$slotKey], $chain[$i]);
+                $chain = array_values($chain);
+                $this->_count--;
+                $this->_version++;
+                $this->settleChain($hash, $chain);
+                return true;
+            }
+        }
+        $outValues = null;
+        return false;
+    }
+
+    /**
+     * Filtre sonrasi index/chains tablolarini sifirdan kurar (O(n)).
+     * `_slotKeys`/`_slotValues` ANAHTARLARI (slotKey) KORUNARAK gelir →
+     * ekleme sirasi bozulmaz. `_nextSlot` korunur; versiyon artar.
+     *
+     * @param array<int, TKey>   $slotKeys
+     * @param array<int, TValue> $slotValues
+     */
+    protected function rebuildLookup(array $slotKeys, array $slotValues): void
+    {
+        $this->_slotKeys = $slotKeys;
+        $this->_slotValues = $slotValues;
+        $this->_index = [];
+        $this->_chains = [];
+        $comparer = $this->_comparer;
+        foreach ($slotKeys as $slotKey => $key) {
+            $hash = $this->hashKey($comparer->getHashCodeObject($key));
+            $slot = $this->_index[$hash] ?? null;
+            if ($slot === null) {
+                $this->_index[$hash] = $slotKey;
+                continue;
+            }
+            if (!is_object($slot)) {
+                $this->_index[$hash] = ChainSentinel::get();
+                $this->_chains[$hash] = [$slot, $slotKey];
+                continue;
+            }
+            $this->_chains[$hash][] = $slotKey;
+        }
+        $this->_count = count($slotKeys);
+        $this->_version++;
+    }
+
+    /**
+     * @param self<TKey, TValue> $other
+     * @return void
+     */
+    protected function constructFrom(self $other): void
+    {
+        // PHP array COW: atama derin kopya gerektirmez (F.13 K-1 deseni).
+        $this->_slotKeys = $other->_slotKeys;
+        $this->_slotValues = $other->_slotValues;
+        $this->_index = $other->_index;
+        $this->_chains = $other->_chains;
+        $this->_count = $other->_count;
+        $this->_nextSlot = $other->_nextSlot;
+    }
+
+    /**
+     * @param self<TKey, TValue> $d1
+     * @param self<TKey, TValue> $d2
+     */
+    protected static function equalityComparersAreEqual(self $d1, self $d2): bool
+    {
+        return $d1->_comparer->equals($d2->_comparer);
+    }
+
+    #endregion utils
+
+    #region methods
+
+    /**
+     * @return EqualityComparerInterface
+     * @noinspection PhpUnused
+     */
+    public function getComparer(): EqualityComparerInterface
+    {
+        return $this->_comparer;
+    }
+
+    /**
+     * @param mixed      $key
+     * @param mixed|null $value Bulunan deger; yoksa null.
+     * @return bool
+     */
+    public function tryGetValue(mixed $key, &$value): bool
+    {
+        if ($key === null) {
+            $value = null;
+            return false;
+        }
+        $slot = $this->findSlot($key);
+        if ($slot >= 0) {
+            $value = $this->_slotValues[$slot];
+            return true;
+        }
+        $value = null;
+        return false;
+    }
+
+    /**
+     * @param mixed $key
+     * @param mixed $outValues Kaldirilan deger; bulunamadiysa null (by-ref).
+     * @return bool
+     * @throws InvalidArgumentException $key null ise (K-3/D3)
+     */
+    public function removeAndOutValue(mixed $key, &$outValues): bool
+    {
+        if ($key === null) {
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
+        }
+        return $this->removeKeyInternal($key, $outValues);
+    }
+
+    /**
+     * Deger sorgusu (lineer tarama; arayuz metodu DEGIL — Dictionary
+     * paritesi). Ekleme sirasiyla tarar; ilk eslesmede kisa devre.
+     *
+     * @param mixed                          $value
+     * @param EqualityComparerInterface|null $comparer
+     * @return bool
+     * @noinspection PhpUnused
+     */
+    public function containsValue(mixed $value, ?EqualityComparerInterface $comparer = null): bool
+    {
+        $comparer ??= EqualityComparer::Default();
+        foreach ($this->_slotValues as $v) {
+            if ($comparer->equalsObjects($v, $value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Kosulu karsilayan girdileri kaldirir; kaldirilan sayisini dondurur.
+     * Tek dogrusal gecis; kalanlarin ekleme sirasi korunur. Predicate
+     * ANAHTAR + DEGER alir (OrderedSet'in removeWhere'sindan fark: burada
+     * girdi ikili).
+     *
+     * @param callable(TKey, TValue): bool $match
+     * @return int
+     * @noinspection PhpUnused
+     */
+    public function removeWhere(callable $match): int
+    {
+        $keptKeys = [];
+        $keptValues = [];
+        $removed = 0;
+        foreach ($this->_slotKeys as $slotKey => $key) {
+            if ($match($key, $this->_slotValues[$slotKey])) {
+                $removed++;
+            } else {
+                $keptKeys[$slotKey] = $key;
+                $keptValues[$slotKey] = $this->_slotValues[$slotKey];
+            }
+        }
+        if ($removed > 0) {
+            $this->rebuildLookup($keptKeys, $keptValues);
+        }
+        return $removed;
+    }
+
+    /**
+     * Kopyalanan ornek bagimsizdir. `_slotKeys`/`_slotValues`/`_index`/
+     * `_chains`: PHP COW (mutasyon C tarafinda taze dizi uretir) — derin
+     * kopya ZORUNLU DEGIL. `_nextSlot`/`_count`/`_version`: int (deger
+     * tipi). `_comparer`: immutable servis nesnesi (paylasilir).
+     *
+     * @return void
+     */
+    public function __clone(): void
+    {
+    }
+
+    #endregion methods
+
+    #region DictionaryInterface
+
+    /**
+     * @return int
+     */
+    #[\Override]
+    public function count(): int
+    {
+        return $this->_count;
+    }
+
+    /**
+     * Anahtarlari EKLEME SIRASIYLA tembel (lazy) akis olarak dondurur.
+     * CACHE YOK (K-6): her cagrida taze Enumerable (LIVE semantigiyle
+     * tutarli — F.12b K-5 gerekcesi).
+     *
+     * @return EnumerableInterface<TKey>
+     */
+    #[\Override]
+    public function getKeys(): EnumerableInterface
+    {
+        return new Enumerable(
+            new OrderedDictionaryIterator($this, OrderedDictionaryIterator::OnlyKeys)
+        );
+    }
+
+    /**
+     * Degerleri (anahtarlarin ekleme sirasiyla) tembel akis olarak dondurur.
+     * CACHE YOK (K-6).
+     *
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function getValues(): EnumerableInterface
+    {
+        return new Enumerable(
+            new OrderedDictionaryIterator($this, OrderedDictionaryIterator::OnlyValues)
+        );
+    }
+
+    /**
+     * Degerler uzerinde LINQ akisi baslatir. Anahtarlara `getKeys()` veya
+     * `getIterator()` ile erisilir.
+     *
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function asEnumerable(): EnumerableInterface
+    {
+        return new Enumerable($this->getIterator());
+    }
+
+    /**
+     * @param mixed $item
+     * @return void
+     * @throws InvalidArgumentException KVP-disi item'da (argumentName 'item')
+     */
+    #[\Override]
+    public function add(mixed $item): void
+    {
+        if ($item instanceof KeyValuePair) {
+            $this->addKeyValue($item->getKey(), $item->getValue());
+            return;
+        }
+        throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
+    }
+
+    /**
+     * Mevcut koleksiyona tek tek ekler (Dictionary/SortedDictionary deseni;
+     * incremental). Duplicate anahtarda ATAR (K-7/D2).
+     *
+     * @param iterable<TKey, TValue> $items
+     * @return void
+     */
+    #[\Override]
+    public function addRange(iterable $items): void
+    {
+        foreach ($items as $key => $value) {
+            $this->addKeyValue($key, $value);
+        }
+    }
+
+    /**
+     * @return void
+     */
+    #[\Override]
+    public function clear(): void
+    {
+        if ($this->_count === 0) {
+            return;
+        }
+        $this->_slotKeys = [];
+        $this->_slotValues = [];
+        $this->_index = [];
+        $this->_chains = [];
+        $this->_count = 0;
+        $this->_version++;
+        // NOT (F.13 K-1): $_nextSlot SIFIRLANMAZ — monotonluk korunur.
+    }
+
+    /**
+     * contains = containsKey (anahtar odakli sozlesme — Dictionary/
+     * SortedDictionary paritesi).
+     *
+     * @param mixed $item
+     * @return bool
+     */
+    #[\Override]
+    public function contains(mixed $item): bool
+    {
+        return $this->containsKey($item);
+    }
+
+    /**
+     * remove = removeByKey (anahtar odakli sozlesme — parite).
+     *
+     * @param mixed $item
+     * @return bool
+     */
+    #[\Override]
+    public function remove(mixed $item): bool
+    {
+        return $this->removeByKey($item);
+    }
+
+    /**
+     * @return Traversable<TKey, TValue>&\Iterator
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        return new OrderedDictionaryIterator($this, OrderedDictionaryIterator::Normal);
+    }
+
+    /**
+     * @param mixed $offset
+     * @return bool
+     */
+    #[\Override]
+    public function offsetExists(mixed $offset): bool
+    {
+        if ($offset === null) {
+            return false;
+        }
+        return $this->containsKey($offset);
+    }
+
+    /**
+     * "YOKSA NULL" sozlesmesi (Dictionary/SortedDictionary ile ayni — PHP
+     * native array ruhu). Null offset → `null` (asla atmaz). Varlik ayrimi:
+     * containsKey/offsetExists/tryGetValue.
+     *
+     * @param mixed $offset
+     * @return TValue|null yoksa (veya null value ise) null
+     */
+    #[\Override]
+    public function offsetGet(mixed $offset): mixed
+    {
+        if ($offset === null) {
+            return null;
+        }
+        $slot = $this->findSlot($offset);
+        return $slot >= 0 ? $this->_slotValues[$slot] : null;
+    }
+
+    /**
+     * offsetSet = OVERWRITE (.NET indexer sadakati; D2/K1). Mevcut
+     * anahtarda sira KORUNUR, version ARTMAZ (K-4).
+     *
+     * @param mixed $offset
+     * @param mixed $value
+     * @return void
+     * @throws InvalidArgumentException null offset'te (K-3/D3)
+     */
+    #[\Override]
+    public function offsetSet(mixed $offset, mixed $value): void
+    {
+        $this->insert($offset, $value, true);
+    }
+
+    /**
+     * @param mixed $offset
+     * @return void
+     * @throws InvalidArgumentException null offset'te (K-3/D3 — removeByKey
+     *                                  paritesi)
+     */
+    #[\Override]
+    public function offsetUnset(mixed $offset): void
+    {
+        $this->removeByKey($offset);
+    }
+
+    /**
+     * @param mixed $key
+     * @param mixed $value
+     * @return void
+     * @throws InvalidArgumentException null key (K-3/D3) / duplicate key (K-7/D2)
+     */
+    #[\Override]
+    public function addKeyValue(mixed $key, mixed $value): void
+    {
+        $this->insert($key, $value, false);
+    }
+
+    /**
+     * try/catch YOK (Dictionary deseni): null key -> false; mevcut key -> false.
+     *
+     * @param mixed $key
+     * @param mixed $value
+     * @return bool
+     */
+    #[\Override]
+    public function tryAddKeyValue(mixed $key, mixed $value): bool
+    {
+        if ($key === null) {
+            return false;
+        }
+        if ($this->containsKey($key)) {
+            return false;
+        }
+        $this->insert($key, $value, false);
+        return true;
+    }
+
+    /**
+     * @param mixed $key
+     * @return bool
+     */
+    #[\Override]
+    public function containsKey(mixed $key): bool
+    {
+        if ($key === null) {
+            return false;
+        }
+        return $this->findSlot($key) >= 0;
+    }
+
+    /**
+     * @param mixed $key
+     * @return bool
+     * @throws InvalidArgumentException $key null ise (K-3/D3)
+     */
+    #[\Override]
+    public function removeByKey(mixed $key): bool
+    {
+        if ($key === null) {
+            throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
+        }
+        $out = null;
+        return $this->removeKeyInternal($key, $out);
+    }
+
+    /**
+     * Her girisi (anahtar, deger) cifti olarak `KeyValuePair` seklinde
+     * EKLEME SIRASIYLA bir listeye cevirir.
+     *
+     * @return ListInterface<KeyValuePair<TKey, TValue>>
+     */
+    #[\Override]
+    public function toList(): ListInterface
+    {
+        $list = new ArrayList();
+        foreach ($this->_slotKeys as $slotKey => $key) {
+            $list->add(new KeyValuePair($key, $this->_slotValues[$slotKey]));
+        }
+        return $list;
+    }
+
+    /**
+     * Koleksiyonu PHP native array'e cevirir (F.1 sozlesmesi). Anahtarlar
+     * KORUNAMAZ (object/float anahtar); her girdi `KeyValuePair` olarak
+     * ekleme sirasiyla (0,1,2,...) int anahtarli diziye donusturulur
+     * (.NET `KeyValuePair<K,V>[]` semasi). EKLEME SIRASI korunur.
+     *
+     * @return list<KeyValuePair<TKey, TValue>>
+     */
+    #[\Override]
+    public function toArray(): array
+    {
+        $result = [];
+        foreach ($this->_slotKeys as $slotKey => $key) {
+            $result[] = new KeyValuePair($key, $this->_slotValues[$slotKey]);
+        }
+        return $result;
+    }
+
+    #endregion DictionaryInterface
+}

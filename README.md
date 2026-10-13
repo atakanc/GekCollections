@@ -17,6 +17,10 @@ modern PHP.
 - **Insertion-ordered set**: `OrderedSet` — `HashSet` semantics (O(1)
   add/contains/remove) with iteration guaranteed in **insertion order**;
   set operations keep first-seen order
+- **Insertion-ordered dictionary**: `OrderedDictionary` — `Dictionary`
+  semantics (O(1) add/lookup/remove, `object`/`float` keys) with iteration
+  guaranteed in **insertion order**; overwriting an existing key keeps its
+  position (like Java `LinkedHashMap` / Python `dict`)
 - **LINQ terminal chain**: `first/last/single/elementAt`, `where/select`,
   `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toHashSet`, `aggregate`,
   `zip`, set operations and more
@@ -69,6 +73,7 @@ Do not persist or branch on those key values.
 | `SortedSet` | `SortedSet<T>` | Sorted native array + binary search | Sorted set; `O(log n)` lookup, `O(n)` insert (see [Performance](#performance--complexity)) |
 | `SortedDictionary` | `SortedDictionary<TKey,TValue>` | Sorted native array + binary search | Sorted keys; `O(log n)` lookup, `O(n)` insert, sorted iteration (see [Performance](#performance--complexity)) |
 | `OrderedSet` | *(no .NET counterpart; Java `LinkedHashSet`)* | Hash index + slot native array | Set with **insertion-order** iteration; O(1) ops (see [Performance](#performance--complexity)) |
+| `OrderedDictionary` | `Specialized.OrderedDictionary` *(ordinal API not ported)* | Hash index + slot SoA (two parallel arrays) | Dictionary with **insertion-order** iteration; O(1) ops; overwrite keeps position (see [Performance](#performance--complexity)) |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
 | `Gek\Collections\Spl\*` | — | SPL wrappers | Thin wrappers: `asEnumerable()` on 9 SPL types |
 
@@ -123,7 +128,7 @@ Key semantics differ by family (a written rule, enforced by contract tests):
 | Family | `toArray()` returns |
 |---|---|
 
-| Dictionaries (`Dictionary`, `SortedDictionary`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs (`SortedDictionary` emits them in sorted key order) |
+| Dictionaries (`Dictionary`, `SortedDictionary`, `OrderedDictionary`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs (`SortedDictionary` emits them in sorted key order, `OrderedDictionary` in insertion order) |
 
 Why KVPs for dictionaries? PHP array keys can only be `int|string`, while
 `Dictionary` accepts `object/float` keys. Keys cannot be preserved,
@@ -251,6 +256,12 @@ size of the other collection.
 | | `containsValue` / `containsItem` | **O(n)** | value scan (comparer-supported) |
 | | iteration | O(n) | live iterator in **sorted key order** — mutation during iteration throws `InvalidOperationException` (D-D) |
 | | `clone` | O(1) | native array COW |
+| **OrderedDictionary** | `addKeyValue` / `offsetSet` / `containsKey` / `removeByKey` | O(1) amortized | hash index + slot SoA (two parallel sparse arrays: keys + values); `addKeyValue` of an existing key throws (D2), `offsetSet` overwrites in place |
+| | `offsetSet` (existing key) | O(1) | in-place value write — **position preserved**, no version bump (K-4) |
+| | `containsValue` / `containsItem` | **O(n)** | value scan (comparer-supported) |
+| | `removeWhere` | O(n) | single pass (key + value predicate) |
+| | iteration | O(n) | live iterator in **insertion order**; `key()` = real key (Dictionary parity); mutation during iteration throws `InvalidOperationException` (D-D) |
+| | `clone` | O(1) | native array COW |
 | **ObjectStorageSet** | `add` / `contains` / `remove` / `count` | O(1) | `SplObjectStorage` internal |
 | **Enumerable (LINQ)** | lazy ops | O(k) | k = elements produced; chains compose |
 | | `first`/`last`/`single`/`any`/`all` | O(k) | early exit |
@@ -325,8 +336,31 @@ two hash tables — one keyed by hash, one keyed by slot (order)):
 | full foreach | 33.6 | **27.7** | **0.91** | 19.0 | **15.3** | **0.47** |
 | ctor (iterable) | 18.2 | **14.7** | — | 10.2 | **6.7** | — |
 
+OrderedDictionary (F.14 — hash index + slot SoA; median of 7 runs; the
+native reference is a plain assoc array, which also preserves insertion order
+in PHP — the gap is the library's strict-equality hashing plus the order
+tables. Memory is 125.8 B/element on Windows and 63.0 on Linux — *cheaper
+than `Dictionary`* (257.9 / 237.0): Dictionary stores a `[key, value]` pair
+array per hash slot, while OrderedDictionary's Struct-of-Arrays slots store
+keys and values in two flat arrays. The churn ratio vs the native reference
+is 1.07× (Windows) / 1.11× (Linux) — comfortably under the 3× escape-valve
+threshold, and on par with `Dictionary` itself):
+
+| Workload (ms) | Windows — OrderedDictionary | Windows — Dictionary | Windows — native ref | Linux — OrderedDictionary | Linux — Dictionary | Linux — native ref |
+|---|---|---|---|---|---|---|
+| int insert | 26.6 | **23.0** | **5.3** | 14.8 | **12.1** | **3.3** |
+| int lookup | 24.4 | 25.3 | **5.4** | 11.6 | 14.3 | **2.6** |
+| int remove | 31.0 | **24.8** | **6.6** | 15.3 | **12.1** | **3.6** |
+| str8 insert | 42.8 | 43.6 | **7.9** | 25.4 | **23.6** | **6.0** |
+| str8 lookup | 41.6 | 43.0 | **6.4** | 20.1 | 20.3 | **2.8** |
+| str8 remove | 57.5 | **46.1** | **7.8** | 24.2 | **23.2** | **4.1** |
+| add+remove churn (K=2000) | 56.8 | 56.6 | **52.9** | 37.1 | 35.2 | **33.3** |
+| full foreach | 43.5 | 50.7 | **1.7** | 24.9 | 28.6 | **1.3** |
+| overwrite (existing key) | 27.0 | — | — | 12.7 | — | — |
+| ctor (iterable) | 24.8 | **21.8** | — | 13.8 | **13.1** | — |
+
 **Full suite** (queue/stack/dict/set/list/contains/hash/sorted/sorteddict/
-orderedset) lives in `tools/benchmark.php`:
+orderedset/ordereddict) lives in `tools/benchmark.php`:
 
 ```bash
 composer benchmark                                   # all scenarios
@@ -380,18 +414,31 @@ is for `object`/`float`/mixed members and comparer-driven equality. Note the
 name: `OrderedSet` = *insertion* order; `OrderedEnumerable` (internal LINQ
 type behind `orderBy/thenBy`) = *sort* order — unrelated concepts.
 
-> **Naming note:** `OrderedSet` keeps **insertion** order (like Java
-> `LinkedHashSet`); `SortedSet` keeps **comparer** order (like .NET
-> `SortedSet<T>`); `Enumerable::orderBy()` (via the internal
+Use `OrderedDictionary` when you need a dictionary whose iteration order is
+the **order you inserted keys** (cache headers, JSON field order, form-field
+ordering) while keeping O(1) hash lookups and `object`/`float` keys.
+Overwriting an existing key updates the value **in place** — the key keeps
+its original position (Java `LinkedHashMap` / Python `dict` semantics). The
+price vs `Dictionary`: one extra slot layer (still *cheaper* than
+`Dictionary`'s per-slot pair arrays — see the memory row above) and a few
+percent on insert/remove. If you don't depend on iteration order, `Dictionary`
+is the default; if you need sorted keys, `SortedDictionary`. The same native-
+array caveat applies: for plain `int|string` keys with no custom comparer, a
+PHP array is faster and also insertion-ordered.
+
+> **Naming note:** `OrderedSet` / `OrderedDictionary` keep **insertion**
+> order (like Java `LinkedHashSet` / `LinkedHashMap`); `SortedSet` /
+> `SortedDictionary` keep **comparer** order (like .NET `SortedSet<T>` /
+> `SortedDictionary<TKey,TValue>`); `Enumerable::orderBy()` (via the internal
 > `OrderedEnumerable`) sorts a *sequence*. Three different "orders", three
 > different tools.
 
 
 ## Equality and hashing
 
-Hash collections (`Dictionary`, `HashSet`) compare keys by
-**strict equality** (`===`) and hash them through the default
-`EqualityComparer`:
+Hash collections (`Dictionary`, `HashSet`, `OrderedSet`,
+`OrderedDictionary`) compare keys by **strict equality** (`===`) and hash
+them through the default `EqualityComparer`:
 
 | Key type | Hash | Note |
 |---|---|---|
