@@ -4,6 +4,8 @@ namespace Gek\Collections;
 
 use Gek\Collections\Contracts\QueueInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use SplQueue;
 
@@ -71,9 +73,12 @@ class Queue extends SplQueue implements QueueInterface
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(): EnumerableInterface
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): EnumerableInterface
     {
-        return new Enumerable($this);
+        return new Enumerable($this, $equalityComparer, $comparer);
     }
 
     /**

@@ -4,6 +4,8 @@ namespace Gek\Collections;
 
 use Exception;
 use Gek\Collections\Contracts\ListInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\ListIterator;
 use Gek\Collections\Utils\KeyValuePair;
@@ -68,9 +70,12 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
     #[\Override]
-    public function asEnumerable(): Enumerable
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): Enumerable
     {
-        return new Enumerable($this->getIterator());
+        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
     }
 
 

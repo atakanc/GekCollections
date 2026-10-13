@@ -397,9 +397,12 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(): EnumerableInterface
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator());
+        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
     }
 
     /**

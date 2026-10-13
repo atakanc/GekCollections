@@ -5,6 +5,8 @@ namespace Gek\Collections;
 use Exception;
 use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\LinkedListIterator;
 use Gek\Collections\Utils\LinkedListNode;
@@ -431,9 +433,12 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(): EnumerableInterface
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): EnumerableInterface
     {
-        return new Enumerable($this);
+        return new Enumerable($this, $equalityComparer, $comparer);
     }
 
     /**

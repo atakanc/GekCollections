@@ -6,6 +6,8 @@ use Countable;
 use Exception;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\ListIterator;
 use Gek\Collections\Utils\CollectionHelper;
@@ -73,9 +75,12 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(): EnumerableInterface
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator());
+        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
     }
 
     /**

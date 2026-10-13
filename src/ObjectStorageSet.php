@@ -3,6 +3,8 @@
 namespace Gek\Collections;
 
 use Gek\Collections\Contracts\SetInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use SplObjectStorage;
 
@@ -83,9 +85,12 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
      * @return Enumerable<TValue>
      */
     #[\Override]
-    public function asEnumerable(): Enumerable
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): Enumerable
     {
-        return new Enumerable($this);
+        return new Enumerable($this, $equalityComparer, $comparer);
     }
 
     /**

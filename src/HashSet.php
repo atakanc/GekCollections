@@ -5,6 +5,7 @@ use Countable;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Iterators\HashSetIterator;
@@ -596,9 +597,12 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(): EnumerableInterface
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator());
+        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
     }
 
     /**

@@ -203,9 +203,12 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
      * @return EnumerableInterface<int>
      */
     #[\Override]
-    public function asEnumerable(): EnumerableInterface
+    public function asEnumerable(
+        ?EqualityComparerInterface $equalityComparer = null,
+        ?ComparerInterface $comparer = null
+    ): EnumerableInterface
     {
-        return new Enumerable($this);
+        return new Enumerable($this, $equalityComparer, $comparer);
     }
 
     #endregion AsEnumerableInterface
