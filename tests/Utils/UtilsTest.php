@@ -2,59 +2,22 @@
 
 namespace Gek\Collections\Tests\Utils;
 
-use Gek\Collections\Comparer;
+use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\BitHelper;
 use Gek\Collections\Utils\CollectionHelper;
-use Gek\Collections\Utils\HashHelpers;
 use Gek\Collections\Utils\Str;
-use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use PHPUnit\Framework\TestCase;
 use SplFixedArray;
 
 /**
- * Utils: HashHelpers, CollectionHelper, BitHelper, Str.
+ * Utils: CollectionHelper, BitHelper, Str.
+ *
+ * F.15 (2026-10-13): HashHelpers testleri silinen sınıfla birlikte kalktı
+ * (F.11'de silinen HashTable'ın prime-kova artığıydı).
  */
 class UtilsTest extends TestCase
 {
-    // ---- HashHelpers -----------------------------------------------------
-
-    public function testIsPrime(): void
-    {
-        $this->assertTrue(HashHelpers::IsPrime(2));
-        $this->assertTrue(HashHelpers::IsPrime(3));
-        $this->assertTrue(HashHelpers::IsPrime(7));
-        $this->assertTrue(HashHelpers::IsPrime(97));
-        $this->assertFalse(HashHelpers::IsPrime(4));
-        $this->assertFalse(HashHelpers::IsPrime(100));
-        $this->assertFalse(HashHelpers::IsPrime(1));
-    }
-
-    public function testGetPrimeReturnsPrimeAtLeastMin(): void
-    {
-        $this->assertSame(3, HashHelpers::GetPrime(1));
-        $this->assertSame(3, HashHelpers::GetPrime(3));
-        $this->assertSame(7, HashHelpers::GetPrime(4));
-        $this->assertSame(11, HashHelpers::GetPrime(8));
-        // Primes dizisinde 101 yok; 100'den buyuk ilk prime 107
-        $this->assertSame(107, HashHelpers::GetPrime(100));
-    }
-
-    public function testGetPrimeNegativeThrows(): void
-    {
-        $this->expectException(ArgumentOutOfRangeException::class);
-        HashHelpers::GetPrime(-1);
-    }
-
-    public function testExpandPrime(): void
-    {
-        $this->assertGreaterThan(3, HashHelpers::ExpandPrime(3));
-        $this->assertGreaterThan(7, HashHelpers::ExpandPrime(7));
-        // Her zaman prime olmalı
-        $expanded = HashHelpers::ExpandPrime(100);
-        $this->assertTrue(HashHelpers::IsPrime($expanded));
-    }
-
     // ---- CollectionHelper ------------------------------------------------
 
     public function testFloatLeft(): void
