@@ -363,4 +363,247 @@ class HashSetTest extends TestCase
 
     }
 
+    // ---------------------------------------------------------------
+    // F.17.5 — object uye + null uye regresyon testleri
+    // (motor bug: sentinel tespiti is_object → instanceof ChainSentinel;
+    //  null uye → ayri _hasNullSlot bayragi)
+    // ---------------------------------------------------------------
+
+    /**
+     * Object uye: add/contains/remove/toArray/iterator.
+     * Eski motor (is_object sentinel cakismasi) contains/remove/toArray/
+     * iterator'u object uyelerde sessizce basarisiz kiliyordu.
+     */
+    public function testObjectMemberBasics(): void
+    {
+        $hs = new HashSet();
+        $o1 = new \stdClass();
+        $o1->n = 1;
+        $o2 = new \stdClass();
+        $o2->n = 2;
+
+        $hs->add($o1);
+        $this->assertSame(1, $hs->count());
+        $this->assertTrue($hs->contains($o1));
+
+        $hs->add($o2);
+        $this->assertSame(2, $hs->count());
+        $this->assertTrue($hs->contains($o1));
+        $this->assertTrue($hs->contains($o2));
+
+        // Ayni nesneyi tekrar ekleme → duplicate yok.
+        $hs->add($o1);
+        $this->assertSame(2, $hs->count());
+
+        // toArray + iterator object uyeleri tasimali.
+        $this->assertSame(2, count($hs->toArray()));
+        $iterated = 0;
+        foreach ($hs as $v) {
+            $iterated++;
+        }
+        $this->assertSame(2, $iterated);
+
+        // remove.
+        $this->assertTrue($hs->remove($o1));
+        $this->assertFalse($hs->remove($o1));
+        $this->assertSame(1, $hs->count());
+        $this->assertFalse($hs->contains($o1));
+        $this->assertTrue($hs->contains($o2));
+    }
+
+    /**
+     * Kimlik semantigi: iki FARKLI object, ayni icerikte olsa bile,
+     * varsayilan comparer'da (===) AYRI uyedir.
+     */
+    public function testObjectMembersAreIdentityDistinct(): void
+    {
+        $a = new \stdClass();
+        $a->v = 5;
+        $b = new \stdClass();
+        $b->v = 5;
+
+        $hs = new HashSet();
+        $hs->add($a);
+        $hs->add($b);
+        $this->assertSame(2, $hs->count());
+        $this->assertTrue($hs->contains($a));
+        $this->assertTrue($hs->contains($b));
+    }
+
+    /**
+     * Object uye + ZORLAK cakisma (zayif hash): zincir yolu object uyeyle
+     * de dogru calismali (sentinel + object cakismasi regresyonu).
+     */
+    public function testObjectMemberWithCollision(): void
+    {
+        $weak = new class implements EqualityComparerInterface {
+            public function equalsObjects(mixed $x, mixed $y): bool
+            {
+                return $x === $y;
+            }
+
+            public function getHashCodeObject(mixed $obj): int
+            {
+                return 42;
+            }
+
+            public function equals(mixed $other): bool
+            {
+                return is_object($other) && get_class($other) === self::class;
+            }
+
+            public function __invoke(mixed $x, mixed $y): bool
+            {
+                return $x === $y;
+            }
+
+            public function getHashCode(): int
+            {
+                return 0;
+            }
+        };
+
+        $hs = new HashSet(null, 0, $weak);
+        $p = new \stdClass();
+        $q = new \stdClass();
+        $r = new \stdClass();
+        $hs->add($p);
+        $hs->add($q);
+        $hs->add($r);
+
+        $this->assertSame(3, $hs->count());
+        $this->assertTrue($hs->contains($p));
+        $this->assertTrue($hs->contains($q));
+        $this->assertTrue($hs->contains($r));
+        $this->assertSame(3, count($hs->toArray()));
+        $this->assertTrue($hs->remove($q));
+        $this->assertSame(2, $hs->count());
+        $this->assertFalse($hs->contains($q));
+    }
+
+    /**
+     * Null uye: add/contains/duplicate/remove/toArray (OrderedSet K-5
+     * paritesi — null uye iZINLI).
+     */
+    public function testNullMember(): void
+    {
+        $hs = new HashSet();
+        $hs->add(null);
+        $this->assertSame(1, $hs->count());
+        $this->assertTrue($hs->contains(null));
+
+        // Tekrar ekleme → duplicate yok.
+        $hs->add(null);
+        $this->assertSame(1, $hs->count());
+
+        // toArray/iterator null'u tasimali.
+        $arr = $hs->toArray();
+        $this->assertSame([null], $arr);
+
+        // Karisik: null + digerleri.
+        $hs->add(1);
+        $hs->add('a');
+        $this->assertSame(3, $hs->count());
+        $this->assertTrue($hs->contains(null));
+        $this->assertTrue($hs->contains(1));
+        $this->assertTrue($hs->contains('a'));
+
+        $this->assertTrue($hs->remove(null));
+        $this->assertFalse($hs->remove(null));
+        $this->assertSame(2, $hs->count());
+        $this->assertFalse($hs->contains(null));
+    }
+
+    /**
+     * Set operasyonlarinda object uye (union/intersect/except/symmetric).
+     */
+    public function testObjectMembersInSetOperations(): void
+    {
+        $o1 = new \stdClass();
+        $o2 = new \stdClass();
+        $o3 = new \stdClass();
+
+        $a = new HashSet([$o1, $o2]);
+        $b = new HashSet([$o2, $o3]);
+
+        $union = new HashSet([$o1, $o2]);
+        $union->unionWith($b);
+        $this->assertSame(3, $union->count());
+
+        $inter = new HashSet([$o1, $o2]);
+        $inter->intersectWith($b);
+        $this->assertSame(1, $inter->count());
+        $this->assertTrue($inter->contains($o2));
+
+        $ex = new HashSet([$o1, $o2]);
+        $ex->exceptWith($b);
+        $this->assertSame(1, $ex->count());
+        $this->assertTrue($ex->contains($o1));
+
+        $sym = new HashSet([$o1, $o2]);
+        $sym->symmetricExceptWith($b);
+        $this->assertSame(2, $sym->count());
+        $this->assertTrue($sym->contains($o1));
+        $this->assertTrue($sym->contains($o3));
+    }
+
+    /**
+     * removeWhere object uye + null uye.
+     */
+    public function testRemoveWhereObjectAndNull(): void
+    {
+        $o1 = new \stdClass();
+        $o1->drop = true;
+        $o2 = new \stdClass();
+        $o2->drop = false;
+
+        $hs = new HashSet([$o1, $o2, null, 5]);
+        $removed = $hs->removeWhere(static function ($v): bool {
+            if ($v === null) {
+                return true;
+            }
+            if ($v instanceof \stdClass) {
+                return $v->drop === true;
+            }
+            return false;
+        });
+        $this->assertSame(2, $removed);
+        $this->assertSame(2, $hs->count());
+        $this->assertFalse($hs->contains(null));
+        $this->assertFalse($hs->contains($o1));
+        $this->assertTrue($hs->contains($o2));
+        $this->assertTrue($hs->contains(5));
+    }
+
+    /**
+     * clear() null bayragini da sifirlamali.
+     */
+    public function testClearResetsNullSlot(): void
+    {
+        $hs = new HashSet();
+        $hs->add(null);
+        $hs->add(1);
+        $hs->clear();
+        $this->assertSame(0, $hs->count());
+        $this->assertFalse($hs->contains(null));
+        // Tekrar add(null) calismali (bayrak temizlenmis olmali).
+        $hs->add(null);
+        $this->assertSame(1, $hs->count());
+        $this->assertTrue($hs->contains(null));
+    }
+
+    /**
+     * Kopyalama (ctor self) null bayragini tasiyabilir.
+     */
+    public function testCopyPreservesNullSlot(): void
+    {
+        $src = new HashSet();
+        $src->add(null);
+        $src->add(1);
+        $copy = new HashSet($src);
+        $this->assertSame(2, $copy->count());
+        $this->assertTrue($copy->contains(null));
+        $this->assertTrue($copy->contains(1));
+    }
+
 }
