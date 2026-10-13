@@ -7,7 +7,6 @@ use Exception;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Utils\CollectionTrait;
 use Gek\Collections\Iterators\ListIterator;
 use Gek\Collections\Utils\CollectionHelper;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
@@ -26,7 +25,6 @@ use Traversable;
  */
 class FixedArrayList implements ListInterface, IteratorAggregate
 {
-    use CollectionTrait;
 
     protected const DEFAULT_CAPACITY = 4;
 

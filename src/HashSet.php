@@ -7,7 +7,6 @@ use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Utils\ChainSentinel;
-use Gek\Collections\Utils\CollectionTrait;
 use Gek\Collections\Iterators\HashSetIterator;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use IteratorAggregate;
@@ -44,7 +43,6 @@ use Traversable;
  */
 class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSerializable
 {
-    use CollectionTrait;
 
     /**
      * `findItemIndex` cikti icin "bulunamadi" isareti.

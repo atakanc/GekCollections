@@ -43,17 +43,6 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
     public function clear(): void;
 
     /**
-     * Belirli bir EqualityComparer kullanarak koleksiyonda degerin varligini
-     * arar. `contains`'in (koleksiyonun varsayilan karsilastirmasi) comparer
-     * kabul eden genisletmis hali; **sorgu** oldugu icin zincirleme degil.
-     *
-     * @param TValue                         $value
-     * @param EqualityComparerInterface|null $comparer
-     * @return bool
-     */
-    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool;
-
-    /**
      * Koleksiyona tek oge ekler.
      *
      * @param TValue $item
@@ -70,8 +59,18 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
     public function addRange(iterable $items): void;
 
     /**
-     * Ogenin koleksiyonda var olup olmadigini (varsayilan karsilastirma ile)
-     * kontrol eder.
+     * Ogenin koleksiyonda var olup olmadigini kontrol eder.
+     *
+     * KARSILASTIRMA KAYNAGI: koleksiyonun **kendi** esitlik karsilastirmasi —
+     * yani ctor'da verilmisse `EqualityComparerInterface`, verilmemisse
+     * `EqualityComparer::Default()`. Per-call comparer parametresi
+     * BILINCLI olarak YOK (F.16): karsilastirma koleksiyonun kimliginin
+     * parcasidir, cagri anlik bir tercihi degil.
+     *
+     * Ozel/gecici bir karsilastirma ile sorgu:
+     * `$coll->asEnumerable()->containsItem($v, $myComparer)`
+     * (`EnumerableInterface::containsItem` ayricaldir — Enumerable ve
+     * Collection farkli sozlesmelerdir).
      *
      * @param TValue $item
      * @return bool

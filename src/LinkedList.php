@@ -6,7 +6,6 @@ use Exception;
 use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Utils\CollectionTrait;
 use Gek\Collections\Iterators\LinkedListIterator;
 use Gek\Collections\Utils\LinkedListNode;
 use Gek\Collections\Exceptions\GekCollectionsException;
@@ -27,7 +26,6 @@ use Traversable;
  */
 class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializable, Serializable
 {
-    use CollectionTrait;
 
     #region fields
 

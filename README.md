@@ -87,7 +87,6 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
 {
     public function count(): int;
     public function clear(): void;
-    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool;
     public function add(mixed $item): void;
     public function addRange(iterable $items): void;
     public function contains(mixed $item): bool;
@@ -215,7 +214,7 @@ size of the other collection.
 | | `insert` / `removeAt` / `remove` | O(n) | linear shift / search + splice |
 | | `removeRange` | O(n) | splice |
 | | `removeAll` | O(n) | single pass + reassign |
-| | `indexOf` / `contains` / `containsItem` | O(n) | linear + `equalsObjects` |
+| | `indexOf` / `contains` | O(n) | linear + `equalsObjects` |
 | | `offsetGet` / `offsetSet` | O(1) | |
 | | `toArray` | O(n) | |
 | **FixedArrayList** | `add` | O(1) amortized | capacity doubles |
@@ -253,12 +252,12 @@ size of the other collection.
 | | `containsKey` / `offsetGet` / `offsetExists` | O(log n) | binary search on the sorted key array |
 | | `removeByKey` / `offsetUnset` | O(n) | binary search + shift (two parallel splices) |
 | | `offsetSet` (existing key) | O(log n) | binary search + in-place value write (no shift, no version bump) |
-| | `containsValue` / `containsItem` | **O(n)** | value scan (comparer-supported) |
+| | `containsValue` | **O(n)** | value scan (comparer-supported) |
 | | iteration | O(n) | live iterator in **sorted key order** — mutation during iteration throws `InvalidOperationException` (D-D) |
 | | `clone` | O(1) | native array COW |
 | **OrderedDictionary** | `addKeyValue` / `offsetSet` / `containsKey` / `removeByKey` | O(1) amortized | hash index + slot SoA (two parallel sparse arrays: keys + values); `addKeyValue` of an existing key throws (D2), `offsetSet` overwrites in place |
 | | `offsetSet` (existing key) | O(1) | in-place value write — **position preserved**, no version bump (K-4) |
-| | `containsValue` / `containsItem` | **O(n)** | value scan (comparer-supported) |
+| | `containsValue` | **O(n)** | value scan (comparer-supported) |
 | | `removeWhere` | O(n) | single pass (key + value predicate) |
 | | iteration | O(n) | live iterator in **insertion order**; `key()` = real key (Dictionary parity); mutation during iteration throws `InvalidOperationException` (D-D) |
 | | `clone` | O(1) | native array COW |

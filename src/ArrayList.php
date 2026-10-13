@@ -3,7 +3,6 @@
 namespace Gek\Collections;
 
 use Exception;
-use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\ListIterator;
@@ -377,27 +376,6 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     #endregion Serializable
 
     #region overrides
-
-    /**
-     * Belirtilen bir EqualityComparer kullanarak bir dizinin belirtilen bir öğe içerip içermediğini belirler .
-     *
-     * @param TValue $value bulunacak değer.
-     * @param EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
-     * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
-     */
-    #[\Override]
-    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool
-    {
-        if ($comparer === null) {
-            return $this->contains($value);
-        }
-        foreach ($this->innerArray as $k => $v) {
-            if ($comparer($value, $v)) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /**
      * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa NULL döndürür.

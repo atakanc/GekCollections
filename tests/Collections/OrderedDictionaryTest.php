@@ -342,14 +342,6 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertFalse($d->containsValue(99));
     }
 
-    public function testContainsItemViaTrait(): void
-    {
-        // CollectionTrait::containsItem deger arar (equalsObjects)
-        $d = new OrderedDictionary(['a' => 'x', 'b' => 'y']);
-        $this->assertTrue($d->containsItem('x'));
-        $this->assertFalse($d->containsItem('a'), 'anahtar degil, deger aranir');
-    }
-
     #endregion tryGetValue / removeAndOutValue / containsValue (Dictionary paritesi)
 
     #region add / addRange / clear / count

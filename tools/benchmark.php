@@ -16,7 +16,7 @@ declare(strict_types=1);
  *   list      — ArrayList vs native array vs LinkedList:
  *               append / insertHead / contains / removeFirst (n=5000 varsayilan)
  *   contains  — containsValue O(n) vs HashSet contains O(1) vs ArrayList
- *               contains (indexOf) vs comparer'li containsItem vs in_array
+ *               contains (indexOf) vs LINQ containsItem vs in_array
  *   hash      — HashCode/EqualityComparer hash uretimi: int/string/float/object
  *               (konu 4: hash uretimi performansi + carpisma profili)
  *   sorted    — SortedSet (F.12, sirali native array motoru) vs native referans:
@@ -488,9 +488,9 @@ $scenarios['list']['workloads'] = [
                 /** @var ArrayList $l */
                 $l->insert(0, $i);
             }],
-            ['name' => 'contains O(n): containsItem', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): int {
+            ['name' => 'contains O(n): contains', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): int {
                 /** @var ArrayList $l */
-                return $l->containsItem($i) ? 1 : 0;
+                return $l->contains($i) ? 1 : 0;
             }],
             ['name' => 'removeHead O(n): removeAt(0)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
                 /** @var ArrayList $l */
@@ -592,16 +592,16 @@ $scenarios['contains']['workloads'] = [
                 /** @var ArrayList $l */
                 $l->add($contIntKeys[$i]);
             }],
-            ['name' => 'scan: containsItem (O(n), K=10 tarama)', 'runs' => fn(int $n): int => $CONTAIN_SCAN_K, 'step' => static function (object $l, int $i) use (&$contIntKeys, $CONTAIN_SCAN_K): int {
+            ['name' => 'scan: contains (O(n), K=10 tarama)', 'runs' => fn(int $n): int => $CONTAIN_SCAN_K, 'step' => static function (object $l, int $i) use (&$contIntKeys, $CONTAIN_SCAN_K): int {
                 // runs=K oldugu icin $i = 0..K-1; son eklenen K anahtardan
                 // biri sorgulanir.
                 /** @var ArrayList $l */
-                return $l->containsItem($contIntKeys[count($contIntKeys) - $CONTAIN_SCAN_K + $i]) ? 1 : 0;
+                return $l->contains($contIntKeys[count($contIntKeys) - $CONTAIN_SCAN_K + $i]) ? 1 : 0;
             }],
         ],
     ],
     [
-        'name' => 'ArrayList containsItem (comparer: case-insens. str, O(n))',
+        'name' => 'ArrayList asEnumerable()->containsItem (comparer: case-insens. str, O(n))',
         'mode' => 'sequential',
         'make' => static fn(): object => new ArrayList(),
         'phases' => [
@@ -613,7 +613,7 @@ $scenarios['contains']['workloads'] = [
                 // runs=K oldugu icin $i = 0..K-1; kucuk harfli sorgu, buyuk
                 // "User..." kayit -> tam tarama (case-insensitive comparer).
                 /** @var ArrayList $l */
-                return $l->containsItem($contStr8Keys[count($contStr8Keys) - $CONTAIN_SCAN_K + $i], $contCiComparer) ? 1 : 0;
+                return $l->asEnumerable()->containsItem($contStr8Keys[count($contStr8Keys) - $CONTAIN_SCAN_K + $i], $contCiComparer) ? 1 : 0;
             }],
         ],
     ],
@@ -1486,7 +1486,7 @@ $ciComparer = new class implements EqualityComparerInterface
 
     public function getHashCodeObject(mixed $obj): int
     {
-        // ArrayList containsItem(comparer) yolu hash kullanmaz; bu sadece
+        // ArrayList asEnumerable()->containsItem yolu hash kullanmaz; bu sadece
         // arayuz doldurmacasi.
         return is_string($obj) ? crc32(mb_strtolower($obj)) : 0;
     }

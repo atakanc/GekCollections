@@ -10,7 +10,6 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\OrderedSetIterator;
 use Gek\Collections\Utils\ChainSentinel;
-use Gek\Collections\Utils\CollectionTrait;
 use IteratorAggregate;
 use Traversable;
 
@@ -69,7 +68,6 @@ use Traversable;
  */
 class OrderedSet implements SetInterface, IteratorAggregate
 {
-    use CollectionTrait;
 
     /**
      * `findSlot` cikti icin "bulunamadi" isareti (slotKey'ler >= 0).

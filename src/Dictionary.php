@@ -11,7 +11,6 @@ use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Iterators\DictionaryIterator;
 use Gek\Collections\Utils\ChainSentinel;
-use Gek\Collections\Utils\CollectionTrait;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
 use Traversable;
@@ -63,7 +62,6 @@ use Traversable;
 class Dictionary implements DictionaryInterface, IteratorAggregate
 {
 
-    use CollectionTrait;
 
     #region fields
 

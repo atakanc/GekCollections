@@ -7,7 +7,6 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Utils\CollectionTrait;
 use Gek\Collections\Iterators\StackIterator;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Iterator;
@@ -26,7 +25,6 @@ use Traversable;
  */
 class Stack implements CollectionInterface, IteratorAggregate, Serializable, JsonSerializable
 {
-    use CollectionTrait;
 
     #region fields
     /** @var list<TValue> */

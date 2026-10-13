@@ -184,12 +184,18 @@ class ArrayListTest extends TestCase
         $list[5];
     }
 
-    public function testContainsItemWithComparer(): void
+    /**
+     * F.16: CollectionInterface::containsItem kaldirildi (K-1 karari c:
+     * Enumerable != Collection). Karsilastirmali sorgunun evi artik
+     * Enumerable::containsItem — koleksiyonlar icin onerilen yol.
+     */
+    public function testEnumerableContainsItemWithComparer(): void
     {
         $list = new ArrayList(['a', 'B', 'c']);
 
-        $this->assertTrue($list->containsItem('a'));
-        $this->assertFalse($list->containsItem('A'));
+        // Varsayilan karsilastirma: case-sensitive, contains semantigi.
+        $this->assertTrue($list->asEnumerable()->containsItem('a'));
+        $this->assertFalse($list->asEnumerable()->containsItem('A'));
 
         $ci = new class implements \Gek\Collections\Contracts\EqualityComparerInterface {
             public function equalsObjects(mixed $x, mixed $y): bool
@@ -214,11 +220,10 @@ class ArrayListTest extends TestCase
             }
         };
 
-        $this->assertTrue($list->containsItem('A', $ci));
-        $this->assertTrue($list->containsItem('C', $ci));
-        $this->assertFalse($list->containsItem('Z', $ci));
+        $this->assertTrue($list->asEnumerable()->containsItem('A', $ci));
+        $this->assertTrue($list->asEnumerable()->containsItem('C', $ci));
+        $this->assertFalse($list->asEnumerable()->containsItem('Z', $ci));
     }
-
     public function testElementAtOrNull(): void
     {
         $list = new ArrayList([10, 20, 30]);

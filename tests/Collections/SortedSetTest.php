@@ -444,13 +444,6 @@ final class SortedSetTest extends TestCase
         $this->assertSame([5], $s->toArray());
     }
 
-    public function testContainsItemViaTrait(): void
-    {
-        $s = new SortedSet([1, 2, 3]);
-        $this->assertTrue($s->containsItem(2));
-        $this->assertFalse($s->containsItem(4));
-    }
-
     #endregion SetInterface sozlesme (tam)
 
     #region __clone bagimsizligi

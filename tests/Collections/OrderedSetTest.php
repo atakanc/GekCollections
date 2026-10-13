@@ -486,13 +486,6 @@ final class OrderedSetTest extends TestCase
         $this->assertSame([5], $s->toArray(), 'clear sonrasi yeniden kullanilabilir');
     }
 
-    public function testContainsItemViaTrait(): void
-    {
-        $s = new OrderedSet([1, 2, 3]);
-        $this->assertTrue($s->containsItem(2));
-        $this->assertFalse($s->containsItem(4));
-    }
-
     #endregion SetInterface sozlesme
 
     #region __clone bagimsizligi (K-1 COW)

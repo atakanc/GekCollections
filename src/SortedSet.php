@@ -11,7 +11,6 @@ use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Iterators\SortedSetIterator;
-use Gek\Collections\Utils\CollectionTrait;
 use IteratorAggregate;
 use Traversable;
 
@@ -49,7 +48,6 @@ use Traversable;
  */
 class SortedSet implements SetInterface, IteratorAggregate
 {
-    use CollectionTrait;
 
     #region fields
 

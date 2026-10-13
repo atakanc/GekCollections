@@ -4,7 +4,6 @@ namespace Gek\Collections;
 
 use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Utils\CollectionTrait;
 use SplObjectStorage;
 
 
@@ -30,7 +29,6 @@ use SplObjectStorage;
  */
 class ObjectStorageSet extends SplObjectStorage implements SetInterface
 {
-    use CollectionTrait;
 
     #region ctor
 
@@ -224,7 +222,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
             return false;
         }
         foreach ($os as $item){
-            if(!$this->containsItem($item)){
+            if(!$this->contains($item)){
                 return false;
             }
         }
@@ -275,7 +273,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
         }
 
         foreach ($os as $item){
-            if(!$this->containsItem($item)){
+            if(!$this->contains($item)){
                 return false;
             }
         }
@@ -294,7 +292,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
         }
 
         foreach ($other as $item) {
-            if ($this->containsItem($item)) {
+            if ($this->contains($item)) {
                 return true;
             }
         }
@@ -411,7 +409,7 @@ class ObjectStorageSet extends SplObjectStorage implements SetInterface
     #[\Override]
     public function remove(mixed $item): bool
     {
-        if (!is_object($item) || !$this->containsItem($item)){
+        if (!is_object($item) || !$this->contains($item)){
             return false;
         }
         $this->offsetUnset($item);

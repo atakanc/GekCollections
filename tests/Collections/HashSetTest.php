@@ -78,12 +78,12 @@ class HashSetTest extends TestCase
         $hs = new HashSet();
         $hs->add(1);
         $this->assertEquals(1,$hs->count());
-        $this->assertTrue($hs->containsItem(1));
+        $this->assertTrue($hs->contains(1));
         $hs->add(1);
         $this->assertEquals(1,$hs->count());
         $hs->add(2);
         $this->assertEquals(2,$hs->count());
-        $this->assertTrue($hs->containsItem(2));
+        $this->assertTrue($hs->contains(2));
         $this->assertFalse($hs->addSet(2));
         $this->assertEquals(2,$hs->count());
         $this->assertTrue($hs->addSet(3));
@@ -104,7 +104,7 @@ class HashSetTest extends TestCase
         $this->assertFalse($hs->remove(3));
         $this->assertFalse($hs->remove(6));
         $this->assertEquals(4,$hs->count());
-        $this->assertFalse($hs->containsItem(3));
+        $this->assertFalse($hs->contains(3));
 
     }
 
