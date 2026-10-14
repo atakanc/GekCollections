@@ -671,7 +671,13 @@ class OrderedSet implements SetInterface, IteratorAggregate
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
+        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
+        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
+        return new Enumerable(
+            $this->getIterator(),
+            $equalityComparer ?? $this->_comparer,
+            $comparer
+        );
     }
 
     /**

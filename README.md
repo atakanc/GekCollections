@@ -219,7 +219,7 @@ size of the other collection.
 | | `toArray` | O(n) | |
 | **FixedArrayList** | `add` | O(1) amortized | capacity doubles |
 | | `insert` / `removeAt` | O(n) | memmove-style shift |
-| | `indexOf` | O(n) | `array_search` (strict, C) |
+| | `indexOf` | O(n) | comparer walk (was strict `array_search` until F.18 — now honours `EquatableInterface` / custom comparers) |
 | | `offsetGet` | O(1) | |
 | **LinkedList** | `addFirst` / `addLast` / `removeFirst` / `removeLast` | O(1) | |
 | | `find` / `contains` | O(n) | linear walk |
@@ -436,8 +436,11 @@ PHP array is faster and also insertion-ordered.
 ## Equality and hashing
 
 Hash collections (`Dictionary`, `HashSet`, `OrderedSet`,
-`OrderedDictionary`) compare keys by **strict equality** (`===`) and hash
-them through the default `EqualityComparer`:
+`OrderedDictionary`) compare keys through the collection's
+`EqualityComparerInterface` — by default `EqualityComparer::Default()`, which
+uses **strict equality** (`===`) *unless* the operand implements
+`EquatableInterface`, in which case it delegates to the object's own
+`equals()` / `getHashCode()`:
 
 | Key type | Hash | Note |
 |---|---|---|
@@ -446,7 +449,7 @@ them through the default `EqualityComparer`:
 | `string` | `crc32($s) \| (crc32(strrev($s)) << 32)` — two 32-bit CRCs combined into 64 bits | 8.4× faster and ~9× better avalanche (1 kr flip: 3.4 → 30.8 bits) than the original unpack+XOR scheme (1.0) |
 | `bool` | 1/0 | |
 | `null` | 0 | (null keys are rejected on insert — D3) |
-| `object` | `spl_object_id` (identity) | two different objects never collide; fast path (F.11-pre) |
+| `object` | `spl_object_id` (identity) | two different objects never collide; fast path (F.11-pre) — **unless** the object implements `EquatableInterface` (see below) |
 | `array` | hash of a serialized form (md5-based) | |
 
 Rules of thumb:
@@ -466,6 +469,61 @@ Rules of thumb:
    `StringEqualityComparer` for those scenarios:
    `new Dictionary(null, null, StringEqualityComparer::cultureAware('tr'))`
    (see [Encoding and locale](#encoding-and-locale)).
+
+### Value equality: `EquatableInterface`
+
+An object that implements `EquatableInterface` defines its **own** equality
+and hash — the default comparer asks it instead of falling back to `===` /
+`spl_object_id`:
+
+```php
+use Gek\Collections\Contracts\EquatableInterface;
+use Gek\Collections\HashSet;
+
+final class Money implements EquatableInterface
+{
+    public function __construct(private int $cents) {}
+
+    public function equals(mixed $other): bool
+    {
+        return $other instanceof self && $other->cents === $this->cents;
+    }
+
+    public function getHashCode(): int
+    {
+        return $this->cents;   // MUST match equals() — see rule 1 above
+    }
+}
+
+$set = new HashSet();
+$set->add(new Money(500));
+$set->contains(new Money(500));   // true  — value equality
+$set->add(new Money(500));
+$set->count();                    // 1     — de-duplicated by value
+```
+
+Both halves move together: `equalsObjects()` delegates to `equals()` **and**
+`getHashCodeObject()` delegates to `getHashCode()`. Fixing only one of them
+would produce a subtler break (equal objects landing in different buckets).
+
+Scope notes:
+
+- **Objects that do not implement `EquatableInterface` are unaffected** —
+  identity (`===`, `spl_object_id`) is still the fast path, at zero cost.
+- **`ObjectStorageSet` is a deliberate exception**: it keeps
+  `SplObjectStorage`'s identity semantics because that *is* the class's
+  reason to exist. For value-equality sets use `HashSet`.
+- **Sorting is unaffected**: `Comparer::compare()` already delegates to
+  `ComparableInterface::compareTo()`; F.18 changed the equality side only.
+- **`asEnumerable()` inherits the collection's comparer.** A `HashSet` built
+  with a custom comparer keeps that behaviour after crossing into the LINQ
+  chain; a per-call comparer argument still wins.
+
+```php
+$set = new HashSet($money, 0, $myComparer);
+$set->asEnumerable()->distinct();          // uses $myComparer
+$set->asEnumerable($otherComparer)->distinct();  // per-call wins
+```
 
 ## Encoding and locale
 

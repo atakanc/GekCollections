@@ -32,16 +32,33 @@ use SplQueue;
  */
 class Queue extends SplQueue implements QueueInterface
 {
+    #region fields
+
+    /**
+     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
+     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
+     *
+     * NOT: `QueueInterface` bilincli olarak DARDIR (F.5a) — `contains`
+     * tasimaz. Bu comparer `asEnumerable()` zincirine miraslanir (madde 0).
+     */
+    protected ?EqualityComparerInterface $_comparer = null;
+
+    #endregion fields
+
     #region ctor
 
     /**
      * Iterable bir kaynaktan baslatir (FIFO sira korunur; kaynagin kopyasi
      * alinir, kaynaga referans tasinmaz).
      *
-     * @param iterable<TValue> $items
+     * @param iterable<TValue>               $items
+     * @param EqualityComparerInterface|null $comparer F.18 madde 2 (Q-1):
+     *        `asEnumerable()` zincirine miraslanir; null ise
+     *        `EqualityComparer::Default()`. Closure YASAK (D-C).
      */
-    public function __construct(iterable $items = [])
+    public function __construct(iterable $items = [], ?EqualityComparerInterface $comparer = null)
     {
+        $this->_comparer = $comparer;
         foreach ($items as $item) {
             $this->push($item);
         }
@@ -78,7 +95,25 @@ class Queue extends SplQueue implements QueueInterface
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        return new Enumerable($this, $equalityComparer, $comparer);
+        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
+        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
+        return new Enumerable(
+            $this,
+            $equalityComparer ?? $this->_comparer,
+            $comparer
+        );
+    }
+
+    /**
+     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; Stack/ArrayList
+     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
+     *
+     * @return EqualityComparerInterface
+     * @noinspection PhpUnused
+     */
+    public function getComparer(): EqualityComparerInterface
+    {
+        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**

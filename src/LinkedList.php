@@ -36,15 +36,28 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
 
     protected int $count = 0;
 
+    /**
+     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
+     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
+     */
+    protected ?EqualityComparerInterface $_comparer = null;
+
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<TValue>|null $collection
+     * @param iterable<TValue>|null          $collection
+     * @param EqualityComparerInterface|null $comparer F.18 madde 2:
+     *                                                   `contains`/`find`/
+     *                                                   `remove` karsilastirmasi;
+     *                                                   null ise
+     *                                                   `EqualityComparer::Default()`.
+     *                                                   Closure YASAK (D-C).
      */
-    public function __construct(?iterable $collection = null)
+    public function __construct(?iterable $collection = null, ?EqualityComparerInterface $comparer = null)
     {
+        $this->_comparer = $comparer;
         if($collection !== null){
             foreach ($collection as $item){
                 $this->addLast($item);
@@ -205,22 +218,17 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     {
         $node = $this->head;
         if ($node !== null) {
-            $cmp = EqualityComparer::Default();
-            if ($value !== null) {
-                do {
-                    if ($cmp($node->getValue(), $value)) {
-                        return $node;
-                    }
-                    $node = $node->getNext();
-                } while ($node !== $this->head);
-            } else {
-                do {
-                    if ($node->getValue() === null) {
-                        return $node;
-                    }
-                    $node = $node->getNext();
-                } while ($node !== $this->head);
-            }
+            // F.18 madde 5: ctor comparer'i. Eski ayri `null` dali GEREKMIYOR:
+            // varsayilan comparer'da `equalsObjects(null, $v)` → `null === $v`
+            // (eski daliyle birebir ayni); ozel comparer verilmisse null
+            // aramasi da comparer'a sorulur (daha dogru).
+            $cmp = $this->getComparer();
+            do {
+                if ($cmp->equalsObjects($node->getValue(), $value)) {
+                    return $node;
+                }
+                $node = $node->getNext();
+            } while ($node !== $this->head);
         }
         return null;
     }
@@ -236,22 +244,14 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         $last = $this->head->getPrev();
         $node = $last;
         if ($node !== null) {
-            if ($value !== null) {
-                $cmp = EqualityComparer::Default();
-                do {
-                    if ($cmp($node->getValue(), $value)) {
-                        return $node;
-                    }
-                    $node = $node->getPrev();
-                } while ($node !== $last);
-            } else {
-                do {
-                    if ($node->getValue() === null) {
-                        return $node;
-                    }
-                    $node = $node->getPrev();
-                } while ($node !== $last);
-            }
+            // F.18 madde 5: find ile ayni gerekce (tek dal, ctor comparer'i).
+            $cmp = $this->getComparer();
+            do {
+                if ($cmp->equalsObjects($node->getValue(), $value)) {
+                    return $node;
+                }
+                $node = $node->getPrev();
+            } while ($node !== $last);
         }
         return null;
     }
@@ -438,7 +438,24 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        return new Enumerable($this, $equalityComparer, $comparer);
+        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
+        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
+        return new Enumerable(
+            $this,
+            $equalityComparer ?? $this->_comparer,
+            $comparer
+        );
+    }
+
+    /**
+     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; ArrayList/Dictionary
+     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
+     *
+     * @return EqualityComparerInterface
+     */
+    public function getComparer(): EqualityComparerInterface
+    {
+        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**

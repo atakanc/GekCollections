@@ -641,7 +641,14 @@ class SortedSet implements SetInterface, IteratorAggregate
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
+        // F.18 madde 0 (S-3 garantisi): sirali yapida ctor'daki kendi CMP
+        // comparer'ini Enumerable'a mirasla (Q-2: ek EQ YOK — esitlik
+        // compare()===0'dan turer). Per-call verilirse O kazanir (S-1).
+        return new Enumerable(
+            $this->getIterator(),
+            $equalityComparer,
+            $comparer ?? $this->_comparer
+        );
     }
 
     /**

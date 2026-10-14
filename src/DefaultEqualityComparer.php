@@ -40,8 +40,16 @@ class DefaultEqualityComparer extends EqualityComparer
     #[\Override]
     public function equalsObjects(mixed $x, mixed $y): bool
     {
+        // F.18 (Q-4 = B1, 2026-10-14): x EquatableInterface ise kullanicinin
+        // equals()'une delege et. TEK YONLU kontrol (B2 simetrik degil;
+        // benchmark B2'nin ek ~%12-13 maliyetini gereksiz kildi — pratikte
+        // iki Equatable karsilastirilir). Equatable OLMAYANlarda kimlik (===)
+        // AYNEN korunur. getHashCodeObject ile BIRLIKTE degismek ZORUNLU
+        // (esit nesne ayni bucket'a duserse contains dogru calisir).
+        if ($x instanceof EquatableInterface) {
+            return $x->equals($y);
+        }
         return $x === $y;
-        //return $this->getHashCode($x) === $this->getHashCode($y);
     }
 
     #[\Override]
@@ -95,6 +103,14 @@ class DefaultEqualityComparer extends EqualityComparer
         // cakisma zincirde === ile cozulur. Hash UZAYI DEGIYOR (bilincli,
         // pre-1.0): README'de "sozlesme degil" olarak belgelenen HashSet
         // iteration key'leri int/object ogelerde degisir — BC borcu yok.
+        // F.18 (Q-4 = B1, 2026-10-14): EquatableInterface nesnelerde
+        // kullanicinin getHashCode()'una delege et. Equatable OLMAYAN
+        // nesnelerde asagidaki hizli yollar AYNEN korunur (benchmark: plain
+        // object/int/str'da sifir maliyet; Equatable'da ~%16 bedel karsiligi
+        // semantik dogruluk). equalsObjects ile BIRLIKTE degisir.
+        if ($obj instanceof EquatableInterface) {
+            return $obj->getHashCode();
+        }
         if (is_int($obj)) {
             return $obj;
         }

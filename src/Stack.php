@@ -31,15 +31,28 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     /** @var list<TValue> */
     protected array $_array;
 
+    /**
+     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
+     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
+     */
+    protected ?EqualityComparerInterface $_comparer = null;
+
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<TValue>|null $collection
+     * @param iterable<TValue>|null          $collection
+     * @param EqualityComparerInterface|null $comparer F.18 madde 2 (Q-1):
+     *                                                   `contains`/`remove` ve
+     *                                                   `asEnumerable` icin
+     *                                                   karsilastirma; null ise
+     *                                                   `EqualityComparer::Default()`.
+     *                                                   Closure YASAK (D-C).
      */
-    public function __construct(?iterable $collection = null)
+    public function __construct(?iterable $collection = null, ?EqualityComparerInterface $comparer = null)
     {
+        $this->_comparer = $comparer;
         if ($collection !== null) {
             $this->_array = is_array($collection) ? array_values($collection) : iterator_to_array($collection, false);
         } else {
@@ -169,16 +182,21 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     }
 
     /**
-     * @param TValue                                    $item
-     * @param EqualityComparerInterface|callable|null   $equalityComparer
+     * LIFO/FIFO SIRASI GARANTi EDILMEZ: `contains` icerik sorgusudur, yiginin
+     * tepesinden/basindan aramaya baslayacagina guvenilmez (F.18 Q-1 karari).
+     * Sira duyarli sorgu: `asEnumerable()` zinciri (iterator LIFO siralar).
+     *
+     * KARSILASTIRMA ONCELIGI (S-1): per-call verilirse O kazanir; verilmezse
+     * ctor comparer'i; o da yoksa `EqualityComparer::Default()`.
+     *
+     * @param TValue                                  $item
+     * @param EqualityComparerInterface|callable|null $equalityComparer
      * @return bool
      */
     #[\Override]
     public function contains(mixed $item, EqualityComparerInterface|callable|null $equalityComparer = null): bool
     {
-        if ($equalityComparer === null) {
-            $equalityComparer = EqualityComparer::Default();
-        }
+        $equalityComparer ??= $this->_comparer ?? EqualityComparer::Default();
         foreach ($this->_array as $value) {
             if ($equalityComparer($item, $value)) {
                 return true;
@@ -197,7 +215,25 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
+        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
+        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
+        return new Enumerable(
+            $this->getIterator(),
+            $equalityComparer ?? $this->_comparer,
+            $comparer
+        );
+    }
+
+    /**
+     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; ArrayList/Dictionary
+     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
+     *
+     * @return EqualityComparerInterface
+     * @noinspection PhpUnused
+     */
+    public function getComparer(): EqualityComparerInterface
+    {
+        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**
@@ -227,7 +263,8 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     #[\Override]
     public function remove(mixed $item): bool
     {
-        $eq = EqualityComparer::Default();
+        // F.18 madde 5: ctor comparer'i (contains ile ayni oncelik).
+        $eq = $this->getComparer();
         $arr = $this->_array;
         for ($i = 0; $i < count($arr); $i++) {
             if ($eq($item, $arr[$i])) {

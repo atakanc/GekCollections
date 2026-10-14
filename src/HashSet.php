@@ -666,7 +666,15 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
+        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
+        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1); ctor
+        // varsayilani doldurur. S-4 paritesi: null kalabilir, kullanim
+        // aninda cozulur (Default() buraya YAZILMAZ).
+        return new Enumerable(
+            $this->getIterator(),
+            $equalityComparer ?? $this->_comparer,
+            $comparer
+        );
     }
 
     /**

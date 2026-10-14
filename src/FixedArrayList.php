@@ -39,16 +39,29 @@ class FixedArrayList implements ListInterface, IteratorAggregate
 
     protected int $capacity = 0;
 
+    /**
+     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
+     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
+     */
+    protected ?EqualityComparerInterface $_comparer = null;
+
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<TValue>|null $enumerable
-     * @param int|null $capacity
+     * @param iterable<TValue>|null          $enumerable
+     * @param int|null                       $capacity
+     * @param EqualityComparerInterface|null $comparer F.18 madde 2:
+     *                                                   `contains`/`indexOf`/
+     *                                                   `remove` karsilastirmasi;
+     *                                                   null ise
+     *                                                   `EqualityComparer::Default()`.
+     *                                                   Closure YASAK (D-C).
      */
-    public function __construct( ?iterable $enumerable = null, ?int $capacity = null)
+    public function __construct( ?iterable $enumerable = null, ?int $capacity = null, ?EqualityComparerInterface $comparer = null)
     {
+        $this->_comparer = $comparer;
 
         if($enumerable !== null){
             if(!is_array($enumerable)){
@@ -80,7 +93,13 @@ class FixedArrayList implements ListInterface, IteratorAggregate
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
+        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
+        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
+        return new Enumerable(
+            $this->getIterator(),
+            $equalityComparer ?? $this->_comparer,
+            $comparer
+        );
     }
 
     /**
@@ -182,11 +201,29 @@ class FixedArrayList implements ListInterface, IteratorAggregate
     #[\Override]
     public function indexOf(mixed $item): int
     {
-        // Eski halde array_search dogrudan donduruluyordu; bulunamayan
-        // elemanda false (0'a cast) donerdi ve contains() bunu > -1 olarak
-        // yorumlayip true donduruyordu.
-        $idx = array_search($item, $this->splFixedArray->toArray(), true);
-        return $idx === false ? -1 : $idx;
+        // F.18 madde 3: native `array_search(..., true)` yerine comparer
+        // dongusu — `EquatableInterface` uyeleri artik beklenen davranisi
+        // gosterir. Eski `false`-cast regresyonu korunur (bulunamayan -1;
+        // 0. indeks ASLA -1 ile karistirilmaz).
+        $ec = $this->_comparer ?? EqualityComparer::Default();
+        for ($i = 0; $i < $this->listCount; $i++) {
+            if ($ec->equalsObjects($item, $this->splFixedArray[$i])) {
+                return $i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; ArrayList/Dictionary
+     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
+     *
+     * @return EqualityComparerInterface
+     * @noinspection PhpUnused
+     */
+    public function getComparer(): EqualityComparerInterface
+    {
+        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**

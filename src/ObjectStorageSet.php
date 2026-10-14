@@ -24,6 +24,15 @@ use SplObjectStorage;
  * NOT: `TValue` daima `object` alt kumesidir (SplObjectStorage yalnizca
  * object kabul eder); bu yuzden generic `TValue of object` olarak sinirli.
  *
+ * F.18 BILINCLI ISTISNA (madde 6): Bu sinif `EqualityComparerInterface`
+ * TASIMAZ ve ctor'una almaz. `SplObjectStorage`'un KIMLIK (identity)
+ * semantigi sinifin varlik sebebidir — "esit" iki kopya degil, ayni nesnenin
+ * TEKi tutulur. `EquatableInterface` delegasyonu bu semantigi bozardi.
+ * Esitlik-bazli (value) kume istiyorsaniz `HashSet` kullanin: F.18 ile
+ * `DefaultEqualityComparer` artik `EquatableInterface`'e saygilidir.
+ * `asEnumerable()` per-call comparer kabul etmeye devam eder (arayuz
+ * sozlesmesi); ctor'da comparer YOKTUR.
+ *
  * @template TValue of object
  *
   * @extends SplObjectStorage<TValue, mixed>
