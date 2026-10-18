@@ -2,34 +2,41 @@
 
 namespace Gek\Collections\Contracts;
 
-use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
-
 /**
  * FIFO kuyruk sozlesmesi.
  *
- * NEDEN `extends CollectionInterface` DEGIL?
- * ------------------------------------------
- * Tarihsel gerekce (F.5a): SPL tabanli kuyruk (`Queue extends SplQueue`)
- * `SplDoublyLinkedList::add(int $index, mixed $value): void` (zorunlu 2
- * parametre) metoduyla dogar; `CollectionInterface::add(mixed $item): void`
- * ise 1 parametreli sozlesme dayatir — iki imza LSP acisindan uyumsuzdur
- * (hata defteri 35).
+ * F.19-2 (DECISIONS 1.8): `QueueInterface` artik `CollectionInterface`'ten
+ * turer. Eskiden bilincli olarak DARDI (yalnizca `enqueue`/`dequeue`/`peek`
+ * + `asEnumerable`) cunku `Queue extends SplQueue` mirasinda
+ * `SplDoublyLinkedList::add(int $index, mixed $value)` ile
+ * `CollectionInterface::add(mixed $item)` LSP catismasi vardi — PHP boyle bir
+ * sinifi hic yuklemezdi (hata defteri 35). Queue composition'a gectigi icin
+ * bu duvar KENDILIGINDEN kalkti; arayuz artik cekirdek koleksiyon sozlesmesini
+ * tasiyor.
  *
- * [NOT 18.10.2026 — DECISIONS 1.8]: `Queue` composition'a geciyor (kendi
- * storage'i, `extends SplQueue` birakiyor). LSP duvari kalktigi icin Queue
- * CollectionInterface uygulayacak; bu arayuz de o fazda CollectionInterface'
- * e tureyecek ya da birlesilecek (karar: QueueInterface kalir, CI'dan turer).
+ * KAZANC: `function process(CollectionInterface $c)` yazan kullanici icin
+ * Queue da bir koleksiyondur — tip secimini cagiran tarafa birakabilir.
+ *
+ * EK METOTLAR (CollectionInterface'ten gelenler):
+ *  - `add`  → `enqueue` ile ayni sozlesme ("yeni ogeler kuyruga katilir").
+ *  - `contains` → default esitlikle O(n) icerik sorgusu.
+ *  - `remove` → kuyrugun ERISIM SIRASI yonunde (head'den tail'e) ilk esleseni
+ *    cikarir; kalanlarin sirasi korunur. O(n).
+ *
+ * .NET PARITE NOTU (madde 10.23): `Queue<T>.Contains` .NET'te VARDIR (O(n));
+ * `Queue<T>.Remove` YOKTUR — `remove`, `CollectionInterface` sozlesmesini
+ * karsilamak icin verilmis bilincli bir genislemedir.
  *
  * @template TValue Kuyrugun tasidigi ogelerin turu.
  *
- * @extends AsEnumerableInterface<TValue>
+ * @extends CollectionInterface<TValue>
  *
  * @see \Gek\Collections\Queue
  */
-interface QueueInterface extends AsEnumerableInterface
+interface QueueInterface extends CollectionInterface
 {
     /**
-     * Kuyruğun sonuna öğe ekler.
+     * Kuyrugun sonuna öğe ekler.
      *
      * @param TValue $item
      */

@@ -425,7 +425,10 @@ final class EquatableComparerTest extends TestCase
         $this->assertSame($cmp, (new FixedArrayList(null, 4, $cmp))->getComparer());
         $this->assertSame($cmp, (new LinkedList(null, $cmp))->getComparer());
         $this->assertSame($cmp, (new Stack(null, $cmp))->getComparer());
-        $this->assertSame($cmp, (new Queue([], $cmp))->getComparer());
+        // [F.19-2 / DECISIONS 1.8+2.10] Queue ctor'u karsilastirici ALMAZ ve
+        // getComparer() TASIMAZ: Queue'nun esitlik semantigi yapisal degil;
+        // contains default esitlik kullanir, ozel karsilastirma asEnumerable
+        // zincirinin isi. (Eski satir: (new Queue([], $cmp))->getComparer().)
     }
 
     #endregion Madde 2 — ctor comparer + getComparer
@@ -460,7 +463,14 @@ final class EquatableComparerTest extends TestCase
         $this->assertSame(1, (new ArrayList([self::money(500)], $cmp))->asEnumerable()->concat([$extra])->distinct()->count(), 'ArrayList EQ');
         $this->assertSame(1, (new LinkedList([self::money(500)], $cmp))->asEnumerable()->concat([$extra])->distinct()->count(), 'LinkedList EQ');
         $this->assertSame(1, (new Stack([self::money(500)], $cmp))->asEnumerable()->concat([$extra])->distinct()->count(), 'Stack EQ');
-        $this->assertSame(1, (new Queue([self::money(500)], $cmp))->asEnumerable()->concat([$extra])->distinct()->count(), 'Queue EQ');
+        // [F.19-2 / DECISIONS 2.10] Queue ctor karsilastirici tasimadigi icin
+        // "ctor aktarimi" testi Queue'ya uygulanamaz; per-call koprunun kiliti
+        // ayri testte (asagida).
+        $this->assertSame(
+            1,
+            (new Queue([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(),
+            'Queue per-call EQ (ctor yok, madde 2.10)'
+        );
     }
 
     /** Karsit kanit: ctor'da comparer OLMAYAN koleksiyonda plain object'ler kimlikle ayrilir. */

@@ -67,7 +67,7 @@ Do not persist or branch on those key values.
 | `FixedArrayList` | — | `SplFixedArray` | Fixed-capacity list, `O(1)` index access |
 | `LinkedList` | `LinkedList<T>` | Custom nodes | Fast head/tail insert/remove |
 | `Stack` | `Stack<T>` | PHP array | LIFO |
-| `Queue` | `Queue<T>` | `SplQueue` | FIFO (see [Queue design](#queue-design)) |
+| `Queue` | `Queue<T>` | PHP array + head index | FIFO, `O(1)` amortized dequeue (see [Queue design](#queue-design)) |
 | `Dictionary` | `Dictionary<TKey,TValue>` | Native array + chaining | Rich API, `object/float` keys |
 | `HashSet` | `HashSet<T>` | Native array (hash table) | Set semantics, custom comparers |
 | `SortedSet` | `SortedSet<T>` | Sorted native array + binary search | Sorted set; `O(log n)` lookup, `O(n)` insert (see [Performance](#performance--complexity)) |
@@ -76,8 +76,8 @@ Do not persist or branch on those key values.
 | `OrderedDictionary` | `Specialized.OrderedDictionary` *(ordinal API not ported)* | Hash index + slot SoA (two parallel arrays) | Dictionary with **insertion-order** iteration; O(1) ops; overwrite keeps position (see [Performance](#performance--complexity)) |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
 
-All collection classes implement `CollectionInterface` (except `Queue`, which
-is intentionally narrower — see below).
+All collection classes implement `CollectionInterface` (since 1.0 `Queue`
+too — see [Queue design](#queue-design)).
 
 > **Removed in 1.0:** the `Gek\Collections\Spl\*` wrapper family. SPL classes
 > are not collections — they do not carry the `CollectionInterface` or
@@ -230,8 +230,9 @@ size of the other collection.
 | | `sortKey` | O(n log n) | `usort` |
 | **Stack** | `push` / `pop` / `peek` | O(1) | `array_pop` — tail, no shift |
 | | `contains` / `remove` | O(n) | |
-| **Queue** | `enqueue` / `dequeue` / `peek` | O(1) | SPL internal (the old array-based queue was O(n) dequeue — removed in 1.0) |
-| | `clear` | O(n) | n × dequeue |
+| **Queue** | `enqueue` / `dequeue` / `peek` | O(1) amortized | head index + lazy compaction; the original `array_shift` queue was O(n) dequeue (removed in 1.0). In 1.0 the SPL-inherited base was replaced by this own-storage engine: measured 1.3× native `\SplQueue` on enqueue, 2.1× on dequeue (n=100k, Win) — the usual userland-dispatch floor, and it bought the `CollectionInterface` contract + `JsonSerializable` (see [Queue design](#queue-design)) |
+| | `clear` | O(1) | reset storage + head (was n × dequeue under the SPL base) |
+| | `contains` / `remove` | O(n) | linear scan from the head (default equality); `remove` keeps the order of the rest |
 | **Dictionary** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | native array + short chains (no resize/rehash phase — the outer table is a PHP array, growth is handled in C) |
 | | `containsValue` | **O(n)** | entry scan (comparer-supported) |
 | | iteration | O(n) | bucket order (= insertion order when hashes are unique; chain-internal order is always insertion order). Order is **not a contract** |
@@ -684,32 +685,42 @@ Contract notes (pinned by `tests/Exceptions/ExceptionContractTest`):
 - Because the argument branch extends PHP's native `\InvalidArgumentException`,
   existing native-type catches keep working.
 
-## Queue design (intentionally narrow)
+## Queue design
 
-`QueueInterface` is **not** a `CollectionInterface`:
+Own storage (PHP array + head index), full collection contract.
 
 ```php
-interface QueueInterface extends AsEnumerableInterface
+interface QueueInterface extends CollectionInterface
 {
     public function enqueue(mixed $item): void;
-    public function dequeue(): mixed;
-    public function peek(): mixed;   // null on empty queue (documented)
+    public function dequeue(): mixed;   // throws on empty (Queue<T>.Dequeue parity)
+    public function peek(): mixed;      // null on empty queue (documented)
 }
 ```
 
-Reasons:
+`Queue` is a full `CollectionInterface`: `add` is an alias of `enqueue`
+("an item joins the collection"), and `contains`/`remove` are provided with
+one documented rule — **`remove` scans in the queue's own access direction
+(head first, the dequeue side), removes the first match, and preserves the
+order of the rest.** Both are O(n): if you need frequent membership tests or
+random removal, use `ArrayList` or `HashSet`.
 
-- In .NET, `Queue<T>` is deliberately `IReadOnlyCollection<T> +
-  IEnumerable<T>`, not `ICollection<T>` — free `add/remove` on a FIFO is
-  meaningless.
-- The SPL implementation wall: `Queue extends SplQueue`, and
-  `SplDoublyLinkedList::add(int $index, mixed $value)` is **incompatible**
-  with `CollectionInterface::add(mixed $item)` — PHP refuses to load such a
-  class (LSP, proven with a minimal repro).
-- Read access is still available through `asEnumerable()` and `count()`.
+Honesty notes:
 
-The old array-based queue was removed in 1.0 after dual-platform benchmarks
-(100k dequeue: `array_shift` ≈ 3.5–4.1 s vs SPL ≈ 2–5 ms, a 700–1800× gap).
+- `Queue<T>.Contains` exists in .NET (O(n)) — parity kept.
+- `Queue<T>.Remove` does **not** exist in .NET; here it exists solely to
+  satisfy the `CollectionInterface` contract.
+
+History (why this changed in 1.0): the queue used to be `Queue extends
+SplQueue`, and the interface was deliberately narrow because
+`SplDoublyLinkedList::add(int $index, mixed $value)` is incompatible with
+`CollectionInterface::add(mixed $item)` — PHP refuses to load such a class
+(LSP wall, proven with a minimal repro). The library no longer inherits from
+SPL classes (they are used as private storage at most), so the wall is gone
+and `QueueInterface` now extends `CollectionInterface`. The engine is a PHP
+array plus a head index with lazy compaction: dequeue is O(1) amortized and
+the `array_shift` trap (O(n) memmove per dequeue — 100k took ≈ 3.5–4.1 s) is
+structurally impossible.
 
 ## Development
 

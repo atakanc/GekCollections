@@ -8,8 +8,14 @@ declare(strict_types=1);
  * GekCollections kalici benchmark suite.
  *
  * SENARYOLAR (--scenario):
- *   queue     — Queue (SPL) vs Spl\Queue wrapper: enqueue/dequeue
- *   stack     — Stack (array) vs Spl\Stack wrapper: push/pop
+ *   queue     — Queue (F.19-2 kendi storage + head index) vs native \SplQueue
+ *               referansi: enqueue/dequeue. KACIS VALFI: Queue, native SplQueue
+ *               ile ayni hiz sinifinda olmali (DECISIONS 1.8 "dequeue O(1)
+ *               kalir" iddiasinin kaniti).
+ *   stack     — Stack (array) vs native \SplStack referansi: push/pop
+ *               (F.19-0'da Spl\* sarmalayici ailesi silindi; A/B'nin diger
+ *               ayagi artik dogrudan SPL sinifi — madde 36 sonucu gecerli:
+ *               array kazanir, fark sabit oranda)
  *   dict      — Dictionary (yeni native-array-backing motor) vs PHP native array:
  *               insert / lookup / remove (int ve string anahtar)
  *   set       — HashSet vs PHP native array (set): add / contains / remove
@@ -88,8 +94,6 @@ use Gek\Collections\Queue;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
-use Gek\Collections\Spl\Queue as SplQueueWrapper;
-use Gek\Collections\Spl\Stack as SplStackWrapper;
 use Gek\Collections\Utils\HashCodeHelper;
 
 $root = dirname(__DIR__);
@@ -197,7 +201,7 @@ $scenarios = [
         /** @var list<Workload> $wl */
         'workloads' => [
             [
-                'name' => 'Queue (SPL tabanli, resmi)',
+                'name' => 'Queue (F.19-2 kendi storage + head index)',
                 'mode' => 'sequential',
                 'make' => static fn(): object => new Queue(),
                 'phases' => [
@@ -215,18 +219,18 @@ $scenarios = [
                 ],
             ],
             [
-                'name' => 'Spl\Queue (ince wrapper)',
+                'name' => 'Native \\SplQueue (referans)',
                 'mode' => 'sequential',
-                'make' => static fn(): object => new SplQueueWrapper(),
+                'make' => static fn(): object => new \SplQueue(),
                 'phases' => [
                     ['name' => 'push', 'runs' => fn(int $n): int => $n, 'step' => static function (object $q, int $i): void {
-                        /** @var SplQueueWrapper $q */
+                        /** @var \SplQueue $q */
                         $q->push($i);
                     }],
                     ['name' => 'pop', 'runs' => fn(int $n): int => $n, 'step' => static function (object $q, int $i): mixed {
-                        /** @var SplQueueWrapper $q */
+                        /** @var \SplQueue $q */
                         if (($i & 1023) === 0) {
-                            $q->top();
+                            $q->bottom();
                         }
                         return $q->dequeue();
                     }],
@@ -257,16 +261,16 @@ $scenarios = [
                 ],
             ],
             [
-                'name' => 'Spl\Stack (ince wrapper)',
+                'name' => 'Native \\SplStack (referans)',
                 'mode' => 'sequential',
-                'make' => static fn(): object => new SplStackWrapper(),
+                'make' => static fn(): object => new \SplStack(),
                 'phases' => [
                     ['name' => 'push', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): void {
-                        /** @var SplStackWrapper $s */
+                        /** @var \SplStack $s */
                         $s->push($i);
                     }],
                     ['name' => 'pop', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): mixed {
-                        /** @var SplStackWrapper $s */
+                        /** @var \SplStack $s */
                         if (($i & 1023) === 0) {
                             $s->top();
                         }

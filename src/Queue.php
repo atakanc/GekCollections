@@ -2,51 +2,76 @@
 
 namespace Gek\Collections;
 
+use Gek\Collections\Contracts\CollectionInterface;
+use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\QueueInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
-use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use SplQueue;
+use Gek\Collections\Exceptions\InvalidOperationException;
+use IteratorAggregate;
+use JsonSerializable;
+use Traversable;
 
 /**
- * SPL `SplQueue` tabanli FIFO kuyruk — kutuphanenin RESMI kuyruk sinifi.
+ * FIFO kuyruk — kutuphanenin RESMI kuyruk sinifi (kendi storage).
  *
- * TARiHCE (F.5a, 2026-10-01): Eskiden iki kuyruk vardi:
- *  - `Gek\Queue` (dizi tabanli; `array_shift` ile O(n) dequeue)
- *  - `QueueSpl` (bu sinifin eski hali; `extends SplQueue`)
- * Windows + Linux (Docker) benchmark'i iki platformda da kararli sekilde
- * SPL'i gosterdi (100k dequeue: dizi ~3.5-4.1 sn vs SPL ~2-5 ms; ~700-1800x).
- * Karar: dizi tabanli surum silindi; `QueueSpl` bu (`Gek\`)Queue adini
- * devraldi.
- * [NOT 18.10.2026 — DECISIONS 1.8]: Bu sinif composition'a geciyor (kendi
- * storage: protected array + head index; `extends SplQueue` birakiyor).
- * Gerekce: dort arayuz ihlali (Iterator/Serializable mirasi, ArrayAccess,
- * JsonSerializable eksigi) + Stack ile mimari parite. dequeue O(1) kalir.
- * Gecis tamamlanana kadar mevcut SPL tabani calisir durumda.
+ * F.19-2 (DECISIONS 1.8): `extends SplQueue` MIRASI BIRAKILDI; storage artik
+ * kendi `protected`/`private` array'imiz + head index (DECISIONS 1.6: "SPL
+ * sinifi miras alinmaz, private storage olarak kullanilabilir"). Mirasla
+ * gelen dort ihlal birden kapandi:
+ *  - `Iterator` uyguluyordu (madde 4.1 ihlali) → `IteratorAggregate`
+ *  - `JsonSerializable` YOKTU (madde 4.1 ihlali) → uygulandi
+ *  - `ArrayAccess` mirastan geliyordu; kuyruga indeks erisimi semantik
+ *    olarak anlamsiz → yuzeyde DEGIL
+ *  - `CollectionInterface` uygulamıyordu (madde 1.8 kapanisi) → artik
+ *    `QueueInterface extends CollectionInterface`
  *
- * LSP NOTU: `QueueInterface` .NET sadagiyla DAR (enqueue/dequeue/peek +
- * asEnumerable); `extends CollectionInterface` DEGIL (F.5a karari). Bu
- * yuzden `SplDoublyLinkedList::add(int, mixed)` catismasi burada ORTAYA
- * CIKMAZ; dar arayuz uzerinde SplQueue extend etmek sorunsuzdur (5.35).
+ * MOTOR (dequeue O(1) sartı — DECISIONS 1.8):
+ *  - `enqueue` → `items[] = item` (tail).
+ *  - `dequeue` → `items[head]` oku, slotu null'la, `head++`.
+ *  - Sikistirma TEMBEL: head, dolu kismin en az yarisi oldugunda (veya kuyruk
+ *    TAMAMEN tuketildiginde) `array_slice` ile bas kaydirilir. Her sikistirma
+ *    en az `head` kadar dequeue'dan sonra geldigi icin AMORTIZE O(1).
+ *  - ESKI dizi tabanli kuyruk `array_shift` ile her dequeue'da O(n) memmove
+ *    yapiyordu (100k: ~3.5-4.1 sn) — bu desen o tuzağı YAPIDAN üretmez;
+ *    native `SplQueue` referansiyla benchmark'ta dogrulandi (madde 34).
+ *
+ * ITERASYON SIRASI: FIFO (head → tail). `toArray()` ve iterator kuyrugu
+ * TUKETMEZ. Iterasyon sirasinda mutasyon tanimsizdir (guard yok — SPL
+ * davranisiyla ayni seviye).
+ *
+ * LSP NOTU (tarihce): Eskiden `QueueInterface` bilincli olarak DARDI cunku
+ * `SplDoublyLinkedList::add(int, mixed)` ile `CollectionInterface::add(mixed)`
+ * LSP catismasi vardi (hata defteri 35). Composition ile bu duvar KENDILIGINDEN
+ * kalkti; arayuz artik `CollectionInterface`'ten turer (madde 1.8).
  *
  * @template TValue Kuyrugun tasidigi ogelerin turu.
  *
- * @extends SplQueue<TValue>
  * @implements QueueInterface<TValue>
+ * @implements IteratorAggregate<int, TValue>
  */
-class Queue extends SplQueue implements QueueInterface
+class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
 {
+
     #region fields
 
     /**
-     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
-     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
+     * Fiziksel depolama. Gecerli aralik: [head, count(items)).
+     * Head'den onceki slotlar tuketilmistir (null'lanmis olabilir).
      *
-     * NOT: `QueueInterface` bilincli olarak DARDIR (F.5a) — `contains`
-     * tasimaz. Bu comparer `asEnumerable()` zincirine miraslanir (madde 0).
+     * @var list<TValue|null>
      */
-    protected ?EqualityComparerInterface $_comparer = null;
+    protected array $items = [];
+
+    /** Ilk tuketilmemis (head) ogenin fiziksel indeksi. */
+    protected int $head = 0;
+
+    /**
+     * Kismi sikistirma esigi: bundan kucuk head'ler icin slice yapilmaz
+     * (kucuk kuyruklarda slice'ın sabit maliyeti kazanctan buyuk).
+     */
+    private const COMPACTION_MIN_HEAD = 64;
 
     #endregion fields
 
@@ -56,40 +81,196 @@ class Queue extends SplQueue implements QueueInterface
      * Iterable bir kaynaktan baslatir (FIFO sira korunur; kaynagin kopyasi
      * alinir, kaynaga referans tasinmaz).
      *
-     * @param iterable<TValue>               $items
-     * @param EqualityComparerInterface|null $comparer F.18 madde 2 (Q-1):
-     *        `asEnumerable()` zincirine miraslanir; null ise
-     *        `EqualityComparer::Default()`. Closure YASAK (D-C).
+     * [DECISIONS 2.10] Ctor karsilastirici ALMAZ: Queue'nun esitlik
+     * semantigi yapısal degil; `contains` default esitlik kullanir, ozel
+     * karsilastirma gereken yer `asEnumerable()` zinciridir.
+     *
+     * @param iterable<TValue> $items
      */
-    public function __construct(iterable $items = [], ?EqualityComparerInterface $comparer = null)
+    public function __construct(iterable $items = [])
     {
-        $this->_comparer = $comparer;
         foreach ($items as $item) {
-            $this->push($item);
+            $this->items[] = $item;
         }
     }
 
     #endregion ctor
 
-    #region overrides
+    #region QueueInterface (FIFO)
 
     /**
-     * Sayim SPL'in kendi O(1) sayacindan alinir. Bu override,
-     * `asEnumerable()` zincirindeki Countable hizli yolunun
-     * (`Enumerable::count`) sonsuz oz-yinelemeye girmesini engeller
-     * (5.29; regression: SplWrapperRegressionTest::testQueueCountDoesNotRecurse).
+     * Kuyrugun sonuna oge ekler. O(1) amortize.
+     *
+     * @param TValue $item
+     * @return void
+     */
+    #[\Override]
+    public function enqueue(mixed $item): void
+    {
+        $this->items[] = $item;
+    }
+
+    /**
+     * Ondeki (ilk eklenen) ogeyi kuyruktan cikarir ve dondurur. O(1) amortize.
+     *
+     * @return TValue
+     * @throws InvalidOperationException kuyruk bos (.NET `Queue<T>.Dequeue()`
+     *         paritesi — bos kuyruk durum hatasidir, sessiz null DEGIL)
+     */
+    #[\Override]
+    public function dequeue(): mixed
+    {
+        $n = count($this->items);
+        if ($this->head >= $n) {
+            throw new InvalidOperationException('Cannot dequeue from an empty queue.');
+        }
+
+        $value = $this->items[$this->head];
+        $this->items[$this->head] = null; // referans birak
+        $this->head++;
+
+        if ($this->head === $n) {
+            // Kuyruk tamamen tuketildi: tam boslama (amortize O(1)).
+            $this->items = [];
+            $this->head = 0;
+        } elseif (
+            $this->head >= self::COMPACTION_MIN_HEAD
+            && $this->head * 2 >= $n
+        ) {
+            // Kismi sikistirma: en az `head` dequeue'dan sonra kosulur →
+            // amortize O(1).
+            $this->items = array_slice($this->items, $this->head);
+            $this->head = 0;
+        }
+
+        return $value;
+    }
+
+    /**
+     * Ondeki (ilk eklenen) ogeyi cikarmadan dondurur. O(1).
+     *
+     * @return TValue|null BOS kuyrukta `null` (eski dizi tabanli sozlesme
+     *         korunur; `dequeue`'tan farkli olarak durum hatasi DEGIL).
+     */
+    #[\Override]
+    public function peek(): mixed
+    {
+        if ($this->head >= count($this->items)) {
+            return null;
+        }
+        return $this->items[$this->head];
+    }
+
+    #endregion QueueInterface (FIFO)
+
+    #region CollectionInterface
+
+    /**
+     * Kuyruga oge ekler — `enqueue` ile ayni sozlesme (madde 1.8: "yeni
+     * eleman koleksiyona katilir").
+     *
+     * @param TValue $item
+     * @return void
+     */
+    #[\Override]
+    public function add(mixed $item): void
+    {
+        $this->enqueue($item);
+    }
+
+    /**
+     * @param iterable<TValue> $items
+     * @return void
+     */
+    #[\Override]
+    public function addRange(iterable $items): void
+    {
+        foreach ($items as $item) {
+            $this->items[] = $item;
+        }
+    }
+
+    /**
+     * Default esitlikle (`EqualityComparer::Default()`) icerik sorgusu.
+     * O(n) — kuyrukta hizli uyelik testi YOKTUR (madde 10.22: sik uyelik
+     * ihtiyaci icin ArrayList/HashSet).
+     *
+     * @param TValue $item
+     * @return bool
+     */
+    #[\Override]
+    public function contains(mixed $item): bool
+    {
+        $eq = EqualityComparer::Default();
+        $n = count($this->items);
+        for ($i = $this->head; $i < $n; $i++) {
+            if ($eq($item, $this->items[$i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * YON KURALI (madde 1.8): kuyrugun KENDI ERISIM SIRASI yonunde (dequeue
+     * tarafi, yani head'den tail'e) ILK esleseni cikarir; kalanlarin sirasi
+     * korunur. O(n).
+     *
+     * .NET PARITE NOTU (madde 10.23): `Queue<T>.Remove` .NET'te YOKTUR; bu
+     * metot `CollectionInterface` sozlesmesini karsilamak icin verilmis
+     * bilincli bir genislemedir.
+     *
+     * @param TValue $item
+     * @return bool cikarilabildi ise true
+     */
+    #[\Override]
+    public function remove(mixed $item): bool
+    {
+        $eq = EqualityComparer::Default();
+        $n = count($this->items);
+        for ($i = $this->head; $i < $n; $i++) {
+            if ($eq($item, $this->items[$i])) {
+                // $i >= head oldugu icin head indeksi gecerli kalir.
+                array_splice($this->items, $i, 1);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Kuyrugu bosaltir. O(1) (eski SPL tabanli surum n x dequeue idi).
+     *
+     * @return void
+     */
+    #[\Override]
+    public function clear(): void
+    {
+        $this->items = [];
+        $this->head = 0;
+    }
+
+    /**
+     * Kuyruktaki ogelerin sayisi. O(1).
      *
      * @return int
      */
     #[\Override]
     public function count(): int
     {
-        return parent::count();
+        return count($this->items) - $this->head;
     }
 
-    #endregion overrides
-
-    #region QueueInterface
+    /**
+     * Kuyrugu FIFO sirasiyla PHP native array'e cevirir; kuyrugu TUKETMEZ.
+     *
+     * @return list<TValue>
+     */
+    #[\Override]
+    public function toArray(): array
+    {
+        return array_slice($this->items, $this->head);
+    }
 
     /**
      * @return EnumerableInterface<TValue>
@@ -98,97 +279,52 @@ class Queue extends SplQueue implements QueueInterface
     public function asEnumerable(
         ?EqualityComparerInterface $equalityComparer = null,
         ?ComparerInterface $comparer = null
-    ): EnumerableInterface
-    {
-        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
-        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
-        return new Enumerable(
-            $this,
-            $equalityComparer ?? $this->_comparer,
-            $comparer
-        );
+    ): EnumerableInterface {
+        // Queue ctor'da karsilastirici TASIMAZ (madde 2.10) — yalnizca
+        // per-call parametreler Enumerable'a iletilir.
+        // Kaynak olarak `$this` verilir (generator DEGIL): Queue artik
+        // IteratorAggregate + Countable, boylece Enumerable'in Countable hizli
+        // yolu (`asEnumerable()->count()` O(1)) ve yeniden-ortalabilirligi
+        // korunur.
+        return new Enumerable($this, $equalityComparer, $comparer);
     }
 
-    /**
-     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; Stack/ArrayList
-     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
-     *
-     * @return EqualityComparerInterface
-     * @noinspection PhpUnused
-     */
-    public function getComparer(): EqualityComparerInterface
-    {
-        return $this->_comparer ?? EqualityComparer::Default();
-    }
+    #endregion CollectionInterface
+
+    #region IteratorAggregate
 
     /**
-     * Kuyrugun sonuna oge ekler. `SplQueue::push()` ile ayni sozlesme
-     * (alias; benchmark'larda iki ad da kullanilir).
+     * Kuyrugu FIFO sirasiyla (head → tail) dolasir; kuyrugu TUKETMEZ.
      *
-     * @param TValue $item
-     * @return void
+     * @return Traversable<int, TValue>
      */
     #[\Override]
-    public function enqueue(mixed $item): void
+    public function getIterator(): Traversable
     {
-        $this->push($item);
-    }
-
-    /**
-     * Ondeki (ilk eklenen) ogeyi cikarmadan dondurur.
-     *
-     * `SplQueue::bottom()` kuyruk basini verir; `dequeue()` ile FIFO olarak
-     * cikan ilk oge ile tutarli. BOS kuyrukta `bottom()` RuntimeException
-     * atar (5.39) — eski (dizi tabanli) sozlesmeye uyarak burada `null`
-     * dondurulur.
-     *
-     * @return TValue|null
-     */
-    #[\Override]
-    public function peek(): mixed
-    {
-        if (parent::count() === 0) {
-            return null;
-        }
-        return $this->bottom();
-    }
-
-    #endregion QueueInterface
-
-    #region konfor (arayuz sozlesmesi disi)
-
-    /**
-     * Kuyrugu bosaltir (tum ogeler dequeue edilir).
-     *
-     * SPL'in `clear()` metodu YOK; sayac tabanli dongu determinist. Eski
-     * hallerde `while ($this->valid())` kullanilirdi; SplQueue iterator'u
-     * rewind edilmedigi icin valid() ilk cagrida false donerdi ve kuyruk
-     * oldugu gibi kalirdi.
-     *
-     * @return void
-     */
-    public function clear(): void
-    {
-        for ($i = parent::count(); $i > 0; $i--) {
-            $this->dequeue();
+        $n = count($this->items);
+        for ($i = $this->head; $i < $n; $i++) {
+            yield $this->items[$i];
         }
     }
 
+    #endregion IteratorAggregate
+
+    #region JsonSerializable
+
     /**
-     * Kuyrugu FIFO sirasiyla PHP native array'e cevirir.
+     * JSON ciktisi FIFO deger dizisi.
      *
-     * `QueueInterface` bilincli olarak dardir; `toArray` arayuz sozlesmesinin
-     * parcası degil, pratik konfor metodudur (Adim F.1; eski dizi tabanli
-     * `Queue::toArray` ile ayni sema: FIFO degerleri, anahtarlar dusulur).
-     * `iterator_to_array($this, false)` ekleme sirasini (head -> tail)
-     * korur.
+     * F.19-2: Miras yuzunden bu sinif JsonSerializable uygulamuyordu;
+     * DECISIONS 4.1'in "bes eksik" listesinin bir ayagi buradaydi.
      *
      * @return list<TValue>
      */
-    public function toArray(): array
+    #[\Override]
+    public function jsonSerialize(): mixed
     {
-        return iterator_to_array($this, false);
+        return $this->toArray();
     }
 
-    #endregion konfor
+    #endregion JsonSerializable
+
 }

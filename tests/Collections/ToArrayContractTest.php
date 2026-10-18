@@ -23,7 +23,8 @@ use PHPUnit\Framework\TestCase;
  *  2) Sozluk tipleri (Dictionary): list<KeyValuePair> — anahtarlar
  *     PHP array anahtari OLARAK degil, KVP icinde tasinir (object key testi).
  *  3) ArrayList::toArray(true) — LSP uyumlu opsiyonel preserveKeys override'i.
- *  4) Queue: sozlesme-disi pratik toArray (FIFO sira).
+ *  4) Queue: toArray FIFO sira (F.19-2'den beri CollectionInterface
+ *     sozlesmesinin parcasidir; kuyrugu tuketmez).
  */
 final class ToArrayContractTest extends TestCase
 {
@@ -153,7 +154,7 @@ final class ToArrayContractTest extends TestCase
         $this->assertSame([], (new Dictionary())->toArray());
     }
 
-    // ---- 4) Queue: sozlesme disi pratik konfor ---------------------------
+    // ---- 4) Queue: toArray FIFO (CollectionInterface sozlesmesi) ---------
 
     public function testQueueToArrayIsFifoOrder(): void
     {
