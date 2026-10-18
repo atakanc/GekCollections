@@ -248,4 +248,95 @@ class ObjectStorageSetTest extends TestCase
         $en = $set->asEnumerable();
         $this->assertSame(2, $en->count());
     }
+
+    // ---- F.19-1: composition sozlesmeleri (DECISIONS 1.7 / 4.1) ----
+
+    public function testCompositionSurface(): void
+    {
+        $set = new ObjectStorageSet();
+
+        // Mirasla gelen yuzeyler KALKTI (DECISIONS 1.7)
+        $this->assertNotInstanceOf(\SplObjectStorage::class, $set);
+        $this->assertNotInstanceOf(\Iterator::class, $set);
+        $this->assertNotInstanceOf(\ArrayAccess::class, $set);
+        $this->assertNotInstanceOf(\Serializable::class, $set);
+
+        // Zorunlu set (DECISIONS 4.1)
+        $this->assertInstanceOf(\Countable::class, $set);
+        $this->assertInstanceOf(\IteratorAggregate::class, $set);
+        $this->assertInstanceOf(\JsonSerializable::class, $set);
+        $this->assertInstanceOf(SetInterface::class, $set);
+    }
+
+    public function testGetIteratorDoesNotExposeStorage(): void
+    {
+        $set = new ObjectStorageSet();
+        $set->addSet($this->makeObj(1));
+
+        // Disa SPL nesnesi degil, salt-okunur akis verilmeli:
+        // iterator uzerinden attach/detach yapilamaz.
+        $it = $set->getIterator();
+        $this->assertNotInstanceOf(\SplObjectStorage::class, $it);
+    }
+
+    public function testJsonSerialize(): void
+    {
+        $a = $this->makeObj(1);
+        $b = $this->makeObj(2);
+        $set = new ObjectStorageSet([$a, $b]);
+
+        $data = $set->jsonSerialize();
+        $this->assertIsArray($data);
+        $this->assertCount(2, $data);
+        $this->assertEqualsCanonicalizing([$a, $b], $data);
+
+        // json_encode sessiz {} URETMEMELI (DECISIONS 4.1 gerekcesi)
+        $json = json_encode($set);
+        $this->assertIsString($json);
+        $this->assertNotSame('{}', $json);
+        $this->assertNotSame('[]', $json);
+    }
+
+    public function testCountSignatureIsPlainInt(): void
+    {
+        // Eski: count($mode = COUNT_NORMAL) — SPL modlu imza.
+        // Yeni: CollectionInterface::count(): int (parametresiz).
+        $m = new \ReflectionMethod(ObjectStorageSet::class, 'count');
+        $this->assertSame(0, $m->getNumberOfParameters());
+        $this->assertSame('int', (string) $m->getReturnType());
+    }
+
+    public function testNonObjectValuesIgnored(): void
+    {
+        $set = new ObjectStorageSet();
+        $set->add('not-an-object');
+        $set->add(42);
+        $set->add(null);
+        $set->addRange(['a', new \stdClass(), 7]);
+
+        $this->assertSame(1, $set->count());
+        $this->assertFalse($set->contains('a'));
+        $this->assertFalse($set->addSet('also-not-object'));
+    }
+
+    public function testSymmetricExceptWithSelfClears(): void
+    {
+        $set = new ObjectStorageSet();
+        $set->addRange([$this->makeObj(1), $this->makeObj(2)]);
+
+        $set->symmetricExceptWith($set);
+        $this->assertSame(0, $set->count());
+    }
+
+    public function testIntersectWithSelfKeepsAll(): void
+    {
+        $set = new ObjectStorageSet();
+        $a = $this->makeObj(1);
+        $b = $this->makeObj(2);
+        $set->addRange([$a, $b]);
+
+        $set->intersectWith($set);
+        $this->assertSame(2, $set->count());
+        $this->assertTrue($set->contains($a));
+    }
 }
