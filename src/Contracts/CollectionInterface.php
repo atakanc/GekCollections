@@ -61,13 +61,22 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
     /**
      * Ogenin koleksiyonda var olup olmadigini kontrol eder.
      *
-     * KARSILASTIRMA KAYNAGI: koleksiyonun **kendi** esitlik karsilastirmasi —
-     * yani ctor'da verilmisse `EqualityComparerInterface`, verilmemisse
-     * `EqualityComparer::Default()`. Per-call comparer parametresi
-     * BILINCLI olarak YOK (F.16): karsilastirma koleksiyonun kimliginin
-     * parcasidir, cagri anlik bir tercihi degil.
+     * KARSILASTIRMA KAYNAGI (madde 2.2 dagilimi, 18.10.2026):
+     *  - Yapisal karsilastiriciyi GERCEKTEN tasiyan tipler (Dictionary,
+     *    HashSet, OrderedSet, OrderedDictionary) kendi ctor comparer'ini
+     *    kullanir; verilmediyse `EqualityComparer::Default()`.
+     *  - Diger tipler (ArrayList, FixedArrayList, LinkedList, Stack, Queue,
+     *    ObjectStorageSet) yapisal comparer ALMAZ; varsayilan esitlik
+     *    (`EqualityComparer::Default()`, `EquatableInterface`'e saygili) veya
+     *    kimlik (ObjectStorageSet) kullanir.
      *
-     * Ozel/gecici bir karsilastirma ile sorgu:
+     * Arayuz imzasinda per-call comparer parametresi BILINCLI olarak YOK:
+     * Liskov — ObjectStorageSet'te esitlik kavrami yok, varsayilan-only
+     * tiplerde secenek yok. Somut siniflar LSP uyumlu sekilde OPSIYONEL
+     * per-call parametre ekleyebilir (Stack::contains ornegi); arayuz
+     * cagrisi bu parametreye bagimli degildir.
+     *
+     * Ozel/gecici bir karsilastirma ile sorgu (tum tiplerde gecerli):
      * `$coll->asEnumerable()->containsItem($v, $myComparer)`
      * (`EnumerableInterface::containsItem` ayricaldir — Enumerable ve
      * Collection farkli sozlesmelerdir).

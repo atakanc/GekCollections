@@ -33,13 +33,6 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      */
     protected array $innerArray;
 
-    /**
-     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi (ctor'da
-     * verilmisse). S-4 paritesi: `Default()` buraya YAZILMAZ — null kalir,
-     * kullanim aninda cozulur (F.19 serialization icin kritik).
-     */
-    protected ?EqualityComparerInterface $_comparer = null;
-
 
     #endregion fields
 
@@ -47,23 +40,21 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
 
 
     /**
-     * @param iterable<TValue>|null          $enumerable Kaynak; null ise bos liste.
-     * @param EqualityComparerInterface|null $comparer   F.18 madde 2: `contains`/
-     *                                                   `indexOf`/`remove` icin
-     *                                                   karsilastirma; null ise
-     *                                                   `EqualityComparer::Default()`.
-     *                                                   Closure YASAK (D-C).
+     * @param iterable<TValue>|null $enumerable Kaynak; null ise bos liste.
+     *
+     * Madde 2.10 (18.10.2026): ctor karsilastirici ALMAZ. ArrayList'in esitlik
+     * semantigi yapisal degildir; `contains`/`indexOf`/`remove` varsayilan
+     * `EqualityComparer::Default()` kullanir (`EquatableInterface` uyelerine
+     * saygilidir — F.18 Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
+     * `$list->asEnumerable($myEq)->containsItem($v, $myEq)`.
      */
-    public function __construct(?iterable $enumerable = null, ?EqualityComparerInterface $comparer = null)
+    public function __construct(?iterable $enumerable = null)
     {
-        $this->_comparer = $comparer;
-        if ($enumerable === null) {
-            $this->innerArray = array();
-        } else {
-            $this->innerArray = is_array($enumerable) ?
-                array_values($enumerable) :
-                iterator_to_array($enumerable, false);
-        }
+        $this->innerArray = $enumerable === null
+            ? []
+            : (is_array($enumerable)
+                ? array_values($enumerable)
+                : iterator_to_array($enumerable, false));
     }
 
     #endregion ctor
@@ -88,13 +79,9 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
         ?ComparerInterface $comparer = null
     ): Enumerable
     {
-        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
-        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
-        return new Enumerable(
-            $this->getIterator(),
-            $equalityComparer ?? $this->_comparer,
-            $comparer
-        );
+        // Madde 2.10: ArrayList'in yapisal karsilastiricisi YOKTUR. Yalnizca
+        // per-call parametreler Enumerable'a iletilir.
+        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
     }
 
 
@@ -221,9 +208,10 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     #[\Override]
     public function indexOf(mixed $item): int
     {
-        // F.18 madde 4: ctor comparer'i kullan (S-4: null ise kullanim
-        // aninda Default() cozulur).
-        $ec = $this->_comparer ?? EqualityComparer::Default();
+        // Madde 2.10: yapisal comparer yok — default esitlik cozulur.
+        // `EquatableInterface` uyeleri default comparer araciligiyla saygi
+        // gorur (F.18 Q-4=B1 kalici semantigi).
+        $ec = EqualityComparer::Default();
 
         foreach ($this->innerArray as $k => $v) {
             if ($ec->equalsObjects($item, $v)) {
@@ -231,18 +219,6 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
             }
         }
         return -1;
-    }
-
-    /**
-     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; Dictionary/HashSet
-     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
-     *
-     * @return EqualityComparerInterface
-     * @noinspection PhpUnused
-     */
-    public function getComparer(): EqualityComparerInterface
-    {
-        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**

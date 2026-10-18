@@ -39,39 +39,30 @@ class FixedArrayList implements ListInterface, IteratorAggregate
 
     protected int $capacity = 0;
 
-    /**
-     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
-     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
-     */
-    protected ?EqualityComparerInterface $_comparer = null;
-
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<TValue>|null          $enumerable
-     * @param int|null                       $capacity
-     * @param EqualityComparerInterface|null $comparer F.18 madde 2:
-     *                                                   `contains`/`indexOf`/
-     *                                                   `remove` karsilastirmasi;
-     *                                                   null ise
-     *                                                   `EqualityComparer::Default()`.
-     *                                                   Closure YASAK (D-C).
+     * @param iterable<TValue>|null $enumerable
+     * @param int|null              $capacity
+     *
+     * Madde 2.10 (18.10.2026): ctor karsilastirici ALMAZ. FixedArrayList'in
+     * esitlik semantigi yapisal degildir; `contains`/`indexOf`/`remove`
+     * varsayilan `EqualityComparer::Default()` kullanir
+     * (`EquatableInterface` uyelerine saygilidir — F.18 Q-4=B1).
      */
-    public function __construct( ?iterable $enumerable = null, ?int $capacity = null, ?EqualityComparerInterface $comparer = null)
+    public function __construct(?iterable $enumerable = null, ?int $capacity = null)
     {
-        $this->_comparer = $comparer;
-
-        if($enumerable !== null){
-            if(!is_array($enumerable)){
-                $enumerable = iterator_to_array($enumerable,false);
+        if ($enumerable !== null) {
+            if (!is_array($enumerable)) {
+                $enumerable = iterator_to_array($enumerable, false);
             }
             $this->listCount = count($enumerable);
             $this->capacity = $this->listCount;
             $this->splFixedArray = SplFixedArray::fromArray($enumerable);
-        }else{
-            if($capacity === null || $capacity < 0){
+        } else {
+            if ($capacity === null || $capacity < 0) {
                 $capacity = self::DEFAULT_CAPACITY;
             }
             $this->splFixedArray = new SplFixedArray($capacity);
@@ -93,13 +84,9 @@ class FixedArrayList implements ListInterface, IteratorAggregate
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
-        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
-        return new Enumerable(
-            $this->getIterator(),
-            $equalityComparer ?? $this->_comparer,
-            $comparer
-        );
+        // Madde 2.10: FixedArrayList'in yapisal karsilastiricisi YOKTUR.
+        // Yalnizca per-call parametreler Enumerable'a iletilir.
+        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
     }
 
     /**
@@ -205,25 +192,13 @@ class FixedArrayList implements ListInterface, IteratorAggregate
         // dongusu — `EquatableInterface` uyeleri artik beklenen davranisi
         // gosterir. Eski `false`-cast regresyonu korunur (bulunamayan -1;
         // 0. indeks ASLA -1 ile karistirilmaz).
-        $ec = $this->_comparer ?? EqualityComparer::Default();
+        $ec = EqualityComparer::Default();
         for ($i = 0; $i < $this->listCount; $i++) {
             if ($ec->equalsObjects($item, $this->splFixedArray[$i])) {
                 return $i;
             }
         }
         return -1;
-    }
-
-    /**
-     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; ArrayList/Dictionary
-     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
-     *
-     * @return EqualityComparerInterface
-     * @noinspection PhpUnused
-     */
-    public function getComparer(): EqualityComparerInterface
-    {
-        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**

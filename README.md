@@ -243,7 +243,7 @@ size of the other collection.
 | | `toArray` | O(n) | |
 | **FixedArrayList** | `add` | O(1) amortized | capacity doubles |
 | | `insert` / `removeAt` | O(n) | memmove-style shift |
-| | `indexOf` | O(n) | comparer walk (was strict `array_search` until F.18 — now honours `EquatableInterface` / custom comparers) |
+| | `indexOf` | O(n) | comparer walk (was strict `array_search` until F.18 — now honours `EquatableInterface`; `FixedArrayList` takes no ctor comparer since 1.0) |
 | | `offsetGet` | O(1) | |
 | **LinkedList** | `addFirst` / `addLast` / `removeFirst` / `removeLast` | O(1) | |
 | | `find` / `contains` | O(n) | linear walk |
@@ -540,15 +540,66 @@ Scope notes:
   reason to exist. For value-equality sets use `HashSet`.
 - **Sorting is unaffected**: `Comparer::compare()` already delegates to
   `ComparableInterface::compareTo()`; F.18 changed the equality side only.
-- **`asEnumerable()` inherits the collection's comparer.** A `HashSet` built
-  with a custom comparer keeps that behaviour after crossing into the LINQ
-  chain; a per-call comparer argument still wins.
+- **`asEnumerable()` inherits the collection's *structural* comparer** — which
+  only exists on the six types that take one (see below). A `HashSet` built with
+  a custom comparer keeps that behaviour after crossing into the LINQ chain; a
+  per-call comparer argument still wins.
 
 ```php
 $set = new HashSet($money, 0, $myComparer);
 $set->asEnumerable()->distinct();          // uses $myComparer
 $set->asEnumerable($otherComparer)->distinct();  // per-call wins
 ```
+
+## Structural vs. operational comparison
+
+Two kinds of comparison exist and they are **not** interchangeable:
+
+- **Structural** — defines the collection's own equality/ordering semantics.
+  Given at construction, fixed for the object's lifetime, and may participate in
+  serialization.
+- **Operational** — changes what *one call* does. Passed per call, leaves no
+  state in the collection, and is never a serialization concern.
+
+Rule: an operational need never justifies structural state.
+
+Only **six** types take a structural comparer:
+
+| Structural comparer | Type | Kind |
+|---|---|---|
+| `EqualityComparerInterface` | `Dictionary`, `HashSet`, `OrderedSet`, `OrderedDictionary` | key equality (hash placement) |
+| `ComparerInterface` (or callable) | `SortedSet`, `SortedDictionary` | key ordering |
+
+The other five — `ArrayList`, `FixedArrayList`, `LinkedList`, `Stack`, `Queue` —
+take **no** comparer at construction and expose **no** `getComparer()`. Their
+equality semantics are not structural: `contains`/`indexOf`/`find`/`remove` use
+`EqualityComparer::Default()`, which still honours `EquatableInterface`.
+
+For a non-default comparison on those types, use one of these routes:
+
+```php
+// 1) per-call comparer on the query chain
+$list->asEnumerable($myEq)->containsItem($v, $myEq);
+
+// 2) per-call comparer on the collection method (Stack::contains only)
+$stack->contains($v, $myEq);
+
+// 3) build a collection that DOES have the semantics you need
+$sorted = $items->asEnumerable()->orderBy($cmp)->toArrayList();
+```
+
+Why the split? A structural comparer decides *identity* (which hash bucket,
+which sorted position), so it must be fixed. Carrying a comparer that only one
+method would use produced silent breakage across `serialize()`/`unserialize()`
+and made "which comparer is in effect right now?" a runtime question. Removing
+those five parameters deleted that whole bug class and shrank the public surface
+by four types' worth of constructor arguments.
+
+**Equality never accepts a callable** — equality is two-legged (`equals` *and*
+`getHashCode`) and a closure carries no hash. **Ordering does**: `ComparerInterface`
+has one method and maps one-to-one onto a callable, so `SortedSet`/`SortedDictionary`
+constructors accept `ComparerInterface|callable` and wrap the callable
+automatically (interface check first, then `is_callable`).
 
 ## Encoding and locale
 

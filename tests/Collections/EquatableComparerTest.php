@@ -36,10 +36,10 @@ use Throwable;
  *    nesnelerde kimlik/hizli yollar AYNEN kalir.
  *  - Madde 0 (S-3 garantisi): koleksiyonun ctor comparer'i `asEnumerable()`
  *    zincirine miraslanir; per-call verilirse O kazanir (S-1).
- *  - Madde 2: ArrayList/FixedArrayList/LinkedList/Stack/Queue ctor'unda
- *    `?EqualityComparerInterface` (defaultlu → BC).
+ *  - Madde 2 [DECISIONS 2.10 ile DEGISTI]: ArrayList/FixedArrayList/LinkedList/
+ *    Stack/Queue ctor'unda karsilastirici YOK. Yuzeyin YOKLUGU kilitli (asagida).
  *  - Madde 3/4/5: `FixedArrayList::indexOf` (native `array_search` terk),
- *    `ArrayList::indexOf`, `LinkedList::find/findLast` ctor comparer'i.
+ *    `ArrayList::indexOf`, `LinkedList::find/findLast` varsayilan comparer'i kullanir.
  *  - Madde 6: `ObjectStorageSet` BILINCLI ISTISNA (SplObjectStorage kimlik
  *    semantigi sinifin varlik sebebi).
  *
@@ -368,13 +368,13 @@ final class EquatableComparerTest extends TestCase
         $this->assertSame(1, $second->indexOf(self::money(500)), 'ILK esit doner');
     }
 
-    public function testArrayListIndexOfUsesCtorComparer(): void
+    public function testArrayListIndexOfUsesDefaultEquatable(): void
     {
+        // Madde 2.10: ArrayList ctor'u karsilastirici ALMAZ; indexOf varsayilan
+        // comparer'i kullanir ve o comparer EquatableInterface'e saygilidir.
         $list = new ArrayList([self::money(500), self::money(700)]);
         $this->assertSame(0, $list->indexOf(self::money(500)));
-
-        $withComparer = new ArrayList([self::money(500)], self::moneyComparer());
-        $this->assertSame(0, $withComparer->indexOf(self::money(500)));
+        $this->assertSame(-1, $list->indexOf(self::money(999)));
     }
 
     public function testLinkedListFindHandlesNullAndComparer(): void
@@ -394,10 +394,12 @@ final class EquatableComparerTest extends TestCase
 
     #endregion Madde 3/4/5 — indexOf / find
 
-    #region Madde 2 — ctor comparer + getComparer
+    #region Madde 2.10/2.12 — yapisal karsilastirici yuzeyi (10 tip -> 6 tip)
 
-    public function testStackPerCallComparerWinsOverCtor(): void
+    public function testStackPerCallComparerWinsOverDefault(): void
     {
+        // Madde 2.10: Stack'in yapisal comparer'i YOK. contains varsayilan
+        // esitligi kullanir; ozel esitlik OPERASYONELDIR ve per-call verilir.
         $a = self::money(500);
         $stack = new Stack([$a, self::money(700)]);
 
@@ -405,33 +407,68 @@ final class EquatableComparerTest extends TestCase
         $this->assertTrue($stack->remove(self::money(500)));
         $this->assertTrue(
             $stack->contains(self::money(700), self::moneyComparer()),
-            'S-1: per-call comparer kazanir'
+            'per-call comparer default u ezer'
         );
     }
 
-    public function testCtorComparerIsStoredAndExposed(): void
+    /**
+     * DECISIONS 2.10 + 2.12 KILIDI: yapisal karsilastirici yuzeyi 10 tipten 6'ya
+     * indi. Bes tip (ArrayList, FixedArrayList, LinkedList, Stack, Queue) ctor'da
+     * karsilastirici ALMAZ ve getComparer() TASIMAZ — cunku esitlik semantikleri
+     * yapisal degildir (madde 2.2 dagilimi). Ayni ilke 2.12'de arayuzler icin
+     * verildi (Liskov: ObjectStorageSet'in comparer'i yok, arayuze konamaz).
+     *
+     * Eski test `testCtorComparerIsStoredAndExposed` bu yuzeyi VAR sayiyordu;
+     * DECISIONS 2.10 ile yuzey kalktigi icin test TERSINE cevrildi: artik bu
+     * yuzeyin YOKLUGU kilitlenir ki geri gelmesin.
+     */
+    public function testDefaultOnlyTypesExposeNoComparerSurface(): void
+    {
+        $types = [ArrayList::class, FixedArrayList::class, LinkedList::class, Stack::class, Queue::class];
+
+        foreach ($types as $class) {
+            $ref = new ReflectionClass($class);
+
+            $this->assertFalse(
+                $ref->hasMethod('getComparer'),
+                "{$class}: getComparer() OLMAMALI (madde 2.12 — yapisal comparer yok)"
+            );
+            $this->assertFalse(
+                $ref->hasProperty('_comparer'),
+                "{$class}: _comparer ALANI OLMAMALI (madde 2.10 — tasiyici degisken olduruldu)"
+            );
+
+            $ctor = $ref->getConstructor();
+            $this->assertNotNull($ctor, "{$class}: ctor olmali");
+            foreach ($ctor->getParameters() as $param) {
+                $this->assertStringNotContainsString(
+                    'EqualityComparerInterface',
+                    (string) $param->getType(),
+                    "{$class} ctor: EqualityComparerInterface parametresi OLMAMALI (madde 2.10)"
+                );
+            }
+        }
+    }
+
+    /**
+     * Karsit yon: yapisal karsilastiriciyi GERCEKTEN tasiyan alti tip bunu
+     * getter ile disa verir (madde 2.12 — donus daima non-null; verilmezse
+     * default doner, cunku "null = default" tek kaynak).
+     */
+    public function testStructuralTypesStillExposeTheirComparer(): void
     {
         $cmp = self::moneyComparer();
 
-        $list = new ArrayList([self::money(500)], $cmp);
-        $this->assertTrue($list->contains(self::money(500)));
-        $this->assertSame($cmp, $list->getComparer(), 'getComparer ctor nesnesini dondurur');
-        $this->assertInstanceOf(
-            DefaultEqualityComparer::class,
-            (new ArrayList())->getComparer(),
-            'ctor verilmezse getComparer Default() cozumler (S-4: alana yazilmaz)'
-        );
+        $this->assertSame($cmp, (new HashSet([self::money(500)], 0, $cmp))->getComparer());
+        $this->assertSame($cmp, (new OrderedSet([self::money(500)], $cmp))->getComparer());
+        $this->assertSame($cmp, (new Dictionary(null, null, $cmp))->getComparer());
+        $this->assertSame($cmp, (new OrderedDictionary(null, $cmp))->getComparer());
 
-        $this->assertSame($cmp, (new FixedArrayList(null, 4, $cmp))->getComparer());
-        $this->assertSame($cmp, (new LinkedList(null, $cmp))->getComparer());
-        $this->assertSame($cmp, (new Stack(null, $cmp))->getComparer());
-        // [F.19-2 / DECISIONS 1.8+2.10] Queue ctor'u karsilastirici ALMAZ ve
-        // getComparer() TASIMAZ: Queue'nun esitlik semantigi yapisal degil;
-        // contains default esitlik kullanir, ozel karsilastirma asEnumerable
-        // zincirinin isi. (Eski satir: (new Queue([], $cmp))->getComparer().)
+        $this->assertInstanceOf(EqualityComparerInterface::class, (new HashSet())->getComparer());
+        $this->assertInstanceOf(EqualityComparerInterface::class, (new Dictionary())->getComparer());
     }
 
-    #endregion Madde 2 — ctor comparer + getComparer
+    #endregion Madde 2.10/2.12 — yapisal karsilastirici yuzeyi
 
     #region Madde 0 — asEnumerable comparer aktarimi (S-3 garantisi)
 
@@ -460,9 +497,12 @@ final class EquatableComparerTest extends TestCase
         $od['k1'] = self::money(500);
         $this->assertSame(1, $od->asEnumerable()->concat([$extra])->distinct()->count(), 'OrderedDictionary EQ (degerler)');
 
-        $this->assertSame(1, (new ArrayList([self::money(500)], $cmp))->asEnumerable()->concat([$extra])->distinct()->count(), 'ArrayList EQ');
-        $this->assertSame(1, (new LinkedList([self::money(500)], $cmp))->asEnumerable()->concat([$extra])->distinct()->count(), 'LinkedList EQ');
-        $this->assertSame(1, (new Stack([self::money(500)], $cmp))->asEnumerable()->concat([$extra])->distinct()->count(), 'Stack EQ');
+        // [DECISIONS 2.10] ArrayList/LinkedList/Stack/Queue ctor'u karsilastirici
+        // TASIMAZ; bu dort tipte "ctor aktarimi" testi uygulanamaz. Kopru
+        // (asEnumerable parametresi) per-call haliyle kilitlenir.
+        $this->assertSame(1, (new ArrayList([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(), 'ArrayList per-call EQ');
+        $this->assertSame(1, (new LinkedList([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(), 'LinkedList per-call EQ');
+        $this->assertSame(1, (new Stack([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(), 'Stack per-call EQ');
         // [F.19-2 / DECISIONS 2.10] Queue ctor karsilastirici tasimadigi icin
         // "ctor aktarimi" testi Queue'ya uygulanamaz; per-call koprunun kiliti
         // ayri testte (asagida).

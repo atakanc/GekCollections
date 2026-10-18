@@ -37,33 +37,18 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     /** @var list<TValue> */
     protected array $_array;
 
-    /**
-     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
-     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
-     */
-    protected ?EqualityComparerInterface $_comparer = null;
-
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<TValue>|null          $collection
-     * @param EqualityComparerInterface|null $comparer F.18 madde 2 (Q-1):
-     *                                                   `contains`/`remove` ve
-     *                                                   `asEnumerable` icin
-     *                                                   karsilastirma; null ise
-     *                                                   `EqualityComparer::Default()`.
-     *                                                   Closure YASAK (D-C).
+     * @param iterable<TValue>|null $collection
      */
-    public function __construct(?iterable $collection = null, ?EqualityComparerInterface $comparer = null)
-    {   
-        $this->_comparer = $comparer;
-        if ($collection !== null) {
-            $this->_array = is_array($collection) ? array_values($collection) : iterator_to_array($collection, false);
-        } else {
-            $this->_array = [];
-        }
+    public function __construct(?iterable $collection = null)
+    {
+        $this->_array = $collection === null
+            ? []
+            : (is_array($collection) ? array_values($collection) : iterator_to_array($collection, false));
     }
 
     #endregion ctor
@@ -205,19 +190,22 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * tepesinden/basindan aramaya baslayacagina guvenilmez (F.18 Q-1 karari).
      * Sira duyarli sorgu: `asEnumerable()` zinciri (iterator LIFO siralar).
      *
-     * KARSILASTIRMA ONCELIGI (S-1): per-call verilirse O kazanir; verilmezse
-     * ctor comparer'i; o da yoksa `EqualityComparer::Default()`.
+     * KARSILASTIRMA (madde 2.10/2.11): Stack'in YAPISAL karsilastiricisi
+     * YOKTUR — varsayilan olarak `EqualityComparer::Default()` kullanilir
+     * (`EquatableInterface` uyelerine saygilidir). Ozel esitlik OPERASYONEL
+     * bir ihtiyactir ve per-call verilir; callable YASAK, arayuzun kendisi
+     * zorunludur (madde 2.11: esitlik iki ayaktir — equals + hash).
      *
-     * @param TValue                                  $item
-     * @param EqualityComparerInterface|callable|null $equalityComparer
+     * @param TValue                     $item
+     * @param EqualityComparerInterface|null $equalityComparer per-call; null ise default
      * @return bool
      */
     #[\Override]
-    public function contains(mixed $item, EqualityComparerInterface|callable|null $equalityComparer = null): bool
+    public function contains(mixed $item, ?EqualityComparerInterface $equalityComparer = null): bool
     {
-        $equalityComparer ??= $this->_comparer ?? EqualityComparer::Default();
+        $equalityComparer ??= EqualityComparer::Default();
         foreach ($this->_array as $value) {
-            if ($equalityComparer($item, $value)) {
+            if ($equalityComparer->equalsObjects($item, $value)) {
                 return true;
             }
         }
@@ -234,25 +222,10 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
-        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
-        return new Enumerable(
-            $this->getIterator(),
-            $equalityComparer ?? $this->_comparer,
-            $comparer
-        );
-    }
-
-    /**
-     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; ArrayList/Dictionary
-     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
-     *
-     * @return EqualityComparerInterface
-     * @noinspection PhpUnused
-     */
-    public function getComparer(): EqualityComparerInterface
-    {
-        return $this->_comparer ?? EqualityComparer::Default();
+        // Madde 2.10: Stack'in yapisal karsilastiricisi YOKTUR. Yalnizca
+        // per-call parametreler Enumerable'a iletilir; verilmezse Enumerable
+        // kendi default'unu kullanir.
+        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
     }
 
     /**
@@ -282,19 +255,18 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     #[\Override]
     public function remove(mixed $item): bool
     {
-        // F.18 madde 5: ctor comparer'i (contains ile ayni oncelik).
-        $eq = $this->getComparer();
+        // Madde 2.10: yapisal comparer yok — default esitlik. Ozel esitlik ile
+        // silme ihtiyaci icin asEnumerable zinciri kullanilir.
+        $eq = EqualityComparer::Default();
         $arr = $this->_array;
         for ($i = 0; $i < count($arr); $i++) {
-            if ($eq($item, $arr[$i])) {
+            if ($eq->equalsObjects($item, $arr[$i])) {
                 unset($arr[$i]);
                 $this->_array = array_values($arr);
                 return true;
             }
         }
         return false;
-
-
     }
 
     #endregion CollectionInterface

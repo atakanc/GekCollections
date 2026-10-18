@@ -36,34 +36,26 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
 
     protected int $count = 0;
 
-    /**
-     * F.18 madde 2: koleksiyonun kendi esitlik karsilastirmasi. S-4 paritesi:
-     * `Default()` buraya YAZILMAZ — null kalir, kullanim aninda cozulur.
-     */
-    protected ?EqualityComparerInterface $_comparer = null;
-
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<TValue>|null          $collection
-     * @param EqualityComparerInterface|null $comparer F.18 madde 2:
-     *                                                   `contains`/`find`/
-     *                                                   `remove` karsilastirmasi;
-     *                                                   null ise
-     *                                                   `EqualityComparer::Default()`.
-     *                                                   Closure YASAK (D-C).
+     * @param iterable<TValue>|null $collection
+     *
+     * Madde 2.10 (18.10.2026): ctor karsilastirici ALMAZ. LinkedList'in esitlik
+     * semantigi yapisal degildir; `contains`/`find`/`remove` varsayilan
+     * `EqualityComparer::Default()` kullanir (`EquatableInterface` uyelerine
+     * saygilidir — F.18 Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
+     * `$ll->asEnumerable($myEq)->containsItem($v, $myEq)`.
      */
-    public function __construct(?iterable $collection = null, ?EqualityComparerInterface $comparer = null)
+    public function __construct(?iterable $collection = null)
     {
-        $this->_comparer = $comparer;
-        if($collection !== null){
-            foreach ($collection as $item){
+        if ($collection !== null) {
+            foreach ($collection as $item) {
                 $this->addLast($item);
             }
         }
-
     }
 
     #endregion ctor
@@ -218,11 +210,11 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     {
         $node = $this->head;
         if ($node !== null) {
-            // F.18 madde 5: ctor comparer'i. Eski ayri `null` dali GEREKMIYOR:
-            // varsayilan comparer'da `equalsObjects(null, $v)` → `null === $v`
-            // (eski daliyle birebir ayni); ozel comparer verilmisse null
-            // aramasi da comparer'a sorulur (daha dogru).
-            $cmp = $this->getComparer();
+            // Madde 2.10: yapisal comparer yok — default esitlik. Eski ayri
+            // `null` dali GEREKMIYOR: varsayilan comparer'da
+            // `equalsObjects(null, $v)` → `null === $v` (eski daliyle birebir
+            // ayni). `EquatableInterface` uyeleri default ile saygi gorur.
+            $cmp = EqualityComparer::Default();
             do {
                 if ($cmp->equalsObjects($node->getValue(), $value)) {
                     return $node;
@@ -244,8 +236,8 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         $last = $this->head->getPrev();
         $node = $last;
         if ($node !== null) {
-            // F.18 madde 5: find ile ayni gerekce (tek dal, ctor comparer'i).
-            $cmp = $this->getComparer();
+            // Madde 2.10: find ile ayni gerekce (tek dal, default esitlik).
+            $cmp = EqualityComparer::Default();
             do {
                 if ($cmp->equalsObjects($node->getValue(), $value)) {
                     return $node;
@@ -438,24 +430,9 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
-        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1).
-        return new Enumerable(
-            $this,
-            $equalityComparer ?? $this->_comparer,
-            $comparer
-        );
-    }
-
-    /**
-     * Koleksiyonun esitlik karsilastirmasi (F.18 konfor; ArrayList/Dictionary
-     * paritesi). Ctor'da verilmemisse `EqualityComparer::Default()`.
-     *
-     * @return EqualityComparerInterface
-     */
-    public function getComparer(): EqualityComparerInterface
-    {
-        return $this->_comparer ?? EqualityComparer::Default();
+        // Madde 2.10: LinkedList'in yapisal karsilastiricisi YOKTUR. Yalnizca
+        // per-call parametreler Enumerable'a iletilir.
+        return new Enumerable($this, $equalityComparer, $comparer);
     }
 
     /**
