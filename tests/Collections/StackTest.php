@@ -130,11 +130,48 @@ class StackTest extends TestCase
         $this->assertSame(3, $s->asEnumerable()->count(fn($v) => $v % 2 === 0));
     }
 
-    public function testToArray(): void
+    public function testToArrayIsPopOrder(): void
     {
         $s = new Stack([1, 2, 3]);
-        // toArray() internal array'i (push sırası) döndürür
-        $this->assertSame([1, 2, 3], $s->toArray());
+        // toArray() = pop sirasi (TEPE ONCE) — foreach ile birebir ayni (madde 4.2).
+        // .NET paritesi: Stack<T>.ToArray() "in the same order Pop would return".
+        $this->assertSame([3, 2, 1], $s->toArray());
+    }
+
+    public function testToArrayMatchesForeachAndEnumerable(): void
+    {
+        // ILKE KILIDI: toArray, foreach ve asEnumerable HICBIR ZAMAN farkli
+        // sira uretmez (madde 4.2, 18.10.2026 kullanici karari).
+        $s = new Stack(['a', 'b', 'c']);
+
+        $viaForeach = [];
+        foreach ($s as $v) {
+            $viaForeach[] = $v;
+        }
+
+        $this->assertSame($viaForeach, $s->toArray());
+        $this->assertSame(
+            $viaForeach,
+            iterator_to_array($s->asEnumerable(), false),
+            'asEnumerable ile toArray sirasi ayni olmali'
+        );
+        // toArray tuketmez / mutasyon yapmaz:
+        $this->assertSame(3, $s->count());
+        $this->assertSame('c', $s->peek());
+    }
+
+    public function testToArrayMatchesPopSequence(): void
+    {
+        // toArray sirasi, ayri bir ayni yiginin pop dizisiyle birebir ayni olmali.
+        $s = new Stack([5, 9, 2, 7]);
+        $expected = $s->toArray();
+
+        $drain = new Stack([5, 9, 2, 7]);
+        $popped = [];
+        while ($drain->count() > 0) {
+            $popped[] = $drain->pop();
+        }
+        $this->assertSame($popped, $expected);
     }
 
     public function testIteratorIsLifo(): void
@@ -158,7 +195,9 @@ class StackTest extends TestCase
     public function testJsonSerialize(): void
     {
         $s = new Stack([1, 2, 3]);
-        $this->assertSame('[1,2,3]', json_encode($s));
+        // JSON cikisi = toArray() = pop sirasi (tepe once). Ayni koleksiyonun
+        // iki disa aktarim kapisi arasinda sira farki yoktur (madde 4.2).
+        $this->assertSame('[3,2,1]', json_encode($s));
     }
 
     public function testSerializeRoundTrip(): void

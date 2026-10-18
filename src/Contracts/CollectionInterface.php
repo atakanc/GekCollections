@@ -104,6 +104,17 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      *    `KeyValuePair<TKey, TValue>` olarak sirali (0,1,2,...) int anahtarli
      *    diziye donusturulur (.NET `KeyValuePair<K,V>[]` semasi).
      *
+     * SIRA ILKESI (madde 4.2, KESIN): `toArray()` ile `foreach` bir
+     * koleksiyonda HICBIR ZAMAN farkli sira uretmez. Cikis kapisi, sinifin
+     * KENDI ERISIM SIRASINI izler:
+     *  - Queue  -> FIFO (head → tail)
+     *  - Stack  -> LIFO (tepe → dip), yani `pop()` sirasi. .NET
+     *    `Stack<T>.ToArray()` ile ayni yari.
+     *  - Sorted* -> comparer sirasi; Ordered* -> ekleme sirasi.
+     *
+     * Ayni ilke `jsonSerialize()` icin gecerlidir: bir sinifin JSON cikisi ile
+     * `toArray()` cikisi arasinda sira farki OLAMAZ.
+     *
      * Somut siniflar bu sozlesmeye ek olarak opsiyonel `bool $preserveKeys`
      * parametresi ekleyebilir (LSP uyumlu genisletme); arayuz cagrisi bu
      * parametreye bagimlidir ve varsayilan davranisi garanti eder.

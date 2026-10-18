@@ -64,15 +64,25 @@ final class ToArrayContractTest extends TestCase
         $this->assertSame(['x', 'y', 'z'], $list->toArray());
     }
 
-    public function testStackToArrayKeepsPushOrder(): void
+    public function testStackToArrayIsAccessOrder(): void
     {
         $stack = new Stack();
         $stack->push(1);
         $stack->push(2);
         $stack->push(3);
 
-        // Stack::toArray semasi: push sirasi (liste); pop/peek LIFO'sindan bagimsiz.
-        $this->assertSame([1, 2, 3], $stack->toArray());
+        // Stack::toArray semasi = erisim sirasi (pop/LIFO, tepe once).
+        // ILKE (madde 4.2): toArray ile foreach ayni sirayi uretir; Stack'in
+        // erisim sirasi LIFO oldugu icin cikis kapisi da LIFO'dur.
+        // .NET paritesi: Stack<T>.ToArray() "in the same order Pop would return".
+        $this->assertSame([3, 2, 1], $stack->toArray());
+
+        // Sozlesme kilidi: cikis kapisi ile iterator ayni sirada.
+        $viaForeach = [];
+        foreach ($stack as $v) {
+            $viaForeach[] = $v;
+        }
+        $this->assertSame($viaForeach, $stack->toArray());
     }
 
     public function testHashSetToArrayDropsHashKeys(): void

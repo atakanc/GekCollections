@@ -19,6 +19,12 @@ use Traversable;
 /**
  * LIFO yigin (dizi tabanli).
  *
+ * SIRA SEMANTIGI (madde 4.2 ilkesi): bu sinifin TEK disa aktarim sirasi
+ * LIFO'dur (tepe once). `foreach`, `asEnumerable()`, `toArray()` ve
+ * `jsonSerialize()` dordunun hepsi ayni sirayi uretir — pop sirasi.
+ * Depolama sirasi (push sirasi) disa sizmaz; ctor ile push zinciri ise
+ * birebir esdegerdir (NET paritesi, madde 9.13).
+ *
  * @template TValue
  *
  * @implements CollectionInterface<TValue>
@@ -51,7 +57,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      *                                                   Closure YASAK (D-C).
      */
     public function __construct(?iterable $collection = null, ?EqualityComparerInterface $comparer = null)
-    {
+    {   
         $this->_comparer = $comparer;
         if ($collection !== null) {
             $this->_array = is_array($collection) ? array_values($collection) : iterator_to_array($collection, false);
@@ -128,17 +134,30 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     }
 
     /**
-     * @param bool $preserveKeys
-     * @return array<array-key, TValue>
+     * Koleksiyonu PHP native array'e cevirir.
+     *
+     * SIRA = `pop()` SIRASI (TEPE ONCE). `foreach` / `asEnumerable` ile
+     * BIREBIR ayni siradir.
+     *
+     * ILKE (madde 4.2, 18.10.2026 kullanici karari): bir koleksiyonda
+     * `toArray()` ile `foreach` HICBIR ZAMAN farkli sira uretmez. Stack'te
+     * erisim sirasi LIFO oldugu ici cikis kapisi da LIFO'dur.
+     * .NET paritesi: `Stack<T>.ToArray()` kaynak yorumu — "Copies the Stack to
+     * an array, in the same order Pop would return the items".
+     *
+     * ESKI DAVRANIS (<= F.19-2): depolama/push sirasi (dip once) — iterator ile
+     * celisiyordu; 1.0.0 oncesi BC serbestisiyle degistirildi.
+     *
+     * KALDIRILAN PARAMETRE: eski `bool $preserveKeys` — tek anlami "depolama
+     * sirasini anahtarlariyla koru"ydu; bu ilke ile tasiyici degisken olarak
+     * Oldu. Stack'in disa suren indeks kavrami yoktur (ListInterface degil).
+     *
+     * @return list<TValue> tepe-önce (pop sirasi); bos yiginda []
      */
     #[\Override]
-    public function toArray(bool $preserveKeys = false): array
+    public function toArray(): array
     {
-        if ($preserveKeys) {
-            return $this->_array;
-        }
-        return array_values($this->_array);
-
+        return array_reverse($this->_array);
     }
 
     #endregion methods
@@ -348,16 +367,18 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     #region JsonSerializable
 
     /**
-     * Specify data which should be serialized to JSON
-     * @link https://php.net/manual/en/jsonserializable.jsonserialize.php
-     * @return mixed data which can be serialized by <b>json_encode</b>,
-     * which is a value of any type other than a resource.
-     * @since 5.4
+     * JSON ciktisi = `toArray()` ile ayni sira: pop sirasi (TEPE ONCE).
+     *
+     * `toArray()` ile `jsonSerialize()` arasinda sira farki yaratmak, ayni
+     * koleksiyonun iki disa aktarim kapisi arasinda celiski demek olurdu;
+     * ikisi de erisim sirasini (LIFO) izler.
+     *
+     * @return list<TValue>
      */
     #[\Override]
     public function jsonSerialize(): mixed
     {
-        return $this->_array;
+        return $this->toArray();
     }
 
     #endregion JsonSerializable

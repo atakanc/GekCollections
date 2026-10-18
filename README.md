@@ -126,6 +126,25 @@ converted directly to a PHP array via `toArray()`; every *other* conversion
 goes through the `asEnumerable()` chain (`toHashSet()`, `toDictionary()`,
 `toArrayList()`, `toSplFixedArray()`, `toGroupedArray()`, ...).
 
+**Order rule — `toArray()` never disagrees with `foreach`.** The exit gate
+follows the collection's own *access* order, so `toArray()`, `foreach`,
+`asEnumerable()` and `json_encode()` always emit the same sequence:
+
+| Collection | Order of `toArray()` (= order of `foreach`) |
+|---|---|
+| `ArrayList`, `FixedArrayList`, `LinkedList` | index order |
+| `Queue` | FIFO — head first (does not drain the queue) |
+| `Stack` | **LIFO — top first, i.e. `pop()` order** (matches .NET `Stack<T>.ToArray()`) |
+| `HashSet`, `Dictionary` | hash/bucket order — *not* a contract |
+| `OrderedSet`, `OrderedDictionary` | insertion order |
+| `SortedSet`, `SortedDictionary` | comparer order |
+
+```php
+$stack = new Stack([1, 2, 3]);   // 3 is on top
+$stack->toArray();               // [3, 2, 1] — same as foreach, same as pop()
+json_encode($stack);            // "[3,2,1]"
+```
+
 Key semantics differ by family (a written rule, enforced by contract tests):
 
 | Family | `toArray()` returns |
@@ -150,8 +169,9 @@ foreach ($d->toArray() as $kvp) {
 }
 ```
 
-List/set types may additionally accept an optional `bool $preserveKeys =
-false` parameter (LSP-compatible widening).
+`ArrayList` additionally accepts an optional `bool $preserveKeys = false`
+parameter (LSP-compatible widening). `Stack` does **not** — it has no
+externally meaningful index, so it has no key-preservation mode.
 
 ## Quick start
 
