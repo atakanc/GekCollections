@@ -9,28 +9,22 @@ use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
  *
  * NEDEN `extends CollectionInterface` DEGIL?
  * ------------------------------------------
- * SPL tabanli kuyruk implementasyonlari (`Queue extends SplQueue`)
+ * Tarihsel gerekce (F.5a): SPL tabanli kuyruk (`Queue extends SplQueue`)
  * `SplDoublyLinkedList::add(int $index, mixed $value): void` (zorunlu 2
- * parametre) metoduyla dogar. `CollectionInterface::add(mixed $item): void`
- * ise 1 parametreli sozlesme dayatir; PHP 8.2 native overload desteklemedigi
- * icin bu iki imza LSP acisindan uyumsuzdur. Onceki `BaseQueueInterface`
- * bu catismayi "metotlari @method PHPDoc olarak tanimlayip `__call` stub'ina
- * birakmak" gibi tip kontrolsuz bir kagit uzeri sozlesmeyle asiyordu; bu,
- * hem arayuz sozlesmesini askiya aliyor hem IDE/PHPStan desteklerini yok
- * ediyordu.
+ * parametre) metoduyla dogar; `CollectionInterface::add(mixed $item): void`
+ * ise 1 parametreli sozlesme dayatir — iki imza LSP acisindan uyumsuzdur
+ * (hata defteri 35).
  *
- * Bunun yerine arayuzu **olmasi gerektigi kadar** dar tutuyoruz: `Queue`
- * yalnizca FIFO sozlesmesi (`enqueue`/`dequeue`/`peek`) + `asEnumerable()`
- * verir. `count()` / `IteratorAggregate` gibi dogal SPL yetenekleri
- * `Countable` ve `AsEnumerableInterface` (kendi basina) uzerinden gelir;
- * `add`/`addRange` gibi catismali isimler burada TANIMLI DEGIL.
+ * [NOT 18.10.2026 — DECISIONS 1.8]: `Queue` composition'a geciyor (kendi
+ * storage'i, `extends SplQueue` birakiyor). LSP duvari kalktigi icin Queue
+ * CollectionInterface uygulayacak; bu arayuz de o fazda CollectionInterface'
+ * e tureyecek ya da birlesilecek (karar: QueueInterface kalir, CI'dan turer).
  *
  * @template TValue Kuyrugun tasidigi ogelerin turu.
  *
  * @extends AsEnumerableInterface<TValue>
  *
  * @see \Gek\Collections\Queue
- * @see \Gek\Collections\Spl\Queue
  */
 interface QueueInterface extends AsEnumerableInterface
 {

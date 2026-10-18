@@ -11,14 +11,13 @@ namespace Gek\Collections\Enumerables\Contracts;
  * `asEnumerable()` sagliyor; zincirleme LINQ icin
  * `$coll->asEnumerable()->where(...)` kullanilir.
  *
- * NEDEN `extends IteratorAggregate` DEGIL? SPL wrapper'larinin cogu
- * (`Queue extends SplQueue`, `Spl\Stack extends SplStack`,
- * `Spl\ObjectStorage extends SplObjectStorage` gibi) SPL temelinde `Iterator`
- * uygular (IteratorAggregate degil). Arayuzu IteratorAggregate ile
- * baglamak, bu dogal uyumu zorla bozar ve her SPL sarmalayicisine suni
- * `getIterator(): Traversable { return $this; }` eklenmesini dayatirdi.
- * foreach icin her sinif zaten kendi `Iterator` veya `IteratorAggregate`
- * sozlesmesini uygular; bu arayuz o karara karismaz.
+ * NEDEN `extends IteratorAggregate` DEGIL? Her sinif kendi iterasyon
+ * sozlesmesini (`Iterator` veya `IteratorAggregate`) kendisi secer; arayuzu
+ * IteratorAggregate ile baglamak bu karara zorla mudahale eder ve `Iterator`
+ * uygulayan siniflara suni `getIterator(): Traversable { return $this; }`
+ * eklenmesini dayatirdi. Bu arayuz o karara karismaz.
+ * (Tarihsel not: Spl\* sarmalayici ailesi bu gerekcenin asil sahibiydi;
+ * 18.10.2026'da kaldirildi — DECISIONS 1.1. Gerekce genel haliyle gecerli.)
  *
  * @template TValue Bu koleksiyonun tasidigi/uretecegi ogelerin turu.
  *

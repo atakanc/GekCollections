@@ -190,4 +190,19 @@ class EnumerableConstructionTest extends TestCase
         $this->assertTrue(Enumerable::range(0, 10)->take(4)->tryGetNonEnumeratedCount($count));
         $this->assertSame(4, $count);
     }
+
+    /**
+     * Ctor'un ilk parametresi `iterable` kalmali (daralma = regresyon).
+     *
+     * Eski hali `Iterator` idi; IteratorAggregate olan nesneleri (o donemde
+     * Spl sarmalayicilar) reddediyordu. Spl ailesi kaldirilsa da (F.19-0)
+     * kilit gecerli: `Enumerable::wrap()` ve `asEnumerable()` her turlu
+     * iterable'i kabul etmeli. (SplWrapperRegressionTest'ten tasindi.)
+     */
+    public function testConstructorFirstParamIsIterable(): void
+    {
+        $param = (new \ReflectionMethod(Enumerable::class, '__construct'))->getParameters()[0];
+
+        $this->assertSame('iterable', (string) $param->getType());
+    }
 }

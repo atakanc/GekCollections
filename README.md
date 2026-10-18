@@ -75,10 +75,15 @@ Do not persist or branch on those key values.
 | `OrderedSet` | *(no .NET counterpart; Java `LinkedHashSet`)* | Hash index + slot native array | Set with **insertion-order** iteration; O(1) ops (see [Performance](#performance--complexity)) |
 | `OrderedDictionary` | `Specialized.OrderedDictionary` *(ordinal API not ported)* | Hash index + slot SoA (two parallel arrays) | Dictionary with **insertion-order** iteration; O(1) ops; overwrite keeps position (see [Performance](#performance--complexity)) |
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
-| `Gek\Collections\Spl\*` | — | SPL wrappers | Thin wrappers: `asEnumerable()` on 9 SPL types |
 
-All collection classes implement `CollectionInterface` (except the `Spl\*`
-wrappers and `Queue`, which are intentionally narrower — see below).
+All collection classes implement `CollectionInterface` (except `Queue`, which
+is intentionally narrower — see below).
+
+> **Removed in 1.0:** the `Gek\Collections\Spl\*` wrapper family. SPL classes
+> are not collections — they do not carry the `CollectionInterface` or
+> comparison contracts, and their only added value was an `asEnumerable()`
+> bridge. To query a raw SPL object, wrap it: `Enumerable::wrap($splObject)`.
+> To bring your own type into the library, implement `AsEnumerableInterface`.
 
 ### The `CollectionInterface` contract
 
@@ -112,8 +117,7 @@ $total = $orders
     ->sum(fn(array $o) => $o[1]);
 ```
 
-This keeps collection interfaces small, avoids the SPL/LSP wall (see
-[SPL wrappers](#spl-wrapper-caveats)) and makes the LINQ boundary explicit.
+This keeps collection interfaces small and makes the LINQ boundary explicit.
 
 ## Terminal / conversion contract
 
@@ -707,22 +711,6 @@ Reasons:
 The old array-based queue was removed in 1.0 after dual-platform benchmarks
 (100k dequeue: `array_shift` ≈ 3.5–4.1 s vs SPL ≈ 2–5 ms, a 700–1800× gap).
 
-## SPL wrapper caveats
-
-`Gek\Collections\Spl\*` provides thin wrappers around 9 SPL types
-(`DoublyLinkedList`, `FixedArray`, `Heap`, `MaxHeap`, `MinHeap`,
-`ObjectStorage`, `PriorityQueue`, `Queue`, `Stack`) that add
-`asEnumerable()` on top of the raw SPL API.
-
-Two honest caveats:
-
-- **`@template` on SPL wrappers is naming only.** SPL does not expose
-  generics to PHPStan, so the `TValue` there documents intent; it is not
-  enforced at runtime.
-- **`SplFixedArray` slots:** `SplFixedArray::toArray()` pads with `null` up
-  to *capacity* — the wrappers convert via the iterator instead, so you get
-  only the live elements.
-
 ## Development
 
 ```bash
@@ -740,7 +728,7 @@ Quality gates:
 - **Contract tests**: `ToArrayContractTest` (15 tests) pins the F.1 terminal
   contract; `ExceptionContractTest` pins the exception hierarchy, the
   catch-by-interface gate and `getArgumentName()`;
-  `ApiContractRegressionTest`, `SplWrapperRegressionTest` and
+  `ApiContractRegressionTest` and
   `HashCollisionRegressionTest` pin the public API surface.
 
 ## License

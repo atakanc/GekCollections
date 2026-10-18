@@ -18,7 +18,12 @@ use SplQueue;
  * Windows + Linux (Docker) benchmark'i iki platformda da kararli sekilde
  * SPL'i gosterdi (100k dequeue: dizi ~3.5-4.1 sn vs SPL ~2-5 ms; ~700-1800x).
  * Karar: dizi tabanli surum silindi; `QueueSpl` bu (`Gek\`)Queue adini
- * devraldi. `Spl\Queue` ince sarmalayici ailesi ayni kaldi (dokunulmadi).
+ * devraldi.
+ * [NOT 18.10.2026 — DECISIONS 1.8]: Bu sinif composition'a geciyor (kendi
+ * storage: protected array + head index; `extends SplQueue` birakiyor).
+ * Gerekce: dort arayuz ihlali (Iterator/Serializable mirasi, ArrayAccess,
+ * JsonSerializable eksigi) + Stack ile mimari parite. dequeue O(1) kalir.
+ * Gecis tamamlanana kadar mevcut SPL tabani calisir durumda.
  *
  * LSP NOTU: `QueueInterface` .NET sadagiyla DAR (enqueue/dequeue/peek +
  * asEnumerable); `extends CollectionInterface` DEGIL (F.5a karari). Bu
