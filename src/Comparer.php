@@ -126,8 +126,19 @@ class Comparer implements ComparerInterface
      * - `===` shortcut first (zero cost, catches the common case).
      * - null ordering: null sorts before every non-null value.
      * - strings: mode-dependent (ordinal / lower-fold / Collator).
-     * - ComparableInterface: delegates to compareTo().
-     * - fallback: PHP `<=>`.
+     * - ComparableInterface: delegates to compareTo() ($a first, then $b
+     *   negated — relies on the antisymmetry contract of that interface).
+     * - fallback: PHP's native `<=>` operator, left as-is by design.
+     *
+     * The `<=>` fallback reproduces PHP's own comparison semantics, including
+     * its rough edges, which are documented rather than patched:
+     *   - Two objects of DIFFERENT classes compare as `1` (PHP's
+     *     ZEND_UNCOMPARABLE); ordering is then unstable. ComparableInterface
+     *     is the escape hatch: implement it to opt out of this fallback.
+     *   - Enums are not comparable via `<=>` (always `1`); compare their
+     *     values, or wrap them in a ComparableInterface.
+     *   - Numeric strings compare numerically ("007" <=> 7 is 0).
+     *   - NAN is not special-cased (PHP's own documented limitation).
      *
      * @param mixed $a
      * @param mixed $b
