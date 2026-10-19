@@ -398,16 +398,62 @@ class ComparerTest extends TestCase
         $this->assertSame($a->getHashCode(), $b->getHashCode());
     }
 
-    public function testKeyValuePairGetSet(): void
+    /**
+     * Madde 2.6 — KeyValuePair degistirilemez: `withKey`/`withValue` YENI
+     * ornek uretir, orijinali degismez (.NET struct kopya-semantigi).
+     * Eski `setKey`/`setValue` mutasyon metotlari KALDIRILDI ve yokluklari
+     * reflection ile kilitli.
+     */
+    public function testKeyValuePairIsImmutable(): void
     {
         $kvp = new KeyValuePair('k', 'v');
         $this->assertSame('k', $kvp->getKey());
         $this->assertSame('v', $kvp->getValue());
 
-        $kvp->setKey('k2');
-        $kvp->setValue('v2');
-        $this->assertSame('k2', $kvp->getKey());
-        $this->assertSame('v2', $kvp->getValue());
+        $withKey = $kvp->withKey('k2');
+        $withValue = $kvp->withValue('v2');
+
+        $this->assertNotSame($kvp, $withKey, 'withKey yeni ornek uretmeli.');
+        $this->assertNotSame($kvp, $withValue, 'withValue yeni ornek uretmeli.');
+
+        $this->assertSame('k2', $withKey->getKey());
+        $this->assertSame('v', $withKey->getValue(), 'Anahtar degisimi degeri etkilememeli.');
+
+        $this->assertSame('k', $withValue->getKey(), 'Deger degisimi anahtari etkilememeli.');
+        $this->assertSame('v2', $withValue->getValue());
+
+        // Orijinal dokunulmadi — .NET'te Add() degeri kopyaladigi icin
+        // sozluk icerigi disaridan degistirilemez.
+        $this->assertSame('k', $kvp->getKey());
+        $this->assertSame('v', $kvp->getValue());
+    }
+
+    /**
+     * Madde 2.6 kilidi: mutasyon metotlari geri gelmemeli.
+     */
+    public function testKeyValuePairExposesNoMutators(): void
+    {
+        foreach (['setKey', 'setValue'] as $mutator) {
+            $this->assertFalse(
+                method_exists(KeyValuePair::class, $mutator),
+                "KeyValuePair::{$mutator}() kaldirildi (madde 2.6); geri eklenmemeli."
+            );
+        }
+    }
+
+    /**
+     * Madde 2.6 kazanci: hash'lenmis degerin disaridan degismesi imkânsiz —
+     * `withValue` sonrasi orijinalin hash'i sabit kalir.
+     */
+    public function testKeyValuePairHashCodeStableAcrossWithCalls(): void
+    {
+        $kvp = new KeyValuePair('key', 'value');
+        $hash = $kvp->getHashCode();
+
+        $kvp->withValue('degisti');
+        $kvp->withKey('degisti');
+
+        $this->assertSame($hash, $kvp->getHashCode());
     }
 
     // ---- StringEqualityComparer (F.8) -------------------------------------
