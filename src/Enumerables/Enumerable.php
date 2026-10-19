@@ -1124,7 +1124,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return OrderedEnumerableInterface<TValue>
      */
     #[\Override]
-    public function orderBy(callable $selectorFn, callable|ComparerInterface|null $comparer): OrderedEnumerableInterface
+    public function orderBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         $comparer ??= $this->_comparer;
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, false), $this->_equalityComparer, $this->_comparer);
@@ -1138,7 +1138,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @return OrderedEnumerableInterface<TValue>
      */
     #[\Override]
-    public function orderByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer): OrderedEnumerableInterface
+    public function orderByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         $comparer ??= $this->_comparer;
         return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, true), $this->_equalityComparer, $this->_comparer);

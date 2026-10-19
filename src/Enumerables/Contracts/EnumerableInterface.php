@@ -419,7 +419,7 @@ interface EnumerableInterface extends Countable
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
-    public function orderBy(callable $selectorFn, ComparerInterface|callable|null $comparer): OrderedEnumerableInterface;
+    public function orderBy(callable $selectorFn, ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
@@ -428,7 +428,7 @@ interface EnumerableInterface extends Countable
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
-    public function orderByDescending(callable $selectorFn, ComparerInterface|callable|null $comparer): OrderedEnumerableInterface;
+    public function orderByDescending(callable $selectorFn, ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
      * Bir dizinin öğelerini abahtarına göre artan düzende sıralar.
