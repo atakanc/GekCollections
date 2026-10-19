@@ -282,14 +282,33 @@ final class OrderedDictionaryTest extends TestCase
         $d->removeByKey(null);
     }
 
-    public function testContainsIsContainsKey(): void
+    /**
+     * Madde 2.5 (X semantigi — Dictionary paritesi): contains/remove
+     * yalnizca KeyValuePair kabul eder ve TAM CIFt (anahtar + deger)
+     * uzerinden calisir. Anahtar sorgusu containsKey/removeByKey'in isi.
+     */
+    public function testContainsAndRemoveRequireKeyValuePair(): void
     {
-        // contains = containsKey (anahtar odakli sozlesme — Dictionary paritesi)
         $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
-        $this->assertTrue($d->contains('a'));
-        $this->assertFalse($d->contains(1), 'deger aramaz; containsKey');
-        $this->assertTrue($d->remove('a'));
+
+        // contains: tam cift eslesir.
+        $this->assertTrue($d->contains(new KeyValuePair('a', 1)));
+        // anahtar var, deger farkli -> cift YOK.
+        $this->assertFalse($d->contains(new KeyValuePair('a', 999)));
+        // anahtar yok -> cift YOK.
+        $this->assertFalse($d->contains(new KeyValuePair('z', 1)));
+
+        // remove: yanlis deger -> hicbir sey silinmez.
+        $this->assertFalse($d->remove(new KeyValuePair('a', 999)));
+        $this->assertTrue($d->containsKey('a'));
+        // tam cift -> silinir.
+        $this->assertTrue($d->remove(new KeyValuePair('a', 1)));
+        $this->assertFalse($d->containsKey('a'));
         $this->assertSame(1, $d->count());
+
+        // KVP-disi girdi reddedilir.
+        $this->expectException(InvalidArgumentException::class);
+        $d->contains('b');
     }
 
     public function testRemoveMiddlePreservesOrder(): void

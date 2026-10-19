@@ -204,7 +204,16 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @param mixed $item
+     * Sozluge bir `KeyValuePair` ekler (madde 2.5).
+     *
+     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair` kabul
+     * edilir; ham `[k, v]` dizisi veya tekil deger REDDEDILIR. Neden: ham
+     * dizi, value'su dizi olan bir girdiden TIP seviyesinde ayirt edilemez
+     * (madde 2.5 belirsizlik ornegi). Runtime'da `mixed` kalir (LSP —
+     * `CollectionInterface::add(mixed)` daraltilamaz); tip bildirimi yalnizca
+     * PHPStan icin bu docblock'tadir.
+     *
+     * @param KeyValuePair<TKey, TValue> $item
      * @return void
      * @throws InvalidArgumentException KVP-disi item'da (argumentName 'item')
      */
@@ -242,27 +251,72 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * contains = containsKey (mevcut sozlesme; anahtar odakli).
+     * Tam cift sorgusu (madde 2.5, X semantigi): yalnizca `KeyValuePair`
+     * kabul eder ve aranan SEY anahtar-deger ILISKISININ KENDISIDIR — hem
+     * anahtar hem deger eslesmelidir.
      *
-     * @param mixed $item
+     * Anahtar sorgusu icin `containsKey()` / deger sorgusu icin
+     * `containsValue()` duruyor; `contains()` onlarin yerini almaz, ikisinin
+     * kesisimini (pair var mi?) sorar.
+     *
+     * Esitlik kademeleri:
+     *   - Anahtar: koleksiyonun KENDI comparer'i (ctor'daki EQ; `tryGetValue`).
+     *   - Deger:   varsayilan `EqualityComparer` (`containsValue` ile tutarli;
+     *              madde 2.2 dipnot 2 — deger esitligi siralama/key disi bir
+     *              boyuttur). Ozel deger esitligi gereken yer:
+     *              `asEnumerable()->containsItem($v, $eq)`.
+     *
+     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
+     * PHPStan icin bu docblock'tadir.
+     *
+     * @param KeyValuePair<TKey, TValue> $item
      * @return bool
+     * @throws InvalidArgumentException KVP-disi item'da (argumentName 'item')
      */
     #[\Override]
     public function contains(mixed $item): bool
     {
-        return $this->containsKey($item);
+        if (!$item instanceof KeyValuePair) {
+            throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
+        }
+        if (!$this->tryGetValue($item->getKey(), $found)) {
+            return false;
+        }
+        return EqualityComparer::Default()->equalsObjects($found, $item->getValue());
     }
 
     /**
-     * remove = removeByKey (mevcut sozlesme; anahtar odakli).
+     * Tam cift silme (madde 2.5, X semantigi): yalnizca `KeyValuePair` kabul
+     * eder; eslesme anahtar + deger birlikte saglanirsa gir silinir. Anahtar
+     * var ama deger farkliysa HICBIR SEY silinmez ve `false` doner.
      *
-     * @param mixed $item
-     * @return bool
+     * Anahtar bazli silme icin `removeByKey()` duruyor.
+     *
+     * Esitlik kademeleri `contains()` ile ayni (anahtar: kendi comparer;
+     * deger: varsayilan `EqualityComparer`).
+     *
+     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
+     * PHPStan icin bu docblock'tadir.
+     *
+     * @param KeyValuePair<TKey, TValue> $item
+     * @return bool Eslesen gir silindiyse true.
+     * @throws InvalidArgumentException KVP-disi item'da (argumentName 'item')
      */
     #[\Override]
     public function remove(mixed $item): bool
     {
-        return $this->removeByKey($item);
+        if (!$item instanceof KeyValuePair) {
+            throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
+        }
+        if (!$this->tryGetValue($item->getKey(), $found)) {
+            return false;
+        }
+        if (!EqualityComparer::Default()->equalsObjects($found, $item->getValue())) {
+            return false;
+        }
+        return $this->removeByKey($item->getKey());
     }
 
     /**

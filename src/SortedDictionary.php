@@ -401,7 +401,14 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @param mixed $item
+     * Sozluge bir `KeyValuePair` ekler (madde 2.5).
+     *
+     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair` kabul
+     * edilir; ham `[k, v]` dizisi veya tekil deger REDDEDILIR. Runtime'da
+     * `mixed` kalir (LSP — `CollectionInterface::add(mixed)` daraltilamaz);
+     * tip bildirimi yalnizca PHPStan icin bu docblock'tadir.
+     *
+     * @param KeyValuePair<TKey, TValue> $item
      * @return void
      * @throws InvalidArgumentException KVP-disi item'da (argumentName 'item')
      */
@@ -443,27 +450,69 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * contains = containsKey (K-3; anahtar odakli sozlesme).
+     * Tam cift sorgusu (madde 2.5, X semantigi — Dictionary paritesi):
+     * yalnizca `KeyValuePair` kabul eder; aranan SEY anahtar-deger
+     * ILISKISININ KENDISIDIR — hem anahtar hem deger eslesmelidir.
      *
-     * @param mixed $item
+     * Anahtar sorgusu icin `containsKey()` / deger sorgusu icin
+     * `containsValue()` duruyor.
+     *
+     * Esitlik kademeleri:
+     *   - Anahtar: koleksiyonun KENDI comparer'i (ctor'daki CMP; `tryGetValue`
+     *              — `compare() === 0`).
+     *   - Deger:   varsayilan `EqualityComparer` (`containsValue` ile tutarli;
+     *              madde 2.2 dipnot 2 — deger esitligi siralama/key disi bir
+     *              boyuttur).
+     *
+     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
+     * PHPStan icin bu docblock'tadir.
+     *
+     * @param KeyValuePair<TKey, TValue> $item
      * @return bool
+     * @throws InvalidArgumentException KVP-disi item'da (argumentName 'item')
      */
     #[\Override]
     public function contains(mixed $item): bool
     {
-        return $this->containsKey($item);
+        if (!$item instanceof KeyValuePair) {
+            throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
+        }
+        if (!$this->tryGetValue($item->getKey(), $found)) {
+            return false;
+        }
+        return EqualityComparer::Default()->equalsObjects($found, $item->getValue());
     }
 
     /**
-     * remove = removeByKey (K-3; anahtar odakli sozlesme).
+     * Tam cift silme (madde 2.5, X semantigi — Dictionary paritesi):
+     * yalnizca `KeyValuePair` kabul eder; eslesme anahtar + deger birlikte
+     * saglanirsa gir silinir. Anahtar var ama deger farkliysa HICBIR SEY
+     * silinmez ve `false` doner. Anahtar bazli silme icin `removeByKey()`.
      *
-     * @param mixed $item
-     * @return bool
+     * Esitlik kademeleri `contains()` ile ayni.
+     *
+     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
+     * PHPStan icin bu docblock'tadir.
+     *
+     * @param KeyValuePair<TKey, TValue> $item
+     * @return bool Eslesen gir silindiyse true.
+     * @throws InvalidArgumentException KVP-disi item'da (argumentName 'item')
      */
     #[\Override]
     public function remove(mixed $item): bool
     {
-        return $this->removeByKey($item);
+        if (!$item instanceof KeyValuePair) {
+            throw new InvalidArgumentException('Item must be a KeyValuePair.', argumentName: 'item');
+        }
+        if (!$this->tryGetValue($item->getKey(), $found)) {
+            return false;
+        }
+        if (!EqualityComparer::Default()->equalsObjects($found, $item->getValue())) {
+            return false;
+        }
+        return $this->removeByKey($item->getKey());
     }
 
     /**

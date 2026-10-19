@@ -90,11 +90,46 @@ class DictionaryTest extends TestCase
         $this->assertFalse($d->containsValue(99));
     }
 
-    public function testContainsIsAliasForContainsKey(): void
+    /**
+     * Madde 2.5 (X semantigi): contains yalnizca KeyValuePair kabul eder ve
+     * TAM CIFt (anahtar + deger) arar. Anahtar sorgusu containsKey'in isi.
+     */
+    public function testContainsRequiresKeyValuePairAndMatchesFullPair(): void
     {
-        $d = new Dictionary(['a' => 1]);
-        $this->assertTrue($d->contains('a'));
-        $this->assertFalse($d->contains('b'));
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+
+        // Tam cift eslesir.
+        $this->assertTrue($d->contains(new KeyValuePair('a', 1)));
+        // Anahtar var, deger farkli -> cift YOK.
+        $this->assertFalse($d->contains(new KeyValuePair('a', 999)));
+        // Anahtar yok -> cift YOK.
+        $this->assertFalse($d->contains(new KeyValuePair('z', 1)));
+
+        // KVP-disi girdi reddedilir.
+        $this->expectException(InvalidArgumentException::class);
+        $d->contains('a');
+    }
+
+    /**
+     * Madde 2.5 (X semantigi): remove yalnizca KeyValuePair kabul eder;
+     * anahtar + deger birlikte eslesirse siler.
+     */
+    public function testRemoveRequiresKeyValuePairAndMatchesFullPair(): void
+    {
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+
+        // Yanlis deger -> hicbir sey silinmez.
+        $this->assertFalse($d->remove(new KeyValuePair('a', 999)));
+        $this->assertTrue($d->containsKey('a'));
+
+        // Tam cift -> silinir.
+        $this->assertTrue($d->remove(new KeyValuePair('a', 1)));
+        $this->assertFalse($d->containsKey('a'));
+        $this->assertSame(1, $d->count());
+
+        // KVP-disi girdi reddedilir.
+        $this->expectException(InvalidArgumentException::class);
+        $d->remove('b');
     }
 
     public function testRemoveByKey(): void
