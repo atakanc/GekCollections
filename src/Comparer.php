@@ -116,6 +116,49 @@ class Comparer implements ComparerInterface
         return new self('und');
     }
 
+    /**
+     * Wraps a plain callable into a ComparerInterface.
+     *
+     * Convenience factory mirroring .NET's Comparer<T>.Create(Comparison<T>).
+     * The callable receives ($a, $b) and must return an int (negative / zero /
+     * positive). The result is NOT serializable (see CallableComparer).
+     *
+     * @param callable(mixed, mixed): int $comparison
+     * @return CallableComparer
+     * @api
+     */
+    public static function createFromCallable(callable $comparison): CallableComparer
+    {
+        return new CallableComparer($comparison);
+    }
+
+    /**
+     * Normalizes an ordering comparer input to a ComparerInterface instance.
+     *
+     * Wrapping priority (DECISIONS 2.11 — order is load-bearing):
+     *   1. null            -> $default (the caller's fallback comparer).
+     *   2. ComparerInterface -> returned AS-IS.
+     *   3. callable        -> wrapped in CallableComparer.
+     *
+     * Step 2 MUST precede step 3: an object implementing ComparerInterface
+     * also implements __invoke and is therefore callable. Checking is_callable
+     * first would needlessly wrap a real comparer in a CallableComparer.
+     *
+     * @param ComparerInterface|callable|null $comparer
+     * @param ComparerInterface $default used when $comparer is null
+     * @return ComparerInterface
+     */
+    public static function normalize(ComparerInterface|callable|null $comparer, ComparerInterface $default): ComparerInterface
+    {
+        if ($comparer === null) {
+            return $default;
+        }
+        if ($comparer instanceof ComparerInterface) {
+            return $comparer;
+        }
+        return new CallableComparer($comparer);
+    }
+
     #endregion factory methods
 
     #region ComparerInterface
