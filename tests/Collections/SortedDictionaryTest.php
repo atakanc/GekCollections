@@ -10,7 +10,6 @@ use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Iterators\SortedDictionaryIterator;
 use Gek\Collections\SortedDictionary;
@@ -374,7 +373,7 @@ final class SortedDictionaryTest extends TestCase
 
     #endregion asEnumerable
 
-    #region iterator (K-4 / D-D: LIVE + version counter)
+    #region iterator (madde 4.10: SNAPSHOT semantigi)
 
     public function testIteratorYieldsSortedOrderWithRealKeys(): void
     {
@@ -390,40 +389,52 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 2, 3], $values);
     }
 
-    public function testIteratorLiveAddThrows(): void
+    public function testIteratorLiveAddInvisibleToIteration(): void
     {
+        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // sirasindaki addKeyValue iterasyona YANSIMAZ (PHP native array semantigi).
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($d as $k => $v) {
+            $seen[$k] = $v;
             if ($k === 'b') {
-                $d->addKeyValue('z', 99); // yapisal degisiklik -> sonraki adimda hata
+                $d->addKeyValue('z', 99);
             }
         }
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $seen, 'z gorulmez (snapshot)');
+        $this->assertSame(4, $d->count(), 'canli sozluk ekleme tasiyor');
     }
 
-    public function testIteratorLiveRemoveThrows(): void
+    public function testIteratorLiveRemoveInvisibleToIteration(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($d as $k => $v) {
+            $seen[$k] = $v;
             if ($k === 'b') {
                 $d->removeByKey('a');
             }
         }
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $seen, 'silinen a snapshot ta gorulmeye devam eder');
+        $this->assertSame(['b' => 2, 'c' => 3], iterator_to_array($d), 'canli sozlukten silindi');
     }
 
-    public function testIteratorClearDuringWalkThrows(): void
+    public function testIteratorClearDuringWalkCompletesSnapshot(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($d as $k => $v) {
+            $seen[$k] = $v;
             $d->clear();
         }
+        $this->assertSame(['a' => 1, 'b' => 2], $seen, 'clear snapshot gezintisini bitirmez');
+        $this->assertSame(0, $d->count(), 'canli sozluk bosaldi');
     }
 
-    public function testIteratorOverwriteDoesNotThrow(): void
+    public function testIteratorOverwriteDuringWalk(): void
     {
-        // overwrite sira/boyut degistirmez -> version ARTMAZ -> foreach guvende
+        // Madde 4.10: snapshot deger degisiminden etkilenmez — $v hep rewind
+        // anindaki eski deger; yazim canli koleksiyona gider.
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
         $seen = [];
         foreach ($d as $k => $v) {

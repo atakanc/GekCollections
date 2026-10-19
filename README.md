@@ -265,26 +265,26 @@ size of the other collection.
 | | `firstBy` / `lastBy` (range queries) | O(log n) | lower / upper bound |
 | | `unionWith` / `exceptWith` / `intersectWith` | O(n+m) | two-pointer merge on sorted arrays |
 | | `removeWhere` / `countWhere` | O(n) | single pass |
-| | iteration | O(n) | live iterator — mutation during iteration throws `InvalidOperationException` (D-D) |
+| | iteration | O(n) | snapshot iterator (rewind-time view, COW) — mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
 | | `clone` | O(1) | native array COW |
 | **OrderedSet** | `add` / `contains` / `remove` | O(1) amortized | hash index + slot array; `add` of an existing member is a no-op (order preserved) |
 | | `unionWith` / `exceptWith` / `intersectWith` / `symmetricExceptWith` | O(m) | hash probes; result order = **first-seen** (existing members keep their positions) |
 | | `isSubsetOf` / `isSupersetOf` / `overlaps` / `setEquals` | O(n) | early exit |
 | | `removeWhere` | O(n) | single pass |
-| | iteration | O(n) | live iterator in **insertion order**; `key()` = 0-based index; mutation during iteration throws `InvalidOperationException` (D-D) |
+| | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = 0-based index; mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
 | | `clone` | O(1) | native array COW |
 | **SortedDictionary** | `addKeyValue` / `offsetSet` (new key) | **O(n)** | binary search + `array_splice` memmove on two parallel arrays (keys + values); the ctor is sort-once `O(n log n)` |
 | | `containsKey` / `offsetGet` / `offsetExists` | O(log n) | binary search on the sorted key array |
 | | `removeByKey` / `offsetUnset` | O(n) | binary search + shift (two parallel splices) |
-| | `offsetSet` (existing key) | O(log n) | binary search + in-place value write (no shift, no version bump) |
+| | `offsetSet` (existing key) | O(log n) | binary search + in-place value write (no shift) |
 | | `containsValue` | **O(n)** | value scan (comparer-supported) |
-| | iteration | O(n) | live iterator in **sorted key order** — mutation during iteration throws `InvalidOperationException` (D-D) |
+| | iteration | O(n) | snapshot iterator in **sorted key order** — mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
 | | `clone` | O(1) | native array COW |
 | **OrderedDictionary** | `addKeyValue` / `offsetSet` / `containsKey` / `removeByKey` | O(1) amortized | hash index + slot SoA (two parallel sparse arrays: keys + values); `addKeyValue` of an existing key throws (D2), `offsetSet` overwrites in place |
-| | `offsetSet` (existing key) | O(1) | in-place value write — **position preserved**, no version bump (K-4) |
+| | `offsetSet` (existing key) | O(1) | in-place value write — **position preserved** (K-4) |
 | | `containsValue` | **O(n)** | value scan (comparer-supported) |
 | | `removeWhere` | O(n) | single pass (key + value predicate) |
-| | iteration | O(n) | live iterator in **insertion order**; `key()` = real key (Dictionary parity); mutation during iteration throws `InvalidOperationException` (D-D) |
+| | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = real key (Dictionary parity); mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
 | | `clone` | O(1) | native array COW |
 | **ObjectStorageSet** | `add` / `contains` / `remove` / `count` | O(1) | `SplObjectStorage` internal |
 | **Enumerable (LINQ)** | lazy ops | O(k) | k = elements produced; chains compose |

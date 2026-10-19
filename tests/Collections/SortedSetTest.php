@@ -470,7 +470,7 @@ final class SortedSetTest extends TestCase
 
     #endregion __clone bagimsizligi
 
-    #region iterator (D-D: LIVE + version counter)
+    #region iterator (madde 4.10: SNAPSHOT semantigi)
 
     public function testIteratorYieldsSortedOrderWithKeys(): void
     {
@@ -484,35 +484,47 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3], array_values(iterator_to_array($s, false)));
     }
 
-    public function testIteratorLiveMutationThrows(): void
+    public function testIteratorLiveAddInvisibleToIteration(): void
     {
+        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // sirasindaki add iterasyona YANSIMAZ (PHP native array semantigi).
         $s = new SortedSet([1, 2, 3, 4, 5]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($s as $v) {
+            $seen[] = $v;
             if ($v === 2) {
-                $s->add(99); // yapisal degisiklik → sonraki adimda hata
+                $s->add(99);
             }
         }
+        $this->assertSame([1, 2, 3, 4, 5], $seen, '99 gorulmez (snapshot)');
+        $this->assertSame([1, 2, 3, 4, 5, 99], $s->toArray(), 'canli koleksiyon mutasyonu tasiyor');
     }
 
-    public function testIteratorLiveRemoveThrows(): void
+    public function testIteratorLiveRemoveInvisibleToIteration(): void
     {
+        // Silinen eleman snapshot uzerinde gorulmeye devam eder (native unset probe).
         $s = new SortedSet([1, 2, 3, 4, 5]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($s as $v) {
+            $seen[] = $v;
             if ($v === 3) {
                 $s->remove(1);
             }
         }
+        $this->assertSame([1, 2, 3, 4, 5], $seen, 'silinen 1 snapshot ta gorulmeye devam eder');
+        $this->assertSame([2, 3, 4, 5], $s->toArray());
     }
 
-    public function testIteratorClearDuringWalkThrows(): void
+    public function testIteratorClearDuringWalkCompletesSnapshot(): void
     {
         $s = new SortedSet([1, 2, 3]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($s as $v) {
+            $seen[] = $v;
             $s->clear();
         }
+        $this->assertSame([1, 2, 3], $seen, 'clear snapshot gezintisini bitirmez');
+        $this->assertSame(0, $s->count(), 'canli koleksiyon bosaldi');
     }
 
     public function testIteratorNoMutationCompletes(): void
@@ -527,8 +539,8 @@ final class SortedSetTest extends TestCase
 
     public function testNestedForecastsIndependentIterators(): void
     {
-        // iki foreach = iki bagimsiz iterator ornegi; biri mutasyona ugrarsa
-        // (dis set degisirse) o adiminda atar.
+        // iki foreach = iki bagimsiz iterator ornegi; her biri kendi rewind
+        // anindaki snapshoti gezer (madde 4.10).
         $outer = new SortedSet([1, 2, 3]);
         $inner = new SortedSet([10, 20, 30]);
         $rows = [];
@@ -555,7 +567,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(2, $it->count());
     }
 
-    #endregion iterator (D-D: LIVE + version counter)
+    #endregion iterator (SNAPSHOT)
 
     #region asEnumerable / toArray
 

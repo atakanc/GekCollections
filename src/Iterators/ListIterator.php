@@ -16,6 +16,25 @@ use SeekableIterator;
 use Traversable;
 
 /**
+ * Liste iterator'u — SNAPSHOT semantics (DECISIONS 4.10).
+ *
+ * SNAPSHOT GEZINTI: ilk okuma aninda (rewind / offsetGet / seek — hangisi
+ * once gelirse) listenin deger goruntusu (`toArray(false)`) bir property'ye
+ * alinir; sonraki tum Iterator/ArrayAccess okumalari bu goruntu uzerinden
+ * yapilir. Iterasyon sirasinda koleksiyonu degistirmek iterasyona YANSIMAZ
+ * (PHP native array `foreach` semantigi).
+ *
+ * ESKI DAVRANIS (SAPMA, kaldirildi): canli indeksli gezinti — foreach
+ * sirasinda `add()` eklenen elemani GORIYORDU (probe: [1,2,3] + add(99) →
+ * 99 goruldu). Bu, PHP native'den de kütüphanedeki diger 6 koleksiyondan
+ * da farkliydi; madde 4.10 ile snapshot'a cevrildi.
+ *
+ * Dürüst beyan: snapshot ilk okumada O(n) deger dizisi uretir (ListInterface
+ * arayuzu uzerinden COW'lu ham dizi erisimi yok). Karilik: 7 koleksiyonun
+ * TAMAMINDA tek tip iterasyon semantigi.
+ *
+ * `count()` CANLI sayidir (rewind'tan bagimsiz; diger iterator'larla tutarli).
+ *
  * @template TValue
  * @implements OuterIterator<int, TValue>
  * @implements ArrayAccess<int, TValue>
@@ -38,7 +57,31 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
 
     protected int $index = 0;
 
+    /**
+     * Ilk okuma anindaki deger goruntusu (madde 4.10). Null = henüz alinmadi.
+     *
+     * @var list<TValue>|null
+     */
+    protected ?array $snapshot = null;
+
     #endregion fields
+
+    #region snapshot
+
+    /**
+     * Goruntuyu tembel (lazy) alir: ilk Iterator/ArrayAccess okumasinda.
+     *
+     * @return list<TValue>
+     */
+    protected function ensureSnapshot(): array
+    {
+        if ($this->snapshot === null) {
+            $this->snapshot = $this->list->toArray();
+        }
+        return $this->snapshot;
+    }
+
+    #endregion snapshot
 
     #region ctor
 
@@ -74,7 +117,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function current(): mixed
     {
-        return $this->list[$this->index];
+        return $this->ensureSnapshot()[$this->index];
     }
 
     /**
@@ -108,17 +151,18 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function valid(): bool
     {
-        return $this->index < $this->list->count();
+        return $this->index < count($this->ensureSnapshot());
     }
 
     /**
-     * Rewind the Iterator to the first element
+     * Rewind the Iterator to the first element (goruntuyu yeniden alir).
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void Any returned value is ignored.
      */
     #[\Override]
     public function rewind(): void
     {
+        $this->snapshot = $this->list->toArray();
         $this->index = 0;
     }
 
@@ -158,7 +202,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function offsetExists(mixed $offset): bool
     {
-        return $this->list->offsetExists($offset);
+        return is_int($offset) && isset($this->ensureSnapshot()[$offset]);
     }
 
     /**
@@ -172,7 +216,11 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
-        return $this->list->offsetGet($offset);
+        $snapshot = $this->ensureSnapshot();
+        if (!is_int($offset) || !isset($snapshot[$offset])) {
+            throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
+        }
+        return $snapshot[$offset];
     }
 
     /**
@@ -241,7 +289,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function seek(int $offset): void
     {
-        if($offset < 0 || $offset >= $this->list->count()){
+        if($offset < 0 || $offset >= count($this->ensureSnapshot())){
             throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
         $this->index = $offset;
@@ -254,12 +302,10 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function reversedCopy(): Iterator
     {
-        if($this->list->count() <= 0){
-            return new EmptyIterator();
-        }
-        $pos = $this->list->count() - 1;
+        $snapshot = $this->ensureSnapshot();
+        $pos = count($snapshot) - 1;
         while ($pos >= 0){
-            yield $pos => $this->list[$pos];
+            yield $pos => $snapshot[$pos];
             $pos--;
         }
 

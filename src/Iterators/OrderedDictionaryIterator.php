@@ -4,46 +4,43 @@
 namespace Gek\Collections\Iterators;
 
 use Countable;
-use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\OrderedDictionary;
 use Iterator;
 
 /**
- * OrderedDictionary'nin LIVE iterator'u (F.14 K-5 — D-D mirasi).
+ * OrderedDictionary iterator — SNAPSHOT semantics (DECISIONS 4.10).
  *
- * CANLI gezinti + VERSION COUNTER: cursor koleksiyonun KENDI canli
- * `_slotKeys`/`_slotValues` tablolarini gezer (snapshot DEGIL — snapshot
- * mutasyonu SESSIZ yutuyordu; karar: phases/F.14 K-5). Her YAPISAL
- * degisiklik (basarili yeni ekleme / remove / clear / removeWhere)
- * `_version` artistirir. OVERWRITE (mevcut anahtarin degerini degistirme)
- * sira/boyut degistirmez → version ARTMAZ (K-4; foreach guvende devam
- * eder). Iterator `rewind()`'de versiyonu kaydeder; `next()` ve `valid()`
- * adimlarinda uyumsuzluk `InvalidOperationException` atar (.NET
- * "collection was modified" semantigi).
+ * SNAPSHOT GEZINTI: `rewind()` `_slotKeys`/`_slotValues` iceriklerinin
+ * ekleme-sirali sikistirilmis goruntulerini (`array_values`, C tarafi
+ * O(n)) property'lere atar. PHP copy-on-write sayesinde iterasyon
+ * sirasinda koleksiyon degistirilmezse kopya GERCEKLESMEZ; degistirilirse
+ * iterator ESKI goruntude devam eder (PHP native array `foreach`
+ * semantigi).
+ *
+ * ESKI KARAR (F.14 K-5: LIVE + version counter) KALDIRILDI. Gerekce:
+ * `_version` bir instance property'si ve PHP `==` TUM property'leri
+ * karsilastirir → esit icerikli iki OrderedDictionary `_version` farkiyla
+ * `==` ile esit cikmiyordu (madde 4.10). OVERWRITE'in version artirmama
+ * istisnasi (K-4) de gereksizlesmistir: snapshot zaten deger degisiminden
+ * etkilenmez (degerler goruntuye kopyalanmistir).
+ *
+ * MOTOR NOTU (dürüst beyan): `_slotKeys` SEYREK (gap'li) int anahtarlidir.
+ * Eski karar `array_keys()` + canli slot lookup kullaniyordu. Version
+ * kalkinca silinen slot lookup'i kirilacagi icin anahtar ve deger
+ * listelerinin SIKISTIRILMIS goruntusu alinir — ayni O(n) C tarafi
+ * maliyet, gap'siz, silinmeye dayanikli.
  *
  * MODLAR (DictionaryIterator/SortedDictionaryIterator deseni):
  *   Normal     → current = deger, key = GERCEK anahtar (Dictionary paritesi)
  *   OnlyKeys   → current = anahtar, key = in-order indeks
  *   OnlyValues → current = deger, key = in-order indeks
  *
- * ANAHTAR ANLIK GORUNTUSU (motor farki — F.13 K-3 mirasi, dürüst beyan):
- * `_slotKeys` SEYREK (gap'li) int anahtarlidir (slot numaralari `unset`
- * ile bosanir, `_nextSlot` monoton ilerler) — SortedDictionaryIterator'-
- * daki gibi dogrudan index tabanli gezinti YAPILAMAZ.
- *   - PHP internal array pointer'i: ayni sozluk uzerindeki IKI bagimsiz
- *     iterator'i (nested foreach) KIRARDI — reddedildi.
- *   - Generator (HashSet deseni): mutasyonu sessiz yutardi — D-D reddetti.
- * Karar: `rewind()`'te `array_keys()` ile ANAHTAR anlik goruntusu (O(n),
- * C tarafi) + int cursor. Versiyon kontrolu bayatlamayi imkansiz kildigi
- * icin anlik goruntu güvenlidir.
- *
  * SIRA SOZLESMESI: gezinti = EKLEME SIRASI.
  *
  * PHP FOREACH LIMITI (Normal mod): `Iterator::key()` int|string bekler;
  * object/float anahtar PHP foreach'in anahtar slotuna yazilamaz (hata
- * defteri 51: kirilma noktasi array'e donus). Bu sinirlama Dictionary/
- * SortedDictionary'de de vardir. Object/float anahtar icin `getKeys()`
- * (Enumerable akisi) veya `toArray()` (KVP) kullanilir.
+ * defteri 51). Object/float anahtar icin `getKeys()` (Enumerable akisi)
+ * veya `toArray()` (KVP) kullanilir.
  *
  * @template TKey
  * @template TValue
@@ -67,22 +64,26 @@ class OrderedDictionaryIterator implements Iterator, Countable
     protected OrderedDictionary $orderedDictionary;
 
     /**
-     * `rewind()` anindaki slot anahtarlari (sira = ekleme sirasi).
-     * @var list<int>
+     * `rewind()` anindaki GERCEK anahtarlarin ekleme-sirali sikistirilmis
+     * goruntusu (COW — mutasyon olmadikca kopya degildir).
+     *
+     * @var list<TKey>
      */
-    protected array $keys = [];
+    protected array $snapshotKeys = [];
+
+    /**
+     * `rewind()` anindaki degerlerin ekleme-sirali sikistirilmis goruntusu
+     * (COW).
+     *
+     * @var list<TValue>
+     */
+    protected array $snapshotValues = [];
 
     /**
      * Mevcut konum (0..n-1). `rewind` oncesi -1.
      * @var int
      */
     protected int $index = -1;
-
-    /**
-     * `rewind()` anindaki versiyon (K-5).
-     * @var int
-     */
-    protected int $version = 0;
 
     /**
      * @var int Bir mod sabiti (Normal/OnlyKeys/OnlyValues).
@@ -108,44 +109,42 @@ class OrderedDictionaryIterator implements Iterator, Countable
     #region Iterator
 
     /**
-     * Rewind the Iterator to the first element (versiyonu da kaydeder).
+     * Rewind the Iterator to the first element (goruntuyu yeniden alir).
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void
      */
     #[\Override]
     public function rewind(): void
     {
-        $this->keys = array_keys($this->orderedDictionary->_slotKeys);
+        $this->snapshotKeys = array_values($this->orderedDictionary->_slotKeys);
+        $this->snapshotValues = array_values($this->orderedDictionary->_slotValues);
         $this->index = 0;
-        $this->version = $this->orderedDictionary->_version;
     }
 
     /**
-     * Checks if current position is valid (adim basina versiyon dogrulamasi).
+     * Checks if current position is valid (snapshot uzerinde).
      * @link https://php.net/manual/en/iterator.valid.php
      * @return bool
      */
     #[\Override]
     public function valid(): bool
     {
-        $this->assertUnmodified();
-        return $this->index < count($this->keys);
+        return $this->index < count($this->snapshotKeys);
     }
 
     /**
-     * Move forward to next element (adim basina versiyon dogrulamasi).
+     * Move forward to next element.
      * @link https://php.net/manual/en/iterator.next.php
      * @return void
      */
     #[\Override]
     public function next(): void
     {
-        $this->assertUnmodified();
         $this->index++;
     }
 
     /**
-     * Return the current element.
+     * Return the current element (snapshot'tan).
      *
      * Normal/OnlyValues → deger; OnlyKeys → anahtar.
      *
@@ -155,15 +154,14 @@ class OrderedDictionaryIterator implements Iterator, Countable
     #[\Override]
     public function current(): mixed
     {
-        $slotKey = $this->keys[$this->index];
         if ($this->mode === self::OnlyKeys) {
-            return $this->orderedDictionary->_slotKeys[$slotKey];
+            return $this->snapshotKeys[$this->index];
         }
-        return $this->orderedDictionary->_slotValues[$slotKey];
+        return $this->snapshotValues[$this->index];
     }
 
     /**
-     * Return the key of the current element.
+     * Return the key of the current element (snapshot'tan).
      *
      * Normal → GERCEK anahtar (Dictionary paritesi); OnlyKeys/OnlyValues →
      * in-order indeks.
@@ -175,7 +173,7 @@ class OrderedDictionaryIterator implements Iterator, Countable
     public function key(): mixed
     {
         if ($this->mode === self::Normal) {
-            return $this->orderedDictionary->_slotKeys[$this->keys[$this->index]];
+            return $this->snapshotKeys[$this->index];
         }
         return $this->index;
     }
@@ -185,7 +183,11 @@ class OrderedDictionaryIterator implements Iterator, Countable
     #region Countable
 
     /**
-     * Count elements of the collection (canli sayi).
+     * Count elements of the underlying collection (canli sayi).
+     *
+     * Koleksiyonun GUNCEL boyutunu dondurur (rewind'tan bagimsiz);
+     * iterasyonun kendisi snapshot gezer.
+     *
      * @link https://php.net/manual/en/countable.count.php
      * @return int<0,max>
      */
@@ -196,22 +198,4 @@ class OrderedDictionaryIterator implements Iterator, Countable
     }
 
     #endregion Countable
-
-    #region utils
-
-    /**
-     * Yapay degisiklik dogrulamasi (K-5).
-     *
-     * @throws InvalidOperationException versiyon uyumsuzsa
-     */
-    protected function assertUnmodified(): void
-    {
-        if ($this->orderedDictionary->_version !== $this->version) {
-            throw new InvalidOperationException(
-                'Collection was modified; the enumeration operation may not execute.'
-            );
-        }
-    }
-
-    #endregion utils
 }

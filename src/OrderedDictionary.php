@@ -74,13 +74,14 @@ use Traversable;
  *
  * OVERWRITE (K-4): mevcut anahtara deger yazimi (offsetSet / ctor disi
  * set yollari) → _slotValues YERINDE guncellenir; EKLEME SIRASI KORUNUR
- * (sona TASINMAZ) ve `_version` ARTMAZ (foreach guvende devam eder —
- * F.12b K-4). `addKeyValue` ise duplicate'te ATAR (D2, K-7 — Dictionary
+ * (sona TASINMAZ). `addKeyValue` ise duplicate'te ATAR (D2, K-7 — Dictionary
  * paritesi: "add" ekleme, "offsetSet" yazma).
  *
- * GEZINTI (K-5): LIVE iterator + version counter — YAPISAL degisiklik
- * (basarili yeni ekleme / remove / clear / removeWhere) sirasinda foreach →
- * InvalidOperationException (.NET "collection was modified"). Iterasyon =
+ * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach basladigi andaki
+ * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (basarili yeni
+ * ekleme / remove / clear / removeWhere) iterasyona YANSIMAZ (PHP native
+ * array semantigi). Eski LIVE + version counter karari kaldirildi:
+ * `_version` property'si PHP `==` esitligini bozuyordu. Iterasyon =
  * EKLEME SIRASI. Normal modda `key()` = GERCEK anahtar (Dictionary/
  * SortedDictionary paritesi); object/float anahtar PHP foreach limitine
  * tabi (hata defteri 51 — object anahtar icin getKeys/toArray kullanilir).
@@ -164,16 +165,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      * @internal
      */
     public int $_count = 0;
-
-    /**
-     * Yapay degisiklik sayaci (version counter, K-5 / D-D mirasi).
-     * Basarili YENI ekleme / remove / clear / removeWhere artirir;
-     * OVERWRITE (mevcut anahtarin degerini degistirme) ARTIRMAZ (K-4).
-     *
-     * @var int
-     * @internal
-     */
-    public int $_version = 0;
 
     /**
      * @var EqualityComparerInterface
@@ -284,7 +275,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
             $this->_slotValues[$slotKey] = $value;
             $this->_index[$hash] = $slotKey;
             $this->_count++;
-            $this->_version++;
             return;
         }
         if (!is_object($slot)) {
@@ -307,7 +297,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
             $this->_index[$hash] = ChainSentinel::get();
             $this->_chains[$hash] = [$slot, $slotKey];
             $this->_count++;
-            $this->_version++;
             return;
         }
         // ZINCIR yolu (nadirdir; crc64-cifti 100k'da 0 cakisma olcumu).
@@ -328,7 +317,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
         $this->_slotValues[$slotKey] = $value;
         $this->_chains[$hash][] = $slotKey;
         $this->_count++;
-        $this->_version++;
     }
 
     /**
@@ -381,7 +369,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
             unset($this->_slotKeys[$slot], $this->_slotValues[$slot]);
             unset($this->_index[$hash]);
             $this->_count--;
-            $this->_version++;
             return true;
         }
         // YERINDE silme (F.11 deseni): zincir REFERANS uzerinden mutasyon.
@@ -392,7 +379,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
                 unset($this->_slotKeys[$slotKey], $this->_slotValues[$slotKey], $chain[$i]);
                 $chain = array_values($chain);
                 $this->_count--;
-                $this->_version++;
                 $this->settleChain($hash, $chain);
                 return true;
             }
@@ -431,7 +417,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
             $this->_chains[$hash][] = $slotKey;
         }
         $this->_count = count($slotKeys);
-        $this->_version++;
     }
 
     /**
@@ -557,7 +542,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
     /**
      * Kopyalanan ornek bagimsizdir. `_slotKeys`/`_slotValues`/`_index`/
      * `_chains`: PHP COW (mutasyon C tarafinda taze dizi uretir) — derin
-     * kopya ZORUNLU DEGIL. `_nextSlot`/`_count`/`_version`: int (deger
+     * kopya ZORUNLU DEGIL. `_nextSlot`/`_count`: int (deger
      * tipi). `_comparer`: immutable servis nesnesi (paylasilir).
      *
      * @return void
@@ -673,7 +658,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
         $this->_index = [];
         $this->_chains = [];
         $this->_count = 0;
-        $this->_version++;
         // NOT (F.13 K-1): $_nextSlot SIFIRLANMAZ — monotonluk korunur.
     }
 

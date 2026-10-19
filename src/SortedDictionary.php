@@ -52,11 +52,12 @@ use Traversable;
  * offsetGet/offsetExists/tryAddKeyValue/tryGetValue null'da ATMaz
  * (false/null).
  *
- * GEZINTI (K-4 / D-D): LIVE iterator + version counter — yapisal
- * degisiklik (ekleme/silme/clear) sirasinda foreach →
- * InvalidOperationException (.NET "collection was modified"). Overwrite
- * (mevcut anahtarin degerini degistirme) sira/boyut degistirmez →
- * version ARTMAZ (foreach guvende devam eder). Iterasyon = SIRALAMA
+ * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach basladigi andaki
+ * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik
+ * (ekleme/silme/clear) iterasyona YANSIMAZ (PHP native array semantigi).
+ * Eski LIVE + version counter karari kaldirildi: `_version` property'si
+ * PHP `==` esitligini bozuyordu. Overwrite (mevcut anahtarin degerini
+ * degistirme) zaten snapshot'i etkilemez. Iterasyon = SIRALAMA
  * SIRASI (anahtar sirasi). Normal modda `key()` = GERCEK anahtar
  * (Dictionary paritesi); object/float anahtar PHP foreach limitine tabi
  * (Dictionary ile ayni sinirlama — object anahtar icin getKeys/toArray).
@@ -92,16 +93,6 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
      * @internal
      */
     public array $_values = [];
-
-    /**
-     * Yapay degisiklik sayaci (version counter, D-D). Her basarili
-     * ekleme / silme / clear artisir; OVERWRITE (deger yazimi) ARTIRMAZ.
-     * Iterator her `rewind()`'de kaydeder, `next()`/`valid()`'te dogrular.
-     *
-     * @var int
-     * @internal
-     */
-    public int $_version = 0;
 
     /**
      * @var ComparerInterface
@@ -181,7 +172,6 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
     {
         array_splice($this->_keys, $pos, 0, [$key]);
         array_splice($this->_values, $pos, 0, [$value]);
-        $this->_version++;
     }
 
     /**
@@ -194,7 +184,6 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
     {
         array_splice($this->_keys, $index, 1);
         array_splice($this->_values, $index, 1);
-        $this->_version++;
     }
 
     /**
@@ -238,7 +227,6 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
         }
         $this->_keys = $keys;
         $this->_values = $values;
-        $this->_version++;
     }
 
     /**
@@ -344,8 +332,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
 
     /**
      * Kopyalanan ornek bagimsizdir. $_keys/$_values: PHP COW (mutasyon C
-     * tarafinda taze dizi uretir) — derin kopya ZORUNLU DEGIL. $_version:
-     * int (deger tipi). $_comparer: immutable servis nesnesi (paylasilir).
+     * tarafinda taze dizi uretir) — derin kopya ZORUNLU DEGIL. $_comparer:
+     * immutable servis nesnesi (paylasilir).
      *
      * @return void
      */
@@ -451,7 +439,6 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
         if (count($this->_keys) > 0) {
             $this->_keys = [];
             $this->_values = [];
-            $this->_version++;
         }
     }
 

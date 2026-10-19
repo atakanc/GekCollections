@@ -9,7 +9,6 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Iterators\OrderedSetIterator;
 use Gek\Collections\OrderedSet;
 use Gek\Collections\StringEqualityComparer;
@@ -520,7 +519,7 @@ final class OrderedSetTest extends TestCase
 
     #endregion __clone
 
-    #region iterator (K-3/K-4: LIVE + version counter)
+    #region iterator (madde 4.10: SNAPSHOT semantigi)
 
     public function testIteratorYieldsInsertionOrderWithIndexKeys(): void
     {
@@ -548,44 +547,59 @@ final class OrderedSetTest extends TestCase
         $this->assertSame([0, 1, 2], array_keys($out), 'key ayni kalir (geyik yok)');
     }
 
-    public function testIteratorLiveAddThrows(): void
+    public function testIteratorLiveAddInvisibleToIteration(): void
     {
+        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // sirasindaki add iterasyona YANSIMAZ (PHP native array semantigi).
         $s = new OrderedSet([1, 2, 3, 4, 5]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($s as $v) {
+            $seen[] = $v;
             if ($v === 2) {
                 $s->add(99);
             }
         }
+        $this->assertSame([1, 2, 3, 4, 5], $seen, '99 gorulmez (snapshot)');
+        $this->assertSame([1, 2, 3, 4, 5, 99], $s->toArray(), 'canli koleksiyon mutasyonu tasiyor');
     }
 
-    public function testIteratorLiveRemoveThrows(): void
+    public function testIteratorLiveRemoveInvisibleToIteration(): void
     {
+        // Silinen eleman snapshot uzerinde gorulmeye devam eder (native unset probe).
         $s = new OrderedSet([1, 2, 3, 4, 5]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($s as $v) {
+            $seen[] = $v;
             if ($v === 3) {
                 $s->remove(1);
             }
         }
+        $this->assertSame([1, 2, 3, 4, 5], $seen, 'silinen 1 snapshot ta gorulmeye devam eder');
+        $this->assertSame([2, 3, 4, 5], $s->toArray());
     }
 
-    public function testIteratorClearDuringWalkThrows(): void
+    public function testIteratorClearDuringWalkCompletesSnapshot(): void
     {
         $s = new OrderedSet([1, 2, 3]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($s as $v) {
+            $seen[] = $v;
             $s->clear();
         }
+        $this->assertSame([1, 2, 3], $seen, 'clear snapshot gezintisini bitirmez');
+        $this->assertSame(0, $s->count(), 'canli koleksiyon bosaldi');
     }
 
-    public function testIteratorRemoveWhereDuringWalkThrows(): void
+    public function testIteratorRemoveWhereDuringWalkInvisible(): void
     {
         $s = new OrderedSet([1, 2, 3]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($s as $v) {
+            $seen[] = $v;
             $s->removeWhere(static fn(int $x): bool => $x === 3);
         }
+        $this->assertSame([1, 2, 3], $seen, 'removeWhere snapshot i etkilemez');
+        $this->assertSame([1, 2], $s->toArray());
     }
 
     public function testIteratorNoMutationCompletes(): void
@@ -600,7 +614,8 @@ final class OrderedSetTest extends TestCase
 
     public function testNestedForeachIndependentIterators(): void
     {
-        // PHP internal array pointer'i KIRILMAMALI (K-3 anlik goruntu kararı)
+        // PHP internal array pointer'i KIRILMAMALI; her iterator kendi
+        // rewind anindaki snapshoti gezer (madde 4.10)
         $outer = new OrderedSet([1, 2]);
         $inner = new OrderedSet([10, 20]);
         $rows = [];

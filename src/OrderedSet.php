@@ -51,9 +51,11 @@ use Traversable;
  * CTOR COMPARER KURALI (D-C, Guidelines §1): ctor comparator'u INTERFACE
  * ONLY — closure/callable YASAK.
  *
- * GEZINTI (K-3/K-4): LIVE iterator + version counter — yapisal degisiklik
- * (basarili add / remove / clear / removeWhere / set operasyonu) sirasinda
- * foreach → InvalidOperationException (.NET "collection was modified").
+ * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach basladigi andaki
+ * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (basarili add /
+ * remove / clear / removeWhere / set) iterasyona YANSIMAZ (PHP native
+ * array semantigi). Eski LIVE + version counter karari kaldirildi:
+ * `_version` property'si PHP `==` esitligini bozuyordu.
  * Iterasyon = EKLEME SIRASI; `key()` = 0..n-1 indis.
  *
  * SET OPERASYONLARI SIRASI (K-6, "ilk gorulme sirasi"): unionWith → mevcut
@@ -133,12 +135,6 @@ class OrderedSet implements SetInterface, IteratorAggregate
     public int $_count = 0;
 
     /**
-     * Yapay degisiklik sayaci (version counter, K-3 / D-D mirasi).
-     *
-     * @var int
-     * @internal
-     */
-    public int $_version = 0;
 
     /**
      * @var EqualityComparerInterface
@@ -237,7 +233,6 @@ class OrderedSet implements SetInterface, IteratorAggregate
             $this->_slots[$slotKey] = $item;
             $this->_index[$hash] = $slotKey;
             $this->_count++;
-            $this->_version++;
             return true;
         }
         if (!is_object($slot)) {
@@ -250,7 +245,6 @@ class OrderedSet implements SetInterface, IteratorAggregate
             $this->_index[$hash] = ChainSentinel::get();
             $this->_chains[$hash] = [$slot, $slotKey];
             $this->_count++;
-            $this->_version++;
             return true;
         }
         // ZINCIR yolu (nadirdir; crc64-cifti 100k'da 0 cakisma olcumu).
@@ -263,7 +257,6 @@ class OrderedSet implements SetInterface, IteratorAggregate
         $this->_slots[$slotKey] = $item;
         $this->_chains[$hash][] = $slotKey;
         $this->_count++;
-        $this->_version++;
         return true;
     }
 
@@ -320,12 +313,11 @@ class OrderedSet implements SetInterface, IteratorAggregate
             $this->_chains[$hash][] = $slotKey;
         }
         $this->_count = count($slots);
-        $this->_version++;
     }
 
     /**
      * Kosulu saglamayan ogeleri kaldirir (sira korunur). Degisiklik yoksa
-     * version ARTMAZ (iterator'i gereksiz yere kirilmaz).
+     * erken donulur (gereksiz rebuild yok).
      *
      * @param callable(TValue): bool $keep
      */
@@ -528,7 +520,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
      * Kopyalanan ornek bagimsizdir. `$_slots`/`$_index`/`$_chains`: PHP
      * COW (mutasyon C tarafinda taze dizi uretir) — derin kopya ZORUNLU
      * DEGIL (F.13 K-1: node motorunun paylasilan-nesne tuzağı burada YOK).
-     * `$_nextSlot`/`$_count`/`$_version`: int (deger tipi). `$_comparer`:
+     * `$_nextSlot`/`$_count`: int (deger tipi). `$_comparer`:
      * immutable servis nesnesi (paylasilir).
      *
      * @return void
@@ -612,7 +604,6 @@ class OrderedSet implements SetInterface, IteratorAggregate
             unset($this->_slots[$slot]);
             unset($this->_index[$hash]);
             $this->_count--;
-            $this->_version++;
             return true;
         }
         // YERINDE silme (F.11 deseni): zincir REFERANS uzerinden mutasyon.
@@ -623,7 +614,6 @@ class OrderedSet implements SetInterface, IteratorAggregate
                 unset($chain[$i]);
                 $chain = array_values($chain);
                 $this->_count--;
-                $this->_version++;
                 $this->settleChain($hash, $chain);
                 return true;
             }
@@ -644,7 +634,6 @@ class OrderedSet implements SetInterface, IteratorAggregate
         $this->_index = [];
         $this->_chains = [];
         $this->_count = 0;
-        $this->_version++;
         // NOT (K-1): $_nextSlot SIFIRLANMAZ — monotonluk korunur.
     }
 
@@ -919,8 +908,8 @@ class OrderedSet implements SetInterface, IteratorAggregate
     #region IteratorAggregate
 
     /**
-     * LIVE gezinti (K-3): iterator canli `_slots` tablosunu gezer; yapisal
-     * degisiklik sirasinda InvalidOperationException. Sira = EKLEME SIRASI;
+     * SNAPSHOT gezinti (madde 4.10): foreach basladigi andaki görüntüyü
+     * gezer; yapisal degisiklik iterasyona yansimaz. Sira = EKLEME SIRASI;
      * `key()` = 0..n-1 (K-4).
      *
      * @return Traversable<int, TValue>

@@ -311,4 +311,21 @@ class ArrayListTest extends TestCase
         }
         $this->assertSame([10, 20, 30], $collected);
     }
+
+    public function testIteratorLiveAddInvisibleToIteration(): void
+    {
+        // Madde 4.10: SNAPSHOT — ArrayList'in canli iterasyon sapmasi
+        // kaldirildi. Iterasyon basladigi andaki görüntüyü gezer; sirasindaki
+        // add iterasyona YANSIMAZ (PHP native array semantigi).
+        $list = new ArrayList([1, 2, 3]);
+        $seen = [];
+        foreach ($list as $v) {
+            $seen[] = $v;
+            if ($v === 1) {
+                $list->add(99);
+            }
+        }
+        $this->assertSame([1, 2, 3], $seen, '99 gorulmez (snapshot)');
+        $this->assertSame([1, 2, 3, 99], $list->toArray(), 'canli liste mutasyonu tasiyor');
+    }
 }

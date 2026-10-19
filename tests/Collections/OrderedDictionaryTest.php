@@ -11,7 +11,6 @@ use Gek\Collections\EqualityComparer;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Iterators\OrderedDictionaryIterator;
 use Gek\Collections\OrderedDictionary;
@@ -438,7 +437,7 @@ final class OrderedDictionaryTest extends TestCase
 
     #endregion asEnumerable
 
-    #region iterator (K-5 / D-D: LIVE + version counter)
+    #region iterator (madde 4.10: SNAPSHOT semantigi)
 
     public function testIteratorYieldsInsertionOrderWithRealKeys(): void
     {
@@ -454,40 +453,52 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertSame([3, 1, 2], $values);
     }
 
-    public function testIteratorLiveAddThrows(): void
+    public function testIteratorLiveAddInvisibleToIteration(): void
     {
+        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // sirasindaki addKeyValue iterasyona YANSIMAZ (PHP native array semantigi).
         $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($d as $k => $v) {
+            $seen[$k] = $v;
             if ($k === 'b') {
-                $d->addKeyValue('z', 99); // yapisal degisiklik -> sonraki adimda hata
+                $d->addKeyValue('z', 99);
             }
         }
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $seen, 'z gorulmez (snapshot)');
+        $this->assertSame(4, $d->count(), 'canli sozluk ekleme tasiyor');
     }
 
-    public function testIteratorLiveRemoveThrows(): void
+    public function testIteratorLiveRemoveInvisibleToIteration(): void
     {
         $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($d as $k => $v) {
+            $seen[$k] = $v;
             if ($k === 'b') {
                 $d->removeByKey('a');
             }
         }
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $seen, 'silinen a snapshot ta gorulmeye devam eder');
+        $this->assertSame(['b' => 2, 'c' => 3], iterator_to_array($d), 'canli sozlukten silindi');
     }
 
-    public function testIteratorClearDuringWalkThrows(): void
+    public function testIteratorClearDuringWalkCompletesSnapshot(): void
     {
         $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
-        $this->expectException(InvalidOperationException::class);
+        $seen = [];
         foreach ($d as $k => $v) {
+            $seen[$k] = $v;
             $d->clear();
         }
+        $this->assertSame(['a' => 1, 'b' => 2], $seen, 'clear snapshot gezintisini bitirmez');
+        $this->assertSame(0, $d->count(), 'canli sozluk bosaldi');
     }
 
-    public function testIteratorOverwriteDoesNotThrow(): void
+    public function testIteratorOverwriteDuringWalk(): void
     {
-        // K-4: overwrite sira/boyut degistirmez -> version ARTMAZ -> foreach guvende
+        // Madde 4.10: snapshot zaten deger degisiminden etkilenmez — $v hep
+        // rewind anindaki eski deger; yazim canli koleksiyona gider.
         $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
         $seen = [];
         foreach ($d as $k => $v) {
@@ -539,7 +550,7 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertSame(2, $it->count());
     }
 
-    #endregion iterator (K-5 / D-D)
+    #endregion iterator (SNAPSHOT)
 
     #region removeWhere (K-8 tek eklenti)
 

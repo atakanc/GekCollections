@@ -31,10 +31,12 @@ use Traversable;
  * INTERFACE ONLY — closure/callable YASAK (closure PHP'de serialize
  * edilemez; comparer koleksiyonun sirasini KALICI belirler).
  *
- * GEZINTI (D-D): LIVE iterator + version counter — yapisal degisiklik
- * (add/remove/clear/removeWhere) sirasinda foreach → InvalidOperationException
- * (.NET "collection was modified" semantigi). Iterasyon = SIRALAMA SIRASI
- * (hash ailesinin "anahtar contract degil" istisnasinin tersi: sorted
+ * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach, basladigi andaki
+ * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (add/remove/
+ * clear/removeWhere) iterasyona YANSIMAZ (PHP native array semantigi).
+ * Eski LIVE + version counter karari kaldirildi: `_version` property'si
+ * PHP `==` esitligini bozuyordu. Iterasyon = SIRALAMA SIRASI (hash
+ * ailesinin "anahtar contract degil" istisnasinin tersi: sorted
  * koleksiyonda sira = ozu).
  *
  * MALEFET BEYANI (README'de aynen): insert/remove buyuk N'de pahalidir
@@ -59,16 +61,6 @@ class SortedSet implements SetInterface, IteratorAggregate
      * @internal
      */
     public array $_items = [];
-
-    /**
-     * Yapay degisiklik sayaci (version counter, D-D). Her basarili
-     * add / remove / clear / removeWhere artisir. Iterator her
-     * `rewind()`'de ve `next()`'te dogrular.
-     *
-     * @var int
-     * @internal
-     */
-    public int $_version = 0;
 
     /**
      * @var ComparerInterface
@@ -149,7 +141,6 @@ class SortedSet implements SetInterface, IteratorAggregate
         // (HICBIR SEY EKLEMEZ) — scalar `null` insert SIFIRLATILIRDI.
         // Hep `[$item]` array gonder (null uye de dahi dogru).
         array_splice($this->_items, -$slot - 1, 0, [$item]);
-        $this->_version++;
         return true;
     }
 
@@ -186,7 +177,6 @@ class SortedSet implements SetInterface, IteratorAggregate
             $hasPrev = true;
         }
         $this->_items = $unique;
-        $this->_version++;
     }
 
     /**
@@ -208,7 +198,6 @@ class SortedSet implements SetInterface, IteratorAggregate
     protected function applyItems(array $items): void
     {
         $this->_items = $items;
-        $this->_version++;
     }
 
     /**
@@ -529,8 +518,8 @@ class SortedSet implements SetInterface, IteratorAggregate
 
     /**
      * Kopyalanan ornek bagimsizdir. $_items: PHP COW (mutasyon C
-     * tarafinda taze dizi uretir) — derin kopya ZORUNLU DEGIL. $_version:
-     * int (deger tipi). $_comparer: immutable servis nesnesi (paylasilir).
+     * tarafinda taze dizi uretir) — derin kopya ZORUNLU DEGIL. $_comparer:
+     * immutable servis nesnesi (paylasilir).
      *
      * @return void
      */
@@ -605,7 +594,6 @@ class SortedSet implements SetInterface, IteratorAggregate
             return false;
         }
         array_splice($this->_items, $slot, 1);
-        $this->_version++;
         return true;
     }
 
@@ -617,7 +605,6 @@ class SortedSet implements SetInterface, IteratorAggregate
     {
         if (count($this->_items) > 0) {
             $this->_items = [];
-            $this->_version++;
         }
     }
 
@@ -900,8 +887,8 @@ class SortedSet implements SetInterface, IteratorAggregate
     #region IteratorAggregate
 
     /**
-     * LIVE gezinti (D-D): iterator canli array'i gezer; yapisal degisiklik
-     * (add/remove/clear/removeWhere) sirasinda InvalidOperationException.
+     * SNAPSHOT gezinti (madde 4.10): foreach basladigi andaki görüntüyü
+     * gezer; iterasyon sirasindaki yapisal degisiklik iterasyona yansimaz.
      *
      * @return Traversable<int, TValue>
      */

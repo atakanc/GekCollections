@@ -4,38 +4,33 @@
 namespace Gek\Collections\Iterators;
 
 use Countable;
-use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\OrderedSet;
 use Iterator;
 
 /**
- * OrderedSet'in LIVE iterator'u (F.13 K-3 — D-D mirasi).
+ * OrderedSet iterator — SNAPSHOT semantics (DECISIONS 4.10).
  *
- * CANLI gezinti + VERSION COUNTER: cursor koleksiyonun KENDI canli
- * `_slots` tablosunu gezer (snapshot DEGIL — snapshot mutasyonu SESSIZ
- * yutuyordu; karar: phases/F.13 K-3). Her yapisal degisiklik (basarili
- * add / remove / clear / removeWhere / set operasyonu) `_version`
- * artistirir. Iterator `rewind()`'de versiyonu kaydeder; `next()` ve
- * `valid()` adimlarinda uyumsuzluk `InvalidOperationException` atar
- * (.NET "collection was modified" semantigi).
+ * SNAPSHOT GEZINTI: `rewind()` `_slots` iceriginin ekleme-sirali deger
+ * goruntusunu (`array_values`, C tarafi O(n)) bir property'ye atar. PHP
+ * copy-on-write sayesinde iterasyon sirasinda koleksiyon degistirilmezse
+ * kopya GERCEKLESMEZ; degistirilirse iterator ESKI goruntude devam eder.
+ * Sonuc: PHP native array `foreach` semantigi — "iterasyon, basladigi
+ * andaki görüntüyü gezer; sirasinda mutasyon iterasyona yansimaz."
  *
- * ANAHTAR ANLIK GORUNTUSU (motor farki — F.13 K-3, dürüst beyan):
- * `_slots` SEYREK (gap'li) int anahtarlidir (slot numaralari `unset` ile
- * bosanir, `_nextSlot` monoton ilerler) — SortedSetIterator'daki gibi
- * dogrudan index tabanli gezinti YAPILAMAZ.
- *   - PHP internal array pointer'i: ayni set uzerindeki IKI bagimsiz
- *     iterator'i (nested foreach) KIRARDI — reddedildi.
- *   - Generator (HashSet deseni): diziyi deger kopyasi olarak gezer ve
- *     versiyon kontrolü tasimadigi icin mutasyonu sessiz yutardi — D-D
- *     tarafindan reddedilen davranis.
- * Karar: `rewind()`'te `array_keys()` ile ANAHTAR anlik goruntusu (O(n),
- * C tarafi) + int cursor. Versiyon kontrolu bayatlamayi imkansiz kildigi
- * icin anlik goruntu güvenlidir; maliyet benchmark'ta olculup README'de
- * raporlanir.
+ * ESKI KARAR (F.13 K-3: LIVE + version counter) KALDIRILDI. Gerekce:
+ * `_version` bir instance property'si ve PHP `==` TUM property'leri
+ * karsilastirir → esit icerikli iki OrderedSet `_version` farkiyla `==`
+ * ile esit cikmiyordu (madde 4.10).
+ *
+ * MOTOR NOTU (dürüst beyan): `_slots` SEYREK (gap'li) int anahtarlidir;
+ * dogrudan index gezinti yapilamaz. Eski karar `array_keys()` + canli
+ * slot lookup kullaniyordu (version kontrolu bayatlamayi onledigi icin
+ * güvenliydi). Version kalkinca silinen slot lookup'i kirilacagi icin
+ * degerlerin SIKISTIRILMIS goruntusu (`array_values`) alinir — ayni O(n)
+ * C tarafi maliyet, gap'siz, silinmeye dayanikli.
  *
  * SIRA SOZLESMESI (K-6): gezinti = EKLEME SIRASI.
- * `key()` = 0..n-1 indis (K-4 — set'te anlamli anahtar yoktur; HashSet'in
- * "anahtar = hash kodu, sozlesme DEGIL" istisnasina karsin sabit indis).
+ * `key()` = 0..n-1 indis (K-4 — set'te anlamli anahtar yoktur).
  *
  * @template TValue
  * @implements Iterator<int, TValue>
@@ -49,22 +44,18 @@ class OrderedSetIterator implements Iterator, Countable
     protected OrderedSet $orderedSet;
 
     /**
-     * `rewind()` anindaki slot anahtarlari (sira = ekleme sirasi).
-     * @var list<int>
+     * `rewind()` anindaki degerlerin ekleme-sirali sikistirilmis goruntusu
+     * (COW — mutasyon olmadikca kopya degildir).
+     *
+     * @var list<TValue>
      */
-    protected array $keys = [];
+    protected array $snapshot = [];
 
     /**
      * Mevcut konum (0..n-1). `rewind` oncesi -1.
      * @var int
      */
     protected int $index = -1;
-
-    /**
-     * `rewind()` anindaki versiyon (K-3).
-     * @var int
-     */
-    protected int $version = 0;
 
     #endregion fields
 
@@ -83,51 +74,48 @@ class OrderedSetIterator implements Iterator, Countable
     #region Iterator
 
     /**
-     * Rewind the Iterator to the first element (versiyonu da kaydeder).
+     * Rewind the Iterator to the first element (goruntuyu yeniden alir).
      * @link https://php.net/manual/en/iterator.rewind.php
      * @return void
      */
     #[\Override]
     public function rewind(): void
     {
-        $this->keys = array_keys($this->orderedSet->_slots);
+        $this->snapshot = array_values($this->orderedSet->_slots);
         $this->index = 0;
-        $this->version = $this->orderedSet->_version;
     }
 
     /**
-     * Checks if current position is valid (adim basina versiyon dogrulamasi).
+     * Checks if current position is valid (snapshot uzerinde).
      * @link https://php.net/manual/en/iterator.valid.php
      * @return bool
      */
     #[\Override]
     public function valid(): bool
     {
-        $this->assertUnmodified();
-        return $this->index < count($this->keys);
+        return $this->index < count($this->snapshot);
     }
 
     /**
-     * Move forward to next element (adim basina versiyon dogrulamasi).
+     * Move forward to next element.
      * @link https://php.net/manual/en/iterator.next.php
      * @return void
      */
     #[\Override]
     public function next(): void
     {
-        $this->assertUnmodified();
         $this->index++;
     }
 
     /**
-     * Return the current element.
+     * Return the current element (snapshot'tan).
      * @link https://php.net/manual/en/iterator.current.php
      * @return TValue
      */
     #[\Override]
     public function current(): mixed
     {
-        return $this->orderedSet->_slots[$this->keys[$this->index]];
+        return $this->snapshot[$this->index];
     }
 
     /**
@@ -146,7 +134,11 @@ class OrderedSetIterator implements Iterator, Countable
     #region Countable
 
     /**
-     * Count elements of the collection (canli sayi).
+     * Count elements of the underlying collection (canli sayi).
+     *
+     * Koleksiyonun GUNCEL boyutunu dondurur (rewind'tan bagimsiz);
+     * iterasyonun kendisi snapshot gezer.
+     *
      * @link https://php.net/manual/en/countable.count.php
      * @return int<0,max>
      */
@@ -157,22 +149,4 @@ class OrderedSetIterator implements Iterator, Countable
     }
 
     #endregion Countable
-
-    #region utils
-
-    /**
-     * Yapay degisiklik dogrulamasi (K-3).
-     *
-     * @throws InvalidOperationException versiyon uyumsuzsa
-     */
-    protected function assertUnmodified(): void
-    {
-        if ($this->orderedSet->_version !== $this->version) {
-            throw new InvalidOperationException(
-                'Collection was modified; the enumeration operation may not execute.'
-            );
-        }
-    }
-
-    #endregion utils
 }

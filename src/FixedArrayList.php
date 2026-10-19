@@ -440,16 +440,23 @@ class FixedArrayList implements ListInterface, IteratorAggregate
      * Koleksiyonu PHP native array'e cevirir (CollectionInterface::toArray).
      *
      * SplFixedArray tabanindaki bos slotlar (kapasite > listCount) listeye
-     * dahil edilmez; yalnizca dolu `listCount` oge dondurulur. Bu yuzden
-     * kaynak olarak `getIterator()` (ListIterator) kullanilir, ham
-     * `splFixedArray` degil.
+     * dahil edilmez; yalnizca dolu `listCount` oge dondurulur.
+     *
+     * NOT (madde 4.10): kaynak dogrudan `splFixedArray`'dir; `getIterator()`
+     * (ListIterator) kullanimi sonsuz donguye yol acar — ListIterator
+     * snapshot'i `toArray()`'dan alir. Ayrica dogrudan okuma iterator
+     * sarmasi olmadan daha hizlidir.
      *
      * @return list<TValue>
      */
     #[\Override]
     public function toArray(): array
     {
-        return iterator_to_array($this->getIterator(), false);
+        $out = [];
+        for ($i = 0; $i < $this->listCount; $i++) {
+            $out[] = $this->splFixedArray[$i];
+        }
+        return $out;
     }
 
     #endregion overrides
