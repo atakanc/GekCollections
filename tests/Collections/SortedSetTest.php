@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Comparer;
+use Gek\Collections\CallableComparer;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
+use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\Iterators\SortedSetIterator;
 use Gek\Collections\SortedSet;
 use PHPUnit\Framework\TestCase;
@@ -82,6 +84,58 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['b', 'd', 'aa', 'ccc'], $s->toArray());
         $this->assertSame(3, $s->removeWhere(static fn(string $x): bool => strlen($x) < 3));
         $this->assertSame(['ccc'], $s->toArray());
+    }
+
+    public function testConstructWithCallableComparerWraps(): void
+    {
+        // Madde 2.11: siralama tarafinda ctor callable kabul eder ve onu
+        // otomatik CallableComparer'a sarar; saklanan alan yine
+        // ComparerInterface kalir.
+        $byLength = static fn(string $a, string $b): int => strlen($a) <=> strlen($b);
+        $s = new SortedSet(['ccc', 'a', 'bb'], $byLength);
+        $this->assertInstanceOf(CallableComparer::class, $s->getComparer());
+        $this->assertSame(['a', 'bb', 'ccc'], $s->toArray());
+    }
+
+    public function testConstructWithNamedCallable(): void
+    {
+        // Isimli callable da desteklenir (closure zorunlu degil) —
+        // CallableComparerTest::testAcceptsNonClosureCallable'un ctor ayagi.
+        $s = new SortedSet(['b', 'a', 'c'], 'strcmp');
+        $this->assertInstanceOf(CallableComparer::class, $s->getComparer());
+        $this->assertSame(['a', 'b', 'c'], $s->toArray());
+    }
+
+    public function testConstructWithInvokableComparerNotWrapped(): void
+    {
+        // SARMALAMA ÖNCELİĞİ (madde 2.11): hem ComparerInterface uygulayan
+        // hem __invoke tasiyan nesne callable DA sayilir; instanceof kontrolü
+        // once kazanir → nesne OLDUGU GIBI alinir, sarilmaz.
+        $comparer = new class implements ComparerInterface {
+            #[\Override]
+            public function compare(mixed $a, mixed $b): int
+            {
+                return strcmp((string) $b, (string) $a);
+            }
+
+            #[\Override]
+            public function __invoke(mixed $a, mixed $b): int
+            {
+                return $this->compare($a, $b);
+            }
+        };
+        $s = new SortedSet(['a', 'b', 'c'], $comparer);
+        $this->assertSame($comparer, $s->getComparer(), 'instanceof once kazanir: sarilma yok');
+        $this->assertSame(['c', 'b', 'a'], $s->toArray());
+    }
+
+    public function testCallableComparerCollectionNotSerializable(): void
+    {
+        // Madde 3.9'un tip-seviyesi kilidi: callable ile kurulan koleksiyon
+        // serilestirilemez — serialize() fail-fast NotSupportedException.
+        $s = new SortedSet([1, 2, 3], static fn(int $a, int $b): int => $a <=> $b);
+        $this->expectException(NotSupportedException::class);
+        serialize($s);
     }
 
     #endregion ctor / default comparer

@@ -42,9 +42,13 @@ use Traversable;
  * `1` int / `1.0` float / `"1"` string AYNI anahtar (invariant <=> sayisal
  * esitligi) — ctor dedup YALNIZCA comparer ile yapilir.
  *
- * CTOR COMPARER KURALI (D-C, Guidelines §1): ctor comparator'u
- * INTERFACE ONLY — closure/callable YASAK (closure serialize edilemez;
- * comparer sozlugun sirasini KALICI belirler).
+ * CTOR COMPARER KURALI (madde 2.11 — D-C'nin daraltilmis hali, DECISIONS):
+ * siralama tarafinda ctor `ComparerInterface|callable` kabul eder; gelen
+ * callable otomatik CallableComparer'a sarilir (sarmalama onceligi: once
+ * instanceof ComparerInterface, sonra is_callable). Callable ile kurulan
+ * koleksiyon SERILESTIRILEMEZ (CallableComparer::__serialize ->
+ * NotSupportedException, madde 3.9); serilestirme gerektiren kullanim
+ * icin adlandirilmis ComparerInterface sinifi yazin.
  *
  * NULL ANAHTAR (K-7 / D3): sozlukte anahtar null OLAMAZ (SortedSet'in
  * "null uye izinli" davranisindan bilincli sapma — bu bir SOZLUK).
@@ -106,15 +110,18 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
 
     /**
      * @param iterable<TKey, TValue>|null $items    sort-once kurulur (K-8).
-     * @param ComparerInterface|null      $comparer `Comparer::invariant()`
-     *                                              varsayilan (K-2).
-     *                                              D-C: ctor callable/closure
-     *                                              kabul ETMEZ.
+     * @param ComparerInterface|callable|null $comparer `Comparer::invariant()`
+     *                                              varsayilan (K-2). Callable
+     *                                              verilirse otomatik
+     *                                              CallableComparer'a sarilir
+     *                                              (madde 2.11; callable ile
+     *                                              kurulan sozluk
+     *                                              serilestirilemez).
      * @throws InvalidArgumentException null anahtar (K-7/D3) / duplicate anahtar (D2)
      */
-    public function __construct(?iterable $items = null, ?ComparerInterface $comparer = null)
+    public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
-        $this->_comparer = $comparer ?? Comparer::invariant();
+        $this->_comparer = Comparer::normalize($comparer, Comparer::invariant());
         if ($items === null) {
             return;
         }

@@ -27,9 +27,13 @@ use Traversable;
  * non-null degerlerden ONCE siralanir (Comparer::compare kurali) ve
  * null uye olarak izindir (mixed tasarim).
  *
- * CTOR COMPARER KURALI (D-C, Guidelines §1): ctor comparator'u
- * INTERFACE ONLY — closure/callable YASAK (closure PHP'de serialize
- * edilemez; comparer koleksiyonun sirasini KALICI belirler).
+ * CTOR COMPARER KURALI (madde 2.11 — D-C'nin daraltilmis hali, DECISIONS):
+ * siralama tarafinda ctor `ComparerInterface|callable` kabul eder; gelen
+ * callable otomatik CallableComparer'a sarilir (sarmalama onceligi: once
+ * instanceof ComparerInterface, sonra is_callable). Callable ile kurulan
+ * koleksiyon SERILESTIRILEMEZ (CallableComparer::__serialize ->
+ * NotSupportedException, madde 3.9); serilestirme gerektiren kullanim
+ * icin adlandirilmis ComparerInterface sinifi yazin.
  *
  * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach, basladigi andaki
  * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (add/remove/
@@ -74,16 +78,17 @@ class SortedSet implements SetInterface, IteratorAggregate
 
     /**
      * @param iterable<TValue>|null $items
-     * @param ComparerInterface|null $comparer `Comparer::invariant()`
-     *                                         varsayilan (D-B).
-     *                                         D-C: ctor callable/closure
-     *                                         kabul ETMEZ.
-     *
-
+     * @param ComparerInterface|callable|null $comparer `Comparer::invariant()`
+     *                                         varsayilan (D-B). Callable
+     *                                         verilirse otomatik
+     *                                         CallableComparer'a sarilir
+     *                                         (madde 2.11; callable ile
+     *                                         kurulan koleksiyon
+     *                                         serilestirilemez).
      */
-    public function __construct(?iterable $items = null, ?ComparerInterface $comparer = null)
+    public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
-        $this->_comparer = $comparer ?? Comparer::invariant();
+        $this->_comparer = Comparer::normalize($comparer, Comparer::invariant());
         if ($items === null) {
             return;
         }

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Comparer;
+use Gek\Collections\CallableComparer;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\Iterators\SortedDictionaryIterator;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\Utils\KeyValuePair;
@@ -104,6 +106,49 @@ final class SortedDictionaryTest extends TestCase
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3], $desc);
         $this->assertSame(['c', 'b', 'a'], iterator_to_array($d->getKeys(), false));
         $this->assertSame([3, 2, 1], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testConstructWithCallableComparerWraps(): void
+    {
+        // Madde 2.11: siralama tarafinda ctor callable kabul eder ve onu
+        // otomatik CallableComparer'a sarar; saklanan alan yine
+        // ComparerInterface kalir.
+        $desc = static fn(string $a, string $b): int => strcmp($b, $a);
+        $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3], $desc);
+        $this->assertInstanceOf(CallableComparer::class, $d->getComparer());
+        $this->assertSame(['c', 'b', 'a'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([3, 2, 1], iterator_to_array($d->getValues(), false));
+    }
+
+    public function testConstructWithInvokableComparerNotWrapped(): void
+    {
+        // SARMALAMA ÖNCELİĞİ (madde 2.11): hem ComparerInterface uygulayan
+        // hem __invoke tasiyan nesne callable DA sayilir; instanceof kontrolü
+        // once kazanir → nesne OLDUGU GIBI alinir, sarilmaz.
+        $comparer = new class implements ComparerInterface {
+            #[\Override]
+            public function compare(mixed $a, mixed $b): int
+            {
+                return strcmp((string) $b, (string) $a);
+            }
+
+            #[\Override]
+            public function __invoke(mixed $a, mixed $b): int
+            {
+                return $this->compare($a, $b);
+            }
+        };
+        $d = new SortedDictionary(['a' => 1, 'b' => 2], $comparer);
+        $this->assertSame($comparer, $d->getComparer(), 'instanceof once kazanir: sarilma yok');
+    }
+
+    public function testCallableComparerDictionaryNotSerializable(): void
+    {
+        // Madde 3.9'un tip-seviyesi kilidi: callable ile kurulan sozluk
+        // serilestirilemez — serialize() fail-fast NotSupportedException.
+        $d = new SortedDictionary(['a' => 1], static fn(string $a, string $b): int => strcmp($a, $b));
+        $this->expectException(NotSupportedException::class);
+        serialize($d);
     }
 
     #endregion ctor / default comparer
