@@ -96,19 +96,17 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
 {
 
     /**
-     * `findSlot` cikti icin "bulunamadi" isareti (slotKey'ler >= 0).
+     * `findSlot` cikti icin "bulunamadi" isareti.
+     *
+     * F.20d-1b guvenlik notu: hashKey()/HASH_KEY_MASK kalktikca bu
+     * sentinel GUVENLIGINI KORUR — `findSlot` HASH degil SLOTKEY dondurur
+     * ve slotKey'ler monoton sayactan gelir (daima >= 0); -1 hicbir zaman
+     * gecerli bir slotKey olamaz. (HashSet'in eski `findItemIndex`'inde
+     * tehlike vardi: orada donen deger HASH'ti — o yuzden findItemIndex
+     * kaldirildi, burasi kaldirilmadi.)
      * @internal
      */
     public const NOT_FOUND = -1;
-
-    /**
-     * PHP native array negatif int anahtari MUTLAK DEGERE normalize eder →
-     * negatif hash'lere dogrudan anahtar olarak gidilmez (HashSet/OrderedSet
-     * ile ayni kural). Esit hash → esit anahtar; normalizasyon cakismalari
-     * zincirde cozulur.
-     * @internal
-     */
-    private const HASH_KEY_MASK = 0x7FFFFFFFFFFFFFFF;
 
     #region fields
 
@@ -206,24 +204,19 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
     #region utils
 
     /**
-     * @param int $hash
-     * @return int<0,max> native array anahtari olarak guvenli hash
-     */
-    private function hashKey(int $hash): int
-    {
-        return $hash < 0 ? $hash & self::HASH_KEY_MASK : $hash;
-    }
-
-    /**
      * Anahtarin index anahtari. Null anahtar KAPALI (K-3) — cagiranlar
      * null'u oncede keser; burada null yolu YOK.
      *
+     * F.20d-1b: hash TAM aralik — hashKey()/HASH_KEY_MASK kalkti. Negatif
+     * int native array anahtari GECERLIDIR ([-1] ve [PHP_INT_MIN] ayri
+     * slot — probe f20d_negkey_out.txt).
+     *
      * @param TKey $key
-     * @return int<0,max>
+     * @return int
      */
     private function hashOf(mixed $key): int
     {
-        return $this->hashKey($this->_comparer->getHashCodeObject($key));
+        return $this->_comparer->getHashCodeObject($key);
     }
 
     /**
@@ -403,7 +396,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
         $this->_chains = [];
         $comparer = $this->_comparer;
         foreach ($slotKeys as $slotKey => $key) {
-            $hash = $this->hashKey($comparer->getHashCodeObject($key));
+            $hash = $comparer->getHashCodeObject($key);
             $slot = $this->_index[$hash] ?? null;
             if ($slot === null) {
                 $this->_index[$hash] = $slotKey;

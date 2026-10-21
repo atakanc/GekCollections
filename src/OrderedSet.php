@@ -73,19 +73,18 @@ class OrderedSet implements SetInterface, IteratorAggregate
 {
 
     /**
-     * `findSlot` cikti icin "bulunamadi" isareti (slotKey'ler >= 0).
+     * `findSlot` cikti icin "bulunamadi" isareti.
+     *
+     * F.20d-1b guvenlik notu: hashKey()/HASH_KEY_MASK kalktikca bu
+     * sentinel GUVENLIGINI KORUR — `findSlot` HASH degil SLOTKEY dondurur
+     * ve slotKey'ler monoton sayactan gelir (daima >= 0); -1 hicbir zaman
+     * gecerli bir slotKey olamaz. (HashSet'in eski `findItemIndex`'inde
+     * tehlike vardi: orada donen deger HASH'ti ve tam aralik hash'te -1
+     * gecerli hash olabilirdi — o yuzden findItemIndex kaldirildi, burasi
+     * kaldirilmadi.)
      * @internal
      */
     public const NOT_FOUND = -1;
-
-    /**
-     * PHP native array negatif int anahtari MUTLAK DEGERE normalize eder →
-     * negatif hash'lere dogrudan anahtar olarak gidilmez (HashSet ile ayni
-     * kural). Esit hash → esit anahtar; normalizasyon cakismalari zincirde
-     * cozulur.
-     * @internal
-     */
-    private const HASH_KEY_MASK = 0x7FFFFFFFFFFFFFFF;
 
     #region fields
 
@@ -171,24 +170,19 @@ class OrderedSet implements SetInterface, IteratorAggregate
     #region utils
 
     /**
-     * @param int $hash
-     * @return int<0,max> native array anahtari olarak guvenli hash
-     */
-    private function hashKey(int $hash): int
-    {
-        return $hash < 0 ? $hash & self::HASH_KEY_MASK : $hash;
-    }
-
-    /**
      * Uyenin index anahtari (null uye → 0; HashSet ile ayni kural, K-5).
      *
+     * F.20d-1b: hash TAM aralik — hashKey()/HASH_KEY_MASK kalkti. Negatif
+     * int native array anahtari GECERLIDIR ([-1] ve [PHP_INT_MIN] ayri
+     * slot — probe f20d_negkey_out.txt).
+     *
      * @param TValue $item
-     * @return int<0,max>
+     * @return int
      */
     private function hashOf(mixed $item): int
     {
         return $item !== null
-            ? $this->hashKey($this->_comparer->getHashCodeObject($item))
+            ? $this->_comparer->getHashCodeObject($item)
             : 0;
     }
 
@@ -298,7 +292,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
         $comparer = $this->_comparer;
         foreach ($slots as $slotKey => $item) {
             $hash = $item !== null
-                ? $this->hashKey($comparer->getHashCodeObject($item))
+                ? $comparer->getHashCodeObject($item)
                 : 0;
             $slot = $this->_index[$hash] ?? null;
             if ($slot === null) {
