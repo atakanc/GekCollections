@@ -3,7 +3,7 @@
 namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\DefaultEqualityComparer;
+use Gek\Collections\EqualityComparer;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
@@ -17,7 +17,7 @@ class HashSetTest extends TestCase
     public function testConstruct(){
         $hs = new HashSet();
         $this->assertEquals(0,$hs->count());
-        $default = new DefaultEqualityComparer();
+        $default = EqualityComparer::reference();
         $ref = new ReflectionClass($hs);
         $ecProp = $ref->getProperty("_comparer");
         $ec = $ecProp->getValue($hs);
@@ -115,7 +115,7 @@ class HashSetTest extends TestCase
             $hs->add($i);
             $cArr[] = $i;
         }
-        $ec = new DefaultEqualityComparer();
+        $ec = EqualityComparer::reference();
         $index = 0;
         foreach ($hs as $k => $v){
             $control = $cArr[$index];

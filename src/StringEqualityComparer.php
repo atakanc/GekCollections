@@ -4,7 +4,7 @@ namespace Gek\Collections;
 
 use Collator;
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\Utils\HashCodeHelper;
+use Gek\Collections\Utils\HashEngine;
 use Locale;
 
 /**
@@ -17,8 +17,8 @@ use Locale;
  * HashSet, and all hash-based collections.
  *
  * Modes:
- * - ordinal:          strict `===` on strings (byte-level). Same as
- *                     DefaultEqualityComparer for string values.
+ * - ordinal:          strict `===` on strings (byte-level). Hash matches
+ *                     ReferenceEqualityComparer for string values.
  * - ordinalIgnoreCase: mb_strtolower fold (language-neutral). 'I' == 'i';
  *                     'ı' is distinct. Hash = hash of the lower-folded form.
  * - cultureAware:     ICU Collator at SECONDARY strength (case-insensitive,
@@ -145,7 +145,7 @@ class StringEqualityComparer extends EqualityComparer
     {
         if (!is_string($obj)) {
             // Non-strings: delegate to the standard hash (consistent with
-            // DefaultEqualityComparer for non-string values — F.11-pre
+            // ReferenceEqualityComparer for non-string values — F.11-pre
             // identity hizli yollari dahil: int = deger, object =
             // spl_object_id). Inline kopya DEGIL: F.11-pre oncesi inline
             // ifadede int tip-hash XOR'u kaldi (42 -> typeHash^42) ve
@@ -153,19 +153,24 @@ class StringEqualityComparer extends EqualityComparer
             return EqualityComparer::Default()->getHashCodeObject($obj);
         }
 
+        // F.20d (madde 2.16): hash uretimi HashEngine::hashString'e baglandi —
+        // ordinal modun hash'i Reference'in string hash'iyle BIREBIR ayni
+        // (karsilikli delegasyon sozlesmesi). 63-bit maske KALKTI: HashEngine
+        // tam aralik int donerur; maske 0 ile PHP_INT_MIN'i ayni slot'a
+        // dusuruyordu (yapısal cakisma, probe Q4).
         return match ($this->mode) {
-            // Raw byte hash — same as DefaultEqualityComparer for strings.
+            // Raw byte hash — same as ReferenceEqualityComparer for strings.
             self::MODE_ORDINAL =>
-                HashCodeHelper::strGetIntHashCode($obj) & 0x7FFFFFFFFFFFFFFF,
+                HashEngine::hashString($obj),
 
             // Hash of the lower-folded form: equal strings → equal hashes.
             self::MODE_ORDINAL_IC =>
-                HashCodeHelper::strGetIntHashCode(mb_strtolower($obj)) & 0x7FFFFFFFFFFFFFFF,
+                HashEngine::hashString(mb_strtolower($obj)),
 
             // Hash of the Collator sort key: Collator-equal strings produce
             // byte-identical sort keys, hence identical hashes.
             self::MODE_CULTURE =>
-                HashCodeHelper::strGetIntHashCode($this->collator->getSortKey($obj)) & 0x7FFFFFFFFFFFFFFF,
+                HashEngine::hashString($this->collator->getSortKey($obj)),
             default =>
                 throw new \LogicException('Unknown StringEqualityComparer mode.'),
         };
@@ -221,7 +226,7 @@ class StringEqualityComparer extends EqualityComparer
             self::MODE_CULTURE    => 'culture:' . ($this->locale ?? Locale::getDefault()),
             default               => throw new \LogicException('Unknown StringEqualityComparer mode.'),
         };
-        return HashCodeHelper::strGetIntHashCode('StringEqualityComparer<' . $tag . '>') & 0x7FFFFFFFFFFFFFFF;
+        return HashEngine::hashString('StringEqualityComparer<' . $tag . '>');
     }
 
     #endregion EqualityComparer

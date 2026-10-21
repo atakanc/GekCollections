@@ -4,14 +4,56 @@ namespace Gek\Collections;
 
 use Gek\Collections\Contracts\EqualityComparerInterface;
 
+/**
+ * Esitlik karsilastirici taban sinifi — iki HAZIR singleton uzerinden
+ * secim yapilir (madde 2.16):
+ *
+ *   EqualityComparer::reference()  → ReferenceEqualityComparer (kimlik +
+ *                                    Equatable devri; kutuphanenin varsayilani)
+ *   EqualityComparer::value()      → ValueEqualityComparer (icerik esitligi)
+ *   EqualityComparer::Default()    → reference() alias'i (geriye donuk uyum)
+ *
+ * Koleksiyonlarin kendisi HICBIR karsilastirma arayuzu UYGULAMAZ; `==`/`===`
+ * PHP dogalinda kalir. Icerik esitligi comparer uzerinden ISTENIR (madde 10.40).
+ *
+ * Ozel karsilastirici yazmak icin bu sinifi turetin (equals/getHashCode
+ * karsilastiricinin KENDI kimligini tasiir; varsayilan: sinif-esitligi).
+ */
 abstract class EqualityComparer implements EqualityComparerInterface
 {
-    public static function Default():self{
-        static $def = null;
-        if($def === null){
-            $def = new DefaultEqualityComparer();
+    /**
+     * Varsayilan esitlik karsilastiricisi — `reference()` alias'i (madde 2.16).
+     */
+    public static function Default(): ReferenceEqualityComparer
+    {
+        return self::reference();
+    }
+
+    /**
+     * Kimlik temelli esitlik: `===` + EquatableInterface devri (simetrik).
+     * Hash: tam aralik int; nesne → spl_object_id.
+     */
+    public static function reference(): ReferenceEqualityComparer
+    {
+        static $reference = null;
+        if ($reference === null) {
+            $reference = new ReferenceEqualityComparer();
         }
-        return $def;
+        return $reference;
+    }
+
+    /**
+     * Deger temelli esitlik: oznelemeli icerik karsilastirmasi.
+     * Closure/resource daima identity; dizi siradan bagimsiz; dongude
+     * identity'ye dusulur. Hash: tam aralik int (dizi/nesne XOR).
+     */
+    public static function value(): ValueEqualityComparer
+    {
+        static $value = null;
+        if ($value === null) {
+            $value = new ValueEqualityComparer();
+        }
+        return $value;
     }
 
     /**
@@ -21,7 +63,7 @@ abstract class EqualityComparer implements EqualityComparerInterface
     #[\Override]
     public function equals(mixed $other): bool
     {
-        if($other instanceof EqualityComparerInterface){
+        if ($other instanceof EqualityComparerInterface) {
             return static::class === get_class($other);
         }
         return false;
@@ -33,9 +75,7 @@ abstract class EqualityComparer implements EqualityComparerInterface
     #[\Override]
     public function getHashCode(): int
     {
-        $s = "EqualityComparer<=>". static::class;
-        return  unpack('l', hash('crc32', $s, true))[1] & 0x7FFFFFFF;
+        $s = "EqualityComparer<=>" . static::class;
+        return unpack('l', hash('crc32', $s, true))[1] & 0x7FFFFFFF;
     }
-
-
 }

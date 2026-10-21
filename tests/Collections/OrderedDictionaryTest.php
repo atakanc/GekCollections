@@ -6,7 +6,7 @@ namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\DefaultEqualityComparer;
+use Gek\Collections\ReferenceEqualityComparer;
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
@@ -660,7 +660,7 @@ final class OrderedDictionaryTest extends TestCase
     {
         // getComparer default → EqualityComparer::Default() (hash ailesi)
         $d = new OrderedDictionary();
-        $this->assertInstanceOf(DefaultEqualityComparer::class, $d->getComparer());
+        $this->assertInstanceOf(ReferenceEqualityComparer::class, $d->getComparer());
     }
 
     #endregion esitlik semantigi (K-2)

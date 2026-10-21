@@ -10,16 +10,18 @@ use Gek\Collections\Contracts\ComparableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\EquatableInterface;
-use Gek\Collections\DefaultEqualityComparer;
 use Gek\Collections\Dictionary;
+use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
 use Gek\Collections\OrderedDictionary;
 use Gek\Collections\OrderedSet;
 use Gek\Collections\Queue;
+use Gek\Collections\ReferenceEqualityComparer;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
+use Gek\Collections\ValueEqualityComparer;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use stdClass;
@@ -29,9 +31,9 @@ use Throwable;
  * F.18 — koleksiyonlarda native karsilastirma yerine comparer.
  *
  * KAPSIDIGI kararlar:
- *  - Q-4 = B1: `DefaultEqualityComparer` `EquatableInterface`'e saygilidir
- *    (`equalsObjects` + `getHashCodeObject` BIRLIKTE delege eder); olmayan
- *    nesnelerde kimlik/hizli yollar AYNEN kalir.
+ *  - Q-4 = B2 (madde 2.16): `ReferenceEqualityComparer` `EquatableInterface`'e
+ *    saygilidir (`equalsObjects` + `getHashCodeObject` BIRLIKTE delege eder,
+ *    SIMETRIK); olmayan nesnelerde kimlik/hizli yollar AYNEN kalir.
  *  - Madde 0 (S-3 garantisi): koleksiyonun ctor comparer'i `asEnumerable()`
  *    zincirine miraslanir; per-call verilirse O kazanir (S-1).
  *  - Madde 2 [DECISIONS 2.10 ile DEGISTI]: ArrayList/LinkedList/
@@ -180,7 +182,7 @@ final class EquatableComparerTest extends TestCase
 
     public function testDefaultEqualityComparerHonoursEquatableInterface(): void
     {
-        $dec = new DefaultEqualityComparer();
+        $dec = EqualityComparer::reference();
         $a = self::money(500);
         $b = self::money(500);
 
@@ -200,7 +202,7 @@ final class EquatableComparerTest extends TestCase
      */
     public function testDefaultEqualityComparerKeepsIdentityForNonEquatable(): void
     {
-        $dec = new DefaultEqualityComparer();
+        $dec = EqualityComparer::reference();
 
         $p1 = new stdClass();
         $p1->n = 5;
@@ -226,15 +228,29 @@ final class EquatableComparerTest extends TestCase
      */
     public function testTwoDefaultEqualityComparerInstancesAreNowValueEqual(): void
     {
+        // Madde 2.16: karsilastiricinin KENDISI EquatableInterface hiyerarsisi
+        // icinde (EqualityComparerInterface extends EquatableInterface) — B2
+        // devri iki ayri ornekte base EqualityComparer::equals()'i tetikler:
+        // sinif-esitligi → true. Eski F.18 yan etkisi KAZANIM OLARAK surer.
         $this->assertTrue(
-            (new DefaultEqualityComparer())->equalsObjects(
-                new DefaultEqualityComparer(),
-                new DefaultEqualityComparer()
+            EqualityComparer::reference()->equals(new ReferenceEqualityComparer()),
+            'base EqualityComparer::equals: ayni sinif → esit (karsilastirici kimligi)'
+        );
+        $this->assertTrue(
+            EqualityComparer::reference()->equalsObjects(
+                new ReferenceEqualityComparer(),
+                new ReferenceEqualityComparer()
             ),
-            'F.18 yan etkisi: comparer nesneleri de EquatableInterface kontrolune girer'
+            'F.18 yan etkisi surer: comparer ornekleri Equatable devriyle deger-esit'
+        );
+        $this->assertFalse(
+            EqualityComparer::reference()->equalsObjects(
+                new ReferenceEqualityComparer(),
+                new ValueEqualityComparer()
+            ),
+            'farkli sinif karsilastiricilar esit degil (sinif-esitligi kurali)'
         );
     }
-
     #endregion Q-4 — DefaultEqualityComparer
 
     #region Koleksiyonlarda Equatable davranisi (ana sikayet)

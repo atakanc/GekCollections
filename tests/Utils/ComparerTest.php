@@ -5,7 +5,7 @@ namespace Gek\Collections\Tests\Utils;
 use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\ComparableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
-use Gek\Collections\DefaultEqualityComparer;
+use Gek\Collections\ReferenceEqualityComparer;
 use Gek\Collections\Dictionary;
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
@@ -334,7 +334,7 @@ class ComparerTest extends TestCase
     {
         $ec = EqualityComparer::Default();
         $this->assertTrue($ec->equals($ec));
-        $this->assertTrue($ec->equals(new DefaultEqualityComparer()));
+        $this->assertTrue($ec->equals(new ReferenceEqualityComparer()));
         $this->assertFalse($ec->equals("string"));
         $this->assertFalse($ec->equals(42));
     }
@@ -344,7 +344,7 @@ class ComparerTest extends TestCase
         $ec = EqualityComparer::Default();
         $this->assertIsInt($ec->getHashCode());
         // Aynı sınıf aynı hash'i üretmeli
-        $this->assertSame($ec->getHashCode(), (new DefaultEqualityComparer())->getHashCode());
+        $this->assertSame($ec->getHashCode(), (new ReferenceEqualityComparer())->getHashCode());
     }
 
     // ---- Custom Comparer -------------------------------------------------
