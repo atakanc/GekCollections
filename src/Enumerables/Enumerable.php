@@ -57,7 +57,6 @@ use Gek\Collections\Iterators\StringIterator;
 use Iterator;
 use IteratorAggregate;
 use LimitIterator;
-use SplFixedArray;
 use Traversable;
 
 /**
@@ -1769,15 +1768,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface
     {
         return $this->derive(new SortIterator($this->_iterable, $compareFn, true, true));
-    }
-
-    /**
-     * @return SplFixedArray<TValue>
-     */
-    #[\Override]
-    public function toSplFixedArray(): SplFixedArray
-    {
-        return SplFixedArray::fromArray($this->toArray());
     }
 
     /**

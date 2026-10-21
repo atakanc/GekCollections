@@ -13,7 +13,6 @@ use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use IteratorAggregate;
-use SplFixedArray;
 
 /**
  * LINQ sorgu motorunun akis sozlesmesi.
@@ -727,12 +726,6 @@ interface EnumerableInterface extends Countable
      * @return Enumerable<TValue>
      */
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface;
-
-
-    /**
-     * @return SplFixedArray<TValue>
-     */
-    public function toSplFixedArray(): SplFixedArray;
 
     /**
      * @template TKey of array-key

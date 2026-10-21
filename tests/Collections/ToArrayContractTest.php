@@ -6,10 +6,8 @@ namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\ArrayList;
 use Gek\Collections\Dictionary;
-use Gek\Collections\FixedArrayList;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
-use Gek\Collections\ObjectStorageSet;
 use Gek\Collections\Queue;
 use Gek\Collections\Stack;
 use Gek\Collections\Utils\KeyValuePair;
@@ -42,20 +40,6 @@ final class ToArrayContractTest extends TestCase
         $list = new ArrayList([1, 2, 3]);
         $this->assertSame([0 => 1, 1 => 2, 2 => 3], $list->toArray(true));
         $this->assertSame([1, 2, 3], $list->toArray(false));
-    }
-
-    public function testFixedArrayListToArrayDropsEmptySlots(): void
-    {
-        // Kapasite 8 ayrildi, yalnizca 3 oge eklendi: iterator (ListIterator)
-        // yalnizca listCount kadar uretir; toArray bos slotları almaz.
-        $list = new FixedArrayList(null, 8);
-        $list->add(1);
-        $list->add(2);
-        $list->add(3);
-
-        $result = $list->toArray();
-        $this->assertSame([1, 2, 3], $result);
-        $this->assertCount(3, $result);
     }
 
     public function testLinkedListToArray(): void
@@ -94,20 +78,6 @@ final class ToArrayContractTest extends TestCase
         // toArray bunlari tasiyamaz (sozlesme geregi).
         $this->assertSame([0, 1, 2], array_keys($result));
         $this->assertEqualsCanonicalizing([1, 2, 3], $result);
-    }
-
-    public function testObjectStorageSetToArray(): void
-    {
-        $a = new \stdClass();
-        $b = new \stdClass();
-        $set = new ObjectStorageSet([$a, $b]);
-
-        $result = $set->toArray();
-        $this->assertCount(2, $result);
-        $this->assertContains($a, $result);
-        $this->assertContains($b, $result);
-        // Anahtarlar dusurulur (SPL sayaci anlamsiz olurdu).
-        $this->assertSame([0, 1], array_keys($result));
     }
 
     // ---- 2) Sozluk semasi: list<KeyValuePair> ----------------------------

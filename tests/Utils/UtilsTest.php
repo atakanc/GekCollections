@@ -2,61 +2,31 @@
 
 namespace Gek\Collections\Tests\Utils;
 
+use Gek\Collections\ArrayList;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\BitHelper;
 use Gek\Collections\Utils\CollectionHelper;
 use Gek\Collections\Utils\Str;
 use PHPUnit\Framework\TestCase;
-use SplFixedArray;
 
 /**
  * Utils: CollectionHelper, BitHelper, Str.
  *
  * F.15 (2026-10-13): HashHelpers testleri silinen sınıfla birlikte kalktı
  * (F.11'de silinen HashTable'ın prime-kova artığıydı).
+ *
+ * F.20 (2026-10-21): floatLeft/floatRight testleri FixedArrayList ile kalktı
+ * (tek tüketicileri oydu); binarySearch testleri SplFixedArray yerine
+ * ArrayList üzerinden sürüyor (imza artık yalnız ListInterface kabul eder).
  */
 class UtilsTest extends TestCase
 {
     // ---- CollectionHelper ------------------------------------------------
 
-    public function testFloatLeft(): void
-    {
-        $arr = new SplFixedArray(5);
-        $arr[0] = 1; $arr[1] = 2; $arr[2] = 3; $arr[3] = 4; $arr[4] = 5;
-
-        CollectionHelper::floatLeft($arr, 1, 2);
-        // [1, 2, 3, 4, 5] -> offset 1'den 2 eleman sola kaydır -> [1, 4, 5, ?, ?]
-        $this->assertSame(1, $arr[0]);
-        $this->assertSame(4, $arr[1]);
-        $this->assertSame(5, $arr[2]);
-    }
-
-    public function testFloatLeftInvalidOffsetThrows(): void
-    {
-        $arr = new SplFixedArray(3);
-        $arr[0] = 1; $arr[1] = 2; $arr[2] = 3;
-
-        $this->expectException(ArgumentOutOfRangeException::class);
-        CollectionHelper::floatLeft($arr, 5, 1);
-    }
-
-    public function testFloatRight(): void
-    {
-        $arr = new SplFixedArray(3);
-        $arr[0] = 1; $arr[1] = 2; $arr[2] = 3;
-
-        CollectionHelper::floatRight($arr, 1, 2);
-        // [1, 2, 3] -> offset 1'den 2 eleman sağa kaydır -> [1, ?, ?, 2, 3]
-        $this->assertSame(1, $arr[0]);
-        $this->assertSame(2, $arr[3]);
-        $this->assertSame(3, $arr[4]);
-    }
-
     public function testBinarySearchFound(): void
     {
-        $arr = new SplFixedArray(5);
-        $arr[0] = 10; $arr[1] = 20; $arr[2] = 30; $arr[3] = 40; $arr[4] = 50;
+        $arr = new ArrayList([10, 20, 30, 40, 50]);
 
         $this->assertSame(0, CollectionHelper::binarySearch($arr, 0, 5, 10));
         $this->assertSame(2, CollectionHelper::binarySearch($arr, 0, 5, 30));
@@ -65,8 +35,7 @@ class UtilsTest extends TestCase
 
     public function testBinarySearchNotFound(): void
     {
-        $arr = new SplFixedArray(5);
-        $arr[0] = 10; $arr[1] = 20; $arr[2] = 30; $arr[3] = 40; $arr[4] = 50;
+        $arr = new ArrayList([10, 20, 30, 40, 50]);
 
         // Bulunamazsa ~$lo (negatif) döner
         $result = CollectionHelper::binarySearch($arr, 0, 5, 25);
@@ -75,8 +44,7 @@ class UtilsTest extends TestCase
 
     public function testBinarySearchInvalidArgsThrows(): void
     {
-        $arr = new SplFixedArray(3);
-        $arr[0] = 1; $arr[1] = 2; $arr[2] = 3;
+        $arr = new ArrayList([1, 2, 3]);
 
         $this->expectException(ArgumentOutOfRangeException::class);
         CollectionHelper::binarySearch($arr, -1, 3, 2);

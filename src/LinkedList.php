@@ -15,7 +15,6 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 use IteratorAggregate;
 use JsonSerializable;
 use Serializable;
-use SplFixedArray;
 use Traversable;
 
 /**
@@ -396,14 +395,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     public function toArray(bool $useKeys = false): array
     {
         return iterator_to_array($this, $useKeys);
-    }
-
-    /**
-     * @return SplFixedArray<TValue>
-     */
-    public function toSplFixedArray(): SplFixedArray
-    {
-        return SplFixedArray::fromArray($this->toArray(), false);
     }
 
     /**

@@ -256,14 +256,6 @@ class LinkedListTest extends TestCase
         $this->assertSame([1, 2, 3], $al->toArray());
     }
 
-    public function testToSplFixedArray(): void
-    {
-        $ll = new LinkedList([1, 2, 3]);
-        $fa = $ll->toSplFixedArray();
-        $this->assertInstanceOf(\SplFixedArray::class, $fa);
-        $this->assertSame([1, 2, 3], $fa->toArray());
-    }
-
     public function testForEach(): void
     {
         $ll = new LinkedList([1, 2, 3]);

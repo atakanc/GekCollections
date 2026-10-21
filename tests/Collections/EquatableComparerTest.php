@@ -12,10 +12,8 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\EquatableInterface;
 use Gek\Collections\DefaultEqualityComparer;
 use Gek\Collections\Dictionary;
-use Gek\Collections\FixedArrayList;
 use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
-use Gek\Collections\ObjectStorageSet;
 use Gek\Collections\OrderedDictionary;
 use Gek\Collections\OrderedSet;
 use Gek\Collections\Queue;
@@ -36,12 +34,15 @@ use Throwable;
  *    nesnelerde kimlik/hizli yollar AYNEN kalir.
  *  - Madde 0 (S-3 garantisi): koleksiyonun ctor comparer'i `asEnumerable()`
  *    zincirine miraslanir; per-call verilirse O kazanir (S-1).
- *  - Madde 2 [DECISIONS 2.10 ile DEGISTI]: ArrayList/FixedArrayList/LinkedList/
+ *  - Madde 2 [DECISIONS 2.10 ile DEGISTI]: ArrayList/LinkedList/
  *    Stack/Queue ctor'unda karsilastirici YOK. Yuzeyin YOKLUGU kilitli (asagida).
- *  - Madde 3/4/5: `FixedArrayList::indexOf` (native `array_search` terk),
- *    `ArrayList::indexOf`, `LinkedList::find/findLast` varsayilan comparer'i kullanir.
- *  - Madde 6: `ObjectStorageSet` BILINCLI ISTISNA (SplObjectStorage kimlik
- *    semantigi sinifin varlik sebebi).
+ *  - Madde 3/4/5: `ArrayList::indexOf`, `LinkedList::find/findLast` varsayilan
+ *    comparer'i kullanir. (F.20: FixedArrayList'in indexOf testi tip ile kalkti.)
+ *  - Madde 6 [F.20 ILE GECERSIZ]: ObjectStorageSet kaldirildi; object-identity
+ *    kumesi ihtiyaci HashSet<object> ile karsilanir (varsayilan EC object'te
+ *    spl_object_id + ===; Equatable nesnelerde DEGER esitligi gecerlidir —
+ *    kimlik-istisnasi kavrami kalkti, HashSetTest'in object testleri ayni
+ *    sozlesmeyi kilitler).
  *
  * NOT (hash/equals tutarliligi): `equals()` true diyorsa `getHashCode()` da
  * esit olmali — .NET `IEquatable` sozlesmesi. Ihlalde hash tabanli kumeler
@@ -243,7 +244,6 @@ final class EquatableComparerTest extends TestCase
     {
         return [
             'ArrayList' => ['ArrayList'],
-            'FixedArrayList' => ['FixedArrayList'],
             'LinkedList' => ['LinkedList'],
             'Stack' => ['Stack'],
         ];
@@ -262,7 +262,6 @@ final class EquatableComparerTest extends TestCase
     {
         return match ($class) {
             'ArrayList' => new ArrayList(),
-            'FixedArrayList' => new FixedArrayList(),
             'LinkedList' => new LinkedList(),
             'Stack' => new Stack(),
             default => $this->fail("bilinmeyen liste: {$class}"),
@@ -356,18 +355,6 @@ final class EquatableComparerTest extends TestCase
 
     #region Madde 3/4/5 — indexOf / find
 
-    public function testFixedArrayListIndexOfUsesComparer(): void
-    {
-        $a = self::money(500);
-        $list = new FixedArrayList([$a, self::money(700)]);
-
-        $this->assertSame(0, $list->indexOf(self::money(500)), 'deger-esit indeks bulunmali');
-        $this->assertSame(-1, $list->indexOf(self::money(999)), 'yok olan -1 (false-cast regresyonu kapali)');
-
-        $second = new FixedArrayList([self::money(700), $a]);
-        $this->assertSame(1, $second->indexOf(self::money(500)), 'ILK esit doner');
-    }
-
     public function testArrayListIndexOfUsesDefaultEquatable(): void
     {
         // Madde 2.10: ArrayList ctor'u karsilastirici ALMAZ; indexOf varsayilan
@@ -412,11 +399,14 @@ final class EquatableComparerTest extends TestCase
     }
 
     /**
-     * DECISIONS 2.10 + 2.12 KILIDI: yapisal karsilastirici yuzeyi 10 tipten 6'ya
-     * indi. Bes tip (ArrayList, FixedArrayList, LinkedList, Stack, Queue) ctor'da
+     * DECISIONS 2.10 + 2.12 KILIDI: yapisal karsilastirici yuzeyi 6 tipte
+     * (Dictionary, HashSet, OrderedSet, OrderedDictionary, SortedSet,
+     * SortedDictionary). Dort tip (ArrayList, LinkedList, Stack, Queue) ctor'da
      * karsilastirici ALMAZ ve getComparer() TASIMAZ — cunku esitlik semantikleri
      * yapisal degildir (madde 2.2 dagilimi). Ayni ilke 2.12'de arayuzler icin
-     * verildi (Liskov: ObjectStorageSet'in comparer'i yok, arayuze konamaz).
+     * verildi (Liskov: varsayilan-only tiplerde comparer secenegi yok, arayuze
+     * konamaz). [F.20: FixedArrayList tipi ile kalkti; ObjectStorageSet
+     * kaldirildi — 12 → 10 koleksiyon tipi.]
      *
      * Eski test `testCtorComparerIsStoredAndExposed` bu yuzeyi VAR sayiyordu;
      * DECISIONS 2.10 ile yuzey kalktigi icin test TERSINE cevrildi: artik bu
@@ -424,7 +414,7 @@ final class EquatableComparerTest extends TestCase
      */
     public function testDefaultOnlyTypesExposeNoComparerSurface(): void
     {
-        $types = [ArrayList::class, FixedArrayList::class, LinkedList::class, Stack::class, Queue::class];
+        $types = [ArrayList::class, LinkedList::class, Stack::class, Queue::class];
 
         foreach ($types as $class) {
             $ref = new ReflectionClass($class);
@@ -565,7 +555,7 @@ final class EquatableComparerTest extends TestCase
 
     #endregion Madde 0 — asEnumerable comparer aktarimi (S-3 garantisi)
 
-    #region CMP parite + ObjectStorageSet istisnasi
+    #region CMP parite
 
     /** CMP tarafi F.18'de DEGISMEDI — `ComparableInterface` parite kilidi. */
     public function testComparableIsHonouredInSortedCollections(): void
@@ -578,23 +568,7 @@ final class EquatableComparerTest extends TestCase
         $this->assertSame([100, 75, 50], $order, 'azalan compareTo siralamaya yansir');
     }
 
-    /** Madde 6: `ObjectStorageSet` kimlik semantiginde KALIR (bilincli istisna). */
-    public function testObjectStorageSetIsIdentityException(): void
-    {
-        $set = new ObjectStorageSet();
-        $m1 = self::money(500);
-        $m2 = self::money(500);
-
-        $set->add($m1);
-        $this->assertFalse($set->contains($m2), 'deger-esit ama farkli kimlik -> bulunamaz');
-        $this->assertTrue($set->contains($m1), 'ayni kimlik -> bulunur');
-        $this->assertFalse(
-            (new ReflectionClass(ObjectStorageSet::class))->hasProperty('_comparer'),
-            'ObjectStorageSet ctor\'unda comparer ALANi OLMAMALI (istisna)'
-        );
-    }
-
-    #endregion CMP parite + ObjectStorageSet istisnasi
+    #endregion CMP parite
 
     #region hash/equals tutarliligi (bilinen sinir)
 

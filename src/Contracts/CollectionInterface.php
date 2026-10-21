@@ -65,14 +65,15 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      *  - Yapisal karsilastiriciyi GERCEKTEN tasiyan tipler (Dictionary,
      *    HashSet, OrderedSet, OrderedDictionary) kendi ctor comparer'ini
      *    kullanir; verilmediyse `EqualityComparer::Default()`.
-     *  - Diger tipler (ArrayList, FixedArrayList, LinkedList, Stack, Queue,
-     *    ObjectStorageSet) yapisal comparer ALMAZ; varsayilan esitlik
-     *    (`EqualityComparer::Default()`, `EquatableInterface`'e saygili) veya
-     *    kimlik (ObjectStorageSet) kullanir.
+     *  - Diger tipler (ArrayList, LinkedList, Stack, Queue) yapisal comparer
+     *    ALMAZ; varsayilan esitlik (`EqualityComparer::Default()`,
+     *    `EquatableInterface`'e saygili) kullanir. (F.20: FixedArrayList ve
+     *    ObjectStorageSet kaldirildi; object-identity kumesi ihtiyaci
+     *    `HashSet<object>` ile karsilanir — varsayilan EC object'te
+     *    `spl_object_id` + `===`.)
      *
      * Arayuz imzasinda per-call comparer parametresi BILINCLI olarak YOK:
-     * Liskov — ObjectStorageSet'te esitlik kavrami yok, varsayilan-only
-     * tiplerde secenek yok. Somut siniflar LSP uyumlu sekilde OPSIYONEL
+     * Liskov — varsayilan-only tiplerde secenek yok. Somut siniflar LSP uyumlu sekilde OPSIYONEL
      * per-call parametre ekleyebilir (Stack::contains ornegi); arayuz
      * cagrisi bu parametreye bagimli degildir.
      *
@@ -103,9 +104,9 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      * yasir — bir koleksiyon baska her koleksiyona dogrudan cevrilemez.
      *
      * ANAHTAR SEMANTIGI sinifa gore degisir (yazili kural):
-     *  - Liste/kume/yigin tipleri (ArrayList, FixedArrayList, LinkedList,
-     *    Stack, Queue, HashSet, ObjectStorageSet): `TValue` ogelerden olusan
-     *    dizi. Kume tiplerinde (HashSet, ObjectStorageSet) anahtarlar her
+     *  - Liste/kume/yigin tipleri (ArrayList, LinkedList, Stack, Queue,
+     *    HashSet): `TValue` ogelerden olusan
+     *    dizi. Kume tiplerinde (HashSet) anahtarlar her
      *    zaman dusurulur (hash kodlari anlamsiz olurdu).
      *  - Sozluk tipleri (Dictionary): PHP array anahtari yalnizca
      *    int|string tasir; sozluk ise object/float/resource anahtar da

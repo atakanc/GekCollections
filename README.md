@@ -64,7 +64,6 @@ Do not persist or branch on those key values.
 | Class | .NET counterpart | Base | Notes |
 |---|---|---|---|
 | `ArrayList` | `List<T>` | PHP array | Dynamic ordered list |
-| `FixedArrayList` | — | `SplFixedArray` | Fixed-capacity list, `O(1)` index access |
 | `LinkedList` | `LinkedList<T>` | Custom nodes | Fast head/tail insert/remove |
 | `Stack` | `Stack<T>` | PHP array | LIFO |
 | `Queue` | `Queue<T>` | PHP array + head index | FIFO, `O(1)` amortized dequeue (see [Queue design](#queue-design)) |
@@ -124,7 +123,7 @@ This keeps collection interfaces small and makes the LINQ boundary explicit.
 **`array` is the single universal exit gate.** Every collection can be
 converted directly to a PHP array via `toArray()`; every *other* conversion
 goes through the `asEnumerable()` chain (`toHashSet()`, `toDictionary()`,
-`toArrayList()`, `toSplFixedArray()`, `toGroupedArray()`, ...).
+`toArrayList()`, `toGroupedArray()`, ...).
 
 **Order rule — `toArray()` never disagrees with `foreach`.** The exit gate
 follows the collection's own *access* order, so `toArray()`, `foreach`,
@@ -132,7 +131,7 @@ follows the collection's own *access* order, so `toArray()`, `foreach`,
 
 | Collection | Order of `toArray()` (= order of `foreach`) |
 |---|---|
-| `ArrayList`, `FixedArrayList`, `LinkedList` | index order |
+| `ArrayList`, `LinkedList` | index order |
 | `Queue` | FIFO — head first (does not drain the queue) |
 | `Stack` | **LIFO — top first, i.e. `pop()` order** (matches .NET `Stack<T>.ToArray()`) |
 | `HashSet`, `Dictionary` | hash/bucket order — *not* a contract |
@@ -219,7 +218,7 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
-| Conversion (terminals) | `toArray`, `toArrayList`, `toHashSet`, `toDictionary`, `toSplFixedArray`, `normalizeKeys`, `cache` |
+| Conversion (terminals) | `toArray`, `toArrayList`, `toHashSet`, `toDictionary`, `normalizeKeys`, `cache` |
 
 The `*OrDefault` / `*OrNull` family uses **conditional type flow**: with
 `includeKey: false` the return type is the element type (unioned with the
@@ -241,10 +240,6 @@ size of the other collection.
 | | `indexOf` / `contains` | O(n) | linear + `equalsObjects` |
 | | `offsetGet` / `offsetSet` | O(1) | |
 | | `toArray` | O(n) | |
-| **FixedArrayList** | `add` | O(1) amortized | capacity doubles |
-| | `insert` / `removeAt` | O(n) | memmove-style shift |
-| | `indexOf` | O(n) | comparer walk (was strict `array_search` until F.18 — now honours `EquatableInterface`; `FixedArrayList` takes no ctor comparer since 1.0) |
-| | `offsetGet` | O(1) | |
 | **LinkedList** | `addFirst` / `addLast` / `removeFirst` / `removeLast` | O(1) | |
 | | `find` / `contains` | O(n) | linear walk |
 | | `sortKey` | O(n log n) | `usort` |
@@ -286,7 +281,6 @@ size of the other collection.
 | | `removeWhere` | O(n) | single pass (key + value predicate) |
 | | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = real key (Dictionary parity); mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
 | | `clone` | O(1) | native array COW |
-| **ObjectStorageSet** | `add` / `contains` / `remove` / `count` | O(1) | `SplObjectStorage` internal |
 | **Enumerable (LINQ)** | lazy ops | O(k) | k = elements produced; chains compose |
 | | `first`/`last`/`single`/`any`/`all` | O(k) | early exit |
 | | `count`/`sum`/`min`/`max` | O(n) | full scan (Countable fast path is O(1) where available) |
@@ -535,9 +529,8 @@ Scope notes:
 
 - **Objects that do not implement `EquatableInterface` are unaffected** —
   identity (`===`, `spl_object_id`) is still the fast path, at zero cost.
-- **`ObjectStorageSet` is a deliberate exception**: it keeps
-  `SplObjectStorage`'s identity semantics because that *is* the class's
-  reason to exist. For value-equality sets use `HashSet`.
+  For an identity-only object set, use `HashSet` with its default comparer
+  (the former `ObjectStorageSet` was removed in F.20 — see DECISIONS 2.19).
 - **Sorting is unaffected**: `Comparer::compare()` already delegates to
   `ComparableInterface::compareTo()`; F.18 changed the equality side only.
 - **`asEnumerable()` inherits the collection's *structural* comparer** — which
@@ -570,7 +563,7 @@ Only **six** types take a structural comparer:
 | `EqualityComparerInterface` | `Dictionary`, `HashSet`, `OrderedSet`, `OrderedDictionary` | key equality (hash placement) |
 | `ComparerInterface` (or callable) | `SortedSet`, `SortedDictionary` | key ordering |
 
-The other five — `ArrayList`, `FixedArrayList`, `LinkedList`, `Stack`, `Queue` —
+The other four — `ArrayList`, `LinkedList`, `Stack`, `Queue` —
 take **no** comparer at construction and expose **no** `getComparer()`. Their
 equality semantics are not structural: `contains`/`indexOf`/`find`/`remove` use
 `EqualityComparer::Default()`, which still honours `EquatableInterface`.

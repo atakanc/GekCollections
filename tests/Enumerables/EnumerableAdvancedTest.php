@@ -631,14 +631,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertNull(Enumerable::Empty()->maxBy(fn($v) => $v));
     }
 
-    // ---- toSplFixedArray / toArrayList / toTypedList ---------------------
-
-    public function testToSplFixedArray(): void
-    {
-        $fa = Enumerable::wrap([1, 2, 3])->toSplFixedArray();
-        $this->assertInstanceOf(\SplFixedArray::class, $fa);
-        $this->assertSame(3, $fa->count());
-    }
+    // ---- toArrayList / toTypedList ---------------------------------------
 
     public function testToArrayList(): void
     {
