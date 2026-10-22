@@ -108,11 +108,13 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      *    HashSet): `TValue` ogelerden olusan
      *    dizi. Kume tiplerinde (HashSet) anahtarlar her
      *    zaman dusurulur (hash kodlari anlamsiz olurdu).
-     *  - Sozluk tipleri (Dictionary): PHP array anahtari yalnizca
-     *    int|string tasir; sozluk ise object/float/resource anahtar da
-     *    tutabildigi icin anahtarlar KORUNAMAZ. Her girdi
-     *    `KeyValuePair<TKey, TValue>` olarak sirali (0,1,2,...) int anahtarli
-     *    diziye donusturulur (.NET `KeyValuePair<K,V>[]` semasi).
+     *  - Sozluk tipleri (Dictionary, OrderedDictionary, SortedDictionary):
+     *    PHP array anahtari yalnizca int|string tasir; sozluk ise
+     *    object/float/resource anahtar da tutabildigi icin anahtarlar
+     *    KORUNAMAZ. Her girdi `[$key, $value]` ikilisi olarak sirali
+     *    (0,1,2,...) int anahtarli diziye donusturulur (F.20d-2a). Anahtar
+     *    DEGER konumunda kayipsiz tasinir; kutuphane tipi `KeyValuePair`
+     *    bu kapidan gecmez (KVP: `add()` girdisi + `toList()` cikisi).
      *
      * SIRA ILKESI (madde 4.2, KESIN): `toArray()` ile `foreach` bir
      * koleksiyonda HICBIR ZAMAN farkli sira uretmez. Cikis kapisi, sinifin
@@ -130,8 +132,9 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      * parametreye bagimlidir ve varsayilan davranisi garanti eder.
      *
      * @return array<array-key, mixed> Dizi; deger semantigi sinif dokumanindadir
-     *         (somut siniflar `list<TValue>` veya `list<KeyValuePair<...>>` ile
-     *         daraltir — covariance uyumu korunur, 5.22).
+     *         (somut siniflar `list<TValue>` veya sozluklerde
+     *         `list<array{0: TKey, 1: TValue}>` ile daraltir — covariance
+     *         uyumu korunur, 5.22).
      */
     public function toArray(): array;
 }

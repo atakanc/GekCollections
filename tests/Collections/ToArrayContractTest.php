@@ -10,7 +10,6 @@ use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
 use Gek\Collections\Queue;
 use Gek\Collections\Stack;
-use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,8 +17,9 @@ use PHPUnit\Framework\TestCase;
  *
  * Dört semasi test edilir:
  *  1) Liste/kume tipleri: degerlerden olusan liste, anahtarlar dusurulur.
- *  2) Sozluk tipleri (Dictionary): list<KeyValuePair> — anahtarlar
- *     PHP array anahtari OLARAK degil, KVP icinde tasinir (object key testi).
+ *  2) Sozluk tipleri (Dictionary): list<array{0:key,1:value}> — anahtarlar
+ *     PHP array anahtari OLARAK degil, ikilinin DEGER konumunda tasinir
+ *     (object key testi). F.20d-2a: KVP semasi kaldirildi.
  *  3) ArrayList::toArray(true) — LSP uyumlu opsiyonel preserveKeys override'i.
  *  4) Queue: toArray FIFO sira (F.19-2'den beri CollectionInterface
  *     sozlesmesinin parcasidir; kuyrugu tuketmez).
@@ -80,9 +80,9 @@ final class ToArrayContractTest extends TestCase
         $this->assertEqualsCanonicalizing([1, 2, 3], $result);
     }
 
-    // ---- 2) Sozluk semasi: list<KeyValuePair> ----------------------------
+    // ---- 2) Sozluk semasi: list<array{0:key,1:value}> (F.20d-2a) ---------
 
-    public function testDictionaryToArrayReturnsKeyValuePairs(): void
+    public function testDictionaryToArrayReturnsPairLists(): void
     {
         $dict = new Dictionary(['a' => 1, 'b' => 2]);
 
@@ -90,12 +90,14 @@ final class ToArrayContractTest extends TestCase
         $this->assertCount(2, $pairs);
         foreach ($pairs as $i => $pair) {
             $this->assertContains($i, [0, 1], 'PHP array anahtari sirali int olmali');
-            $this->assertInstanceOf(KeyValuePair::class, $pair);
+            // F.20d-2a: duz ikili — kutuphane tipi (KeyValuePair) sizamaz.
+            $this->assertIsArray($pair);
+            $this->assertSame([0, 1], array_keys($pair));
         }
 
         $byKey = [];
-        foreach ($pairs as $pair) {
-            $byKey[$pair->getKey()] = $pair->getValue();
+        foreach ($pairs as [$k, $v]) {
+            $byKey[$k] = $v;
         }
         $this->assertSame(['a' => 1, 'b' => 2], $byKey);
     }
@@ -103,7 +105,7 @@ final class ToArrayContractTest extends TestCase
     public function testDictionaryToArrayPreservesObjectKeys(): void
     {
         // Sozlesmenin asil gerekcesi: PHP array anahtari object olamaz;
-        // KVP semasi object anahtari kaybetmeden tasir.
+        // pair semasi object anahtari DEGER konumunda kaybetmeden tasir.
         $k1 = new \stdClass();
         $k1->name = 'first';
         $k2 = new \stdClass();
@@ -116,14 +118,14 @@ final class ToArrayContractTest extends TestCase
         $pairs = $dict->toArray();
         $this->assertCount(2, $pairs);
 
-        $keys = array_map(static fn(KeyValuePair $p) => $p->getKey(), $pairs);
+        $keys = array_map(static fn(array $p) => $p[0], $pairs);
         $this->assertContains($k1, $keys);
         $this->assertContains($k2, $keys);
 
         $found = null;
-        foreach ($pairs as $pair) {
-            if ($pair->getKey() === $k1) {
-                $found = $pair->getValue();
+        foreach ($pairs as [$k, $v]) {
+            if ($k === $k1) {
+                $found = $v;
             }
         }
         $this->assertSame('V1', $found);

@@ -28,7 +28,7 @@ use Iterator;
  *
  * PHP FOREACH LIMITI (Normal mod): `Iterator::key()` int|string bekler;
  * object/float anahtar PHP foreach'in anahtar slotuna yazilamaz. Object/
- * float anahtar icin `getKeys()` (Enumerable akisi) veya `toArray()` (KVP).
+ * float anahtar icin `getKeys()` (Enumerable akisi) veya `toArray()` (pair listesi).
  *
  * @template TKey
  * @template TValue

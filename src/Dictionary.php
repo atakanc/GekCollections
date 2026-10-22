@@ -630,13 +630,16 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     /**
      * Koleksiyonu PHP native array'e cevirir (F.1 sozlesmesi).
      *
-     * SOZLESME KARARI (F.1): PHP array anahtari yalnizca `int|string`
-     * tasir; `Dictionary` ise object/float/resource dahil her turde
-     * anahtar tutabilir. Bu yuzden anahtarlar KORUNAMAZ; her girdi bir
-     * `KeyValuePair<TKey, TValue>` olarak sirali (0,1,2,...) int anahtarli
-     * diziye donusturulur (.NET `KeyValuePair<K,V>[]` semasi).
+     * SOZLESME KARARI (F.20d-2a): PHP array anahtari yalnizca `int|string`
+     * tasir; `Dictionary` ise object/float/resource dahil her turde anahtar
+     * tutabilir. Bu yuzden anahtarlar KORUNAMAZ; her girdi `[$key, $value]`
+     * ikilisi olarak sirali (0,1,2,...) int anahtarli diziye donusturulur.
+     * Anahtarlar DEGER konumunda kayipsiz tasinir; kutuphane tipi
+     * (`KeyValuePair`) bu kapidan gecmez — "toArray dogal PHP turu dondurur"
+     * sozlesmesi her tipte tutarlidir (kullanici karari 22.10). KVP sozlesmesi
+     * `add()` girdisinde ve `toList()` cikisinda yasamaya devam eder (2.5).
      *
-     * @return list<KeyValuePair<TKey, TValue>>
+     * @return list<array{0: TKey, 1: TValue}>
      */
     #[\Override]
     public function toArray(): array
@@ -644,12 +647,13 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
         $result = [];
         foreach ($this->_data as $slot) {
             if (is_array($slot)) {
-                $result[] = new KeyValuePair($slot[0], $slot[1]);
+                $result[] = [$slot[0], $slot[1]];
             }
         }
         foreach ($this->_chains as $chain) {
-            foreach ($chain as $kvp) {
-                $result[] = new KeyValuePair($kvp[0], $kvp[1]);
+            foreach ($chain as $pair) {
+                // Motor slotlari zaten duz [key, value] listesi (COW kopya).
+                $result[] = $pair;
             }
         }
         return $result;

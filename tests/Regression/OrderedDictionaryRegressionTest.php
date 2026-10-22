@@ -169,13 +169,12 @@ final class OrderedDictionaryRegressionTest extends TestCase
         $this->assertSame(array_keys($ref), iterator_to_array($d->getKeys(), false));
         $this->assertSame(array_values($ref), iterator_to_array($d->getValues(), false));
 
-        // toArray KVP semasi: ekleme sirasi + hiza
+        // toArray pair semasi (F.20d-2a): ekleme sirasi + hiza
         $arr = $d->toArray();
         $this->assertCount(count($ref), $arr);
         $i = 0;
         foreach ($ref as $k => $v) {
-            $this->assertSame($k, $arr[$i]->getKey(), "toArray key $i");
-            $this->assertSame($v, $arr[$i]->getValue(), "toArray value $i");
+            $this->assertSame([$k, $v], $arr[$i], "toArray pair $i");
             $i++;
         }
     }

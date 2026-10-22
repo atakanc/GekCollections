@@ -412,17 +412,13 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertSame(['c', 'a', 'b'], iterator_to_array($d->getValues(), false));
     }
 
-    public function testToArrayKvpSemanticsInsertionOrder(): void
+    public function testToArrayPairListSemanticsInsertionOrder(): void
     {
+        // F.20d-2a: toArray duz [$key, $value] ikilileri dondurur (KVP degil);
+        // sira = EKLEME SIRASI.
         $d = new OrderedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
         $arr = $d->toArray();
-        $this->assertCount(3, $arr);
-        $this->assertContainsOnlyInstancesOf(KeyValuePair::class, $arr);
-        $this->assertSame('c', $arr[0]->getKey());
-        $this->assertSame(3, $arr[0]->getValue());
-        $this->assertSame('a', $arr[1]->getKey());
-        $this->assertSame('b', $arr[2]->getKey());
-        $this->assertSame(2, $arr[2]->getValue());
+        $this->assertSame([['c', 3], ['a', 1], ['b', 2]], $arr);
     }
 
     public function testToListKvpInsertionOrder(): void

@@ -120,31 +120,32 @@ final class TypeFlowProbe
     }
 
     /**
-     * KOLEKSIYON TERMINAL muhafizi — sozluk semasi (Adim F.1 karari).
+     * KOLEKSIYON TERMINAL muhafizi — sozluk semasi (F.20d-2a karari).
      *
      * `Dictionary::toArray()` anahtarlari KORUYAMAZ (PHP array anahtari
-     * yalnizca int|string tasir); her girdi `KeyValuePair<TKey, TValue>`
-     * olmali. Dönüs tip `array`'e ya da `TValue`'ye duserse `getKey()`
-     * uzerindeki ghost yakalanmaz ve muhafi KIRMIZI olur.
+     * yalnizca int|string tasir); her girdi `array{0: TKey, 1: TValue}`
+     * ikilisidir. Dönüs tip `array<array-key, mixed>`'e ya da `TValue`'ye
+     * duserse `$pairs[0][1]` uzerindeki ghost yakalanmaz ve muhafi KIRMIZI
+     * olur. KVP semasi kaldirildi — `getKey()` artik bu kapida YOK.
      */
     public function dictionaryToArrayFlow(): void
     {
         $pairs = (new Dictionary(['a' => 1, 'b' => 2]))->toArray();
         // @flow-expect ghostDictToArray
-        $pairs[0]->getKey()->ghostDictToArray();
+        $pairs[0][1]->ghostDictToArray();
     }
 
     /**
-     * NEGATIF: Dictionary::toArray() -> KVP->getValue() int akisi;
-     * `$v + 1` TEMIZ olmali (hata OLMAMALI). Dönüs tipi KVP degilse ya da
-     * deger mixed'e duserse burada beklenmeyen hata cikar, 2. yon assert
-     * muhafi kirar.
+     * NEGATIF: Dictionary::toArray() -> pair[1] (deger) int akisi;
+     * `$v + 1` TEMIZ olmali (hata OLMAMALI). Dönüs tipi pair listesi
+     * degilse ya da deger mixed'e duserse burada beklenmeyen hata cikar,
+     * 2. yon assert muhafi kirar.
      */
     public function cleanDictionaryToArray(): int
     {
         $pairs = (new Dictionary(['a' => 1, 'b' => 2]))->toArray();
 
-        return $pairs[0]->getValue() + 1;
+        return $pairs[0][1] + 1;
     }
 
     /** Dictionary deger akisi (getValues generic). */

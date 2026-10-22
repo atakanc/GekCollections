@@ -209,7 +209,8 @@ final class DictionaryCollisionRegressionTest extends TestCase
         $this->assertCount(20, $pairs);
         $byKey = [];
         foreach ($pairs as $p) {
-            $byKey[$p->getKey()] = $p->getValue();
+            // F.20d-2a: toArray artik duz [$key, $value] ikilisi dondurur.
+            $byKey[$p[0]] = $p[1];
         }
         $this->assertSame(19, $byKey['k19']);
 

@@ -49,7 +49,7 @@ This library follows [Semantic Versioning](https://semver.org/):
 
 | Increment | Meaning |
 |---|---|
-| **MAJOR** | Incompatible API change: removed/changed method signatures, interface or contract changes (e.g. `toArray` KVP schema) |
+| **MAJOR** | Incompatible API change: removed/changed method signatures, interface or contract changes (e.g. the dictionary `toArray()` schema) |
 
 | **PATCH** | Bug fixes, documentation, performance work — no behavior change |
 
@@ -149,12 +149,14 @@ Key semantics differ by family (a written rule, enforced by contract tests):
 | Family | `toArray()` returns |
 |---|---|
 
-| Dictionaries (`Dictionary`, `SortedDictionary`, `OrderedDictionary`) | `list<KeyValuePair<TKey,TValue>>` — a dense int-keyed array of KVPs (`SortedDictionary` emits them in sorted key order, `OrderedDictionary` in insertion order) |
+| Dictionaries (`Dictionary`, `SortedDictionary`, `OrderedDictionary`) | `list<array{0: TKey, 1: TValue}>` — a dense int-keyed array of `[$key, $value]` pairs (`SortedDictionary` emits them in sorted key order, `OrderedDictionary` in insertion order) |
 
-Why KVPs for dictionaries? PHP array keys can only be `int|string`, while
-`Dictionary` accepts `object/float` keys. Keys cannot be preserved,
-so every entry is emitted as a `KeyValuePair` (the .NET
-`KeyValuePair<K,V>[]` schema):
+Why pair lists for dictionaries? PHP array keys can only be `int|string`,
+while `Dictionary` accepts `object/float` keys. Keys cannot be preserved as
+array keys, so every entry is emitted as a plain `[$key, $value]` pair — the
+key survives losslessly in *value* position, and `toArray()` keeps its
+library-wide promise of returning natural PHP types (no `KeyValuePair` leaks;
+KVP remains the input type of `add()` and the element type of `toList()`):
 
 ```php
 use Gek\Collections\Dictionary;
@@ -163,8 +165,8 @@ $d = new Dictionary();
 $d->addKeyValue('a', 1);
 $d->addKeyValue((object) ['id' => 42], 'object-key');
 
-foreach ($d->toArray() as $kvp) {
-    // $kvp->getKey(), $kvp->getValue()
+foreach ($d->toArray() as [$key, $value]) {
+    // $key may be any type, including object/float
 }
 ```
 
@@ -402,7 +404,7 @@ Use `Dictionary` when you need what a native array cannot do:
   cannot hold object keys at all)
 - **custom `EqualityComparer`** (e.g. case-insensitive string keys)
 - **`containsValue(?comparer)`**, `tryGetValue`, `removeAndOutValue`
-- the **KVP `toArray()` schema** and `DictionaryInterface` typing for
+- the **pair-list `toArray()` schema** and `DictionaryInterface` typing for
   dependency injection
 
 Use `SortedSet` when you need a **sorted** set: deterministic iteration,

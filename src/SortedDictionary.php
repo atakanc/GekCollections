@@ -669,11 +669,12 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
 
     /**
      * Koleksiyonu PHP native array'e cevirir (F.1 sozlesmesi). Anahtarlar
-     * KORUNAMAZ (object/float anahtar); her girdi `KeyValuePair` olarak
-     * sirali (0,1,2,...) int anahtarli diziye donusturulur (.NET
-     * `KeyValuePair<K,V>[]` semasi). SIRALAMA SIRASI korunur.
+     * KORUNAMAZ (object/float anahtar); her girdi `[$key, $value]` ikilisi
+     * olarak sirali (0,1,2,...) int anahtarli diziye donusturulur (F.20d-2a:
+     * kutuphane tipi KVP bu kapidan gecmez; KVP yalnizca `add()` girdisinde
+     * ve `toList()` cikisinda — madde 2.5). SIRALAMA SIRASI korunur.
      *
-     * @return list<KeyValuePair<TKey, TValue>>
+     * @return list<array{0: TKey, 1: TValue}>
      */
     #[\Override]
     public function toArray(): array
@@ -681,7 +682,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
         $result = [];
         $n = count($this->_keys);
         for ($i = 0; $i < $n; $i++) {
-            $result[] = new KeyValuePair($this->_keys[$i], $this->_values[$i]);
+            $result[] = [$this->_keys[$i], $this->_values[$i]];
         }
         return $result;
     }

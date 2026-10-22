@@ -393,17 +393,13 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(['a', 'b', 'c'], iterator_to_array($d->getValues(), false));
     }
 
-    public function testToArrayKvpSemanticsSorted(): void
+    public function testToArrayPairListSemanticsSorted(): void
     {
+        // F.20d-2a: toArray duz [$key, $value] ikilileri dondurur (KVP degil);
+        // sira = SIRALAMA SIRASI.
         $d = new SortedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
         $arr = $d->toArray();
-        $this->assertCount(3, $arr);
-        $this->assertContainsOnlyInstancesOf(KeyValuePair::class, $arr);
-        $this->assertSame('a', $arr[0]->getKey());
-        $this->assertSame(1, $arr[0]->getValue());
-        $this->assertSame('b', $arr[1]->getKey());
-        $this->assertSame('c', $arr[2]->getKey());
-        $this->assertSame(3, $arr[2]->getValue());
+        $this->assertSame([['a', 1], ['b', 2], ['c', 3]], $arr);
     }
 
     public function testToListKvpSorted(): void
