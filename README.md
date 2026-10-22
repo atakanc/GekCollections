@@ -463,15 +463,15 @@ uses **strict equality** (`===`) *unless* the operand implements
 `EquatableInterface`, in which case it delegates to the object's own
 `equals()` / `getHashCode()`:
 
-| Key type | Hash | Note |
+| Key type | Hash (reference comparer) | Note |
 |---|---|---|
 | `int` | identity (the value itself) | fast path — no per-call `gettype`/table work (F.11-pre) |
-| `float` | string representation + crc double (`(string)$f` → `crc32`/`crc32(strrev)`) | PHP ≥7.1 guarantees float-to-string round-trip: distinct doubles → distinct strings → distinct hashes; `-0.0` and `0.0` are equal under `===` and hash equal (F.11-pre.4) |
-| `string` | `crc32($s) \| (crc32(strrev($s)) << 32)` — two 32-bit CRCs combined into 64 bits | 8.4× faster and ~9× better avalanche (1 kr flip: 3.4 → 30.8 bits) than the original unpack+XOR scheme (1.0) |
-| `bool` | 1/0 | |
-| `null` | 0 | (null keys are rejected on insert — D3) |
+| `float` | `'f:' . (string)$f` through the string hash | PHP ≥7.1 guarantees float-to-string round-trip: distinct doubles → distinct strings → distinct hashes. `NaN` and `±0.0` map to fixed constants — `(string) NAN` emits `E_WARNING` on 8.5, and `-0.0 === 0.0` must hash equal (F.20d-1) |
+| `string` | ≤ 64 bytes: `crc32($s) \| (crc32(strrev($s)) << 32)`; > 64 bytes: a full `xxh64` pass | thresholded hybrid, crossover measured at ~64 B; sampling was rejected (adversarial head/tail collisions), the long-string path is a complete pass (F.20d-1) |
+| `bool` | fixed constants | distinct from each other and from `0` (F.20d-1) |
+| `null` | fixed constant | (null keys are rejected on insert — D3) |
 | `object` | `spl_object_id` (identity) | two different objects never collide; fast path (F.11-pre) — **unless** the object implements `EquatableInterface` (see below) |
-| `array` | hash of a serialized form (md5-based) | |
+| `array` | rolling mix of the first-K entries plus the last one (O(1) budget, depth cap 3) | reference mode **samples** — nothing is ever serialized (a closure inside a key must not explode the hash). The value comparer walks every element instead; see [Content equality](#content-equality-equalitycomparervalue) |
 
 Rules of thumb:
 
@@ -545,6 +545,52 @@ $set = new HashSet($money, 0, $myComparer);
 $set->asEnumerable()->distinct();          // uses $myComparer
 $set->asEnumerable($otherComparer)->distinct();  // per-call wins
 ```
+
+### Content equality: `EqualityComparer::value()`
+
+The default comparer answers "is this the *same* thing?". When you need "is
+this the *same content*?", ask explicitly — collections themselves implement
+no equality interface, and `==` / `===` stay exactly as PHP defines them:
+
+```php
+use Gek\Collections\EqualityComparer;
+
+$VAL = EqualityComparer::value();      // content
+$REF = EqualityComparer::reference();  // identity (what Default() returns)
+
+$VAL->equalsObjects(new ArrayList([1, 2]), new ArrayList([1, 2]));  // true
+$REF->equalsObjects($a, $a);                                        // true
+$REF->equalsObjects($a, clone $a);                                  // false
+```
+
+Scalars compare with `===`; arrays compare by key set + values (order-
+**in**sensitive, matching PHP's `==`); plain objects compare by class plus
+their public properties, recursively; enums compare by case; closures and
+resources are **always** identity (a structural walk would equate unrelated
+closures, and nothing is ever serialized). `EquatableInterface` overrides in
+**both** directions — your `equals()` wins over every rule above, so it must
+stay consistent with your `getHashCode()`.
+
+**Collections are compared as sequences** — "under the value comparer a
+collection is a PHP array in its own `foreach` order":
+
+1. same class (there is no cross-type equality: `HashSet` ≠ `OrderedSet`);
+2. same structural comparer, when the type has one (equality comparer: same
+   class; ordering comparer: `===` — a `SortedSet` built with a different
+   comparer instance is a *different* collection, see DECISIONS 2.2);
+3. same element count;
+4. element-by-element in `foreach` order — for dictionaries both feet of the
+   `(key, value)` pair must match.
+
+Two consequences are deliberate. `Stack`/`Queue` compare in **access** order
+(pop order / FIFO), the same rule `toArray()` follows. And `HashSet` iterates
+in bucket order, so two sets holding the same values inserted in a different
+order may compare `false` — set semantics (order-insensitive) belong to
+`asEnumerable()->intersect()/union()` and friends, not to this comparer.
+
+Hash follows equality: class + comparer tag + count + a rolling mix over the
+`foreach` sequence, so equal values always hash equally. The walk is O(n) by
+design — correctness over speed, the same trade the array rule makes.
 
 ## Structural vs. operational comparison
 
