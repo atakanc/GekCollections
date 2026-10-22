@@ -108,12 +108,25 @@ class Comparer implements ComparerInterface
      * Invariant (root 'und') culture comparer: stable ordering that does
      * not depend on the platform's default locale.
      *
+     * SINGLETON (F.20d-2b): the cached instance is load-bearing identity.
+     * SortedSet/SortedDictionary default to this comparer, and both the
+     * set-operation fast path (`comparersAreEqual`: `===`) and Value
+     * equality (DECISIONS 2.16 REVIZYON, madde 2: CMP tarafi `===`)
+     * compare comparers by identity — a fresh instance per call made two
+     * DEFAULT-constructed Sorted* collections unequal and silently
+     * disabled the fast path. Collator is protected with no setters, so
+     * the shared instance carries no mutation surface.
+     *
      * @return self
      * @api
      */
     public static function invariant(): self
     {
-        return new self('und');
+        static $invariant = null;
+        if ($invariant === null) {
+            $invariant = new self('und');
+        }
+        return $invariant;
     }
 
     /**

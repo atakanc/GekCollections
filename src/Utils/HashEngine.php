@@ -4,8 +4,18 @@ declare(strict_types=1);
 
 namespace Gek\Collections\Utils;
 
+use Gek\Collections\Contracts\CollectionInterface;
+use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Contracts\EquatableInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Dictionary;
 use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\HashSet;
+use Gek\Collections\OrderedDictionary;
+use Gek\Collections\OrderedSet;
+use Gek\Collections\SortedDictionary;
+use Gek\Collections\SortedSet;
 
 /**
  * Hash uretim motoru — Reference/Value esitlik karsilastiricilarinin ortak
@@ -248,6 +258,93 @@ final class HashEngine
     }
 
     /**
+     * Koleksiyon hash'i (madde 2.16 REVIZYON 22.10) — YALNIZ Value yolu
+     * (identityObjects=false); Reference yolunda koleksiyon spl_object_id'ye
+     * duser (is_object dali identity kontrolu), buraya hic ulasamaz.
+     *
+     * Etiketler (esitlik => hash esitligi, 2d-2b bes maddesiyle birebir):
+     *  - sinif adi (kategori esitligi YOK — esitlik de sinif ister),
+     *  - karsilastirici etiketi: EQ tarafi sinif adi (esitlik olcutu
+     *    sinif-kimligi), CMP tarafi spl_object_id (esitlik olcutu ===) —
+     *    instance kimligi EQ tarafina GIREMEZ: iki ayni-sinif comparer esit
+     *    sayilir ama id'leri farkli olabilir → 'esit ama farkli hash' kirilir.
+     *    (CMP tarafinda varsayilan comparer singleton'dir — Comparer::
+     *    invariant(), F.20d-2b — iki default Sorted* ayni instance'i paylasir.)
+     *  - count + foreach sirasiyla ROLLING (esitligin kendisi sirali; sira
+     *    bagimsiz XOR GEREKMEZ), sozlukte (k,v) iki ayakli.
+     *
+     * O(n) bilincli: Value hash'i zaten tam-gecis (P13 ilkesi: dogruluk > hiz).
+     *
+     * @param CollectionInterface<mixed>&\Traversable<mixed, mixed> $c
+     */
+    public static function hashCollection(
+        CollectionInterface $c,
+        bool $identityObjects,
+        int $depth = 0
+    ): int {
+        // \Traversable sartti cagiri tarafinda (hashValue dali); burada foreach
+        // guvencesi o kontrolle saglanir (CollectionInterface'te iterasyon
+        // sozlesmesi YOK — AsEnumerableInterface bilincli olarak
+        // IteratorAggregate'ten turemez).
+        $h = self::mix(self::hashString('coll:' . $c::class), $c->count());
+        // Yapisal karsilastirici etiketi (varsa; 2.2 dagilimi — 6 tip).
+        $cmp = self::structuralComparerOf($c);
+        if ($cmp instanceof EqualityComparerInterface) {
+            // Esitlik olcutu sinif-kimligi (EqualityComparer::equals) → etiket
+            // sinif adi; INSTANCE KIMLIGI GIREMEZ: ayni sinif iki comparer
+            // esit sayilir ama id'si farkli → 'esit ama farkli hash' kirilir.
+            $h = self::mix($h, self::hashString('eq:' . $cmp::class));
+        } elseif ($cmp instanceof ComparerInterface) {
+            // Esitlik olcutu === → etiket spl_object_id (id yeniden kullanimi
+            // cakisma uretir, zararsiz — 10.41).
+            $h = self::mix($h, self::hashString('cmp:' . spl_object_id($cmp)));
+        }
+        // ELEMANLAR orderSensitive=false: dis sekans rolling (koleksiyon
+        // esitligi pozisyonel), ama her ELEMAN Value esitligiyle ayni
+        // semantikle hash'lenmeli — Value'da ic ice dizi sira-bagimsiz (XOR).
+        // true gecilirse iki esit koleksiyon (icinde dizi iceren) farkli
+        // hash alir: 'esit => hash esit' kirilir (inceleme bulgusu 22.10).
+        if ($c instanceof DictionaryInterface) {
+            // (k,v) iki ayakli — anahtar object tasiyabilir, hashValue halleder.
+            foreach ($c as $k => $v) {
+                $kh = self::hashValue($k, false, $identityObjects, $depth + 1);
+                $vh = self::hashValue($v, false, $identityObjects, $depth + 1);
+                $h = self::mix($h, self::mix($kh, $vh));
+            }
+        } else {
+            foreach ($c as $v) {
+                $h = self::mix($h, self::hashValue($v, false, $identityObjects, $depth + 1));
+            }
+        }
+        return self::finalize($h);
+    }
+
+    /**
+     * Yapisal karsilastirici okuyucu — madde 2.2 dagiliminin kod karsiligi
+     * (ctor'dan karsilastirici alan ALTI tip; arayuzde getComparer YOK,
+     * madde 2.12 Liskov — somut sinifla daraltma sart, method_exists PHPStan
+     * tip daraltmasi yapmaz). Yeni karsilastirici-alan tip eklenirse bu
+     * match VE 2.2 dagilim tablosu birlikte guncellenir.
+     *
+     * @return EqualityComparerInterface|ComparerInterface|null karsilastirici
+     *         yuzeyi olmayan tipte null (4.2 dagilimi: liste/kisitli tipler).
+     */
+    public static function structuralComparerOf(object $c): EqualityComparerInterface|ComparerInterface|null
+    {
+        return match (true) {
+            // EQ tarafi — getComparer(): EqualityComparerInterface
+            $c instanceof Dictionary,
+            $c instanceof HashSet,
+            $c instanceof OrderedSet,
+            $c instanceof OrderedDictionary => $c->getComparer(),
+            // CMP tarafi — getComparer(): ComparerInterface
+            $c instanceof SortedSet,
+            $c instanceof SortedDictionary => $c->getComparer(),
+            default => null,
+        };
+    }
+
+    /**
      * Herhangi bir degerin hash'i — comparer'larin ortak cekirdegi.
      * Equatable nesnelerde kullanicinin getHashCode()'una delege edilir.
      */
@@ -291,6 +388,14 @@ final class HashEngine
             }
             if ($depth >= self::MAX_DEPTH) {
                 return self::DEPTH_STOP;
+            }
+            // Koleksiyon dali (F.20d-2b): Value gozunde foreach sirasiyla
+            // dizi — duz-nesne yolu storage'i gormez ve yanlis hash uretirdi
+            // (public $data kova-yapisi sizintisi, probe 22.10). \Traversable
+            // sarti ValueEqualityComparer::eq'deki koleksiyon daliyla AYNI —
+            // esitlik ve hash ayni kosulla dallanir (senkron kilidi).
+            if ($v instanceof CollectionInterface && $v instanceof \Traversable) {
+                return self::hashCollection($v, $identityObjects, $depth);
             }
             return self::hashPlainObject($v, $orderSensitive, $identityObjects, $depth);
         }
