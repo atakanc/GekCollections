@@ -2,7 +2,6 @@
 
 namespace Gek\Collections;
 
-use Exception;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ComparerInterface;
@@ -10,9 +9,9 @@ use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\ListIterator;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use IteratorAggregate;
 use JsonSerializable;
-use Serializable;
 use Traversable;
 
 
@@ -24,8 +23,15 @@ use Traversable;
  * @implements ListInterface<TValue>
  * @implements IteratorAggregate<int, TValue>
  */
-class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, Serializable
+class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 {
+    /**
+     * Serilestirme format surumu (madde 3.6). Payload'a `v` anahtariyla
+     * yazilir; semada kirma olan her degisiklikte artirilir ve
+     * `__unserialize` tanimadiyi surumu sessiz okumaz.
+     */
+    private const SERIALIZATION_VERSION = 1;
+
     #region fields
 
     /**
@@ -102,15 +108,23 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     #[\Override]
     public function addRange(iterable $items): void
     {
-        $items = is_array($items) ?
-            array_values($items) :
-            iterator_to_array($items, false);
-        // Eski halde `$this->count() - 1` kullaniliyordu; bu da son elemanin
-        // uzerine yaziyordu (orn. [1,2] + [3,4,5] -> [1,3,4,5]). Dogru indeks
-        // mevcut sayi kadar olmalidir; bos listede 0'a iner.
-        $indx = max($this->count(), 0);
-        array_splice($this->innerArray, $indx, 0, $items);
-
+        // F.21-1b: `array_splice` birakildi. Splice her cagrida kuyrugu
+        // bastan kaydiriyor (200x1000 ekleme = 81 ms); dogrudan kuyruk
+        // eklemesi ayni isi ~2.8 ms'de yapiyor (bench: f21_prep1.php).
+        // Dizi girdisindeki ara `array_values` adimi da kalkti: foreach
+        // degerleri verir, `[] =` 0..n-1 anahtari uretir — eski
+        // `array_values` ile birebir ayni sonuc.
+        // Traversable girdide snapshot KORUNDU: $items bu koleksiyonun
+        // kendisiyse (addRange($list)) canli iterator sonsuz dongu dogururdu.
+        if (is_array($items)) {
+            foreach ($items as $item) {
+                $this->innerArray[] = $item;
+            }
+            return;
+        }
+        foreach (iterator_to_array($items, false) as $item) {
+            $this->innerArray[] = $item;
+        }
     }
 
     #[\Override]
@@ -264,16 +278,40 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
      * @param int $index
      * @param int $count
      * @return void
-     * @throws ArgumentOutOfRangeException $index veya $count sinirlari disindaysa
+     * @throws ArgumentOutOfRangeException $index negatif, $count negatif veya
+     *         $index + $count siniri asiyorsa
      */
     #[\Override]
     public function removeRange(int $index, int $count): void
     {
-        $this->checkIndex($index);
-        $lastIndex = ($index + $count) - 1;
-        $this->checkIndex($lastIndex, sprintf('Invalid count: %d', $count), 'count');
+        // F.21-1b: .NET List<T>.RemoveRange uyumu (kullanici karari 23.10).
+        // Eski hali count=0'i da reddediyordu; .NET sozlesmesinde count=0
+        // gecerli bir no-op'tur ve index == size (count=0 ile) sinir icerisidir.
+        // Siralama: once count<0, sonra index araligi [0,size], sonra tasma.
+        // Eski istisna mesajlari ve argumentName'leri (index/count) korunur.
+        if ($count < 0) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid count: %d', $count),
+                argumentName: 'count'
+            );
+        }
+        $size = count($this->innerArray);
+        if ($index < 0 || $index > $size) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid index: %s', $index),
+                argumentName: 'index'
+            );
+        }
+        if ($index + $count > $size) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid count: %d', $count),
+                argumentName: 'count'
+            );
+        }
+        if ($count === 0) {
+            return;
+        }
         array_splice($this->innerArray, $index, $count);
-
     }
 
     /**
@@ -283,18 +321,30 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
     #[\Override]
     public function removeAll(callable $fn): int
     {
-        $tmpArr = [];
-        $removed = 0;
-        for ($i = 0; $i < $this->count(); $i++) {
+        // F.21-1b: iki asamali tarama. Eski hali eslesme HIC olmasa bile
+        // bastan sona ikinci bir tam dizi uretiyordu. Ilk eslesmeye kadar
+        // olan on-ek oldugu gibi korunur; eslesme yoksa ic diziye hic
+        // dokunulmaz. $fn cagri sirasi/sayisi eski halle birebir aynidir
+        // (her indeks tam bir kez sorgulanir) — yan-etkili $fn bozulmaz.
+        // Karsit kanit: f21_prep2.php, 5 senaryoda cikis kimligi dogrulandi.
+        $n = count($this->innerArray);
+        $i = 0;
+        while ($i < $n && !$fn($this->innerArray[$i], $i, $this)) {
+            $i++;
+        }
+        if ($i === $n) {
+            return 0;
+        }
+        $kept = array_slice($this->innerArray, 0, $i);
+        $removed = 1;
+        for ($i++; $i < $n; $i++) {
             if ($fn($this->innerArray[$i], $i, $this)) {
                 $removed++;
             } else {
-                $tmpArr[] = $this->innerArray[$i];
+                $kept[] = $this->innerArray[$i];
             }
         }
-        if ($removed > 0) {
-            $this->innerArray = $tmpArr;
-        }
+        $this->innerArray = $kept;
         return $removed;
     }
 
@@ -338,56 +388,68 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable, S
 
     #endregion JsonSerializable
 
-    #region Serializable
-
-    /**
-     * String representation of object.
-     * @link https://php.net/manual/en/serializable.serialize.php
-     * @return string|null The string representation of the object or null
-     * @throws Exception Returning other type than string or null
-     */
-    #[\Override]
-    public function serialize()
-    {
-        return serialize($this->__serialize());
-    }
-
-    /**
-     * Constructs the object.
-     * @link https://php.net/manual/en/serializable.unserialize.php
-     * @param string $data The string representation of the object.
-     * @return void
-     */
-    #[\Override]
-    public function unserialize(string $data)
-    {
-        $this->__unserialize(unserialize($data));
-    }
+    #region Serialization
 
     /**
      * Returns array containing all the necessary state of the object.
+     *
+     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU. Hash uzayi ve payload
+     * semasi daha once kirildi, yine kirilacak; versiyonsuz eski veri sessiz
+     * bozuk okunurdu.
+     *
+     * Madde 3.1: PHP `Serializable` arayuzu ve `serialize()`/`unserialize()`
+     * metotlari KALDIRILDI (8.1'den beri deprecated, 9'da yok; filtresiz
+     * `unserialize()` tasiyiciligi gadget yuzeyiydi). Tek giris/cikis kapisi
+     * `__serialize`/`__unserialize`.
+     *
+     * @return array{v: int, d: list<TValue>}
      * @since 7.4
      * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __serialize(): array
     {
         return [
-            "d" => $this->innerArray
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->innerArray,
         ];
     }
 
     /**
      * Restores the object state from the given data array.
+     *
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Ham yapiya guvenmek `Undefined
+     * array key` uyarisi + sarmalanmamis `TypeError` uretiyordu; simdi
+     * beklenmeyen yapida kutuphane istisnasi firlatilir.
+     *
      * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
      * @since 7.4
      * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __unserialize(array $data): void
     {
-        $this->innerArray = $data["d"];
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized ArrayList payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized ArrayList format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Payload dis girdi: anahtarlar yeniden surekliye cekilir (list
+        // invariant'i korumasi).
+        $this->innerArray = array_values($data['d']);
     }
 
-    #endregion Serializable
+    #endregion Serialization
 
     #region overrides
 

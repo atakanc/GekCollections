@@ -7,11 +7,12 @@ use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
 
 /**
- * ArrayList: ListInterface + ArrayAccess + JsonSerializable + Serializable.
+ * ArrayList: ListInterface + ArrayAccess + JsonSerializable + serilestirme sozlesmesi.
  */
 class ArrayListTest extends TestCase
 {
@@ -328,4 +329,181 @@ class ArrayListTest extends TestCase
         $this->assertSame([1, 2, 3], $seen, '99 gorulmez (snapshot)');
         $this->assertSame([1, 2, 3, 99], $list->toArray(), 'canli liste mutasyonu tasiyor');
     }
+
+    #region F.21-1: removeRange .NET uyumu (karar 23.10)
+
+    public function testRemoveRangeZeroCountIsNoOp(): void
+    {
+        // .NET List<T>.RemoveRange sozlesmesi: count=0 gecerli no-op'tur.
+        $list = new ArrayList([1, 2, 3]);
+        $list->removeRange(0, 0);
+        $this->assertSame([1, 2, 3], $list->toArray());
+
+        $list = new ArrayList([1, 2, 3]);
+        $list->removeRange(2, 0);
+        $this->assertSame([1, 2, 3], $list->toArray());
+    }
+
+    public function testRemoveRangeIndexEqualsSizeWithZeroCount(): void
+    {
+        // index == size, count=0 ile sinir ICERISIDIR (.NET davranisi).
+        $list = new ArrayList([1, 2, 3]);
+        $list->removeRange(3, 0);
+        $this->assertSame([1, 2, 3], $list->toArray());
+    }
+
+    public function testRemoveRangeIndexEqualsSizeWithPositiveCountThrows(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->removeRange(3, 1);
+    }
+
+    public function testRemoveRangeNegativeCountThrows(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->removeRange(0, -1);
+    }
+
+    public function testRemoveRangeNegativeIndexThrows(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->removeRange(-1, 0);
+    }
+
+    public function testRemoveRangeWholeList(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $list->removeRange(0, 3);
+        $this->assertSame([], $list->toArray());
+    }
+
+    #endregion F.21-1: removeRange
+
+    #region F.21-1: serilestirme sozlesmesi (madde 3.1 / 3.6 / 3.8)
+
+    public function testNoLongerImplementsSerializable(): void
+    {
+        // Madde 3.1: PHP Serializable arayuzu KALKTI (deprecated + gadget
+        // tasiyiciligi). Tek kapisi __serialize/__unserialize.
+        $this->assertFalse(
+            is_subclass_of(ArrayList::class, \Serializable::class),
+            'ArrayList artik Serializable uygulamamali (madde 3.1).'
+        );
+        $this->assertFalse(
+            method_exists(ArrayList::class, 'serialize'),
+            'Serializable::serialize() metodu kaldirilmali (madde 3.1).'
+        );
+        $this->assertFalse(
+            method_exists(ArrayList::class, 'unserialize'),
+            'Serializable::unserialize() metodu kaldirilmali (madde 3.1).'
+        );
+    }
+
+    public function testSerializePayloadCarriesVersionTag(): void
+    {
+        // Madde 3.6: format versiyon etiketi payload'da bulunmali.
+        $list = new ArrayList([1, 2, 3]);
+        $payload = $list->__serialize();
+        $this->assertArrayHasKey('v', $payload);
+        $this->assertSame(1, $payload['v']);
+        $this->assertArrayHasKey('d', $payload);
+        $this->assertSame([1, 2, 3], $payload['d']);
+    }
+
+    public function testSerializeRoundTripUsesMagicMethods(): void
+    {
+        // Serializable kalktikca serialize() PHP'nin __serialize yoluna duser;
+        // round-trip semantiyi aynen korumali.
+        $list = new ArrayList([1, 2, 3, 'x']);
+        $restored = unserialize(serialize($list));
+        $this->assertInstanceOf(ArrayList::class, $restored);
+        $this->assertSame([1, 2, 3, 'x'], $restored->toArray());
+    }
+
+    public function testUnserializeRejectsMissingVersion(): void
+    {
+        // Madde 3.8: eksik yapi = kutuphane istisnasi, ham TypeError/Warning degil.
+        $list = new ArrayList();
+        $this->expectException(InvalidArgumentException::class);
+        $list->__unserialize(['d' => [1, 2]]);
+    }
+
+    public function testUnserializeRejectsMissingData(): void
+    {
+        $list = new ArrayList();
+        $this->expectException(InvalidArgumentException::class);
+        $list->__unserialize(['v' => 1]);
+    }
+
+    public function testUnserializeRejectsNonArrayData(): void
+    {
+        $list = new ArrayList();
+        $this->expectException(InvalidArgumentException::class);
+        $list->__unserialize(['v' => 1, 'd' => 'not-an-array']);
+    }
+
+    public function testUnserializeRejectsUnknownVersion(): void
+    {
+        // Madde 3.6: taninmayan surum sessiz okunmaz.
+        $list = new ArrayList();
+        $this->expectException(InvalidArgumentException::class);
+        $list->__unserialize(['v' => 99, 'd' => [1, 2]]);
+    }
+
+    public function testUnserializeReindexesForeignKeys(): void
+    {
+        // Payload dis girdi: list invariant'i (0..n-1) geri yuklenmeli.
+        $list = new ArrayList();
+        $list->__unserialize(['v' => 1, 'd' => [5 => 'a', 9 => 'b']]);
+        $this->assertSame(['a', 'b'], $list->toArray());
+        $this->assertSame([0, 1], array_keys($list->toArray(true)));
+    }
+
+    #endregion F.21-1: serilestirme
+
+    #region F.21-1: addRange / removeAll davranis kilitleri
+
+    public function testAddRangeWithSelfTerminates(): void
+    {
+        // Eski halde Traversable girdi snapshot aliniyordu (iterator_to_array).
+        // Yeni yolda da snapshot korunmali: aksi halde sonsuz dongu olurdu.
+        $list = new ArrayList([1, 2]);
+        $list->addRange($list->getIterator());
+        $this->assertSame([1, 2, 1, 2], $list->toArray());
+    }
+
+    public function testAddRangeWithNonListKeysAppendsValuesOnly(): void
+    {
+        // Dizi girdisinde ara array_values kalkti; `[] =` anahtari dusurur.
+        $list = new ArrayList([1]);
+        $list->addRange(['a' => 10, 'b' => 20]);
+        $this->assertSame([1, 10, 20], $list->toArray());
+    }
+
+    public function testRemoveAllQueriesEachIndexExactlyOnce(): void
+    {
+        // Iki asamali tarama $fn cagri sayisini/sirasini degistirmemeli
+        // (yan-etkili $fn kullanan kullanicilar icin regresyon kilidi).
+        $list = new ArrayList(['a', 'b', 'c', 'd']);
+        $calls = [];
+        $removed = $list->removeAll(function ($v, $i) use (&$calls) {
+            $calls[] = $i;
+            return $v === 'b' || $v === 'd';
+        });
+        $this->assertSame(2, $removed);
+        $this->assertSame([0, 1, 2, 3], $calls);
+        $this->assertSame(['a', 'c'], $list->toArray());
+    }
+
+    public function testRemoveAllNoMatchLeavesListIntact(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->assertSame(0, $list->removeAll(fn($v) => $v > 100));
+        $this->assertSame([1, 2, 3], $list->toArray());
+    }
+
+    #endregion F.21-1: addRange / removeAll
 }
