@@ -94,7 +94,6 @@ use Gek\Collections\Queue;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
-use Gek\Collections\Utils\HashCodeHelper;
 
 $root = dirname(__DIR__);
 
@@ -679,17 +678,6 @@ $scenarios['hash']['workloads'] = [
         'phases' => [
             ['name' => 'hash n object', 'runs' => fn(int $n): int => $n, 'step' => static function ($c, int $i) use (&$hashObjectKeys, &$hashEc): int {
                 $h = $hashEc->getHashCodeObject($hashObjectKeys[$i]);
-                return $h >= 0 ? 1 : -1;
-            }],
-        ],
-    ],
-    [
-        'name' => 'hash string str8 (ham HashCodeHelper, typeHash dahil)',
-        'mode' => 'independent',
-        'make' => static fn(): null => null,
-        'phases' => [
-            ['name' => 'hash n str8 (raw helper)', 'runs' => fn(int $n): int => $n, 'step' => static function ($c, int $i) use (&$hashStr8Keys): int {
-                $h = HashCodeHelper::getIntHashCode($hashStr8Keys[$i], true);
                 return $h >= 0 ? 1 : -1;
             }],
         ],

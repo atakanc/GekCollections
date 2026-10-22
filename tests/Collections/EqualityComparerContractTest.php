@@ -617,7 +617,7 @@ final class EqualityComparerContractTest extends TestCase
         $this->assertFalse($d->containsKey(PHP_INT_MIN));
     }
 
-    /** Eski ihlal 7 kardesi: HashCodeHelper'ın (string) NAN/serialize yollari artik EC yolu degil. */
+    /** Eski ihlal 7 kardesi: (string) NAN/serialize yollari artik EC yolu degil. */
     public function testEquatableUserContractIsDocumentedByLock(): void
     {
         // equals() true diyorsa getHashCode() da esit olmali; ihlal KULLANICI
