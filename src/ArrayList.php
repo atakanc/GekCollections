@@ -844,19 +844,30 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Bir Enumerable den bir dizi oluşturur.
+     * Listeyi PHP native array'e cevirir (evrensel cikis kapisi, madde 4.2).
      *
-     * @param bool $preserveKeys true olursa anahtarları korur.
-     * @return array<array-key, TValue>
-     * @throws \TypeError Anahtar türü array için geçersiz tür olduğunda.
+     * Cikti her zaman `list<TValue>`: icerideki depolama alaninin list
+     * invariant'i dogrudan tasidigi icin ek donusum yapilmaz (B-10,
+     * F.21-1d — `array_values` kaldirildi, dogrudan donus COW ile O(1)).
+     *
+     * `preserveKeys` parametresi arayuz sozlesmesindeki opsiyonel
+     * genisletme olarak durur (LSP uyumu); list invariant'i nedeniyle
+     * `true`/`false` cagrilari AYNI ciktiyi uretir.
+     *
+     * @param bool $preserveKeys (bkz. not — ciktiyi degistirmez)
+     * @return list<TValue>
      */
     #[\Override]
     public function toArray(bool $preserveKeys = false): array
     {
-        // innerArray normalde 0..n-1 indekslidir; ancak API sozlesmesine sadik
-        // kalmak icin preserveKeys=false ise anahtarlari yeniden surekli hale
-        // getiriyoruz. Aksi halde ($preserveKeys === true) mevcut anahtarlar kalir.
-        return $preserveKeys ? $this->innerArray : array_values($this->innerArray);
+        // B-10 (F.21-1d): `innerArray` sinifin LIST INVARIANT'ini tasir — tum
+        // mutasyon yollari (ctor/add/addRange/insert*/remove*/clear/reverse/
+        // sort/__unserialize) 0..n-1 deliksiz anahtari garanti eder; bu yuzden
+        // `array_values` gereksizdi. Dogrudan donus COW ile O(1)'dur.
+        // `preserveKeys` arayuz sozlesmesindeki OPSIYONEL genisletme olarak
+        // durur (CollectionInterface, LSP uyumu); invariant nedeniyle iki dal
+        // AYNI ciktiyi uretir.
+        return $this->innerArray;
     }
 
     #endregion overrides

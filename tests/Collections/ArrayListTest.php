@@ -9,6 +9,8 @@ use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\Iterators\ListIterator;
+use Gek\Collections\Iterators\ReversedCopyInterface;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
 
@@ -798,4 +800,98 @@ class ArrayListTest extends TestCase
     }
 
     #endregion F.21-1c: aralik + siralama
+
+    #region F.21-1d: iterator yuzey kilidi + snapshot sayaci + toArray invariant
+
+    public function testIteratorSurfaceLocks(): void
+    {
+        // B-4/B-5 (F.21-1d, model kiyas turu karari): getList() ve
+        // getInnerIterator()/OuterIterator KALDIRILDI. Gerekceler: sifir
+        // tuketici (src + tests taramasi) + sahte-OuterIterator anomalisinin
+        // kaniti: getInnerIterator 'ic iterator' yerine kendi tipinden taze
+        // nesne uretiyordu (bench f21it_behavior.php D5).
+        $this->assertFalse(
+            method_exists(ListIterator::class, 'getList'),
+            'getList() kaldirilmali (B-4).'
+        );
+        $this->assertFalse(
+            method_exists(ListIterator::class, 'getInnerIterator'),
+            'getInnerIterator() kaldirilmali (B-5).'
+        );
+        $this->assertFalse(
+            is_subclass_of(ListIterator::class, \OuterIterator::class),
+            'OuterIterator arayuzu birakilmali (B-5).'
+        );
+        // Korunanlar — src'de kanitli tuketiciler: Enumerable elementAt/
+        // elementAtOrNull ArrayAccess hizli yolu + count()/tryCountCalculate
+        // Countable hizli yolu; TakeLastIterator SeekableIterator +
+        // ReversedCopyInterface; ReverseIterator ReversedCopyInterface.
+        $this->assertTrue(is_subclass_of(ListIterator::class, \Countable::class));
+        $this->assertTrue(is_subclass_of(ListIterator::class, \ArrayAccess::class));
+        $this->assertTrue(is_subclass_of(ListIterator::class, \SeekableIterator::class));
+        $this->assertTrue(is_subclass_of(ListIterator::class, ReversedCopyInterface::class));
+    }
+
+    public function testIteratorSeekUsesSnapshotLength(): void
+    {
+        // B-6 senkron kilidi: seek/valid artik snapshotLen (int) kullanir.
+        // Snapshot alinmis halde koleksiyona eklenen oge seek sinirini
+        // DEGISTIRMEZ — sinir goruntunun, count CANLI (madde 4.10).
+        $list = new ArrayList([1, 2, 3]);
+        $it   = new ListIterator($list);
+        $it->seek(2); // son gecerli indeks — snapshot burada olusur
+        $this->assertSame(3, $it->current());
+        $list->add(4);
+        $this->assertSame(4, count($it)); // count() CANLI kurali
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $it->seek(3); // snapshotLen=3 → sinir disi (canli 4 degil)
+    }
+
+    public function testIteratorValidTracksSnapshotLengthAcrossRewinds(): void
+    {
+        // B-6 + 4.10: tur icinde eklenen gorulmez (snapshotLen sabit);
+        // rewind taze snapshot alir → ikinci tur eklenenleri gorur.
+        $list = new ArrayList([1, 2, 3]);
+        $it   = new ListIterator($list);
+        $seen = [];
+        foreach ($it as $v) {
+            $seen[] = $v;
+            $list->add($v * 10);
+        }
+        $this->assertSame([1, 2, 3], $seen);
+        $seen2 = [];
+        foreach ($it as $v) {
+            $seen2[] = $v;
+        }
+        $this->assertSame([1, 2, 3, 10, 20, 30], $seen2);
+    }
+
+    public function testToArrayReturnsInvariantListAfterMutations(): void
+    {
+        // B-10: toArray artik `array_values` YAPMIYOR, ic diziyi dogrudan
+        // donuyor. Bu ancak list invariant'i (0..n-1 deliksiz) her
+        // mutasyondan sonra saglanirsa dogru — invariant kilidi:
+        $list = new ArrayList([1, 2, 3]);
+        $list->insert(1, 99);
+        $list->removeAt(0);
+        $list->remove(2);
+        $list->add(7);
+        $list->reverse();
+        $this->assertSame(range(0, $list->count() - 1), array_keys($list->toArray()));
+        // preserveKeys iki dalde AYNI ciktiyi uretir (invariant sonucu).
+        $this->assertSame($list->toArray(), $list->toArray(true));
+    }
+
+    public function testToArrayResultIsDetachedCopy(): void
+    {
+        // Deger semantigi kilidi: dogrudan donus COW'dur; donen diziyi
+        // mutate etmek listeye YANSIMAZ.
+        $list = new ArrayList([1, 2, 3]);
+        $arr  = $list->toArray();
+        $arr[0] = 'X';
+        unset($arr[2]);
+        $this->assertSame([1, 2, 3], $list->toArray());
+    }
+
+    #endregion F.21-1d: iterator yuzey + snapshot sayaci + toArray invariant
 }

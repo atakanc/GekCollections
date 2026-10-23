@@ -4,16 +4,11 @@ namespace Gek\Collections\Iterators;
 
 use ArrayAccess;
 use Countable;
-use EmptyIterator;
 use Gek\Collections\Contracts\ListInterface;
-use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\NotSupportedException;
 use Iterator;
-use OuterIterator;
-use ReturnTypeWillChange;
 use SeekableIterator;
-use Traversable;
 
 /**
  * Liste iterator'u — SNAPSHOT semantics (DECISIONS 4.10).
@@ -36,21 +31,22 @@ use Traversable;
  * `count()` CANLI sayidir (rewind'tan bagimsiz; diger iterator'larla tutarli).
  *
  * @template TValue
- * @implements OuterIterator<int, TValue>
  * @implements ArrayAccess<int, TValue>
  * @implements SeekableIterator<int, TValue>
  */
-class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIterator, ReversedCopyInterface
-
+class ListIterator implements Countable, ArrayAccess, SeekableIterator, ReversedCopyInterface
 {
 
     #region fields
 
     /**
-     * Sarilan koleksiyon. Eski halde `ListInterface|Traversable` union
-     * tipiydi; constructor zaten yalnizca ListInterface kabul ediyordu ve
-     * `count()`/offset* erisimlerinde union geregi PHPStan "Traversable'da
-     * yok" hatalari uretiyordu.
+     * Sarilan koleksiyon — CANLI `count()` (Countable) ve rewind tazelemesi
+     * (madde 4.10: her yeni iterasyon taze goruntuyle baslar) icin tutulur.
+     *
+     * B-4 KARARI (F.21-1d): disariya VERILMEZ — `getList()` kaldirildi
+     * (src + tests'ta sifir tuketici; iterator uzerinden koleksiyona geri
+     * erisim kapisi kavramsal olarak da gereksiz: cagiran taraf koleksiyonu
+     * zaten elinde tutar).
      */
     /** @var ListInterface<TValue> */
     protected ListInterface $list;
@@ -64,9 +60,27 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
      */
     protected ?array $snapshot = null;
 
+    /**
+     * Snapshot uzunlugu (B-6, F.21-1d): `valid()`/`seek()` her adimda
+     * `count()` hesaplamasin diye int alanda tasinir. Snapshot ile SENKRON
+     * olmali — guncelleyici TEK yer: `takeSnapshot()`.
+     *
+     * @var int<0,max>
+     */
+    protected int $snapshotLen = 0;
+
     #endregion fields
 
     #region snapshot
+
+    /**
+     * Taze goruntuyu alir ve uzunlugunu sallar (B-6 senkronunun tek yeri).
+     */
+    protected function takeSnapshot(): void
+    {
+        $this->snapshot = $this->list->toArray();
+        $this->snapshotLen = count($this->snapshot);
+    }
 
     /**
      * Goruntuyu tembel (lazy) alir: ilk Iterator/ArrayAccess okumasinda.
@@ -76,7 +90,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     protected function ensureSnapshot(): array
     {
         if ($this->snapshot === null) {
-            $this->snapshot = $this->list->toArray();
+            $this->takeSnapshot();
         }
         return $this->snapshot;
     }
@@ -94,18 +108,6 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     }
 
     #endregion ctor
-
-    #region properties
-
-    /**
-     * @return ListInterface<TValue>
-     */
-    public function getList(): ListInterface
-    {
-        return $this->list;
-    }
-
-    #endregion properties
 
     #region Iterator
 
@@ -151,7 +153,10 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function valid(): bool
     {
-        return $this->index < count($this->ensureSnapshot());
+        if ($this->snapshot === null) {
+            $this->ensureSnapshot();
+        }
+        return $this->index < $this->snapshotLen;
     }
 
     /**
@@ -162,7 +167,7 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function rewind(): void
     {
-        $this->snapshot = $this->list->toArray();
+        $this->takeSnapshot();
         $this->index = 0;
     }
 
@@ -256,26 +261,6 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
 
     #endregion ArrayAccess
 
-    #region OuterIterator
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator<int, TValue>|null The inner iterator for the current entry.
-     */
-    #[ReturnTypeWillChange]
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        // AsEnumerableInterface artik IteratorAggregate degil; `ListInterface`
-        // uzerinden Iterator'a `Enumerable::convertToIterator()` ile ulasilir
-        // (public static yardimci; Iterator | IteratorAggregate | array |
-        // Generator | object hepsini Iterator'a cevirir).
-        return Enumerable::convertToIterator($this->list);
-    }
-
-    #endregion OuterIterator
-
     #region SeekableIterator
 
     /**
@@ -289,7 +274,10 @@ class ListIterator implements OuterIterator, Countable, ArrayAccess, SeekableIte
     #[\Override]
     public function seek(int $offset): void
     {
-        if($offset < 0 || $offset >= count($this->ensureSnapshot())){
+        if ($this->snapshot === null) {
+            $this->ensureSnapshot();
+        }
+        if ($offset < 0 || $offset >= $this->snapshotLen) {
             throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
         $this->index = $offset;
