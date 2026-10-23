@@ -241,6 +241,7 @@ size of the other collection.
 | | `removeAll` | O(n) | single pass + reassign |
 | | `indexOf` / `lastIndexOf` | O(n) | linear + `equalsObjects` (default equality) |
 | | `offsetGet` / `offsetSet` | O(1) | |
+| | `index` | O(1) | bounds-checked lookup; out-of-range -> `null` |
 | | `toArray` | O(n) | |
 | | `sort` | O(n log n) | in-place `usort` (stable); default `Comparer::ordinal()` |
 | | `binarySearch` | O(log n) | sorted-list contract; miss → `~insertIndex` |

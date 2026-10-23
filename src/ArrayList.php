@@ -783,18 +783,36 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #region overrides
 
     /**
-     * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa NULL döndürür.
+     * Verilen İNDEKSTEKİ öğeyi döndürür; indeks aralık dışındaysa NULL.
      *
-     * @param mixed $key alınacak öğenin anahtarı
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|\Gek\Collections\Utils\KeyValuePair Dizide belirtilen konumdaki öğe, bulunamaması halinde NULL.
+     * B-8 RENAME (F.21-1e, DECISIONS 2.22): eski adı `elementAtOrNull` idi.
+     * Ad iki yanlıştı: (a) `elementAt` LINQ'de SIRA temelli bir operatördür,
+     * bu metot ise O(1) rastgele erişimdir; (b) `OrNull` ailesi `key`
+     * parametresiyle sözlük erişimi reklam ediyordu — oysa ArrayList bir
+     * LISTEDİR ve `innerArray` list invariant'ı (0..n-1 deliksiz) taşır.
+     * Yeni ad, `offsetGet`/`removeAt`/`insert` ile aynı indisi konuşur.
+     *
+     * KAPSAM: Yalnız ArrayList. `Enumerable::elementAtOrNull` (ve arayüzü)
+     * LINQ karşılığıdır, DOKUNULMADI — 2.20 rename kapsamı kalıbı.
+     *
+     * @param int  $index      Öğenin indeksi (0 tabanlı).
+     * @param bool $includeKey true olursa sonuç, anahtarı da içeren bir
+     *                         KeyValuePair demeti olarak döndürülür.
+     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<int, TValue>|null : TValue|null)
      */
-    public function elementAtOrNull(mixed $key, bool $includeKey = false): mixed
+    public function index(int $index, bool $includeKey = false): mixed
     {
-        if (array_key_exists($key, $this->innerArray)) {
-            return $includeKey ? new KeyValuePair($key, $this->innerArray[$key]) : $this->innerArray[$key];
+        // B-8 (F.21-1e): sinir kontrolu list invariant'i uzerinden (0..n-1)
+        // — `array_key_exists` ile anahtar araması DEGIL; liste indis
+        // sorgusudur. Disindaki deger (negatif / tasma) NULL doner
+        // (*OrNull ailesi sozlesmesi, madde 4.5).
+        if ($index < 0 || $index >= count($this->innerArray)) {
+            return null;
         }
-        return null;
+
+        return $includeKey
+            ? new KeyValuePair($index, $this->innerArray[$index])
+            : $this->innerArray[$index];
     }
 
     /**

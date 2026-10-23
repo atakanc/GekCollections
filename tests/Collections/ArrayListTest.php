@@ -228,16 +228,66 @@ class ArrayListTest extends TestCase
         $this->assertTrue($list->asEnumerable()->containsItem('C', $ci));
         $this->assertFalse($list->asEnumerable()->containsItem('Z', $ci));
     }
-    public function testElementAtOrNull(): void
+    public function testIndex(): void
     {
+        // B-8 rename (F.21-1e): elementAtOrNull -> index.
         $list = new ArrayList([10, 20, 30]);
-        $this->assertSame(20, $list->elementAtOrNull(1));
-        $this->assertNull($list->elementAtOrNull(99));
+        $this->assertSame(20, $list->index(1));
+        $this->assertSame(10, $list->index(0));
+        $this->assertSame(30, $list->index(2));
+        $this->assertNull($list->index(99));
 
-        $kvp = $list->elementAtOrNull(2, true);
+        $kvp = $list->index(2, true);
         $this->assertInstanceOf(KeyValuePair::class, $kvp);
         $this->assertSame(2, $kvp->getKey());
         $this->assertSame(30, $kvp->getValue());
+    }
+
+    public function testIndexOutOfRangeReturnsNull(): void
+    {
+        // *OrNull ailesi sozlesmesi (madde 4.5): aralik disi -> NULL, exception YOK.
+        $list = new ArrayList([10, 20, 30]);
+        $this->assertNull($list->index(3));   // size'a esit: disari
+        $this->assertNull($list->index(-1));  // negatif: disari
+        $this->assertNull($list->index(-100));
+        $this->assertNull((new ArrayList())->index(0)); // bos liste
+    }
+
+    public function testIndexNullElementIsNotOutOfRange(): void
+    {
+        // Sinir kontrolu indis uzerinden yapilir, `isset` DEGIL: null
+        // oge gecerli bir indekstedir ve NULL donmesi 'yok' ile karisamaz
+        // — KVP ayagi bunu ayirt eder (deger var, anahtar var).
+        $list = new ArrayList([1, null, 3]);
+        $this->assertNull($list->index(1));
+        $kvp = $list->index(1, true);
+        $this->assertInstanceOf(KeyValuePair::class, $kvp);
+        $this->assertSame(1, $kvp->getKey());
+        $this->assertNull($kvp->getValue());
+    }
+
+    public function testIndexTracksMutations(): void
+    {
+        // index CANLI erisimdir (iterator snapshot degil, madde 4.10).
+        $list = new ArrayList([10, 20, 30]);
+        $list->insert(0, 5);
+        $this->assertSame(10, $list->index(1));
+        $list->removeAt(0);
+        $this->assertSame(10, $list->index(0));
+    }
+
+    public function testIndexRenamedNoLegacyAlias(): void
+    {
+        // Yayin oncesi kirilma bedava (2.20 kalibi): alias EKLENMEDI.
+        $this->assertFalse(
+            method_exists(ArrayList::class, 'elementAtOrNull'),
+            'elementAtOrNull() ArrayList\'te kalmamali (B-8 rename).'
+        );
+        // Enumerable ayni adi TASIMAYA DEVAM EDER (LINQ karsiligi).
+        $this->assertTrue(
+            method_exists(Enumerable::class, 'elementAtOrNull'),
+            'Enumerable::elementAtOrNull() LINQ karsiligidir, korunur.'
+        );
     }
 
     public function testFind(): void
