@@ -108,6 +108,15 @@ class ReverseIterator implements OuterIterator
     {
         $this->tempIterator = null;
         $this->tempIterator = $this->createTempIterator();
+        // F.21-2 bug duzeltmesi: uretilen gecici iterator'a rewind CAGRILMIYORDI.
+        // `reversedCopy()` generator dondururse ilk eleman yine uretilirdi
+        // (generator foreach ile sarmalanir), ancak sinif-iterator dondururse
+        // (LinkedListIterator) iterator hic konumlanmaz, akis BOŞ donerdi:
+        // `(new LinkedList([1,2,3]))->asEnumerable()->reverse()` -> [].
+        // rewind() cagrisi her iki implementasyonda da guvenlidir (idempotent
+        // siniflar + generator'da no-op degil; generator rewind ilk tureme
+        // esdegerdir).
+        $this->tempIterator->rewind();
     }
 
     /**

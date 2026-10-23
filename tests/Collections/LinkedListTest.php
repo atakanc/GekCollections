@@ -5,13 +5,19 @@ namespace Gek\Collections\Tests\Collections;
 use Gek\Collections\ArrayList;
 use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\LinkedList;
 use Gek\Collections\Utils\LinkedListNode;
 use PHPUnit\Framework\TestCase;
 
 /**
- * LinkedList: CollectionInterface + IteratorAggregate + JsonSerializable + Serializable.
+ * LinkedList: CollectionInterface + IteratorAggregate + JsonSerializable.
+ *
+ * F.21-2 (24.10): node 7.1 yuzeyi (public property + link/detach), canli
+ * iterasyon (madde 4.10 revizyonu), __clone (madde 11), serialize sozlesmesi
+ * (madde 3.1/3.6/3.8), yuzey daraltmasi (firstOrNull/lastOrNull/sortKey/
+ * sortKeyDesc/reverse kalkti; reverse → reversed).
  */
 class LinkedListTest extends TestCase
 {
@@ -36,10 +42,10 @@ class LinkedListTest extends TestCase
         $ll = new LinkedList();
         $node = $ll->addLast(10);
         $this->assertInstanceOf(LinkedListNode::class, $node);
-        $this->assertSame(10, $node->getValue());
+        $this->assertSame(10, $node->value);
         $this->assertSame(1, $ll->count());
-        $this->assertSame(10, $ll->getFirst()->getValue());
-        $this->assertSame(10, $ll->getLast()->getValue());
+        $this->assertSame(10, $ll->getFirst()->value);
+        $this->assertSame(10, $ll->getLast()->value);
     }
 
     public function testAddFirst(): void
@@ -114,7 +120,7 @@ class LinkedListTest extends TestCase
         $ll = new LinkedList([10, 20, 30]);
         $node = $ll->find(20);
         $this->assertNotNull($node);
-        $this->assertSame(20, $node->getValue());
+        $this->assertSame(20, $node->value);
 
         $this->assertNull($ll->find(99));
     }
@@ -124,7 +130,7 @@ class LinkedListTest extends TestCase
         $ll = new LinkedList([10, 20, 10]);
         $node = $ll->findLast(10);
         $this->assertNotNull($node);
-        $this->assertSame(10, $node->getValue());
+        $this->assertSame(10, $node->value);
         // Son 10 olmalı (index 2)
         $this->assertSame($ll->getLast(), $node);
     }
@@ -189,6 +195,24 @@ class LinkedListTest extends TestCase
         $this->assertNull($ll->getFirst());
     }
 
+    public function testClearDetachesNodes(): void
+    {
+        // P-2: clear, dugumlerin list pointer'ini temizler — ayrilan dugum
+        // baska listeye serbestce eklenebilir ("already attached" degil).
+        // Deger KORUNUR (detach yalniz list temizler — F.21-2 karari; test
+        // beklentisi ezberden degil karsit kanitla: node->value 1 olarak
+        // kalmali, addLastNode degeri oldugu gibi tasir).
+        $ll = new LinkedList([1, 2, 3]);
+        $node = $ll->getFirst();
+        $ll->clear();
+        $this->assertNull($node->list);
+        $this->assertSame(1, $node->value, 'clear degeri silmez (detach: yalniz list).');
+
+        $other = new LinkedList();
+        $other->addLastNode($node);
+        $this->assertSame([1], $other->toArray());
+    }
+
     public function testAddRange(): void
     {
         $ll = new LinkedList([1]);
@@ -214,26 +238,19 @@ class LinkedListTest extends TestCase
         $this->assertFalse($empty->any());
     }
 
-    public function testFirstOrNull(): void
+    public function testReversed(): void
     {
         $ll = new LinkedList([1, 2, 3]);
-        $this->assertSame(1, $ll->firstOrNull());
-        $this->assertSame(3, $ll->firstOrNull(fn($v) => $v > 2));
-        $this->assertNull($ll->firstOrNull(fn($v) => $v > 100));
+        $this->assertSame([3, 2, 1], $ll->reversed()->toArray());
     }
 
-    public function testLastOrNull(): void
+    public function testReversedEnumerableChain(): void
     {
+        // F.21-2 bug duzeltmesi: ReverseIterator::rewind() uretilen iterator'a
+        // rewind cagirmiyordu; LinkedListIterator (sinif-iterator) ReversedCopy
+        // yolunda akis BOS donuyordu.
         $ll = new LinkedList([1, 2, 3]);
-        $this->assertSame(3, $ll->lastOrNull());
-        $this->assertSame(1, $ll->lastOrNull(fn($v) => $v < 2));
-        $this->assertNull($ll->lastOrNull(fn($v) => $v > 100));
-    }
-
-    public function testReverse(): void
-    {
-        $ll = new LinkedList([1, 2, 3]);
-        $this->assertSame([3, 2, 1], $ll->reverse()->toArray());
+        $this->assertSame([3, 2, 1], $ll->asEnumerable()->reverse()->toArray());
     }
 
     public function testSort(): void
@@ -295,4 +312,249 @@ class LinkedListTest extends TestCase
         $this->assertInstanceOf(Enumerable::class, $en);
         $this->assertSame(6, $en->sum());
     }
+
+    #region F.21-2 — canli iterasyon (madde 4.10 revizyonu)
+
+    public function testLiveIterationSeesAddDuringLoop(): void
+    {
+        // 4.10 revizyonu: iterasyon CANLIDIR — tur ici addLast gorunur.
+        $ll = new LinkedList([1, 2, 3]);
+        $seen = [];
+        $guard = 0;
+        foreach ($ll as $v) {
+            $seen[] = $v;
+            if ($v === 1) {
+                $ll->addLast(99);
+            }
+            $this->assertLessThan(10, ++$guard, 'sonsuz dongu guard');
+        }
+        $this->assertSame([1, 2, 3, 99], $seen);
+    }
+
+    public function testRemoveDuringIterationCompletes(): void
+    {
+        // S5 tamiri: detach next/prev KORUR — tur silinen dugumun uzerinden
+        // TAMAMLANIR (eski invalidate: [1,2,3] sessiz kirpilma).
+        $ll = new LinkedList([1, 2, 3, 4, 5]);
+        $seen = [];
+        $guard = 0;
+        foreach ($ll as $v) {
+            $seen[] = $v;
+            if ($v === 3) {
+                $ll->remove(3);
+            }
+            $this->assertLessThan(20, ++$guard, 'sonsuz dongu guard');
+        }
+        $this->assertSame([1, 2, 3, 4, 5], $seen);
+        $this->assertSame([1, 2, 4, 5], $ll->toArray());
+    }
+
+    public function testNestedIterationWorks(): void
+    {
+        // IteratorAggregate + ayri iterator: ayni listede ic ice foreach
+        // 3x3 = 9 icerme uretir (self-Iterator RED gerekcesi — kanit kilidi).
+        $ll = new LinkedList([1, 2, 3]);
+        $out = 0;
+        foreach ($ll as $a) {
+            foreach ($ll as $b) {
+                $out += $a * 10 + $b;
+            }
+        }
+        $this->assertSame(198, $out);
+    }
+
+    #endregion
+
+    #region F.21-2 — clone (madde 11)
+
+    public function testCloneIndependence(): void
+    {
+        // C-1: PHP sig kopyada klonun halkasi orijinalle ayni dugumleri
+        // paylasirdi; klon mutasyonu orijinali bozardi.
+        $orig = new LinkedList([1, 2, 3]);
+        $clone = clone $orig;
+        $clone->addLast(99);
+
+        $this->assertSame([1, 2, 3], $orig->toArray(), 'klon mutasyonu orijinali etkilemez');
+        $this->assertSame([1, 2, 3, 99], $clone->toArray());
+        $this->assertSame(3, $orig->count());
+        $this->assertSame(4, $clone->count());
+    }
+
+    public function testCloneRingIntegrity(): void
+    {
+        $orig = new LinkedList([1, 2, 3]);
+        $clone = clone $orig;
+
+        // Dugumler paylasilmaz; list pointer'lari kendi listesini gosterir.
+        $this->assertNotSame($orig->getFirst(), $clone->getFirst());
+        $this->assertSame($clone, $clone->getFirst()->list);
+        $this->assertSame($orig, $orig->getFirst()->list);
+
+        // Halka invariantlari klonun icinde de gecerli.
+        $n = $clone->getFirst();
+        for ($i = 0; $i < 3; $i++) {
+            $this->assertSame($n, $n->next->prev);
+            $this->assertSame($n, $n->prev->next);
+            $n = $n->next;
+        }
+        $this->assertSame($clone->getFirst(), $clone->getLast()->next);
+    }
+
+    public function testCloneSharesElementObjects(): void
+    {
+        // Madde 11: derin kopya yok — eleman nesneleri referans tasinir.
+        $elem = new \stdClass();
+        $orig = new LinkedList([$elem]);
+        $clone = clone $orig;
+        $this->assertSame($elem, $clone->getFirst()->value);
+        $this->assertNotSame($orig->getFirst(), $clone->getFirst());
+    }
+
+    public function testCloneEmpty(): void
+    {
+        $clone = clone new LinkedList();
+        $this->assertSame(0, $clone->count());
+        $this->assertNull($clone->getFirst());
+    }
+
+    #endregion
+
+    #region F.21-2 — serialize sozlesmesi (madde 3.1/3.6/3.8)
+
+    public function testSerializableInterfaceRemoved(): void
+    {
+        $ll = new LinkedList();
+        $this->assertFalse(
+            is_subclass_of($ll, \Serializable::class),
+            'Serializable kaldirilmali (madde 3.1).'
+        );
+        $this->assertFalse(method_exists($ll, 'serialize'));
+        $this->assertFalse(method_exists($ll, 'unserialize'));
+    }
+
+    public function testSerializeCarriesVersionLabel(): void
+    {
+        $payload = (new LinkedList([1, 2]))->__serialize();
+        $this->assertSame(['v' => 1, 'd' => [1, 2]], $payload);
+    }
+
+    /** @return array<string, array{array<string,mixed>}> */
+    public static function corruptPayloadProvider(): array
+    {
+        return [
+            'bos payload' => [[]],
+            'v yok' => [['d' => [1, 2]]],
+            'd yok' => [['v' => 1]],
+            'd array degil' => [['v' => 1, 'd' => 'fena']],
+            'v surumu taninmiyor' => [['v' => 99, 'd' => [1]]],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('corruptPayloadProvider')]
+    public function testUnserializeCorruptPayloadThrows(array $payload): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new LinkedList())->__unserialize($payload);
+    }
+
+    #endregion
+
+    #region F.21-2 — yuzey kilitleri
+
+    public function testNodeSurfaceLocks(): void
+    {
+        // 7.1: magic method'lar kaldirildi; final sinif; baglanti kapilari
+        // link/detach (@internal), geri-donusum yok.
+        $rc = new \ReflectionClass(LinkedListNode::class);
+        $this->assertTrue($rc->isFinal(), 'LinkedListNode final olmali.');
+        foreach (['__get', '__set', '__call', '__isset'] as $magic) {
+            $this->assertFalse(
+                $rc->hasMethod($magic),
+                "magic $magic kaldirilmali (madde 7.1)."
+            );
+        }
+        foreach (['getValue', 'setValue', 'getList', 'getNext', 'getPrev', 'invalidate'] as $old) {
+            $this->assertFalse(
+                $rc->hasMethod($old),
+                "eski yuzey $old kaldirilmali (7.1: property + link/detach)."
+            );
+        }
+        $this->assertTrue($rc->hasMethod('link'));
+        $this->assertTrue($rc->hasMethod('detach'));
+
+        // Asimetrik gorunurluk: value public-set, baglanti alanlari salt-okunur.
+        // (PHP 8.4 API: ReflectionProperty::isPrivateSet() — probe ile dogrulandi.)
+        $this->assertTrue($rc->getProperty('value')->isPublic());
+        $this->assertFalse($rc->getProperty('value')->isPrivateSet());
+        foreach (['list', 'next', 'prev'] as $ro) {
+            $prop = $rc->getProperty($ro);
+            $this->assertTrue($prop->isPublic(), "$ro okunabilir olmali");
+            $this->assertTrue($prop->isPrivateSet(), "$ro private(set) olmali.");
+        }
+    }
+
+    public function testNodeValueIsWritable(): void
+    {
+        // .NET paritesi: LinkedListNode<T>.Value get/set.
+        $ll = new LinkedList([1]);
+        $node = $ll->getFirst();
+        $node->value = 42;
+        $this->assertSame([42], $ll->toArray());
+        $this->assertSame(42, $ll->find(42)?->value);
+    }
+
+    public function testDetachedNodeKeepsChainButLosesList(): void
+    {
+        // S5: detach yalniz list/value temizler; next/prev canli iterasyon
+        // icin korunur.
+        $ll = new LinkedList([1, 2, 3]);
+        $node = $ll->find(2);
+        $next = $node->next;
+        $ll->removeNode($node);
+        $this->assertNull($node->list);
+        $this->assertSame(2, $node->value, 'value KORUNUR (.NET paritesi; detach yalniz list).');
+        $this->assertSame($next, $node->next, 'next KORUNUR (canli iterasyon)');
+    }
+
+    public function testRemovedSurfaceLocks(): void
+    {
+        // F.21-2 yuzey daraltmasi: Enumerable kisayollari kalkti, reverse →
+        // reversed (alias YOK, 2.20 kalibi).
+        $ll = new LinkedList();
+        foreach (['firstOrNull', 'lastOrNull', 'sortKey', 'sortKeyDesc', 'reverse'] as $gone) {
+            $this->assertFalse(
+                method_exists($ll, $gone),
+                "$gone kalkmali — Enumerable gecisi asEnumerable() ile sinirli."
+            );
+        }
+        $this->assertTrue(method_exists($ll, 'reversed'));
+        // Enumerable karsilari duruyor (LINQ ailesi — dokunulmadi).
+        $this->assertTrue(method_exists($ll->asEnumerable(), 'firstOrNull'));
+    }
+
+    public function testIteratorSurfaceLocks(): void
+    {
+        // 2.21: sahte-OuterIterator kalkti; Countable korundu (tryCountCalculate
+        // O(1) hizli yolu — reverse zinciri kaniti).
+        $it = (new LinkedList([1, 2, 3]))->getIterator();
+        $this->assertFalse($it instanceof \OuterIterator, 'sahte-OuterIterator kalkmali (2.21).');
+        $this->assertFalse(method_exists($it, 'getInnerIterator'));
+        $this->assertInstanceOf(\Countable::class, $it);
+        $this->assertCount(3, $it);
+    }
+
+    public function testEnumerableDoubleConsumption(): void
+    {
+        // Enumerable kaynagi koleksiyon (sinif-iterator rewind edilebilir):
+        // ayni zincir iki kez tuketilebilir (generator gecisinin on kosulu —
+        // 4.12 UYGULAMA NOTU).
+        $en = (new LinkedList([1, 2, 3]))->asEnumerable();
+        $this->assertSame(3, $en->count());
+        $this->assertSame(3, $en->count());
+        $this->assertSame([1, 2, 3], $en->toArray());
+        $this->assertSame([1, 2, 3], $en->toArray());
+    }
+
+    #endregion
 }

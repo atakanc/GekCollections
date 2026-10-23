@@ -2,31 +2,44 @@
 
 namespace Gek\Collections;
 
-use Exception;
 use Gek\Collections\Contracts\CollectionInterface;
-use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Iterators\LinkedListIterator;
 use Gek\Collections\Utils\LinkedListNode;
-use Gek\Collections\Exceptions\GekCollectionsException;
-use Gek\Collections\Exceptions\InvalidOperationException;
 use IteratorAggregate;
 use JsonSerializable;
-use Serializable;
 use Traversable;
 
 /**
- * Cift baglantili dugum listesi.
+ * Cift baglantili dugum listesi (halka).
+ *
+ * Iterasyon CANLIDIR (madde 4.10 revizyonu): foreach, halkadaki o anki
+ * dugumleri gezer; tur ici mutasyon exception uretmez ve gezinmeyi bozmaz.
+ * Tur ici `remove`, silinen dugumun baglanti referanslarini korudugu icin
+ * tur silinen dugumun uzerinden TAMAMLANIR (F.21-2 S5 tamiri). Sonsuz tur
+ * riski kullanicinin sorumlulugundadir.
+ *
+ * `clone` derin kopya degildir ama halka butunlugunu korur (madde 11):
+ * dugumler degerleriyle yeni bir halkaya kopyalanir, dugum nesneleri
+ * PAYLASILMAZ; eleman nesneleri referans olarak tasinir.
  *
  * @template TValue
  *
  * @implements CollectionInterface<TValue>
  * @implements IteratorAggregate<int, TValue>
  */
-class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializable, Serializable
+class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializable
 {
+    /**
+     * Serileştirme formatı sürümü (madde 3.6). `v` etiketi olmayan veya
+     * farklı sürüm taşıyan payload'lar BİLİNÇLİ olarak okunmaz.
+     */
+    private const SERIALIZATION_VERSION = 1;
 
     #region fields
 
@@ -42,7 +55,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     /**
      * @param iterable<TValue>|null $collection
      *
-     * Madde 2.10 (18.10.2026): ctor karsilastirici ALMAZ. LinkedList'in esitlik
+     * Madde 2.10: ctor karsilastirici ALMAZ. LinkedList'in esitlik
      * semantigi yapisal degildir; `contains`/`find`/`remove` varsayilan
      * `EqualityComparer::Default()` kullanir (`EquatableInterface` uyelerine
      * saygilidir — F.18 Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
@@ -90,7 +103,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     {
         $this->validateNode($node);
         $result = new LinkedListNode($value);
-        $result->list = $this;
         $this->internalInsertNodeBefore($node->next, $result);
         return $result;
     }
@@ -104,7 +116,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         $this->validateNode($node);
         $this->validateNewNode($newNode);
         $this->internalInsertNodeBefore($node->next, $newNode);
-        $newNode->list = $this;
     }
 
     /**
@@ -116,7 +127,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     {
         $this->validateNode($node);
         $result = new LinkedListNode($value);
-        $result->list = $this;
         $this->internalInsertNodeBefore($node, $result);
         if ($node === $this->head) {
             $this->head = $result;
@@ -133,11 +143,9 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         $this->validateNode($node);
         $this->validateNewNode($newNode);
         $this->internalInsertNodeBefore($node, $newNode);
-        $newNode->list = $this;
         if ($node === $this->head) {
             $this->head = $newNode;
         }
-
     }
 
     /**
@@ -147,7 +155,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     public function addFirst(mixed $value): LinkedListNode
     {
         $result = new LinkedListNode($value);
-        $result->list = $this;
         if ($this->head === null) {
             $this->internalInsertNodeToEmptyList($result);
         } else {
@@ -169,7 +176,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
             $this->internalInsertNodeBefore($this->head, $node);
             $this->head = $node;
         }
-        $node->list = $this;
     }
 
     /**
@@ -179,7 +185,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     public function addLast(mixed $value): LinkedListNode
     {
         $result = new LinkedListNode($value);
-        $result->list = $this;
         if ($this->head === null) {
             $this->internalInsertNodeToEmptyList($result);
         } else {
@@ -199,32 +204,35 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         } else {
             $this->internalInsertNodeBefore($this->head, $node);
         }
-        $node->list = $this;
     }
 
     /**
+     * Ilk eslesen dugumu bulur (.NET `LinkedList<T>.Find(T)` — deger
+     * temelli; ArrayList'in predicate tabanli `find`'indan farklidir,
+     * madde 10.31 tablosuna yazilir).
+     *
      * @return LinkedListNode<TValue>|null
      */
     public function find(mixed $value): ?LinkedListNode
     {
         $node = $this->head;
         if ($node !== null) {
-            // Madde 2.10: yapisal comparer yok — default esitlik. Eski ayri
-            // `null` dali GEREKMIYOR: varsayilan comparer'da
-            // `equalsObjects(null, $v)` → `null === $v` (eski daliyle birebir
-            // ayni). `EquatableInterface` uyeleri default ile saygi gorur.
+            // Madde 2.10: yapisal comparer yok — default esitlik.
+            // `EquatableInterface` uyeleri default ile saygi gorur.
             $cmp = EqualityComparer::Default();
             do {
-                if ($cmp->equalsObjects($node->getValue(), $value)) {
+                if ($cmp->equalsObjects($node->value, $value)) {
                     return $node;
                 }
-                $node = $node->getNext();
+                $node = $node->next;
             } while ($node !== $this->head);
         }
         return null;
     }
 
     /**
+     * Son eslesen dugumu bulur (.NET `LinkedList<T>.FindLast(T)`).
+     *
      * @return LinkedListNode<TValue>|null
      */
     public function findLast(mixed $value): ?LinkedListNode
@@ -232,16 +240,16 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         if ($this->head === null) {
             return null;
         }
-        $last = $this->head->getPrev();
+        $last = $this->head->prev;
         $node = $last;
         if ($node !== null) {
             // Madde 2.10: find ile ayni gerekce (tek dal, default esitlik).
             $cmp = EqualityComparer::Default();
             do {
-                if ($cmp->equalsObjects($node->getValue(), $value)) {
+                if ($cmp->equalsObjects($node->value, $value)) {
                     return $node;
                 }
-                $node = $node->getPrev();
+                $node = $node->prev;
             } while ($node !== $last);
         }
         return null;
@@ -258,6 +266,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
 
     /**
      * @return void
+     * @throws InvalidOperationException Liste boşsa.
      */
     public function removeFirst(): void
     {
@@ -269,13 +278,35 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
 
     /**
      * @return void
+     * @throws InvalidOperationException Liste boşsa.
      */
     public function removeLast(): void
     {
         if ($this->head === null) {
             throw new InvalidOperationException('Cannot remove from an empty list.');
         }
-        $this->internalRemoveNode($this->head->getPrev());
+        $this->internalRemoveNode($this->head->prev);
+    }
+
+    /**
+     * @param (callable(TValue, int, self<TValue>): bool)|null $fn
+     */
+    public function any(?callable $fn = null): bool
+    {
+        if ($fn === null) {
+            return $this->head !== null;
+        }
+        return $this->asEnumerable()->any($fn);
+    }
+
+    /**
+     * @param (callable(TValue, int, self<TValue>): void) $fn
+     */
+    public function forEach(callable $fn): void
+    {
+        foreach ($this as $k => $item) {
+            $fn($item, $k, $this);
+        }
     }
 
     #endregion methods
@@ -283,87 +314,16 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #region overrides
 
     /**
-     * @return Enumerable<TValue>
+     * Ogeleri ters sirada veren bir sonuc akisi uretir (.NET
+     * `Enumerable.Reverse` karsiligi). ArrayList'in in-place
+     * `reverse(): void` metoduyla ayni ad tasiyamazdi (iki farkli semantik,
+     * ayni ad = kargasalik); F.21-2 rename, alias YOK.
+     *
+     * @return EnumerableInterface<TValue>
      */
-    public function reverse(): Enumerable
+    public function reversed(): EnumerableInterface
     {
-        return new Enumerable(new LinkedListIterator($this,true));
-    }
-
-    /**
-     * @param callable|null $compareFn
-     * @return Enumerable<TValue>
-     */
-    public function sortKey(?callable $compareFn = null): Enumerable
-    {
-        // Eski halde compareFn null iken sirlama yapilmadan donduruluyordu.
-        return $this->asEnumerable()->sortKey($compareFn);
-    }
-
-    /**
-     * @param callable|null $compareFn
-     * @return Enumerable<TValue>
-     */
-    public function sortKeyDesc(?callable $compareFn = null): Enumerable
-    {
-        // Eski halde compareFn null iken sadece reverse donduruluyordu.
-        return $this->asEnumerable()->sortKeyDesc($compareFn);
-    }
-
-    /**
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<array-key, TValue>|null : TValue|null)
-     */
-    public function firstOrNull(?callable $whereFn = null,bool $includeKey = false): mixed
-    {
-        if($includeKey){
-            return $this->asEnumerable()->firstOrNull($whereFn,$includeKey);
-        }
-        if ($whereFn === null) {
-            return $this->getFirst()?->getValue();
-        }
-        $node = $this->head;
-        if ($node !== null) {
-            $index = -1;
-            do {
-                $index++;
-                if ($whereFn($node->getValue(), $index, $this)) {
-                    return $node->getValue();
-                }
-                $node = $node->getNext();
-            } while ($node !== $this->head);
-        }
-        return null;
-    }
-
-    /**
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<array-key, TValue>|null : TValue|null)
-     */
-    public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
-    {
-        if($includeKey){
-            return $this->asEnumerable()->lastOrNull($whereFn,$includeKey);
-        }
-        if ($whereFn === null) {
-            return $this->getLast()?->value;
-        }
-        if ($this->head === null) {
-            return null;
-        }
-        $last = $this->head->getPrev();
-        $node = $last;
-        if ($node !== null) {
-            $index = $this->count;
-            do {
-                $index--;
-                if ($whereFn($node->getValue(), $index, $this)) {
-                    return $node->getValue();
-                }
-                $node = $node->getPrev();
-            } while ($node !== $last);
-        }
-        return null;
+        return new Enumerable(new LinkedListIterator($this, true));
     }
 
     /**
@@ -373,18 +333,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     public function count(): int
     {
         return $this->count;
-    }
-
-    /**
-     * @param callable|null $fn
-     * @return bool
-     */
-    public function any(?callable $fn = null): bool
-    {
-        if ($fn === null) {
-            return $this->head !== null;
-        }
-        return $this->asEnumerable()->any($fn);
     }
 
     /**
@@ -405,12 +353,9 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         return new ArrayList($this);
     }
 
-
-
     #endregion overrides
 
     #region CollectionInterface
-
 
     /**
      * @return EnumerableInterface<TValue>
@@ -421,8 +366,8 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         ?ComparerInterface $comparer = null
     ): EnumerableInterface
     {
-        // Madde 2.10: LinkedList'in yapisal karsilastiricisi YOKTUR. Yalnizca
-        // per-call parametreler Enumerable'a iletilir.
+        // Madde 2.10: LinkedList'in yapisal karsilastiricisi YOKTUR.
+        // Yalnizca per-call parametreler Enumerable'a iletilir.
         return new Enumerable($this, $equalityComparer, $comparer);
     }
 
@@ -449,16 +394,25 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
+     * Tum dugumleri listeden ayirir.
+     *
+     * O(n): her dugumden `list` pointer'i temizlenir — ayrilan dugumun
+     * `addXxxNode` ile baska listeye eklenmeye calisilmasi artik "already
+     * attached" degil, serbest dugum anlamina gelir. O(1) kopya-birakma
+     * bilincli olarak secilmedi (F.21-2 P-2).
+     *
      * @return void
      */
     #[\Override]
     public function clear(): void
     {
         $current = $this->head;
-        while ($current !== null) {
-            $temp = $current;
-            $current = $current->getNext();
-            $temp->invalidate();
+        if ($current !== null) {
+            do {
+                $next = $current->next;
+                $current->detach();
+                $current = $next;
+            } while ($current !== $this->head);
         }
         $this->head = null;
         $this->count = 0;
@@ -497,7 +451,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * Retrieve an external iterator
      * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
      * @return Traversable<int, TValue>
-     * @throws Exception on failure.
      */
     #[\Override]
     public function getIterator(): Traversable
@@ -540,10 +493,10 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      */
     protected function internalInsertNodeBefore(LinkedListNode $node, LinkedListNode $newNode): void
     {
-        $newNode->next = $node;
-        $newNode->prev = $node->prev;
-        $node->getPrev()->next = $newNode;
-        $node->prev = $newNode;
+        $prev = $node->prev;
+        $prev->link($prev->prev, $newNode, $this);
+        $newNode->link($prev, $node, $this);
+        $node->link($newNode, $node->next, $this);
         $this->count++;
     }
 
@@ -554,8 +507,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     protected function internalInsertNodeToEmptyList(LinkedListNode $newNode): void
     {
         assert($this->head === null && $this->count === 0, "Bu metot çağrıldığında LinkedList boş olmalıdır!");
-        $newNode->next = $newNode;
-        $newNode->prev = $newNode;
+        $newNode->link($newNode, $newNode, $this);
         $this->head = $newNode;
         $this->count++;
     }
@@ -568,17 +520,27 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     {
         assert($node->list === $this, "Düğüm başka bir listeden siliniyor!");
         assert($this->head !== null, "Bu yöntem boş listede çağrılmamalıdır!");
-        if ($node->getNext() === $node) {
+        if ($node->next === $node) {
             assert($this->count === 1 && $this->head === $node, "bu sadece bir düğüm içeren bir liste için geçerli olmalıdır.");
             $this->head = null;
         } else {
-            $node->getNext()->prev = $node->prev;
-            $node->getPrev()->next = $node->next;
+            $prev = $node->prev;
+            $next = $node->next;
+            if ($prev === $next) {
+                // 2 dugumlu halka: prev ve next ayni nesne — tek hedef
+                // kendi kendine baglanmaktir (iki link yazisi cakisir).
+                $prev->link($prev, $prev, $this);
+            } else {
+                $prev->link($prev->prev, $next, $this);
+                $next->link($prev, $next->next, $this);
+            }
             if ($this->head === $node) {
-                $this->head = $node->getNext();
+                $this->head = $next;
             }
         }
-        $node->invalidate();
+        // detach: next/prev KORUNUR — canli iterasyon silinen dugumun
+        // uzerinden yoluna devam eder (madde 4.10 revizyonu, F.21-2 S5).
+        $node->detach();
         $this->count--;
     }
 
@@ -601,65 +563,93 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
 
     #endregion JsonSerializable
 
-    #region Serializable
+    #region Serialization
 
     /**
-     * String representation of object.
-     * @link https://php.net/manual/en/serializable.serialize.php
-     * @return string|null The string representation of the object or null
-     * @throws Exception Returning other type than string or null
-     */
-    #[\Override]
-    public function serialize()
-    {
-        return serialize($this->__serialize());
-    }
-
-    /**
-     * Constructs the object.
-     * @link https://php.net/manual/en/serializable.unserialize.php
-     * @param string $data The string representation of the object.
-     * @return void
-     */
-    #[\Override]
-    public function unserialize(string $data)
-    {
-        $this->__unserialize(unserialize($data));
-    }
-
-    /**
-     * Returns array containing all the necessary state of the object.
+     * Madde 3.2/3.4/3.6: payload `['v' => surum, 'd' => deger listesi]`.
+     * Dugum nesneleri serilestirilmez; yalnizca degerler, erisim sirasiyla
+     * yazilir.
+     *
+     * Madde 3.1: PHP `Serializable` arayuzu ve `serialize()`/`unserialize()`
+     * metotlari KALDIRILDI (F.21-2; ArrayList `e244c86` kalibi). Tek giris/
+     * cikis kapisi `__serialize`/`__unserialize`.
+     *
+     * @return array{v: int, d: list<TValue>}
      * @since 7.4
      * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __serialize(): array
     {
         return [
-            "d" => $this->toArray()
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->toArray(),
         ];
     }
 
     /**
-     * Restores the object state from the given data array.
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Eski hali `isset` kontroluyle
+     * bozuk payload'i SESSIZ bos liste ceviriyordu (veri kaybi sinifi);
+     * simdi kutuphane istisnasi firlatilir.
+     *
      * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
      * @since 7.4
      * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __unserialize(array $data): void
     {
-        if(isset($data["d"]) && is_array($data["d"]) ){
-            foreach ($data["d"] as $item){
-                $this->addLast($item);
-            }
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized LinkedList payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized LinkedList format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        foreach ($data['d'] as $item) {
+            $this->addLast($item);
         }
     }
 
-    #endregion Serializable
+    #endregion Serialization
 
-    public function forEach(callable $fn):void{
-        foreach ($this as $k => $item){
-            call_user_func($fn,$item,$k,$this);
+    #region Clone
+
+    /**
+     * Madde 11: halka butunlugunu koruyan kopya. PHP sig kopyada klonun
+     * `head`'i orijinalle ayni dugumleri paylasir ve dugumlerin `list`
+     * pointer'i orijinalde kalirdi — klon mutasyonu orijinalin halkasini
+     * bozardi (F.21-2 C-1 kaniti). Degerler yeni dugumlere tasinir; ELEMAN
+     * nesneleri referans olarak tasinir (derin kopya yok).
+     *
+     * Maliyet O(n) — dokumanda beyanli.
+     */
+    public function __clone(): void
+    {
+        $srcHead = $this->head;
+        if ($srcHead === null) {
+            return;
         }
+        // Sig kopyanin paylastigi halkayi birak; degerlerden TAZE halka kur.
+        // Head/count sifirlanip addLast kullanilir: link invariantlarinin tek
+        // sahibi internalInsert* oldugu icin klon ayni kalibi yeniden yazmaz
+        // (ve paylasilan dugumlere dokunmaz).
+        $this->head = null;
+        $this->count = 0;
+        $src = $srcHead;
+        do {
+            $this->addLast($src->value);
+            $src = $src->next;
+        } while ($src !== $srcHead);
     }
 
+    #endregion Clone
 }

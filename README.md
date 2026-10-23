@@ -249,8 +249,11 @@ size of the other collection.
 | | `getRange` / `convertAll` / `findAll` | O(m) | new `ArrayList` (m = result size) |
 | | `findIndex` / `findLastIndex` / `exists` / `trueForAll` | O(n) | predicate scan (early-exit) |
 | **LinkedList** | `addFirst` / `addLast` / `removeFirst` / `removeLast` | O(1) | |
-| | `find` / `contains` | O(n) | linear walk |
-| | `sortKey` | O(n log n) | `usort` |
+| | `addAfter` / `addBefore` / `removeNode` | O(1) | node-based (`.NET LinkedList<T>` parity) |
+| | `find` / `findLast` / `contains` / `remove` | O(n) | linear walk (value-based `find` — `.NET` parity; distinct from `ArrayList::find` which takes a predicate) |
+| | `reversed` | O(n) | lazy reverse walk (`asEnumerable()->reverse()` equivalent) |
+| | `iteration` | O(n) | **live** ring walk (DECISIONS 4.10 revision): mid-loop `add` is seen; mid-loop `remove` keeps the removed node's `next`/`prev` so the loop still completes; no exception, infinite-loop risk is the caller's |
+| | `clone` | O(n) | fresh ring of values (nodes are not shared; element objects are references — no deep copy) |
 | **Stack** | `push` / `pop` / `peek` | O(1) | `array_pop` — tail, no shift |
 | | `contains` / `remove` | O(n) | |
 | **Queue** | `enqueue` / `dequeue` / `peek` | O(1) amortized | head index + lazy compaction; the original `array_shift` queue was O(n) dequeue (removed in 1.0). In 1.0 the SPL-inherited base was replaced by this own-storage engine: measured 1.3× native `\SplQueue` on enqueue, 2.1× on dequeue (n=100k, Win) — the usual userland-dispatch floor, and it bought the `CollectionInterface` contract + `JsonSerializable` (see [Queue design](#queue-design)) |

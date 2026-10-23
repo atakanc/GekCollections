@@ -5,32 +5,50 @@ namespace Gek\Collections\Utils;
 use Gek\Collections\LinkedList;
 
 /**
+ * Cift baglantili dugum listesinin dugumu.
+ *
+ * Madde 7.1 (F.21-2, 24.10): magic `__get`/`__set`/`__call` +
+ * `debug_backtrace()` beyaz-listesi KALDIRILDI; PHP 8.4 asimetrik
+ * gorunurluk (`public private(set)`) kullanilir. Okumalar gercek property
+ * erisimidir (magic yok, backtrace yok); baglanti yazmalari yalnizca
+ * baglanti sahibinin `@internal` kapilarindan gecer.
+ *
+ * .NET paritesi (`LinkedListNode<T>`): `Value` hem okunabilir hem
+ * yazilabilir; `List`/`Next`/`Previous` yalnizca okunabilir.
+ *
  * @template TValue
- * @property TValue $value
- * @property LinkedList<TValue>|null $list
- * @property self<TValue>|null  $next
- * @property self<TValue>|null $prev
  */
-class LinkedListNode
+final class LinkedListNode
 {
-
-    protected const InternalAccessPerms = [LinkedList::class];
-
     #region fields
 
-    /** @var TValue */
-    protected mixed $value;
+    /**
+     * Dugumun degeri (.NET `Value` — get/set).
+     *
+     * @var TValue
+     */
+    public mixed $value;
 
-    /** @var LinkedList<TValue>|null */
-    protected ?LinkedList $list = null;
+    /**
+     * Dugumu tasiyan liste; bagli degilse `null` (.NET `List`, salt-okunur).
+     *
+     * @var LinkedList<TValue>|null
+     */
+    public private(set) ?LinkedList $list = null;
 
-    /** @var self<TValue>|null */
-    protected ?LinkedListNode $next = null;
+    /**
+     * Halkadaki sonraki dugum (.NET `Next`, salt-okunur).
+     *
+     * @var self<TValue>|null
+     */
+    public private(set) ?LinkedListNode $next = null;
 
-    /** @var self<TValue>|null */
-    protected ?LinkedListNode $prev = null;
-
-
+    /**
+     * Halkadaki onceki dugum (.NET `Previous`, salt-okunur).
+     *
+     * @var self<TValue>|null
+     */
+    public private(set) ?LinkedListNode $prev = null;
 
     #endregion fields
 
@@ -46,117 +64,43 @@ class LinkedListNode
 
     #endregion ctor
 
-    #region properties
-
+    #region internal baglanti kapilari
 
     /**
-     * @return TValue
+     * Dugumu baglar veya yeniden baglar. YALNIZ baglanti sahibince
+     * (`LinkedList`) kullanilir; disaridan cagirmak halka invariantlarini
+     * kirar.
+     *
+     * @param self<TValue>|null       $prev
+     * @param self<TValue>|null       $next
+     * @param LinkedList<TValue>|null $list
+     *
+     * @internal
      */
-    public function getValue(): mixed
+    public function link(?LinkedListNode $prev, ?LinkedListNode $next, ?LinkedList $list): void
     {
-        return $this->value;
+        $this->prev = $prev;
+        $this->next = $next;
+        $this->list = $list;
     }
 
     /**
-     * @param TValue $value
-     * @return self<TValue>
+     * Dugumu listeden ayirir: yalniz `list` temizlenir. `value`, `next` ve
+     * `prev` KORUNUR:
+     * - `next`/`prev`: canli iterasyon (madde 4.10 revizyonu) silinen
+     *   dugumun uzerinden yoluna devam edebilsin diye (F.21-2 S5 tamiri:
+     *   eski `invalidate()` zinciri kirdigi icin tur sessizce kirpiyordi).
+     * - `value`: .NET paritesi (`Remove` sonrasi `Value` durur) ve dugumun
+     *   yeniden kullanılabilir kalması için (`addXxxNode`). Baglanti
+     *   referansları zaten korundugundan degeri temizlemenin bellek
+     *   faydasi da yoktur.
+     *
+     * @internal
      */
-    public function setValue(mixed $value): LinkedListNode
+    public function detach(): void
     {
-        $this->value = $value;
-        return $this;
-    }
-
-    /**
-     * @return LinkedList<TValue>|null
-     */
-    public function getList(): ?LinkedList
-    {
-        return $this->list;
-    }
-
-    /**
-     * @return self<TValue>|null
-     */
-    public function getNext(): ?LinkedListNode
-    {
-        return $this->next;
-    }
-
-    /**
-     * @return self<TValue>|null
-     */
-    public function getPrev(): ?LinkedListNode
-    {
-        return $this->prev;
-    }
-
-    #endregion properties
-
-    #region methods
-
-    public function invalidate():void{
-        $this->value = null;
         $this->list = null;
-        $this->prev = null;
-        $this->next = null;
     }
 
-    #endregion methods
-
-    /**
-     * is utilized for reading data from inaccessible members.
-     *
-     * @param string $name
-     * @return mixed
-     * @link https://php.net/manual/en/language.oop5.overloading.php#language.oop5.overloading.members
-     */
-    public function __get(string $name)
-    {
-        $trace = debug_backtrace();
-        if(isset($trace[1]['class']) && in_array($trace[1]['class'], self::InternalAccessPerms)) {
-            return $this->$name;
-        }
-        trigger_error('Cannot access protected property ' . __CLASS__ . '::$' . $name, E_USER_ERROR);
-
-    }
-
-    /**
-     * run when writing data to inaccessible members.
-     *
-     * @param string $name
-     * @param mixed $value
-     * @return void
-     * @link https://php.net/manual/en/language.oop5.overloading.php#language.oop5.overloading.members
-     */
-    public function __set(string $name, $value): void
-    {
-        $trace = debug_backtrace();
-        if(isset($trace[1]['class']) && in_array($trace[1]['class'], self::InternalAccessPerms)) {
-            $this->$name = $value;
-            return;
-        }
-        trigger_error('Cannot access protected property ' . __CLASS__ . '::$' . $name, E_USER_ERROR);
-
-    }
-
-    /**
-     * is triggered when invoking inaccessible methods in an object context.
-     *
-     * @param string $name
-     * @param list<mixed> $arguments
-     * @return mixed
-     * @link https://php.net/manual/en/language.oop5.overloading.php#language.oop5.overloading.methods
-     */
-    public function __call(string $name, array $arguments)
-    {
-        $trace = debug_backtrace();
-        if(isset($trace[1]['class']) && in_array($trace[1]['class'], self::InternalAccessPerms)) {
-            return $this->$name(...$arguments);
-
-        }
-        trigger_error('Cannot access protected method ' . __CLASS__ . '::$' . $name, E_USER_ERROR);
-    }
-
-
+    #endregion internal baglanti kapilari
 }

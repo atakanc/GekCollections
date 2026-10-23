@@ -6,17 +6,26 @@ use Countable;
 use Gek\Collections\LinkedList;
 use Gek\Collections\Utils\LinkedListNode;
 use Iterator;
-use OuterIterator;
-use ReturnTypeWillChange;
-use Traversable;
 
 /**
+ * LinkedList dis gezicisi.
+ *
+ * Iterasyon CANLIDIR (madde 4.10 revizyonu): gezinti halkadaki dugumleri
+ * canli tarar. Bitis kontrolu `getFirst()/getLast()` cagrisina degil,
+ * rewind'da alinan BASLANGIC dugumu referansina baglidir (F.21-2 I-3):
+ * tur sirasinda ilk/son dugum silinse bile halka bir kez dolanip dogru
+ * sekilde biter.
+ *
+ * Madde 2.21: `OuterIterator`/`getInnerIterator` KALDIRILDI — bu sinif bir
+ * koleksiyon SARAR, ic iterator SARMaz; `getInnerIterator()` kendi
+ * tipinden taze nesne uretiyordu (sahte sozlesme). `Countable` KORUNUR
+ * (`Enumerable::tryCountCalculate` O(1) hizli yolu gercek tuketici).
+ *
  * @template TValue
- * @implements OuterIterator<int, TValue>
+ * @implements Iterator<int, TValue>
  */
-class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterface
+class LinkedListIterator implements Iterator, Countable, ReversedCopyInterface
 {
-
     #region fields
 
     protected bool $reversedMode = false;
@@ -24,11 +33,13 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
     /** @var LinkedList<TValue> */
     protected LinkedList $linkedList;
 
-
     protected int $index = 0;
 
     /** @var LinkedListNode<TValue>|null */
     protected ?LinkedListNode $node = null;
+
+    /** @var LinkedListNode<TValue>|null */
+    protected ?LinkedListNode $start = null;
 
     protected mixed $current = null;
 
@@ -48,7 +59,7 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
 
     #endregion ctor
 
-    #region OuterIterator
+    #region Iterator
 
     /**
      * Return the current element
@@ -69,20 +80,18 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
     #[\Override]
     public function next(): void
     {
-        if($this->reversedMode){
+        if ($this->reversedMode) {
             $this->index--;
-            $this->node = $this->node?->getPrev();
-            if($this->node === $this->linkedList->getLast()){
-                $this->node = null;
-            }
-        }else{
+            $this->node = $this->node?->prev;
+        } else {
             $this->index++;
-            $this->node = $this->node?->getNext();
-            if($this->node === $this->linkedList->getFirst()){
-                $this->node = null;
-            }
+            $this->node = $this->node?->next;
         }
-        $this->current = $this->node?->getValue();
+        // Bitis: halka bir tam tur attı (baslangic dugumune dondu).
+        if ($this->node === $this->start) {
+            $this->node = null;
+        }
+        $this->current = $this->node?->value;
     }
 
     /**
@@ -116,30 +125,18 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
     #[\Override]
     public function rewind(): void
     {
-        if($this->reversedMode){
-            $this->node = $this->linkedList->getLast();
+        if ($this->reversedMode) {
+            $this->start = $this->linkedList->getLast();
             $this->index = $this->linkedList->count() - 1;
-        }else{
-            $this->node = $this->linkedList->getFirst();
+        } else {
+            $this->start = $this->linkedList->getFirst();
             $this->index = 0;
         }
-        $this->current = $this->node?->getValue();
-
+        $this->node = $this->start;
+        $this->current = $this->node?->value;
     }
 
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator<int, TValue>|null The inner iterator for the current entry.
-     */
-    #[ReturnTypeWillChange]
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->linkedList->getIterator();
-    }
-
-    #endregion OuterIterator
+    #endregion Iterator
 
     #region Countable
 
@@ -168,7 +165,4 @@ class LinkedListIterator implements OuterIterator, Countable, ReversedCopyInterf
     }
 
     #endregion ReversedCopyInterface
-
-
-
 }

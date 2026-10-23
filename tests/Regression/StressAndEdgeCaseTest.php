@@ -169,14 +169,14 @@ class StressAndEdgeCaseTest extends TestCase
         // find
         $node = $ll->find(500);
         $this->assertNotNull($node);
-        $this->assertSame(500, $node->getValue());
+        $this->assertSame(500, $node->value);
 
         // removeFirst / removeLast
         $ll->removeFirst();
         $ll->removeLast();
         $this->assertSame(998, $ll->count());
-        $this->assertSame(1, $ll->getFirst()->getValue());
-        $this->assertSame(998, $ll->getLast()->getValue());
+        $this->assertSame(1, $ll->getFirst()->value);
+        $this->assertSame(998, $ll->getLast()->value);
     }
 
     // ---- Stack / Queue stress --------------------------------------------
@@ -311,7 +311,7 @@ class StressAndEdgeCaseTest extends TestCase
         $this->assertSame(0, $q->count());
 
         $ll = new LinkedList([42]);
-        $this->assertSame(42, $ll->getFirst()->getValue());
+        $this->assertSame(42, $ll->getFirst()->value);
         $this->assertSame($ll->getFirst(), $ll->getLast());
         $ll->removeFirst();
         $this->assertSame(0, $ll->count());
