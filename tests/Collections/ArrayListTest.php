@@ -3,6 +3,7 @@
 namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\ArrayList;
+use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
@@ -237,38 +238,38 @@ class ArrayListTest extends TestCase
         $this->assertSame(30, $kvp->getValue());
     }
 
-    public function testFirstOrNull(): void
+    public function testFind(): void
     {
         $list = new ArrayList([1, 2, 3, 4]);
-        $this->assertSame(1, $list->firstOrNull());
-        $this->assertSame(3, $list->firstOrNull(fn($v) => $v > 2));
-        $this->assertNull($list->firstOrNull(fn($v) => $v > 100));
+        $this->assertSame(1, $list->find());
+        $this->assertSame(3, $list->find(fn($v) => $v > 2));
+        $this->assertNull($list->find(fn($v) => $v > 100));
 
-        $kvp = $list->firstOrNull(fn($v) => $v === 3, true);
+        $kvp = $list->find(fn($v) => $v === 3, true);
         $this->assertInstanceOf(KeyValuePair::class, $kvp);
         $this->assertSame(2, $kvp->getKey());
         $this->assertSame(3, $kvp->getValue());
     }
 
-    public function testFirstOrNullEmpty(): void
+    public function testFindEmpty(): void
     {
         $list = new ArrayList();
-        $this->assertNull($list->firstOrNull());
-        $this->assertNull($list->firstOrNull(fn($v) => true));
+        $this->assertNull($list->find());
+        $this->assertNull($list->find(fn($v) => true));
     }
 
-    public function testLastOrNull(): void
+    public function testFindLast(): void
     {
         $list = new ArrayList([1, 2, 3, 4]);
-        $this->assertSame(4, $list->lastOrNull());
-        $this->assertSame(2, $list->lastOrNull(fn($v) => $v < 3));
-        $this->assertNull($list->lastOrNull(fn($v) => $v > 100));
+        $this->assertSame(4, $list->findLast());
+        $this->assertSame(2, $list->findLast(fn($v) => $v < 3));
+        $this->assertNull($list->findLast(fn($v) => $v > 100));
     }
 
-    public function testLastOrNullEmpty(): void
+    public function testFindLastEmpty(): void
     {
         $list = new ArrayList();
-        $this->assertNull($list->lastOrNull());
+        $this->assertNull($list->findLast());
     }
 
     public function testCountWithPredicate(): void
@@ -506,4 +507,295 @@ class ArrayListTest extends TestCase
     }
 
     #endregion F.21-1: addRange / removeAll
+
+    #region F.21-1c: .NET List<T> karsilari (findIndex/findLastIndex/lastIndexOf)
+
+    public function testFindIndex(): void
+    {
+        $list = new ArrayList([1, 5, 3, 7, 9]);
+        $this->assertSame(1, $list->findIndex(fn($v) => $v > 4));
+        $this->assertSame(-1, $list->findIndex(fn($v) => $v > 100));
+        // fromIndex=4: 4 indeksinden itibaren tarar -> 9 (indeks 4)
+        $this->assertSame(4, $list->findIndex(fn($v) => $v > 4, 4));
+        // fromIndex=2: indeks 1'deki 5 atlanir -> 7 (indeks 3)
+        $this->assertSame(3, $list->findIndex(fn($v) => $v > 4, 2));
+        // count penceresi: indeks 1'den 2 oge -> [5,3] icinde 3 var (indeks 2)
+        $this->assertSame(2, $list->findIndex(fn($v) => $v === 3, 1, 2));
+        // pencere disinda kalir
+        $this->assertSame(-1, $list->findIndex(fn($v) => $v === 3, 1, 1));
+    }
+
+    public function testFindIndexOutOfRangeThrows(): void
+    {
+        $list = new ArrayList([1, 2]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->findIndex(fn($v) => true, 3);
+    }
+
+    public function testFindIndexNegativeCountThrows(): void
+    {
+        $list = new ArrayList([1, 2]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->findIndex(fn($v) => true, 0, -1);
+    }
+
+    public function testFindLastIndex(): void
+    {
+        $list = new ArrayList([1, 5, 3, 7, 5]);
+        $this->assertSame(4, $list->findLastIndex(fn($v) => $v === 5));
+        $this->assertSame(-1, $list->findLastIndex(fn($v) => $v > 100));
+        // fromIndex=3'ten geriye: 5'in son konumu 1
+        $this->assertSame(1, $list->findLastIndex(fn($v) => $v === 5, 3));
+        // geriye 2 oge: indeks 4..3 -> 7 bulunur
+        $this->assertSame(3, $list->findLastIndex(fn($v) => $v === 7, 4, 2));
+        // pencere disinda
+        $this->assertSame(-1, $list->findLastIndex(fn($v) => $v === 7, 4, 1));
+        // bos liste: .NET ozel durumu, -1 (index kontrolu yok)
+        $this->assertSame(-1, (new ArrayList())->findLastIndex(fn($v) => true));
+        $this->assertSame(-1, (new ArrayList())->findLastIndex(fn($v) => true, -1));
+    }
+
+    public function testFindLastIndexOutOfRangeThrows(): void
+    {
+        $list = new ArrayList([1, 2]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->findLastIndex(fn($v) => true, 2);
+    }
+
+    public function testFindLastIndexCountOverflowThrows(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->findLastIndex(fn($v) => true, 1, 3);
+    }
+
+    public function testLastIndexOf(): void
+    {
+        $list = new ArrayList(['a', 'b', 'c', 'b']);
+        $this->assertSame(3, $list->lastIndexOf('b'));
+        $this->assertSame(-1, $list->lastIndexOf('z'));
+        // fromIndex=2'den geriye: 'b' -> 1
+        $this->assertSame(1, $list->lastIndexOf('b', 2));
+        // geriye 1 oge: indeks 3 -> 'b'
+        $this->assertSame(3, $list->lastIndexOf('b', 3, 1));
+        // pencere disinda
+        $this->assertSame(-1, $list->lastIndexOf('b', 2, 1));
+        // bos liste: -1
+        $this->assertSame(-1, (new ArrayList())->lastIndexOf('x'));
+    }
+
+    public function testLastIndexOfRespectsEquatable(): void
+    {
+        // Esitlik olcusu indexOf ile ayni kaynak: EqualityComparer::Default()
+        // (Equatable saygisi). Iki ayri anonim sinif `self` ile esitlesmez;
+        // arayuz kontrolu karsilikli esitligi dogru kurar.
+        $eq = \Gek\Collections\Contracts\EquatableInterface::class;
+        $a = new class($eq) implements \Gek\Collections\Contracts\EquatableInterface {
+            public function __construct(private string $eq) {}
+            public function equals(mixed $other): bool { return $other instanceof $this->eq; }
+            public function getHashCode(): int { return 1; }
+        };
+        $b = new class($eq) implements \Gek\Collections\Contracts\EquatableInterface {
+            public function __construct(private string $eq) {}
+            public function equals(mixed $other): bool { return $other instanceof $this->eq; }
+            public function getHashCode(): int { return 1; }
+        };
+        $list = new ArrayList([$a, 'x', $b]);
+        $this->assertSame(2, $list->lastIndexOf($a));
+        $this->assertSame(0, $list->lastIndexOf($b, 1));
+    }
+
+    public function testLastIndexOfOutOfRangeThrows(): void
+    {
+        $list = new ArrayList([1, 2]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->lastIndexOf(1, 2);
+    }
+
+    #endregion F.21-1c: arama metotlari
+
+    #region F.21-1c: exists / trueForAll / findAll / forEach / convertAll
+
+    public function testExists(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->assertTrue($list->exists(fn($v) => $v === 2));
+        $this->assertFalse($list->exists(fn($v) => $v > 10));
+        $this->assertFalse((new ArrayList())->exists(fn($v) => true));
+        // contains'tan farki: kosul sorgusu
+        $this->assertTrue($list->exists(fn($v, $i) => $i === 1 && $v === 2));
+    }
+
+    public function testTrueForAll(): void
+    {
+        $list = new ArrayList([2, 4, 6]);
+        $this->assertTrue($list->trueForAll(fn($v) => $v % 2 === 0));
+        $this->assertFalse($list->trueForAll(fn($v) => $v > 3));
+        // bos liste: bos kosul gercilimi (net ile ayni)
+        $this->assertTrue((new ArrayList())->trueForAll(fn($v) => false));
+    }
+
+    public function testFindAll(): void
+    {
+        $list = new ArrayList([1, 2, 3, 4, 5]);
+        $found = $list->findAll(fn($v) => $v % 2 === 0);
+        $this->assertInstanceOf(ArrayList::class, $found);
+        $this->assertSame([2, 4], $found->toArray());
+        // orijinal degismedi
+        $this->assertSame([1, 2, 3, 4, 5], $list->toArray());
+        $this->assertSame([], $list->findAll(fn($v) => $v > 100)->toArray());
+    }
+
+    public function testForEach(): void
+    {
+        $list = new ArrayList(['a', 'b', 'c']);
+        $seen = [];
+        $list->forEach(function ($v, $i, $coll) use (&$seen) {
+            $seen[$i] = $v;
+            $this->assertInstanceOf(ArrayList::class, $coll);
+        });
+        $this->assertSame(['a', 'b', 'c'], $seen);
+    }
+
+    public function testForEachLiveListNoVersionCheck(): void
+    {
+        // .NET farki (docblock'ta beyanli): mutasyon exception DEGIL. PHP
+        // foreach by-value (COW): eylemin ekledigi oge bu iterasyona YANSIMAZ
+        // (probe 23.10), ama dongu bitince canli listede durur.
+        $list = new ArrayList([1, 2]);
+        $seen = [];
+        $list->forEach(function ($v) use (&$seen, $list) {
+            $seen[] = $v;
+            if ($v === 1) {
+                $list->add(99);
+            }
+        });
+        $this->assertSame([1, 2], $seen, '99 bu iterasyona yansimaz (COW)');
+        $this->assertSame([1, 2, 99], $list->toArray(), 'ekleme canli listede durur');
+    }
+
+    public function testConvertAll(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $strs = $list->convertAll(fn($v) => "n=$v");
+        $this->assertInstanceOf(ArrayList::class, $strs);
+        $this->assertSame(['n=1', 'n=2', 'n=3'], $strs->toArray());
+        // orijinal degismedi
+        $this->assertSame([1, 2, 3], $list->toArray());
+    }
+
+    #endregion F.21-1c: kosul + donusum metotlari
+
+    #region F.21-1c: getRange / reverse / sort / binarySearch
+
+    public function testGetRange(): void
+    {
+        $list = new ArrayList([1, 2, 3, 4, 5]);
+        $part = $list->getRange(1, 3);
+        $this->assertInstanceOf(ArrayList::class, $part);
+        $this->assertSame([2, 3, 4], $part->toArray());
+        // count=0 -> bos liste (removeRange ile ayni sinir sozlesmesi)
+        $this->assertSame([], $list->getRange(2, 0)->toArray());
+        // index == size, count=0 -> sinir icinde
+        $this->assertSame([], $list->getRange(5, 0)->toArray());
+        // silik kopya: parca uzerinde mutasyon orijinali etkilemez
+        $part->add(99);
+        $this->assertSame([1, 2, 3, 4, 5], $list->toArray());
+    }
+
+    public function testGetRangeOutOfRangeThrows(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->getRange(2, 2);
+    }
+
+    public function testGetRangeNegativeCountThrows(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $this->expectException(ArgumentOutOfRangeException::class);
+        $list->getRange(0, -1);
+    }
+
+    public function testReverse(): void
+    {
+        $list = new ArrayList([1, 2, 3]);
+        $list->reverse();
+        $this->assertSame([3, 2, 1], $list->toArray());
+        // yerinde: ayni nesne
+        $list->reverse();
+        $this->assertSame([1, 2, 3], $list->toArray());
+        // bos / tek eleman
+        $empty = new ArrayList();
+        $empty->reverse();
+        $this->assertSame([], $empty->toArray());
+    }
+
+    public function testSortDefaultOrdinal(): void
+    {
+        $list = new ArrayList([3, 1, 2]);
+        $list->sort();
+        $this->assertSame([1, 2, 3], $list->toArray());
+        // string'ler ordinal (bayt) sirasi
+        $list = new ArrayList(['b', 'A', 'a']);
+        $list->sort();
+        $this->assertSame(['A', 'a', 'b'], $list->toArray());
+        // bos / tek eleman patlamaz
+        $empty = new ArrayList();
+        $empty->sort();
+        $this->assertSame([], $empty->toArray());
+    }
+
+    public function testSortWithComparer(): void
+    {
+        // ComparerInterface girdisi
+        $list = new ArrayList([1, 2, 3]);
+        $list->sort(Comparer::ordinal());
+        $this->assertSame([1, 2, 3], $list->toArray());
+
+        // callable girdisi (madde 2.11: siralamada serbest) — ters siralama
+        $list = new ArrayList([1, 2, 3]);
+        $list->sort(fn($a, $b) => $b <=> $a);
+        $this->assertSame([3, 2, 1], $list->toArray());
+    }
+
+    public function testSortStability(): void
+    {
+        // PHP 8+ usort stabil: esit anahtarlarda giris sirasi korunur
+        $rows = [
+            ['k' => 1, 'v' => 'a'],
+            ['k' => 0, 'v' => 'b'],
+            ['k' => 1, 'v' => 'c'],
+            ['k' => 0, 'v' => 'd'],
+        ];
+        $list = new ArrayList($rows);
+        $list->sort(fn($x, $y) => $x['k'] <=> $y['k']);
+        $this->assertSame(['b', 'd', 'a', 'c'], array_column($list->toArray(), 'v'));
+    }
+
+    public function testBinarySearch(): void
+    {
+        $list = new ArrayList([1, 3, 5, 7, 9]);
+        $this->assertSame(0, $list->binarySearch(1));
+        $this->assertSame(2, $list->binarySearch(5));
+        $this->assertSame(4, $list->binarySearch(9));
+        // bulunamadi: ~insertIndex (6, 5 ile 7 arasina -> indeks 3)
+        $this->assertSame(~3, $list->binarySearch(6));
+        $this->assertSame(~0, $list->binarySearch(0));
+        $this->assertSame(~5, $list->binarySearch(10));
+        // bos listede ~0
+        $this->assertSame(~0, (new ArrayList())->binarySearch(1));
+    }
+
+    public function testBinarySearchWithComparer(): void
+    {
+        // Ters sirali liste, ters karsilastiriciyla aranabilir (net sozlesmesi:
+        // liste aramaya gore sirali olmali).
+        $list = new ArrayList([9, 7, 5, 3, 1]);
+        $rev = fn($a, $b) => $b <=> $a;
+        $this->assertSame(2, $list->binarySearch(5, $rev));
+        $this->assertSame(~1, $list->binarySearch(8, $rev));
+    }
+
+    #endregion F.21-1c: aralik + siralama
 }

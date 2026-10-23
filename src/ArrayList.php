@@ -7,6 +7,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\ListIterator;
+use Gek\Collections\Utils\CollectionHelper;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
@@ -350,6 +351,334 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 
     #endregion ListInterface
 
+    #region sorgu + donusumler (.NET List<T> karsiligi, F.21-1c)
+
+    /**
+     * KOSULU saglayan ilk ogenin indeksini dondurur; yoksa -1.
+     *
+     * .NET karsiligi: FindIndex(Predicate) / FindIndex(int, Predicate) /
+     * FindIndex(int, int, Predicate) — uc overload tek imzada (PHP overload
+     * yerine opsiyonel parametre). Esigi: indexOf (deger-esitligi aramasi).
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * @param int      $fromIndex aramanin baslayacagi indeks (vars: 0)
+     * @param int|null $count     taranacak oge sayisi; null -> sona kadar
+     * @return int
+     * @throws ArgumentOutOfRangeException $fromIndex veya $count gecerli aralikta degilse
+     */
+    public function findIndex(callable $fn, int $fromIndex = 0, ?int $count = null): int
+    {
+        $size = count($this->innerArray);
+        if ($fromIndex > $size) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid index: %d', $fromIndex),
+                argumentName: 'index'
+            );
+        }
+        $count ??= $size - $fromIndex;
+        if ($count < 0 || $fromIndex > $size - $count) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid count: %d', $count),
+                argumentName: 'count'
+            );
+        }
+        $end = $fromIndex + $count;
+        for ($i = $fromIndex; $i < $end; $i++) {
+            if ($fn($this->innerArray[$i], $i, $this)) {
+                return $i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * KOSULU saglayan SON ogenin indeksini dondurur; yoksa -1. Sondan basa
+     * tarar. .NET karsiligi: FindLastIndex overloklari.
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * @param int|null $fromIndex aramanin baslayacagi indeks (vars: son indeks)
+     * @param int|null $count     geriye dogru taranacak oge sayisi (vars: bastan)
+     * @return int
+     * @throws ArgumentOutOfRangeException $fromIndex veya $count gecerli aralikta degilse
+     */
+    public function findLastIndex(callable $fn, ?int $fromIndex = null, ?int $count = null): int
+    {
+        $size = count($this->innerArray);
+        if ($size === 0) {
+            // .NET ozel durumu: bos listede yalnizca fromIndex === -1 kabul
+            // edilir (boş aralik); sonuc daima -1.
+            if ($fromIndex !== null && $fromIndex !== -1) {
+                throw new ArgumentOutOfRangeException(
+                    sprintf('Invalid index: %d', $fromIndex),
+                    argumentName: 'index'
+                );
+            }
+            return -1;
+        }
+        $from = $fromIndex ?? $size - 1;
+        if ($from < 0 || $from >= $size) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid index: %d', $from),
+                argumentName: 'index'
+            );
+        }
+        $count ??= $from + 1;
+        if ($count < 0 || $from - $count + 1 < 0) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid count: %d', $count),
+                argumentName: 'count'
+            );
+        }
+        $end = $from - $count;
+        for ($i = $from; $i > $end; $i--) {
+            if ($fn($this->innerArray[$i], $i, $this)) {
+                return $i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Ogenin listeki SON esitliginin indeksini dondurur; yoksa -1.
+     * Eşitlik olcusu indexOf ile ayni kaynaktir: EqualityComparer::Default()
+     * (EquatableInterface uyelerine saygili — madde 2.10).
+     *
+     * .NET karsiligi: LastIndexOf(T) / LastIndexOf(T, int) / LastIndexOf(T, int, int).
+     *
+     * @param TValue   $item
+     * @param int|null $fromIndex sondan-basa aramanin baslangic indeksi (vars: son)
+     * @param int|null $count     geriye dogru taranacak oge sayisi (vars: bastan)
+     * @return int
+     * @throws ArgumentOutOfRangeException $fromIndex veya $count gecerli aralikta degilse
+     */
+    public function lastIndexOf(mixed $item, ?int $fromIndex = null, ?int $count = null): int
+    {
+        $size = count($this->innerArray);
+        if ($size === 0) {
+            // .NET ozel durumu: bos listede index kontrolu atlanir, sonuc -1.
+            return -1;
+        }
+        $from = $fromIndex ?? $size - 1;
+        if ($from < 0 || $from >= $size) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid index: %d', $from),
+                argumentName: 'index'
+            );
+        }
+        $count ??= $from + 1;
+        if ($count < 0 || $from - $count + 1 < 0) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid count: %d', $count),
+                argumentName: 'count'
+            );
+        }
+        $ec = EqualityComparer::Default();
+        $end = $from - $count;
+        for ($i = $from; $i > $end; $i--) {
+            if ($ec->equalsObjects($item, $this->innerArray[$i])) {
+                return $i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Kosulu saglayan EN AZ BIR oge var mi? (early-exit O(n)).
+     *
+     * contains'tan farki: deger-esitligi degil, KOSUL arar. contains bir
+     * esitlik sorgusudur; exists istenilen sekilde bir predicate sorgusudur.
+     * .NET karsiligi: Exists(Predicate<T>).
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $fn
+     */
+    public function exists(callable $fn): bool
+    {
+        foreach ($this->innerArray as $k => $v) {
+            if ($fn($v, $k, $this)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Kosul TUM ogeler tarafindan saglaniyor mu? (early-exit O(n)).
+     * Bos listede true doner (bos kosul gercilimi; .NET ile ayni).
+     *
+     * .NET karsiligi: TrueForAll(Predicate<T>).
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $fn
+     */
+    public function trueForAll(callable $fn): bool
+    {
+        foreach ($this->innerArray as $k => $v) {
+            if (!$fn($v, $k, $this)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Kosulu saglayan ogelerden YENI bir ArrayList uretir (orijinal degismez).
+     *
+     * asEnumerable()->where($fn)->toArrayList() zincirinin kisa yoludur;
+     * zincir kurmadan dogrudan dolu liste doner. .NET karsiligi:
+     * FindAll(Predicate<T>).
+     *
+     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * @return ArrayList<TValue>
+     */
+    public function findAll(callable $fn): ArrayList
+    {
+        $kept = [];
+        foreach ($this->innerArray as $k => $v) {
+            if ($fn($v, $k, $this)) {
+                $kept[] = $v;
+            }
+        }
+        return new ArrayList($kept);
+    }
+
+    /**
+     * Her ogeye $action'i cagrir: $action($item, $index, $list).
+     *
+     * Dikkat (.NET farki): List<T>.ForEach mutasyonu _version ile yakalayıp
+     * exception atar; bizde madde 4.10 geregi mutasyon yakalama/exception
+     * YOKTUR. PHP foreach by-value (COW) semantigi geregi eylemin listeye
+     * EKLEDIGI ogeler bu iterasyona YANSIMAZ (probe 23.10: [1,2] + add(99) →
+     * yalniz [1,2] gorulur); ekleme dongu bitince canli listede durur.
+     * .NET karsiligi: ForEach(Action<T>).
+     *
+     * @param callable(TValue, mixed, mixed): mixed $action
+     */
+    public function forEach(callable $action): void
+    {
+        foreach ($this->innerArray as $k => $v) {
+            $action($v, $k, $this);
+        }
+    }
+
+    /**
+     * Her ogeye $fn uygulayip SONUCLARINDAN YENI bir ArrayList uretir.
+     *
+     * @template TNew
+     * @param (callable(TValue, mixed, mixed): TNew) $fn
+     * @return ArrayList<TNew>
+     */
+    public function convertAll(callable $fn): ArrayList
+    {
+        $mapped = [];
+        foreach ($this->innerArray as $k => $v) {
+            $mapped[] = $fn($v, $k, $this);
+        }
+        return new ArrayList($mapped);
+    }
+
+    /**
+     * Araligin SILIK KOPYASINDAN yeni bir ArrayList uretir (orijinal degismez).
+     *
+     * Sinir sozlesmesi removeRange ile birebir aynidir: count<0 -> count
+     * hatasi; index araligi [0,size]; index+count tasma -> count hatasi;
+     * count=0 -> bos liste. .NET karsiligi: GetRange(int, int).
+     *
+     * @param int $index
+     * @param int $count
+     * @return ArrayList<TValue>
+     * @throws ArgumentOutOfRangeException gecerli aralik disinda
+     */
+    public function getRange(int $index, int $count): ArrayList
+    {
+        if ($count < 0) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid count: %d', $count),
+                argumentName: 'count'
+            );
+        }
+        $size = count($this->innerArray);
+        if ($index < 0 || $index > $size) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid index: %s', $index),
+                argumentName: 'index'
+            );
+        }
+        if ($index + $count > $size) {
+            throw new ArgumentOutOfRangeException(
+                sprintf('Invalid count: %d', $count),
+                argumentName: 'count'
+            );
+        }
+        return new ArrayList(array_slice($this->innerArray, $index, $count));
+    }
+
+    /**
+     * Listeyi YERINDE ters cevirir (O(n), ek tahsis yok).
+     *
+     * .NET karsiligi: Reverse() / Reverse(int, int). Aralik versiyonu
+     * bilincli olarak YOK: getRange + reverse kombinasyonu ayni isi gorur;
+     * PHP'de overload olmamasi dar bir yardimciyi hakli cikarmaz.
+     */
+    public function reverse(): void
+    {
+        $this->innerArray = array_reverse($this->innerArray);
+    }
+
+    /**
+     * Listeyi YERINDE siralar (usort — stabil, PHP 8.0+).
+     *
+     * Varsayilan karsilastirici Comparer::ordinal() (deterministik, hizli;
+     * kullanici karari 23.10). Culture siralamasi isteyen comparer gecirir:
+     * sort(Comparer::culture('tr')). Callable da serbesttir (madde 2.11:
+     * siralamada callable serbest, esitlikte yasak) — Comparer::normalize
+     * ile CallableComparer'a cevrilir.
+     *
+     * .NET karsiligi: Sort() / Sort(IComparer<T>) / Sort(Comparison<T>).
+     * Aralik versiyonu Sort(index, count, comparer) BILINCLI olarak yok:
+     * PHP'de overload yerine 4 parametre okunurlugu bozardi; getRange +
+     * sort + splice deseni nadir ihtiyaci karsilar.
+     *
+     * @param ComparerInterface|callable|null $comparer
+     */
+    public function sort(ComparerInterface|callable|null $comparer = null): void
+    {
+        $cmp = Comparer::normalize($comparer, Comparer::ordinal());
+        if (count($this->innerArray) < 2) {
+            return;
+        }
+        usort($this->innerArray, static function (mixed $a, mixed $b) use ($cmp): int {
+            return $cmp->compare($a, $b);
+        });
+    }
+
+    /**
+     * Sirali listede ikili arama. O(log n).
+     *
+     * SOZLESME (.NET ile ayni): liste onceden sirali OLMALIDIR; aksi
+     * halde sonuc tanimsizdir. Varsayilan karsilastirici sort ile tutarli
+     * sekilde Comparer::ordinal() — sort cagrisina gecirilen comparer aynen
+     * buraya da gecirilmelidir. Bulunamazsa ~insertIndex doner (bitwise
+     * complement; ~sonuc = degerin sirayi bozmadan girecegi indeks).
+     * Motor: CollectionHelper::binarySearch (F.20'dan beri ayni kanal).
+     *
+     * .NET karsiligi: BinarySearch(T) / BinarySearch(T, IComparer<T>).
+     *
+     * @param TValue                               $item
+     * @param ComparerInterface|callable|null      $comparer
+     * @return int bulunan indeks veya ~insertIndex
+     */
+    public function binarySearch(mixed $item, ComparerInterface|callable|null $comparer = null): int
+    {
+        return CollectionHelper::binarySearch(
+            $this,
+            0,
+            count($this->innerArray),
+            $item,
+            Comparer::normalize($comparer, Comparer::ordinal())
+        );
+    }
+
+    #endregion sorgu + donusumler (.NET List<T> karsiligi, F.21-1c)
+
     #region utils
 
     /**
@@ -469,13 +798,18 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa NULL döndürür.
+     *  Kosul verilmisse dizinin bir kosulu karsilayan ilk ogesini, verilmemisse
+     *  dizinin ilk ogesini veya boyle bir oge bulunmazsa NULL dondurur.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     *  .NET karsiligi: Find(Predicate<T>) (adlandirma karari 23.10 —
+     *  firstOrNull adindan FIND'a; yonetim: yalniz ArrayList, Enumerable
+     *  zincirindeki firstOrNull/lastOrNull LINQ karsilari olarak kalir).
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her ogeyi bir kosul icin test etme isi.
+     * @param bool $includeKey true olursa sonuc anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @return ($includeKey is true ? KeyValuePair<int, TValue>|null : TValue|null) kaynak boşsa veya hiçbir öğe koşul tarafından belirtilen testi geçemezse NULL; aksi takdirde, koşul tarafından belirtilen testi geçen dizideki ilk öğe.
      */
-    public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function find(?callable $whereFn = null, bool $includeKey = false): mixed
     {
         if ($whereFn === null) {
             if (count($this->innerArray) > 0) {
@@ -483,27 +817,30 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
             }
             return null;
         }
-        return $this->asEnumerable()->firstOrNull($whereFn,$includeKey);
+        return $this->asEnumerable()->firstOrNull($whereFn, $includeKey);
     }
 
     /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa null döndürür.
+     * Bir kosulu karsilayan dizinin SON ogesini veya boyle bir oge bulunmazsa
+     * null dondurur.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
+     * .NET karsiligi: FindLast(Predicate<T>) (adlandirma karari 23.10).
+     *
+     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her ogeyi bir kosul icin test etme isi.
+     * @param bool $includeKey true olursa sonuc anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
      * @return ($includeKey is true ? KeyValuePair<int, TValue>|null : TValue|null) dizi boşsa veya hiçbir öğe koşul işlevinde testi geçemezse null ; aksi takdirde, yüklem işlevinde testi geçen son öğe.
      */
-    public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function findLast(?callable $whereFn = null, bool $includeKey = false): mixed
     {
-        if($whereFn === null){
+        if ($whereFn === null) {
             $count = count($this->innerArray);
-            if($count > 0){
+            if ($count > 0) {
                 $i = $count - 1;
-                return $includeKey ? new KeyValuePair($i,$this->innerArray[$i]) : $this->innerArray[$i];
+                return $includeKey ? new KeyValuePair($i, $this->innerArray[$i]) : $this->innerArray[$i];
             }
             return null;
         }
-        return $this->asEnumerable()->lastOrNull($whereFn,$includeKey);
+        return $this->asEnumerable()->lastOrNull($whereFn, $includeKey);
     }
 
     /**

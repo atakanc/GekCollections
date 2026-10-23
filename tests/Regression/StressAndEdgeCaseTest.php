@@ -295,8 +295,8 @@ class StressAndEdgeCaseTest extends TestCase
     {
         $al = new ArrayList([42]);
         $this->assertSame(42, $al[0]);
-        $this->assertSame(42, $al->firstOrNull());
-        $this->assertSame(42, $al->lastOrNull());
+        $this->assertSame(42, $al->find());
+        $this->assertSame(42, $al->findLast());
         $this->assertTrue($al->remove(42));
         $this->assertSame(0, $al->count());
 

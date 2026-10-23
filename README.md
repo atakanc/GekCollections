@@ -239,9 +239,14 @@ size of the other collection.
 | | `insert` / `removeAt` / `remove` | O(n) | linear shift / search + splice |
 | | `removeRange` | O(n) | splice |
 | | `removeAll` | O(n) | single pass + reassign |
-| | `indexOf` / `contains` | O(n) | linear + `equalsObjects` |
+| | `indexOf` / `lastIndexOf` | O(n) | linear + `equalsObjects` (default equality) |
 | | `offsetGet` / `offsetSet` | O(1) | |
 | | `toArray` | O(n) | |
+| | `sort` | O(n log n) | in-place `usort` (stable); default `Comparer::ordinal()` |
+| | `binarySearch` | O(log n) | sorted-list contract; miss → `~insertIndex` |
+| | `reverse` | O(n) | in-place |
+| | `getRange` / `convertAll` / `findAll` | O(m) | new `ArrayList` (m = result size) |
+| | `findIndex` / `findLastIndex` / `exists` / `trueForAll` | O(n) | predicate scan (early-exit) |
 | **LinkedList** | `addFirst` / `addLast` / `removeFirst` / `removeLast` | O(1) | |
 | | `find` / `contains` | O(n) | linear walk |
 | | `sortKey` | O(n log n) | `usort` |
