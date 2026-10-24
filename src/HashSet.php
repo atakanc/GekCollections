@@ -9,10 +9,10 @@ use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Iterators\HashSetIterator;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use IteratorAggregate;
 use JsonSerializable;
-use Serializable;
 use Traversable;
 
 /**
@@ -53,8 +53,14 @@ use Traversable;
  * @implements SetInterface<TValue>
  * @implements IteratorAggregate<int, TValue>
  */
-class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSerializable
+class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
 {
+    /**
+     * F.21-4 (madde 3.6): serileştirme formati surumu. Payload'da `v` etiketi
+     * ZORUNLU; taninmayan surum okunmaz (sessiz bozuk okuma yerine exception).
+     */
+    private const SERIALIZATION_VERSION = 1;
+
 
     #region fields
 
@@ -124,7 +130,9 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
         if ($capacity < 0) {
             throw new ArgumentOutOfRangeException('Capacity must not be negative.', argumentName: 'capacity');
         }
-        $this->_comparer = $comparer ?? EqualityComparer::Default();
+        // Madde 2.12: default ctor'da DEGIL, okuma noktasinda cozulur.
+        // "null = default" tek kaynak; madde 3.9 serilestirme kurali buradan cikar.
+        $this->_comparer = $comparer;
 
         if ($collection === null) {
             return;
@@ -149,7 +157,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      */
     private function findIndexInChain(int $hash, mixed $value): int
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         foreach ($this->_chains[$hash] as $i => $item) {
             if ($comparer->equalsObjects($item, $value)) {
                 return $i;
@@ -192,7 +200,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
             $this->_count++;
             return true;
         }
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         // F.20d-1b: hash TAM aralik — hashKey()/HASH_KEY_MASK kalkti.
         // Negatif int native array anahtari GECERLIDIR ([-1] ve
         // [PHP_INT_MIN] ayri slot — probe f20d_negkey_out.txt).
@@ -238,7 +246,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
             }
             return false;
         }
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($value);
         $slot = $this->slotAt($hash);
         if ($slot === null) {
@@ -310,7 +318,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      */
     protected static function equalityComparersAreEqual(self $set1, self $set2): bool
     {
-        return $set1->_comparer->equals($set2->_comparer);
+        return ($set1->_comparer ?? EqualityComparer::Default())->equals($set2->_comparer ?? EqualityComparer::Default());
     }
 
     /**
@@ -562,19 +570,6 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
     {
         return $this->_comparer ?? EqualityComparer::Default();
     }
-
-    /**
-     * Yeni motorda kapasite kavrami YOK (buyuma C tarafinda); mevcut
-     * dolu oge sayisini dondurur.
-     *
-     * @param int $capacity
-     * @return int
-     */
-    public function ensureCapacity(int $capacity): int
-    {
-        return $this->_count;
-    }
-
     #endregion methods
 
     #region SetInterface
@@ -624,7 +619,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
         if ($item === null) {
             return $this->_hasNullSlot;
         }
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($item);
         $slot = $this->slotAt($hash);
         if ($slot === null) {
@@ -663,24 +658,28 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
      * iterator'i anahtar olarak hash kodunu uretir (bkz. createIterator) ve
      * bu degerler array icinde anlam tasimaz.
      *
+     * F.21-4 (madde 4.2 ucuncu kural): sira createIterator ile BIREBIR ayni
+     * olmali — tek ic ice dongu. Eski iki ayri dongu (`_data` tekilleri, sonra
+     * `_chains` zincirleri) zincire tasinan ogeyi `toArray`'da EN SONA, foreach'te
+     * kendi hash konumuna koyuyordu; cakisma ureten comparer'da iki kapidan farkli
+     * sira cikardi. `null` uye iki kapida da en bastadir.
+     *
      * @return list<TValue>
      */
-    #[\Override]
     public function toArray(): array
     {
         $result = [];
         if ($this->_hasNullSlot) {
             $result[] = null;
         }
-        foreach ($this->_data as $slot) {
-            if (!$slot instanceof ChainSentinel) {
-                $result[] = $slot;
+        foreach ($this->_data as $hash => $slot) {
+            if ($slot instanceof ChainSentinel) {
+                foreach ($this->_chains[$hash] as $item) {
+                    $result[] = $item;
+                }
+                continue;
             }
-        }
-        foreach ($this->_chains as $chain) {
-            foreach ($chain as $item) {
-                $result[] = $item;
-            }
+            $result[] = $slot;
         }
         return $result;
     }
@@ -958,7 +957,7 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
             $actualValue = null;
             return $this->_hasNullSlot;
         }
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($equalValue);
         $slot = $this->slotAt($hash);
         if ($slot === null) {
@@ -1025,63 +1024,96 @@ class HashSet implements SetInterface, IteratorAggregate, Serializable, JsonSeri
 
     #endregion IteratorAggregate
 
-    #region Serializable
+    #region Serialization
 
     /**
-     * String representation of object.
-     * @link https://www.php.net/serializable.serialize
-     * @return string|null The string representation of object or null
-     * @throws \Exception Returning other type than string or null
-     */
-    #[\Override]
-    public function serialize()
-    {
-        return serialize($this->__serialize());
-    }
-
-    /**
-     * Constructs the object.
-     * @link https://www.php.net/serializable.unserialize
-     * @param string $data The string representation of object.
-     * @return void
-     */
-    #[\Override]
-    public function unserialize(string $data)
-    {
-        $this->__unserialize(unserialize($data));
-    }
-
-    /**
-     * Returns array containing all the necessary state of the object.
+     * Nesnenin serilestirilecek durumunu dondurur.
+     *
+     * Madde 3.4: hash'ler SERILESTIRILMEZ. Payload yalnizca oge listesini tasir;
+     * hash uzayi `__unserialize`'da secilen comparer ile yeniden uretilir.
+     *
+     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     *
+     * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz); ozel
+     * comparer nesnenin KENDISI olarak gomulur (ayri serialize YASAK — madde 3.8;
+     * allowed_classes filtresi boylece comparera da uygulanir). Eski `cmp` alani
+     * sinif adini STRING olarak gomuyordu ve `__unserialize`'da `new $cmp()` ile
+     * cozuluyordu: allowed_classes'i baypas ediyordu (F.21-4 K4 kaniti — istenmeyen
+     * sinifin ctor'u `allowed_classes => false` ile bile calisiyordu) ve ctor
+     * parametreli comparer'in semantigini sessizce varsayilana dusuruyordu (K3).
+     * NESNE gomme iki hatayi birden kapatir.
+     *
+     * Madde 3.3: koleksiyon-referansi tasiyan tembel cache yok. `_count`
+     * payload'a YAZILMAZ (eski `c` alani `__unserialize` tarafindan okunmayan
+     * olu alandi) — sayaci `addIfNotPresent` dogru kurar.
+     *
+     * @return array{v: int, d: list<TValue>, c?: EqualityComparerInterface}
      * @since 7.4
      * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __serialize(): array
     {
-        return [
-            'cmp' => $this->_comparer !== null ? get_class($this->_comparer) : null,
-            'c' => $this->_count,
-            'd' => $this->toArray()
+        $payload = [
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->toArray(),
         ];
+        if ($this->_comparer !== null) {
+            $payload['c'] = $this->_comparer;
+        }
+        return $payload;
     }
 
     /**
-     * Restores the object state from the given data array.
+     * Verilen veri dizisinden nesne durumunu geri yukler.
+     *
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Ham yapiya guvenmek `Undefined
+     * array key` + `foreach() argument must be array` uyarilariyla SESSIZ bos
+     * set uretiyordu (F.21-4 P8); simdi beklenmeyen yapida kutuphane istisnasi.
+     *
+     * Madde 3.4: her oge `addIfNotPresent` ile yeniden eklenir — hash'ler o anki
+     * comparer ile yeniden uretilir; `null` uye `_hasNullSlot` bayragina duser.
+     *
      * @param array<string, mixed> $data
-     * @throws \Exception
-     * @link https://wiki.php.net/rfc/custom_object_serialization
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
      * @since 7.4
+     * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __unserialize(array $data): void
     {
-        $cmp = $data['cmp'] ?? null;
-        $this->_comparer = $cmp != null ? new $cmp() : EqualityComparer::Default();
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized HashSet payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized HashSet format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Madde 3.9: 'c' alan yoksa/null ise default; nesne geldiyse aynen kullanilir.
+        if (array_key_exists('c', $data)
+            && $data['c'] !== null
+            && !$data['c'] instanceof EqualityComparerInterface
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid serialized HashSet payload: "c" must be an EqualityComparerInterface.'
+            );
+        }
+        if (isset($data['c'])) {
+            $this->_comparer = $data['c'];
+        }
         foreach ($data['d'] as $item) {
             $this->addIfNotPresent($item);
         }
     }
 
-    #endregion Serializable
+    #endregion Serialization
 
     #region JsonSerializable
 
