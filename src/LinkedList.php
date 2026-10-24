@@ -59,7 +59,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * semantigi yapisal degildir; `contains`/`find`/`remove` varsayilan
      * `EqualityComparer::Default()` kullanir (`EquatableInterface` uyelerine
      * saygilidir — F.18 Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
-     * `$ll->asEnumerable($myEq)->containsItem($v, $myEq)`.
+ * `$ll->asEnumerable()->containsItem($v, $myEq)`.
      */
     public function __construct(?iterable $collection = null)
     {
@@ -361,14 +361,13 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ): EnumerableInterface
+    public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.10: LinkedList'in yapisal karsilastiricisi YOKTUR.
-        // Yalnizca per-call parametreler Enumerable'a iletilir.
-        return new Enumerable($this, $equalityComparer, $comparer);
+        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+        //   $set->asEnumerable()->distinct($set->getComparer())
+        return new Enumerable($this);
     }
 
     /**

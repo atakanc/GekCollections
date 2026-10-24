@@ -53,7 +53,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
      * semantigi yapisal degildir; `contains`/`indexOf`/`remove` varsayilan
      * `EqualityComparer::Default()` kullanir (`EquatableInterface` uyelerine
      * saygilidir — F.18 Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
-     * `$list->asEnumerable($myEq)->containsItem($v, $myEq)`.
+ * `$list->asEnumerable()->containsItem($v, $myEq)`.
      */
     public function __construct(?iterable $enumerable = null)
     {
@@ -81,14 +81,13 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
     #[\Override]
-    public function asEnumerable(
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ): Enumerable
+    public function asEnumerable(): Enumerable
     {
-        // Madde 2.10: ArrayList'in yapisal karsilastiricisi YOKTUR. Yalnizca
-        // per-call parametreler Enumerable'a iletilir.
-        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
+        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+        //   $set->asEnumerable()->distinct($set->getComparer())
+        return new Enumerable($this->getIterator());
     }
 
 

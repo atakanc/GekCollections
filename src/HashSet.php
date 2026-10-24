@@ -635,20 +635,13 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ): EnumerableInterface
+    public function asEnumerable(): EnumerableInterface
     {
-        // F.18 madde 0 (S-3 garantisi): ctor'daki kendi EQ comparer'ini
-        // Enumerable'a mirasla. Per-call verilirse O kazanir (S-1); ctor
-        // varsayilani doldurur. S-4 paritesi: null kalabilir, kullanim
-        // aninda cozulur (Default() buraya YAZILMAZ).
-        return new Enumerable(
-            $this->getIterator(),
-            $equalityComparer ?? $this->_comparer,
-            $comparer
-        );
+        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+        //   $set->asEnumerable()->distinct($set->getComparer())
+        return new Enumerable($this->getIterator());
     }
 
     /**

@@ -276,17 +276,13 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ): EnumerableInterface {
-        // Queue ctor'da karsilastirici TASIMAZ (madde 2.10) — yalnizca
-        // per-call parametreler Enumerable'a iletilir.
-        // Kaynak olarak `$this` verilir (generator DEGIL): Queue artik
-        // IteratorAggregate + Countable, boylece Enumerable'in Countable hizli
-        // yolu (`asEnumerable()->count()` O(1)) ve yeniden-ortalabilirligi
-        // korunur.
-        return new Enumerable($this, $equalityComparer, $comparer);
+    public function asEnumerable(): EnumerableInterface
+    {
+        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+        //   $set->asEnumerable()->distinct($set->getComparer())
+        return new Enumerable($this);
     }
 
     #endregion CollectionInterface

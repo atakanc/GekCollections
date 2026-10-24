@@ -5,25 +5,31 @@ declare(strict_types=1);
 namespace Gek\Collections\Tests\Enumerables;
 
 use Gek\Collections\ArrayList;
+use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\EqualityComparer;
+use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 /**
- * F.17 — Comparer'ın `Enumerable`'a taşınması (S-1..S-4).
+ * Madde 2.3 — `Enumerable` STATELESS: karsilastirici DURUMU tasimaz.
  *
- * Kapsam:
- *  - ctor / wrap / asEnumerable EQ + CMP comparer kabul eder (S-3, BC).
- *  - S-1: per-call kazanır, ctor varsayılanı doldurur.
- *  - S-2: zincirde aktarım (derive) — sessiz comparer kaybı yok.
- *  - S-3: ctor CMP, order/orderBy/max/min ailesinde varsayılan.
- *  - S-4: ctor null kalır (Default() kullanım anında çözülür).
+ * F.21-5 ile ctor / wrap / asEnumerable karsilastirici parametrelerini
+ * kaybetti. Bu dosya artik STATELES modeli kilitler:
+ *  - Yuzey kilidi: Enumerable ctor ve wrap TEK parametre; asEnumerable PARAMETRESIZ.
+ *  - Durum kilidi: `_equalityComparer` / `_comparer` ALANLARI YOK.
+ *  - Davranis kilidi: her operasyon karsilastiricisini per-call alir;
+ *    verilmezse varsayilan (`EqualityComparer::Default()` / `Comparer::Default()`)
+ *    kullanim aninda cozulur.
+ *  - Zincir kilidi: `derive()` taserilecek durum tasimadigi icin zincir
+ *    per-call karsilastiriciyi sessizce DUSER — bu bilincli sozlesmedir.
  *
- * Bu faz `DefaultEqualityComparer`'a DOKUNMAZ (EquatableInterface delegasyonu
- * F.18 Q-4). Testler yalnız F.17 omurgasını dener; bu yüzden özel comparer'lar
- * testte elle verilir.
+ * Eski F.17 testleri (ctor/wrap comparer, S-2 zincir aktarimi, S-1 ctor-u-ezme)
+ * bu karar ile geersizlestigi icin buradan cikarildi; karsitlari asagida.
  */
 final class EnumerableComparerTest extends TestCase
 {
@@ -87,161 +93,271 @@ final class EnumerableComparerTest extends TestCase
 
     #endregion helpers
 
-    #region ctor / wrap (S-3, BC)
+    #region yuzey + durum kilitleri (madde 2.3)
 
-    public function testCtorEqualityComparerUsedByDistinct(): void
+    /**
+     * MADDE 2.3 yuzey kilidi: ureticiler karsilastirici parametresi ALMAZ.
+     * Reflection ile kilitlenir ki yuzey sessizce geri gelmesin.
+     */
+    public function testFactoriesExposeNoComparerParameters(): void
     {
-        // ctor EQ yoksa 'a' ve 'A' ayrı → 3 öğe; ctor EQ case-insensitive → 2
-        $e = new Enumerable(['a', 'A', 'b'], self::ciEqualityComparer());
-        $this->assertSame(['a', 'b'], $e->distinct()->toArray());
+        $this->assertSame(
+            1,
+            (new ReflectionMethod(Enumerable::class, '__construct'))->getNumberOfParameters(),
+            'Enumerable::__construct tek parametre (kaynak) olmali'
+        );
+        $this->assertSame(
+            1,
+            (new ReflectionMethod(Enumerable::class, 'wrap'))->getNumberOfParameters(),
+            'Enumerable::wrap tek parametre (kaynak) olmali'
+        );
+        $this->assertSame(
+            0,
+            (new ReflectionMethod(AsEnumerableInterface::class, 'asEnumerable'))->getNumberOfParameters(),
+            'AsEnumerableInterface::asEnumerable parametresiz olmali'
+        );
     }
 
-    public function testCtorComparerDefaultsToNullBackCompat(): void
+    /** MADDE 2.3 durum kilidi: Enumerable karsilastirici ALANI tasimaz. */
+    public function testEnumerableCarriesNoComparerState(): void
     {
-        // S-4: ctor null → native strict davranış (Default() kullanım anında)
+        $reflection = new \ReflectionClass(Enumerable::class);
+
+        $this->assertFalse(
+            $reflection->hasProperty('_equalityComparer'),
+            'Enumerable: _equalityComparer ALANI OLMAMALI (madde 2.3 STATELESS)'
+        );
+        $this->assertFalse(
+            $reflection->hasProperty('_comparer'),
+            'Enumerable: _comparer ALANI OLMAMALI (madde 2.3 STATELESS)'
+        );
+    }
+
+    /**
+     * Tum ureticiler (arayuz + 12 uygulayici) parametresiz `asEnumerable()`
+     * vermeli — Liskov: somut sinif arayuz genisletmez.
+     */
+    public function testAllProducersExposeParameterlessAsEnumerable(): void
+    {
+        $producers = [
+            ArrayList::class,
+            \Gek\Collections\Dictionary::class,
+            \Gek\Collections\HashSet::class,
+            \Gek\Collections\LinkedList::class,
+            \Gek\Collections\OrderedDictionary::class,
+            \Gek\Collections\OrderedSet::class,
+            \Gek\Collections\SortedDictionary::class,
+            \Gek\Collections\SortedSet::class,
+            \Gek\Collections\Stack::class,
+            \Gek\Collections\Queue::class,
+            \Gek\Collections\Enumerables\Iterators\Grouping::class,
+            \Gek\Collections\Enumerables\Iterators\RangeIterator::class,
+        ];
+
+        foreach ($producers as $class) {
+            $this->assertSame(
+                0,
+                (new ReflectionMethod($class, 'asEnumerable'))->getNumberOfParameters(),
+                "{$class}: asEnumerable() parametresiz olmali (madde 2.3)"
+            );
+        }
+    }
+
+    #endregion yuzey + durum kilitleri
+
+    #region davranis: varsayilan kullanim aninda cozulur
+
+    public function testDistinctWithoutComparerIsStrict(): void
+    {
         $e = new Enumerable(['a', 'A', 'b']);
         $this->assertSame(['a', 'A', 'b'], $e->distinct()->toArray());
     }
 
-    public function testWrapAcceptsComparers(): void
-    {
-        $e = Enumerable::wrap(['a', 'A', 'b'], self::ciEqualityComparer());
-        $this->assertSame(['a', 'b'], $e->distinct()->toArray());
-    }
-
-    public function testWrapBackCompatNoComparer(): void
+    public function testWrapProducesPlainEnumerable(): void
     {
         $this->assertSame([1, 2, 3], Enumerable::wrap([1, 2, 3])->toArray());
     }
 
-    #endregion ctor / wrap
-
-    #region S-1 — per-call kazanır
-
-    public function testPerCallComparerWinsOverCtor(): void
+    public function testAsEnumerableWithoutArgumentsUsesDefaultSemantics(): void
     {
-        // ctor case-insensitive; per-call strict (Default) → hepsi ayrı
-        $e = new Enumerable(['a', 'A', 'b'], self::ciEqualityComparer());
-        $result = $e->distinct(EqualityComparer::Default())->toArray();
-        $this->assertSame(['a', 'A', 'b'], $result);
+        $list = new ArrayList(['a', 'A', 'b']);
+        $this->assertSame(['a', 'A', 'b'], $list->asEnumerable()->distinct()->toArray());
     }
 
-    public function testPerCallComparerWinsForExcept(): void
+    public function testOrderWithoutComparerUsesDefaultComparer(): void
     {
-        // ctor case-insensitive; per-call strict → 'A' çıkarılmaz (strict ≠ 'a')
-        $e = new Enumerable(['a', 'A', 'b'], self::ciEqualityComparer());
-        $result = $e->except(['a'], EqualityComparer::Default())->toArray();
-        $this->assertSame(['A', 'b'], array_values($result));
+        $this->assertSame([1, 2, 3], Enumerable::wrap([3, 1, 2])->order()->toArray());
+        $this->assertSame([3, 2, 1], Enumerable::wrap([1, 3, 2])->orderDescending()->toArray());
     }
 
-    #endregion S-1
+    #endregion davranis: varsayilan kullanim aninda cozulur
 
-    #region S-2 — zincirde aktarım (derive)
+    #region davranis: per-call karsilastirici (tek yol)
 
-    public function testChainPreservesCtorEqualityComparer(): void
+    public function testDistinctUsesPerCallEqualityComparer(): void
     {
-        // where() yeni Enumerable üretir; ctor EQ'yu miras almalı (S-2)
-        $e = new Enumerable(['a', 'A', 'b'], self::ciEqualityComparer());
-        $result = $e->where(static fn($v) => true)->distinct()->toArray();
+        $result = Enumerable::wrap(['a', 'A', 'b'])->distinct(self::ciEqualityComparer())->toArray();
         $this->assertSame(['a', 'b'], $result);
     }
 
-    public function testDeepChainPreservesComparer(): void
+    public function testExceptUsesPerCallEqualityComparer(): void
     {
-        $e = new Enumerable(['a', 'A', 'b', 'B'], self::ciEqualityComparer());
-        $result = $e
-            ->where(static fn($v) => true)
-            ->select(static fn($v) => $v)
-            ->distinct()
+        $result = Enumerable::wrap(['a', 'A', 'b'])->except(['a'], self::ciEqualityComparer())->toArray();
+        $this->assertSame(['b'], array_values($result));
+    }
+
+    public function testIntersectUsesPerCallEqualityComparer(): void
+    {
+        $result = Enumerable::wrap(['a', 'A', 'b'])
+            ->intersect(['A'], self::ciEqualityComparer())
+            ->toArray();
+        $this->assertSame(['a', 'A'], array_values($result));
+    }
+
+    public function testUnionUsesPerCallEqualityComparer(): void
+    {
+        $result = Enumerable::wrap(['a', 'b'])
+            ->union(['A'], self::ciEqualityComparer())
+            ->toArray();
+        $this->assertSame(['a', 'b'], array_values($result));
+    }
+
+    public function testContainsItemUsesPerCallEqualityComparer(): void
+    {
+        $e = Enumerable::wrap(['a', 'b']);
+        $this->assertFalse($e->containsItem('A'), 'varsayilan strict');
+        $this->assertTrue($e->containsItem('A', self::ciEqualityComparer()), 'per-call kazanir');
+    }
+
+    public function testSequenceEqualUsesPerCallEqualityComparer(): void
+    {
+        $this->assertFalse(Enumerable::wrap(['a'])->sequenceEqual(['A']));
+        $this->assertTrue(
+            Enumerable::wrap(['a'])->sequenceEqual(['A'], self::ciEqualityComparer())
+        );
+    }
+
+    public function testGroupByUsesPerCallEqualityComparer(): void
+    {
+        $groups = Enumerable::wrap(['a', 'A', 'b'])
+            ->groupBy(static fn (string $v): string => $v, null, null, self::ciEqualityComparer())
+            ->toArray();
+        // case-insensitive: 'a' + 'A' tek grup, 'b' ayri → 2 grup
+        $this->assertCount(2, $groups);
+    }
+
+    public function testOrderUsesPerCallComparer(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])->order(self::descendingComparer())->toArray();
+        $this->assertSame([3, 2, 1], $result);
+    }
+
+    public function testOrderByUsesPerCallComparer(): void
+    {
+        $result = Enumerable::wrap([1, 2, 3])
+            ->orderBy(static fn ($v) => $v, self::descendingComparer())
+            ->toArray();
+        $this->assertSame([3, 2, 1], $result);
+    }
+
+    public function testMaxUsesPerCallComparer(): void
+    {
+        // descending comparer'da "maksimum" en kucuktur (compare(a,b)<0 mantigi)
+        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->max());
+        $this->assertSame(1, Enumerable::wrap([1, 2, 3])->max(null, self::descendingComparer()));
+    }
+
+    public function testMinUsesPerCallComparer(): void
+    {
+        $this->assertSame(1, Enumerable::wrap([1, 2, 3])->min());
+        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->min(null, self::descendingComparer()));
+    }
+
+    public function testToHashSetUsesPerCallComparer(): void
+    {
+        $set = Enumerable::wrap(['a', 'A', 'b'])->toHashSet(self::ciEqualityComparer());
+        $this->assertCount(2, $set);
+    }
+
+    public function testToDictionaryUsesPerCallComparer(): void
+    {
+        // per-call EQ case-insensitive → 'a' ve 'A' aynı anahtar → duplicate ATAR
+        $this->expectException(\Gek\Collections\Exceptions\InvalidArgumentException::class);
+        Enumerable::wrap(['a', 'A'])
+            ->toDictionary(
+                static fn ($v) => $v,
+                static fn ($v) => $v,
+                self::ciEqualityComparer()
+            );
+    }
+
+    #endregion davranis: per-call karsilastirici (tek yol)
+
+    #region zincir: per-call karsilastirici kalici degildir (STATELESS kaniti)
+
+    /**
+     * MADDE 2.3 ZINCIR KILIDI: bir halkada verilen per-call karsilastirici
+     * sonraki halkaya TASINMAZ — `derive()` taserilecek durum tasimaz.
+     * Kullanici her halkada acikca vermeli; bu, stateless kararinin dogal
+     * sonucudur ve sessiz "comparer aktarildi" beklentisini engeller.
+     */
+    public function testPerCallComparerDoesNotLeakIntoNextLink(): void
+    {
+        $e = Enumerable::wrap(['a', 'A', 'b']);
+
+        // AYIRT EDICI KURGU: ilk halka case-insensitive (ci) ile calisir; ikinci
+        // halka ('except') karsilastirici ALMAZ. ci ikinci halkaya sizsaydi
+        // except(['A']) 'a'yi da eler ve 1 kalirdi. SIZDIGI ICIN 2 kalmali.
+        $this->assertSame(
+            2,
+            $e->distinct(self::ciEqualityComparer())
+                ->except(['A'])
+                ->count(),
+            'onceki halkanin per-call comparer\'i sonraki halkaya taserilmez'
+        );
+
+        // Karsit kanit: ayni zincirde ikinci halkaya ACIK ci verilirse 'a' da
+        // elenir → 1. Yani yukaridaki 2, "except'in ci'yi gormediginin" olcumu.
+        $this->assertSame(
+            1,
+            $e->distinct(self::ciEqualityComparer())
+                ->except(['A'], self::ciEqualityComparer())
+                ->count(),
+            'acik verilen per-call comparer ikinci halkada gecerli'
+        );
+    }
+
+    /** Zincir boyunca her halka kendi per-call comparer'ini alabilir. */
+    public function testEachLinkTakesItsOwnPerCallComparer(): void
+    {
+        $result = Enumerable::wrap(['a', 'A', 'b', 'B'])
+            ->where(static fn ($v) => true)
+            ->select(static fn ($v) => $v)
+            ->distinct(self::ciEqualityComparer())
             ->toArray();
         $this->assertSame(['a', 'b'], $result);
     }
 
-    public function testChainPreservesCtorComparerForOrder(): void
+    #endregion zincir: per-call karsilastirici kalici degildir
+
+    #region arayuz sozlesmesi
+
+    public function testAsEnumerableReturnsEnumerableInterface(): void
     {
-        // S-2 + S-3: where() ctor CMP'yi miras alır; order() onu kullanır
-        $e = new Enumerable([1, 2, 3], null, self::descendingComparer());
-        $result = $e->where(static fn($v) => true)->order()->toArray();
-        $this->assertSame([3, 2, 1], $result);
+        $this->assertInstanceOf(
+            EnumerableInterface::class,
+            (new ArrayList([1, 2, 3]))->asEnumerable()
+        );
     }
 
-    #endregion S-2
-
-    #region S-3 — ctor CMP (sıralama)
-
-    public function testCtorComparerUsedByOrder(): void
+    public function testComparerDefaultResolvesAtUseSite(): void
     {
-        $e = new Enumerable([1, 2, 3], null, self::descendingComparer());
-        $this->assertSame([3, 2, 1], $e->order()->toArray());
+        // S-4 mirasi: varsayilan ureticide SAKLANMAZ, kullanim aninda cozulur.
+        $this->assertSame(
+            [1, 2, 3],
+            Enumerable::wrap([2, 1, 3])->order(Comparer::Default())->toArray()
+        );
     }
 
-    public function testCtorComparerUsedByOrderBy(): void
-    {
-        $e = new Enumerable([1, 2, 3], null, self::descendingComparer());
-        $result = $e->orderBy(static fn($v) => $v, null)->toArray();
-        $this->assertSame([3, 2, 1], $result);
-    }
-
-    public function testPerCallComparerWinsForOrder(): void
-    {
-        // ctor descending; per-call ascending (Default) → artan
-        $e = new Enumerable([1, 2, 3], null, self::descendingComparer());
-        $result = $e->order(\Gek\Collections\Comparer::Default())->toArray();
-        $this->assertSame([1, 2, 3], $result);
-    }
-
-    public function testCtorComparerUsedByMax(): void
-    {
-        // descending comparer'da "maksimum" en küçüktür (compare(a,b)<0 mantığı)
-        $e = new Enumerable([1, 2, 3], null, self::descendingComparer());
-        $this->assertSame(1, $e->max());
-    }
-
-    #endregion S-3
-
-    #region asEnumerable (S-3 köprüsü, BC)
-
-    public function testAsEnumerableAcceptsEqualityComparer(): void
-    {
-        $list = new ArrayList(['a', 'A', 'b']);
-        $result = $list->asEnumerable(self::ciEqualityComparer())->distinct()->toArray();
-        $this->assertSame(['a', 'b'], $result);
-    }
-
-    public function testAsEnumerableAcceptsComparer(): void
-    {
-        $list = new ArrayList([1, 2, 3]);
-        $result = $list->asEnumerable(null, self::descendingComparer())->order()->toArray();
-        $this->assertSame([3, 2, 1], $result);
-    }
-
-    public function testAsEnumerableBackCompatNoArgs(): void
-    {
-        // BC: argümansız çağrı mevcut davranışı korur (strict)
-        $list = new ArrayList(['a', 'A', 'b']);
-        $result = $list->asEnumerable()->distinct()->toArray();
-        $this->assertSame(['a', 'A', 'b'], $result);
-    }
-
-    #endregion asEnumerable
-
-    #region terminal toX — ctor comparer hedefe geçer
-
-    public function testToHashSetUsesCtorComparer(): void
-    {
-        $e = new Enumerable(['a', 'A', 'b'], self::ciEqualityComparer());
-        $set = $e->toHashSet();
-        $this->assertCount(2, $set);
-    }
-
-    public function testToDictionaryUsesCtorComparer(): void
-    {
-        // ctor EQ case-insensitive → 'a' ve 'A' aynı anahtar → duplicate ATAR
-        // (strict olsaydı iki ayrı anahtar olurdu, atmazdı)
-        $e = new Enumerable(['a', 'A'], self::ciEqualityComparer());
-        $this->expectException(\Gek\Collections\Exceptions\InvalidArgumentException::class);
-        $e->toDictionary(static fn($v) => $v, static fn($v) => $v);
-    }
-
-    #endregion terminal toX
+    #endregion arayuz sozlesmesi
 }

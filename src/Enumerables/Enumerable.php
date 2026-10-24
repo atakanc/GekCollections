@@ -77,20 +77,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      */
     protected Iterator $_iterable;
 
-    /**
-     * F.17 (S-3): bu akisin varsayilan esitlik karsilastiricisi (EQ).
-     * `null` = cozulmemis; kullanim aninda `EqualityComparer::Default()`
-     * (S-4). Ctor'a singleton YAZILMAZ (F.19 serialization icin kritik).
-     */
-    protected ?EqualityComparerInterface $_equalityComparer = null;
-
-    /**
-     * F.17 (S-3): bu akisin varsayilan siralama karsilastiricisi (CMP).
-     * `order`/`orderBy`/`max`/`min` ailesi bunu varsayilan olarak kullanir.
-     * `null` = cozulmemis; kullanim aninda `Comparer::Default()`.
-     */
-    protected ?ComparerInterface $_comparer = null;
-
     #endregion fields
 
     #region ctor
@@ -99,34 +85,20 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      * @param iterable<array-key, TValue> $_iterable Kaynak. Iterator beklenir;
      *                            IteratorAggregate, dizi ve generator gibi diğer
      *                            iterable türleri convertToIterator() ile Iterator'a çevrilir.
-     * @param EqualityComparerInterface|null $equalityComparer F.17: EQ operatörleri
-     *                            (distinct/except/intersect/groupBy/join/...) için
-     *                            varsayilan esitlik karsilastiricisi. `null` =
-     *                            kullanim aninda `EqualityComparer::Default()`.
-     * @param ComparerInterface|null $comparer F.17 (S-3): siralama operatörleri
-     *                            (order/orderBy/max/min) için varsayilan siralama
-     *                            karsilastiricisi. `null` = kullanim aninda
-     *                            `Comparer::Default()`.
      */
-    public function __construct(
-        iterable $_iterable,
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ) {
+    public function __construct(iterable $_iterable)
+    {
         $this->_iterable = self::convertToIterator($_iterable);
-        $this->_equalityComparer = $equalityComparer;
-        $this->_comparer = $comparer;
     }
 
     #endregion ctor
 
-    #region derive (F.17 S-2 zincir aktarimi)
+    #region derive (zincir uretimi — madde 2.3: durum taserilmez)
 
     /**
-     * F.17 (S-2): zincirde yeni bir `Enumerable` uretir; bu akisin ctor
-     * comparer'larini (`_equalityComparer` + `_comparer`) miras gecirir.
-     * Boylece `where(...)->distinct()` gibi zincirlerde sessiz comparer
-     * kaybi olmaz. `self` baglami korunur (OrderedEnumerable uzerinde
+     * Zincirde yeni bir `Enumerable` uretir. Madde 2.3 (STATELESS): taserilecek
+     * karsilastirici durumu YOKTUR — her operasyon karsilastiricisini per-call
+     * parametre ile alir. `self` baglami korunur (OrderedEnumerable uzerinde
      * arayici cagrisi yine `Enumerable` dondurur — mevcut davranis).
      *
      * @template TDerived
@@ -136,7 +108,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      */
     protected function derive(iterable $iterator): self
     {
-        return new self($iterator, $this->_equalityComparer, $this->_comparer);
+        return new self($iterator);
     }
 
     #endregion derive
@@ -147,16 +119,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     /**
      * @template WValue
      * @param iterable<WValue>|WValue $iterable
-     * @param EqualityComparerInterface|null $equalityComparer F.17: varsayilan EQ.
-     * @param ComparerInterface|null $comparer F.17 (S-3): varsayilan CMP.
      * @return self<WValue>
      */
-    public static function wrap(
-        mixed $iterable,
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ): self {
-        return new self(self::convertToIterator($iterable), $equalityComparer, $comparer);
+    public static function wrap(mixed $iterable): self
+    {
+        return new self(self::convertToIterator($iterable));
     }
 
     public static function convertToIterator(mixed $mixed): Iterator
@@ -406,7 +373,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool
     {
-        $comparer ??= $this->_equalityComparer;
         $comparer = $comparer ?? EqualityComparer::Default();
         foreach ($this as $i) {
             if ($comparer->equalsObjects($value, $i)) {
@@ -471,7 +437,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        $equalityComparer ??= $this->_equalityComparer;
         return $this->derive(new DistinctIterator($this->_iterable, $equalityComparer));
     }
 
@@ -486,7 +451,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        $equalityComparer ??= $this->_equalityComparer;
         return $this->derive(new DistinctByIterator($this->_iterable, $keySelectorFn, $equalityComparer));
     }
 
@@ -623,7 +587,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         return $this->derive(new ExceptIterator($this->_iterable, self::convertToIterator($second), $comparer));
     }
 
@@ -639,7 +602,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         return $this->derive(new ExceptByIterator($this->_iterable, self::convertToIterator($second), $selectorFn, $comparer));
     }
 
@@ -757,7 +719,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function groupBy(callable $keySelector, ?callable $elementSelector = null, ?callable $resultSelector = null, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         if ($elementSelector === null) {
             $elementSelector = fn($i) => $i;
         }
@@ -780,7 +741,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         return $this->derive(new GroupJoinIterator($this->_iterable, self::convertToIterator($inner), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer));
     }
 
@@ -794,7 +754,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         return $this->derive(new IntersectIterator($this->_iterable, self::convertToIterator($second), $comparer));
     }
 
@@ -810,7 +769,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function intersectBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
 
         return $this->derive(new IntersectByIterator($this->_iterable, self::convertToIterator($second), $keySelector, $comparer));
     }
@@ -831,7 +789,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         return $this->derive(new JoinIterator($this->_iterable, self::convertToIterator($inner), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer));
     }
 
@@ -910,7 +867,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function max(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
     {
-        $comparer ??= $this->_comparer;
         if ($selectorFn !== null) {
             return $this->select($selectorFn)
                 ->max(null, $comparer);
@@ -957,7 +913,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function maxBy(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null, bool $includeKey = false): mixed
     {
-        $comparer ??= $this->_comparer;
         if ($comparer === null) {
             $comparer = Comparer::Default();
         }
@@ -999,7 +954,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function min(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
     {
-        $comparer ??= $this->_comparer;
         if ($selectorFn !== null) {
             return $this->select($selectorFn)
                 ->min(null, $comparer);
@@ -1046,7 +1000,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function minBy(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null, bool $includeKey = false): mixed
     {
-        $comparer ??= $this->_comparer;
         if ($comparer === null) {
             $comparer = Comparer::Default();
         }
@@ -1111,8 +1064,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function order(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        $comparer ??= $this->_comparer;
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, false), $this->_equalityComparer, $this->_comparer);
+        return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, false));
     }
 
     /**
@@ -1125,8 +1077,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        $comparer ??= $this->_comparer;
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, false), $this->_equalityComparer, $this->_comparer);
+        return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, false));
     }
 
     /**
@@ -1139,8 +1090,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        $comparer ??= $this->_comparer;
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, true), $this->_equalityComparer, $this->_comparer);
+        return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, true));
     }
 
     /**
@@ -1152,8 +1102,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderByKey(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        $comparer ??= $this->_comparer;
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, false), $this->_equalityComparer, $this->_comparer);
+        return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, false));
     }
 
     /**
@@ -1165,8 +1114,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderByKeyDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        $comparer ??= $this->_comparer;
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, true), $this->_equalityComparer, $this->_comparer);
+        return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, true));
     }
 
     /**
@@ -1178,8 +1126,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        $comparer ??= $this->_comparer;
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, true), $this->_equalityComparer, $this->_comparer);
+        return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, true));
     }
 
     /**
@@ -1278,7 +1225,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function sequenceEqual(iterable $second, ?EqualityComparerInterface $comparer = null): bool
     {
-        $comparer ??= $this->_equalityComparer;
         if ($this === $second) {
             return true;
         }
@@ -1535,7 +1481,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): Dictionary
     {
-        $comparer ??= $this->_equalityComparer;
         $d = new Dictionary(comparer:$comparer);
         foreach ($this as $k => $v){
             $key = $keySelector !== null ?
@@ -1558,7 +1503,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function toHashSet(?EqualityComparerInterface $comparer = null): HashSet
     {
-        $comparer ??= $this->_equalityComparer;
         // HashSet::__construct(?iterable $collection, int $capacity, comparer $comparer)
         // seklinde; $comparer, 3. parametredir. Eskiden 2. parametreye (capacity)
         // gonderildigi icin TypeError firliordu.
@@ -1666,7 +1610,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         return $this->derive(new UnionIterator($this->_iterable, self::convertToIterator($second), $comparer));
     }
 
@@ -1682,7 +1625,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function unionBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        $comparer ??= $this->_equalityComparer;
         return $this->derive(new UnionByIterator($this->_iterable, self::convertToIterator($second), $keySelector, $comparer));
     }
 

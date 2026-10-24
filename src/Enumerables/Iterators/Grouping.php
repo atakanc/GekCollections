@@ -81,12 +81,13 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      * @return \Gek\Collections\Enumerables\Contracts\EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ): EnumerableInterface
+    public function asEnumerable(): EnumerableInterface
     {
-        return new Enumerable($this, $equalityComparer, $comparer);
+        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+        //   $set->asEnumerable()->distinct($set->getComparer())
+        return new Enumerable($this);
     }
 
     #endregion AsEnumerableInterface

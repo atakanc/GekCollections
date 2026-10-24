@@ -217,15 +217,13 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function asEnumerable(
-        ?EqualityComparerInterface $equalityComparer = null,
-        ?ComparerInterface $comparer = null
-    ): EnumerableInterface
+    public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.10: Stack'in yapisal karsilastiricisi YOKTUR. Yalnizca
-        // per-call parametreler Enumerable'a iletilir; verilmezse Enumerable
-        // kendi default'unu kullanir.
-        return new Enumerable($this->getIterator(), $equalityComparer, $comparer);
+        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+        //   $set->asEnumerable()->distinct($set->getComparer())
+        return new Enumerable($this->getIterator());
     }
 
     /**

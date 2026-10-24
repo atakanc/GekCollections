@@ -110,48 +110,48 @@ final class OrderByDefaultComparerTest extends TestCase
 
     #endregion davranis: tek argumanla cagrilabilirlik
 
-    #region varsayilanin cozumu (ctor CMP devreye girer)
+    #region varsayilanin cozumu (per-call CMP — madde 2.3 STATELESS)
 
     /**
-     * ctor CMP'nin orderBy'ya aktarildigi olcumu, varsayilanin string'lerde
+     * per-call CMP'nin orderBy'ya aktarildigi olcumu, varsayilanin string'lerde
      * ne yaptigindan BAGIMSIZ olmali (`Comparer::Default()` culture-aware
-     * davranabiliyor). Bu yuzden karsit kanit yontemi kullaniliyor: ctor'a
-     * tam TERS yonlu comparer veriliyor; iki cikisin ayrismasi, varsayilanin
-     * ctor'dan geldigini kanitlar.
+     * davranabiliyor). Bu yuzden karsit kanit yontemi kullaniliyor: per-call'a
+     * tam TERS yonlu comparer veriliyor; iki cikisin ayrismasi, yonun
+     * per-call'dan geldigini kanitlar (madde 2.3: ctor karsilastirici TASIMAZ).
      */
-    public function testOrderByWithoutComparerUsesCtorComparer(): void
+    public function testOrderByUsesPerCallComparerDirection(): void
     {
         $source = [3, 1, 2];
         $selector = static fn (int $v): int => $v;
 
         self::assertSame(
             [1, 2, 3],
-            Enumerable::wrap($source, null, self::ascending())->orderBy($selector)->toArray()
+            Enumerable::wrap($source)->orderBy($selector, self::ascending())->toArray()
         );
         self::assertSame(
             [3, 2, 1],
-            Enumerable::wrap($source, null, self::descending())->orderBy($selector)->toArray()
+            Enumerable::wrap($source)->orderBy($selector, self::descending())->toArray()
         );
     }
 
-    public function testOrderByDescendingWithoutComparerUsesCtorComparer(): void
+    public function testOrderByDescendingUsesPerCallComparerDirection(): void
     {
         $source = [3, 1, 2];
         $selector = static fn (int $v): int => $v;
 
         self::assertSame(
             [3, 2, 1],
-            Enumerable::wrap($source, null, self::ascending())->orderByDescending($selector)->toArray()
+            Enumerable::wrap($source)->orderByDescending($selector, self::ascending())->toArray()
         );
         self::assertSame(
             [1, 2, 3],
-            Enumerable::wrap($source, null, self::descending())->orderByDescending($selector)->toArray()
+            Enumerable::wrap($source)->orderByDescending($selector, self::descending())->toArray()
         );
     }
 
     public function testOrderByWithoutAnyComparerFallsBackToDefaultComparer(): void
     {
-        // ctor'da comparer YOK -> kullanim aninda Comparer::Default() (S-4).
+        // ctor karsilastirici TASIMAZ -> kullanim aninda Comparer::Default().
         self::assertSame(
             [1, 2, 3],
             Enumerable::wrap([3, 1, 2])
@@ -160,16 +160,16 @@ final class OrderByDefaultComparerTest extends TestCase
         );
     }
 
-    public function testPerCallComparerStillWinsOverCtorComparer(): void
+    public function testPerCallComparerOverridesDefault(): void
     {
-        // Varsayilan eklemek S-1 onceligini bozmamali: per-call kazanir.
+        // Madde 2.3: tek yol per-call. Varsayilan ascending iken per-call ezer.
         $perCall = Comparer::createFromCallable(
             static fn (int $a, int $b): int => $b <=> $a
         );
 
         self::assertSame(
             [3, 2, 1],
-            Enumerable::wrap([1, 2, 3], null, self::ascending())
+            Enumerable::wrap([1, 2, 3])
                 ->orderBy(static fn (int $v): int => $v, $perCall)
                 ->toArray()
         );

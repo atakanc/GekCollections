@@ -29,24 +29,13 @@ interface AsEnumerableInterface
      * Bu koleksiyonu bir LINQ Enumerable sarayicisina cevirir (lazy; icerigi
      * kopyalamaz, kaynagi referans gecer).
      *
-     * F.17 (S-3): varsayilan esitlik (EQ) ve siralama (CMP) karsilastiricilari
-     * secime bagli verilir. Kullanici ozel comparer'li bir koleksiyondan
-     * (orn. SortedSet) `asEnumerable()` ile gectiginde ayni davranisi
-     * bekler; bu parametreler o koprunun omurgasidir. Koleksiyonun KENDI
-     * ctor comparer'ini otomatik gecirmesi F.18'in konusudur (comparer
-     * sahipligi borcu); F.17 yalnizca parametreyi kabul edip Enumerable'a
-     * iletir. Iki parametre de defaultlu → BC uyumlu.
+     * MADDE 2.3 (Enumerable STATELESS): uretici karsilastirici TASIMAZ.
+     * Zincirin esitlik/siralama semantigi varsayilandir; ozel bir karsilastirma
+     * gereken operasyon bunu per-call parametre ile alir. Koleksiyonun kendi
+     * karsilastiricisini zincire tasiamak istersen acikca gecir:
+     *     $set->asEnumerable()->distinct($set->getComparer())
      *
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer
-     *        EQ operatörleri (distinct/except/intersect/groupBy/...) için
-     *        varsayilan esitlik karsilastiricisi.
-     * @param \Gek\Collections\Contracts\ComparerInterface|null $comparer
-     *        Siralama operatörleri (order/orderBy/max/min) için varsayilan
-     *        siralama karsilastiricisi.
      * @return EnumerableInterface<TValue>
      */
-    public function asEnumerable(
-        ?\Gek\Collections\Contracts\EqualityComparerInterface $equalityComparer = null,
-        ?\Gek\Collections\Contracts\ComparerInterface $comparer = null
-    ): EnumerableInterface;
+    public function asEnumerable(): EnumerableInterface;
 }

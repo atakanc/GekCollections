@@ -34,8 +34,8 @@ use Throwable;
  *  - Q-4 = B2 (madde 2.16): `ReferenceEqualityComparer` `EquatableInterface`'e
  *    saygilidir (`equalsObjects` + `getHashCodeObject` BIRLIKTE delege eder,
  *    SIMETRIK); olmayan nesnelerde kimlik/hizli yollar AYNEN kalir.
- *  - Madde 0 (S-3 garantisi): koleksiyonun ctor comparer'i `asEnumerable()`
- *    zincirine miraslanir; per-call verilirse O kazanir (S-1).
+ *  - Madde 2.3 (STATELESS): koleksiyonun ctor comparer'i `asEnumerable()`
+ *    zincirine KENDILIGINDEN miraslanmaz; tasimam istersen acikca gecir
  *  - Madde 2 [DECISIONS 2.10 ile DEGISTI]: ArrayList/LinkedList/
  *    Stack/Queue ctor'unda karsilastirici YOK. Yuzeyin YOKLUGU kilitli (asagida).
  *  - Madde 3/4/5: `ArrayList::indexOf`, `LinkedList::find/findLast` varsayilan
@@ -476,46 +476,77 @@ final class EquatableComparerTest extends TestCase
 
     #endregion Madde 2.10/2.12 — yapisal karsilastirici yuzeyi
 
-    #region Madde 0 — asEnumerable comparer aktarimi (S-3 garantisi)
+    #region Madde 2.3 — asEnumerable karsilastirici TASIMAZ; per-call tek yol
 
     /**
-     * AYIRT EDICI KANIT: zincire koleksiyonda OLMAYAN yeni ogeler eklenir
-     * (`concat`). Aktarim calisiyorsa distinct ctor comparer'i ile deger-esit
-     * ogeleri duser; aktarim olmasaydi `Default()` kullanilir ve sayi farkli
-     * cikardi. Karsit kanit icin plain object (kimlik) kullanimi.
+     * MADDE 2.3 (STATELESS): uretici karsilastirici tasimaz. Koleksiyonun kendi
+     * karsilastiricisini zincire tasimak icin ACIKCA gecir:
+     *   $set->asEnumerable()->distinct($set->getComparer())
+     * Ayirt edici kanit: zincire koleksiyonda OLMAYAN yeni ogeler eklenir
+     * (`concat`). Acik gecirme varsa distinct ctor comparer'i ile deger-esit
+     * ogeleri duser; gecirilmezse `Default()` kullanilir ve sayi farkli cikar.
      */
-    public function testAsEnumerableInheritsCtorEqualityComparer(): void
+    public function testAsEnumerableRequiresExplicitComparerPassing(): void
     {
         $cmp = self::moneyComparer();
         $extra = self::money(500);
 
         $hs = new HashSet([self::money(500)], 0, $cmp);
-        $this->assertSame(1, $hs->asEnumerable()->concat([$extra])->distinct()->count(), 'HashSet EQ');
+        $this->assertSame(
+            1,
+            $hs->asEnumerable()->concat([$extra])->distinct($hs->getComparer())->count(),
+            'HashSet EQ (acik gecirme)'
+        );
 
         $dict = new Dictionary(null, null, $cmp);
         $dict['k1'] = self::money(500);
-        $this->assertSame(1, $dict->asEnumerable()->concat([$extra])->distinct()->count(), 'Dictionary EQ (degerler)');
+        $this->assertSame(
+            1,
+            $dict->asEnumerable()->concat([$extra])->distinct($dict->getComparer())->count(),
+            'Dictionary EQ (acik gecirme, degerler)'
+        );
 
         $os = new OrderedSet([self::money(500)], $cmp);
-        $this->assertSame(1, $os->asEnumerable()->concat([$extra])->distinct()->count(), 'OrderedSet EQ');
+        $this->assertSame(
+            1,
+            $os->asEnumerable()->concat([$extra])->distinct($os->getComparer())->count(),
+            'OrderedSet EQ (acik gecirme)'
+        );
 
         $od = new OrderedDictionary(null, $cmp);
         $od['k1'] = self::money(500);
-        $this->assertSame(1, $od->asEnumerable()->concat([$extra])->distinct()->count(), 'OrderedDictionary EQ (degerler)');
-
-        // [DECISIONS 2.10] ArrayList/LinkedList/Stack/Queue ctor'u karsilastirici
-        // TASIMAZ; bu dort tipte "ctor aktarimi" testi uygulanamaz. Kopru
-        // (asEnumerable parametresi) per-call haliyle kilitlenir.
-        $this->assertSame(1, (new ArrayList([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(), 'ArrayList per-call EQ');
-        $this->assertSame(1, (new LinkedList([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(), 'LinkedList per-call EQ');
-        $this->assertSame(1, (new Stack([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(), 'Stack per-call EQ');
-        // [F.19-2 / DECISIONS 2.10] Queue ctor karsilastirici tasimadigi icin
-        // "ctor aktarimi" testi Queue'ya uygulanamaz; per-call koprunun kiliti
-        // ayri testte (asagida).
         $this->assertSame(
             1,
-            (new Queue([self::money(500)]))->asEnumerable($cmp)->concat([$extra])->distinct()->count(),
-            'Queue per-call EQ (ctor yok, madde 2.10)'
+            $od->asEnumerable()->concat([$extra])->distinct($od->getComparer())->count(),
+            'OrderedDictionary EQ (acik gecirme, degerler)'
+        );
+    }
+
+    /**
+     * KARSIT KANIT: ctor comparer'i zincire SIZMAZ (madde 2.3 STATELESS).
+     *
+     * AYIRT EDICI KURULUM: ctor'a varsayilandan FARKLI semantik verilir — saf
+     * KIMLIK. Varsayilan EC ise EquatableInterface'e saygilidir (madde 2.16 B2),
+     * yani deger-esit money nesnelerini ESIT sayar.
+     *   - ctor kimligi zincire sizarsa → iki ayri instance AYRI sayilir (2)
+     *   - sizmadigi icin varsayilan deger-esitligi gecerli → 1
+     * Ayni koleksiyonda ctor semantigi ACIK gecirilirse kimlik geri gelir (2).
+     */
+    public function testAsEnumerableDoesNotLeakCtorComparer(): void
+    {
+        $cmp = self::identityComparer();
+        $extra = self::money(500);
+
+        $hs = new HashSet([self::money(500)], 0, $cmp);
+        $this->assertSame(
+            1,
+            $hs->asEnumerable()->concat([$extra])->distinct()->count(),
+            'ctor comparer zincire sizmaz (STATELESS) — varsayilan EC deger-esitligi gorur'
+        );
+        $this->assertSame(
+            2,
+            $hs->asEnumerable()->concat([$extra])->distinct($hs->getComparer())->count(),
+            'ctor semantigi yalnizca acik gecirilirse zincire girer'
         );
     }
 
@@ -529,47 +560,65 @@ final class EquatableComparerTest extends TestCase
         $this->assertSame(2, (new OrderedSet())->asEnumerable()->concat([$p1, $p2])->distinct()->count());
     }
 
-    /** S-1: per-call comparer ctor'daki comparer'i ezer. */
+    /**
+     * per-call karsilastirici varsayilani ezer (madde 2.3: tek yol).
+     *
+     * ctor KIMLIK; varsayilan EC ise Equatable-deger (madde 2.16). Zincir
+     * varsayilanla kosarsa deger-esitlik gecerli → 1. per-call KIMLIK verilirse
+     * iki ayri instance ayrilir → 2.
+     */
     public function testAsEnumerablePerCallComparerWins(): void
     {
-        $cmp = self::moneyComparer();
+        $cmp = self::identityComparer();
         $extra = self::money(500);
 
-        // ctor deger-esitleri tek'e indirir; per-call KIMLIK comparer'i
-        // ctor'u ezer ve iki ayri nesneyi ayri sayar.
         $hs = new HashSet([self::money(500)], 0, $cmp);
 
-        $this->assertSame(1, $hs->asEnumerable()->concat([$extra])->distinct()->count(), 'ctor comparer miras');
+        $this->assertSame(
+            1,
+            $hs->asEnumerable()->concat([$extra])->distinct()->count(),
+            'varsayilan EC Equatable-deger gecerli (ctor sizmadi)'
+        );
         $this->assertSame(
             2,
-            $hs->asEnumerable(self::identityComparer())->concat([$extra])->distinct()->count(),
-            'S-1: per-call ctor\'u ezer'
+            $hs->asEnumerable()->concat([$extra])->distinct($cmp)->count(),
+            'per-call ctor semantigini ezer'
         );
     }
 
-    /** S-3: sirali yapinin CMP ctor comparer'i `asEnumerable`'a miraslanir. */
-    public function testAsEnumerableInheritsCmpComparer(): void
+    /** Sirali yapi: CMP ctor karsilastiricisi yalnizca acik gecirilirse zincire girer. */
+    public function testAsEnumerableComparerPassingForSortedTypes(): void
     {
         $desc = self::descending();
 
         $ss = new SortedSet([1, 2, 3], $desc);
-        $this->assertSame([3, 2, 1], $ss->asEnumerable()->order()->toArray(), 'SortedSet CMP miras');
-        $this->assertSame(1, $ss->asEnumerable()->max(), 'max ctor comparer ile cozulur');
+        $this->assertSame(
+            [3, 2, 1],
+            $ss->asEnumerable()->order($ss->getComparer())->toArray(),
+            'SortedSet CMP acik gecirme'
+        );
         $this->assertSame(
             [1, 2, 3],
-            $ss->asEnumerable(null, Comparer::ordinal())->order()->toArray(),
-            'S-1: per-call CMP ctor\'u ezer'
+            $ss->asEnumerable()->order()->toArray(),
+            'SortedSet ctor CMP sizmaz'
+        );
+        // max: ctor CMP sizmadigi icin varsayilan yerlesik karsilastirma (madde 2.3 onayi).
+        $this->assertSame(3, $ss->asEnumerable()->max(), 'max varsayilan yerlesik');
+        $this->assertSame(
+            [1, 2, 3],
+            $ss->asEnumerable()->order(Comparer::ordinal())->toArray(),
+            'per-call CMP'
         );
 
         $sd = new SortedDictionary([1 => 'a', 2 => 'b', 3 => 'c'], $desc);
         $this->assertSame(
             ['c', 'b', 'a'],
-            $sd->asEnumerable()->orderByKey()->toArray(),
-            'SortedDictionary CMP miras (anahtarlar azalan)'
+            $sd->asEnumerable()->orderByKey($sd->getComparer())->toArray(),
+            'SortedDictionary CMP acik gecirme (anahtarlar azalan)'
         );
     }
 
-    #endregion Madde 0 — asEnumerable comparer aktarimi (S-3 garantisi)
+    #endregion Madde 2.3 — asEnumerable karsilastirici TASIMAZ; per-call tek yol
 
     #region CMP parite
 

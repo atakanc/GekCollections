@@ -544,15 +544,15 @@ Scope notes:
   (the former `ObjectStorageSet` was removed in F.20 — see DECISIONS 2.19).
 - **Sorting is unaffected**: `Comparer::compare()` already delegates to
   `ComparableInterface::compareTo()`; F.18 changed the equality side only.
-- **`asEnumerable()` inherits the collection's *structural* comparer** — which
-  only exists on the six types that take one (see below). A `HashSet` built with
-  a custom comparer keeps that behaviour after crossing into the LINQ chain; a
-  per-call comparer argument still wins.
+- **`asEnumerable()` carries no comparer (DECISIONS 2.3 — stateless).** The
+  LINQ chain defaults to `EqualityComparer::Default()`; it does *not* inherit
+  the collection's structural comparer. To keep a `HashSet`'s custom comparer
+  after crossing into the chain, pass it explicitly per call:
 
 ```php
 $set = new HashSet($money, 0, $myComparer);
-$set->asEnumerable()->distinct();          // uses $myComparer
-$set->asEnumerable($otherComparer)->distinct();  // per-call wins
+$set->asEnumerable()->distinct();                 // uses Default()
+$set->asEnumerable()->distinct($myComparer);      // explicit pass (the only way)
 ```
 
 ### Content equality: `EqualityComparer::value()`
@@ -629,7 +629,7 @@ For a non-default comparison on those types, use one of these routes:
 
 ```php
 // 1) per-call comparer on the query chain
-$list->asEnumerable($myEq)->containsItem($v, $myEq);
+$list->asEnumerable()->containsItem($v, $myEq);
 
 // 2) per-call comparer on the collection method (Stack::contains only)
 $stack->contains($v, $myEq);
