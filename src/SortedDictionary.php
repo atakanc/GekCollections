@@ -52,7 +52,7 @@ use Traversable;
  *
  * NULL ANAHTAR (K-7 / D3): sozlukte anahtar null OLAMAZ (SortedSet'in
  * "null uye izinli" davranisindan bilincli sapma — bu bir SOZLUK).
- * addKeyValue/removeByKey/removeAndOutValue null'da ATAR; containsKey/
+ * addKeyValue/removeByKey/removeByKeyAndOutValue null'da ATAR; containsKey/
  * offsetGet/offsetExists/tryAddKeyValue/tryGetValue null'da ATMaz
  * (false/null).
  *
@@ -304,7 +304,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
      * @return bool
      * @throws InvalidArgumentException $key null ise (K-7/D3)
      */
-    public function removeAndOutValue(mixed $key, &$outValues): bool
+    public function removeByKeyAndOutValue(mixed $key, &$outValues): bool
     {
         if ($key === null) {
             throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');

@@ -4,6 +4,7 @@ namespace Gek\Collections\Contracts;
 
 use ArrayAccess;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Utils\KeyValuePair;
 
 /**
  * Anahtar-deger esli koleksiyon sozlesmesi.
@@ -71,9 +72,12 @@ interface DictionaryInterface extends CollectionInterface, ArrayAccess
     public function getValues(): iterable|EnumerableInterface;
 
     /**
-     * Sozlugun degerlerinden (anahtar sirasiyla) bir liste olusturur.
+     * Her girdiyi (anahtar, deger) KeyValuePair olarak sirali listeler.
      *
-     * @return ListInterface<TValue>
+     * KVP sozlesmesi (madde 2.5/4.11): KeyValuePair, `add()` girdisi ve
+     * `toList()` cikisi olarak yasamaya devam eder; `toArray()` kapisindan gecmez.
+     *
+     * @return ListInterface<KeyValuePair<TKey, TValue>>
      */
     public function toList(): ListInterface;
 }

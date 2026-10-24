@@ -25,7 +25,7 @@ use Traversable;
  * sinifin ORDINAL (index) ailesini PORT ETMEZ (K-8 — `Insert(int,…)`,
  * `RemoveAt(int)`, index bazli indexer; slot motorunda ordinal erisim
  * O(n)). Kütüphane ici API çıpasi: `DictionaryInterface` TAM + ArrayAccess
- * + `Dictionary` paritesi (`getComparer`/`tryGetValue`/`removeAndOutValue`/
+ * + `Dictionary` paritesi (`getComparer`/`tryGetValue`/`removeByKeyAndOutValue`/
  * `containsValue`). Sira semantisi çıpalari: Java `LinkedHashMap`
  * (access-order kapali), Python `dict`, JS `Map`.
  *
@@ -68,7 +68,7 @@ use Traversable;
  * NULL ANAHTAR (K-3 / D3): sozlukte anahtar null OLAMAZ (OrderedSet'in
  * "null uye izinli" K-5'inden bilincli sapma — bu bir SOZLUK;
  * Dictionary/SortedDictionary D3'u). addKeyValue/removeByKey/
- * removeAndOutValue/offsetSet/offsetUnset null'da ATAR; containsKey/
+ * removeByKeyAndOutValue/offsetSet/offsetUnset null'da ATAR; containsKey/
  * offsetGet/offsetExists/tryAddKeyValue/tryGetValue null'da ATMaz
  * (false/null). DEGER null OLABILIR (yalniz anahtar kisitli).
  *
@@ -336,7 +336,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * Anahtari (ve slotunu) kaldirir — removeByKey/removeAndOutValue/
+     * Anahtari (ve slotunu) kaldirir — removeByKey/removeByKeyAndOutValue/
      * removeWhere cekirdegi.
      *
      * @param TKey $key
@@ -475,7 +475,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      * @return bool
      * @throws InvalidArgumentException $key null ise (K-3/D3)
      */
-    public function removeAndOutValue(mixed $key, &$outValues): bool
+    public function removeByKeyAndOutValue(mixed $key, &$outValues): bool
     {
         if ($key === null) {
             throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');

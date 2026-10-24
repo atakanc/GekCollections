@@ -2,6 +2,7 @@
 
 namespace Gek\Collections\Iterators;
 
+use Countable;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Iterator;
@@ -25,7 +26,7 @@ use Iterator;
  * (icerik esitligi sozlesmedir; F.5b deseni). Zincir ici sirasi daima
  * insertion order'dur.
  */
-class DictionaryIterator implements Iterator
+class DictionaryIterator implements Iterator, Countable
 {
     public const Normal = 1;
 
@@ -171,6 +172,7 @@ class DictionaryIterator implements Iterator
      * @link https://php.net/manual/en/countable.count.php
      * @return int<0,max> The custom count as an integer.
      */
+    #[\Override]
     public function count(): int
     {
         return $this->_dictionary->count();

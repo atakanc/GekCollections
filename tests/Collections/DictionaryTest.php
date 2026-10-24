@@ -3,12 +3,16 @@
 namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Contracts\DictionaryInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
+use Gek\Collections\EqualityComparer;
+use Gek\Collections\Iterators\DictionaryIterator;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 /**
  * Dictionary: DictionaryInterface + ArrayAccess + CollectionTrait.
@@ -145,10 +149,10 @@ class DictionaryTest extends TestCase
     public function testRemoveAndOutValue(): void
     {
         $d = new Dictionary(['a' => 1, 'b' => 2]);
-        $this->assertTrue($d->removeAndOutValue('a', $out));
+        $this->assertTrue($d->removeByKeyAndOutValue('a', $out));
         $this->assertSame(1, $out);
 
-        $this->assertFalse($d->removeAndOutValue('z', $out));
+        $this->assertFalse($d->removeByKeyAndOutValue('z', $out));
         $this->assertNull($out);
     }
 
@@ -307,4 +311,796 @@ class DictionaryTest extends TestCase
         }
         $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $collected);
     }
+
+
+    #region F.21-3: serilestirme sozlesmesi (madde 3.2/3.4/3.6/3.8/3.9)
+
+
+
+    /** Payload'dan surum etiketini/c comparer'i/veri listesini ayiklar. */
+
+    private function serializePayload(Dictionary $d): array
+
+    {
+
+        $r = new ReflectionMethod($d, '__serialize');
+
+        return $r->invoke($d);
+
+    }
+
+
+
+    public function testSerializePayloadHasVersionAndPairsOnly(): void
+
+    {
+
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+
+        $payload = $this->serializePayload($d);
+
+
+
+        $this->assertSame(1, $payload['v']);
+
+        $this->assertSame([['a', 1], ['b', 2]], $payload['d']);
+
+        // Madde 3.9: default comparer serilestirilmez.
+
+        $this->assertArrayNotHasKey('c', $payload);
+
+        // Madde 3.4: payload'da ham hash anahtari YOK (yalnizca 'v' ve 'd').
+
+        $this->assertSame(['v', 'd'], array_keys($payload));
+
+    }
+
+
+
+    public function testSerializeDoesNotEmbedHashKeys(): void
+
+    {
+
+        // Eski PHP varsayilan serilestirme _data'nin hash anahtarlarini
+
+        // payload'a gomuyordu (F.21-3 P15). Yeni payload'da hash gecmemeli.
+
+        $d = new Dictionary();
+
+        $d->addKeyValue('anahtar-1', 'deger-1');
+
+        $hash = EqualityComparer::Default()->getHashCodeObject('anahtar-1');
+
+        $raw = serialize($d);
+
+        $this->assertStringNotContainsString((string) $hash, $raw);
+
+    }
+
+
+
+    public function testSerializeDoesNotEmbedKeysValuesCache(): void
+
+    {
+
+        // Madde 3.3: Enumerable serilestirilemez; _keys/_values cache'i
+
+        // payload'a GIRMEMELI (F.21-3 P18: cache dolu payload 4,4x sisiriyordu).
+
+        $bare = new Dictionary(['a' => 1, 'b' => 2]);
+
+        $cached = new Dictionary(['a' => 1, 'b' => 2]);
+
+        $cached->getKeys();
+
+        $cached->getValues();
+
+
+
+        $this->assertStringNotContainsString('Enumerable', serialize($cached));
+
+        $this->assertStringNotContainsString('DictionaryIterator', serialize($cached));
+
+        // Cache durumu payload'i HIC etkilememeli: bayt bayt ayni.
+
+        $this->assertSame(serialize($bare), serialize($cached));
+
+    }
+
+
+
+    public function testSerializeRoundTripRebuildsHashes(): void
+
+    {
+
+        // Madde 3.4: hash'ler deserialize'da yeniden uretilir.
+
+        $d = new Dictionary();
+
+        $d->addKeyValue('a', 1);
+
+        $d->addKeyValue('b', 2);
+
+        $d->removeByKey('a');
+
+        $d->addKeyValue('c', 3);
+
+
+
+        $u = unserialize(serialize($d));
+
+        $this->assertSame(2, $u->count());
+
+        $this->assertTrue($u->containsKey('b'));
+
+        $this->assertTrue($u->containsKey('c'));
+
+        $this->assertFalse($u->containsKey('a'));
+
+        $this->assertSame(2, $u['b']);
+
+        $this->assertSame(3, $u['c']);
+
+    }
+
+
+
+    public function testSerializeRoundTripWithCustomComparer(): void
+
+    {
+
+        // Madde 3.9: ozel comparer nesne olarak tasinir; hash'ler onunla
+
+        // yeniden uretilir (madde 3.4 ile tutarllik bedavaya gelir).
+
+        $comparer = new F21DictCaseInsensitiveComparer();
+
+        $d = new Dictionary(null, null, $comparer);
+
+        $d->addKeyValue('Anahtar', 1);
+
+        $d->addKeyValue('IKINCI', 2);
+
+
+
+        $payload = $this->serializePayload($d);
+
+        $this->assertInstanceOf(F21DictCaseInsensitiveComparer::class, $payload['c']);
+
+
+
+        $u = unserialize(serialize($d));
+
+        $this->assertInstanceOf(F21DictCaseInsensitiveComparer::class, $u->getComparer());
+
+        // KANIT: kucuk harf sorgusu ancak comparer + yeniden uretilmis hash
+
+        // birlikte dogruysa calisir.
+
+        $this->assertTrue($u->containsKey('anahtar'));
+
+        $this->assertTrue($u->containsKey('ikinci'));
+
+        $this->assertSame(1, $u['ANAHTAR']);
+
+    }
+
+
+
+    public function testSerializeRoundTripWithChains(): void
+
+    {
+
+        // Cakisma (zincir) yolu da pair listesine iner; sentinel payload'a GIRMEZ.
+
+        $comparer = new F21DictFixedHashComparer();
+
+        $d = new Dictionary(null, null, $comparer);
+
+        $d->addKeyValue('a', 1);
+
+        $d->addKeyValue('b', 2);
+
+        $d->addKeyValue('c', 3);
+
+        $raw = serialize($d);
+
+        $this->assertStringNotContainsString('ChainSentinel', $raw);
+
+
+
+        $u = unserialize($raw);
+
+        $this->assertSame(3, $u->count());
+
+        $this->assertSame(2, $u['b']);
+
+        $this->assertEqualsCanonicalizing(
+
+            [['a', 1], ['b', 2], ['c', 3]],
+
+            $u->toArray()
+
+        );
+
+    }
+
+
+
+    public function testUnserializeRejectsMissingVersion(): void
+
+    {
+
+        // Madde 3.6/3.8: `v` etiketi olmayan payload BILINCLI olarak okunmaz.
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->expectExceptionMessage('expected ["v" => int, "d" => array].');
+
+        $this->invokeUnserialize(['d' => [['a', 1]]]);
+
+    }
+
+
+
+    public function testUnserializeRejectsMissingData(): void
+
+    {
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->invokeUnserialize(['v' => 1]);
+
+    }
+
+
+
+    public function testUnserializeRejectsNonArrayData(): void
+
+    {
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->invokeUnserialize(['v' => 1, 'd' => 'bozuk']);
+
+    }
+
+
+
+    public function testUnserializeRejectsUnknownVersion(): void
+
+    {
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->expectExceptionMessage('Unsupported serialized Dictionary format version: 99 (expected 1).');
+
+        $this->invokeUnserialize(['v' => 99, 'd' => [['a', 1]]]);
+
+    }
+
+
+
+    public function testUnserializeRejectsMalformedPairs(): void
+
+    {
+
+        // Eski halde bozuk slot SESSIZ veri kaybı uretiyordu (count>0, toArray=[]).
+
+        $cases = [
+
+            'scalar slot'      => ['v' => 1, 'd' => ['bozuk']],
+
+            'tek elemanli'     => ['v' => 1, 'd' => [['a']]],
+
+            'uc elemanli'      => ['v' => 1, 'd' => [['a', 1, 2]]],
+
+            'bos dizi slot'    => ['v' => 1, 'd' => [[]]],
+
+            'null slot'        => ['v' => 1, 'd' => [null]],
+
+        ];
+
+        foreach ($cases as $label => $payload) {
+
+            try {
+
+                $this->invokeUnserialize($payload);
+
+                $this->fail("'$label' payload'i reddedilmedi.");
+
+            } catch (InvalidArgumentException $e) {
+
+                $this->assertStringContainsString('list of [key, value] pairs', $e->getMessage());
+
+            }
+
+        }
+
+    }
+
+
+
+    public function testUnserializeRejectsNullKeyInPayload(): void
+
+    {
+
+        // D3: null anahtar motorun giris kapilarindan gecmez.
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->invokeUnserialize(['v' => 1, 'd' => [[null, 1]]]);
+
+    }
+
+
+
+    public function testUnserializeRejectsDuplicateKeyInPayload(): void
+
+    {
+
+        // D2: duplicate payload dogal yoldan (addKeyValue) reddedilir.
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->invokeUnserialize(['v' => 1, 'd' => [['a', 1], ['a', 2]]]);
+
+    }
+
+
+
+    public function testUnserializeRejectsInvalidComparerType(): void
+
+    {
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->expectExceptionMessage('"c" must be an EqualityComparerInterface.');
+
+        $this->invokeUnserialize(['v' => 1, 'd' => [], 'c' => 'comparer-degil']);
+
+    }
+
+
+
+    public function testUnserializeAcceptsNullComparerMeaningDefault(): void
+
+    {
+
+        $d = $this->invokeUnserialize(['v' => 1, 'd' => [['a', 1]], 'c' => null]);
+
+        $this->assertSame(1, $d->count());
+
+        $this->assertSame(1, $d['a']);
+
+    }
+
+
+
+    public function testUnserializeRejectsNegativeCountPayload(): void
+
+    {
+
+        // Eski halde _count = -1 oldugu gibi kabul ediliyordu (F.21-3 P9).
+
+        // Yeni sozlesmede _count payload'da HIC yer almaz; sayim pair'lerden tururulur.
+
+        $d = $this->invokeUnserialize(['v' => 1, 'd' => [], '_count' => -1]);
+
+        $this->assertSame(0, $d->count());
+
+    }
+
+
+
+    public function testSerializeContractNoRawCountOrInternalFields(): void
+
+    {
+
+        // Sozlesme kilidi: payload anahtarlari yalnizca v/d (+ opsiyonel c).
+
+        $d = new Dictionary(['a' => 1]);
+
+        $d->getKeys();
+
+        $payload = $this->serializePayload($d);
+
+        foreach (array_keys($payload) as $key) {
+
+            $this->assertContains($key, ['v', 'd', 'c'], "Beklenmeyen payload alani: $key");
+
+        }
+
+    }
+
+
+
+    /** @param array<string, mixed> $payload */
+
+    private function invokeUnserialize(array $payload): Dictionary
+
+    {
+
+        $d = new Dictionary();
+
+        $r = new ReflectionMethod($d, '__unserialize');
+
+        $r->invoke($d, $payload);
+
+        return $d;
+
+    }
+
+
+
+    #endregion
+
+
+
+    #region F.21-3: JsonSerializable (madde 3.3 / 4.11 / 9.8)
+
+
+
+    public function testJsonSerializeEmitsPairList(): void
+
+    {
+
+        // Madde 9.8: Dictionary JSON semantigi = 4.11 pair listesi
+
+        // (KeyValuePair dizisi DEGIL, icsel yapi DEGIL).
+
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+
+        $this->assertSame('[["a",1],["b",2]]', json_encode($d));
+
+    }
+
+
+
+    public function testJsonMatchesToArrayExactly(): void
+
+    {
+
+        // Madde 4.2 uctuncu kural: json ile toArray ayni sira/sekil.
+
+        $d = new Dictionary();
+
+        foreach (['x' => 10, 'y' => 20, 'z' => 30] as $k => $v) {
+
+            $d->addKeyValue($k, $v);
+
+        }
+
+        $this->assertSame(json_encode($d->toArray()), json_encode($d));
+
+    }
+
+
+
+    public function testJsonDoesNotLeakInternalStructure(): void
+
+    {
+
+        // Eski hal: json_encode ic yapiyi disari siziyordu
+
+        // ({"_data":{"-1677663137295778237":["a",1]},"_chains":[],"_count":2}).
+
+        $d = new Dictionary(['a' => 1]);
+
+        $d->getKeys();
+
+        $json = json_encode($d);
+
+        $this->assertStringNotContainsString('_data', $json);
+
+        $this->assertStringNotContainsString('_chains', $json);
+
+        $this->assertStringNotContainsString('_count', $json);
+
+        $this->assertStringNotContainsString('_comparer', $json);
+
+        $this->assertStringNotContainsString('_keys', $json);
+
+        $this->assertStringNotContainsString('_values', $json);
+
+    }
+
+
+
+    public function testJsonWithNonStringKeys(): void
+
+    {
+
+        // Anahtar DEGER konumunda: object/float kayipsiz tasinir.
+
+        $d = new Dictionary();
+
+        $d->addKeyValue(1.5, 'float-anahtar');
+
+        $d->addKeyValue(true, 'bool-anahtar');
+
+        $this->assertSame('[[1.5,"float-anahtar"],[true,"bool-anahtar"]]', json_encode($d));
+
+    }
+
+
+
+    public function testJsonEmptyDictionary(): void
+
+    {
+
+        $this->assertSame('[]', json_encode(new Dictionary()));
+
+    }
+
+
+
+    #endregion
+
+
+
+    #region F.21-3: clone cache bagimsizligi (madde 11)
+
+
+
+    public function testCloneResetsKeysValuesCache(): void
+
+    {
+
+        // F.21-3 P17: cache klon'a kopyalanirsa icindeki Enumerable ORIJINALI
+
+        // okur — klon mutasyonu gorunmez.
+
+        $d = new Dictionary(['a' => 1]);
+
+        $keysBefore = $d->getKeys();
+
+        $valuesBefore = $d->getValues();
+
+
+
+        $clone = clone $d;
+
+        $clone->addKeyValue('b', 2);
+
+
+
+        $this->assertNotSame($keysBefore, $clone->getKeys());
+
+        $this->assertNotSame($valuesBefore, $clone->getValues());
+
+        $this->assertSame(['a', 'b'], $clone->getKeys()->toArray());
+
+        $this->assertSame([1, 2], $clone->getValues()->toArray());
+
+        // Orijinal etkilenmedi.
+
+        $this->assertSame(['a'], $d->getKeys()->toArray());
+
+        $this->assertSame(1, $d->count());
+
+    }
+
+
+
+    public function testCloneIndependenceWithChains(): void
+
+    {
+
+        $comparer = new F21DictFixedHashComparer();
+
+        $d = new Dictionary(null, null, $comparer);
+
+        $d->addKeyValue('a', 1);
+
+        $d->addKeyValue('b', 2);
+
+
+
+        $clone = clone $d;
+
+        $clone->addKeyValue('c', 3);
+
+        $clone->removeByKey('a');
+
+
+
+        $this->assertSame(2, $clone->count());
+
+        $this->assertSame(2, $d->count());
+
+        $this->assertTrue($d->containsKey('a'));
+
+        $this->assertFalse($clone->containsKey('a'));
+
+        $this->assertTrue($clone->containsKey('c'));
+
+        $this->assertFalse($d->containsKey('c'));
+
+    }
+
+
+
+    #endregion
+
+
+
+    #region F.21-3: DictionaryIterator Countable (kriter 3)
+
+
+
+    public function testIteratorIsCountable(): void
+
+    {
+
+        // F.21-3 P12: count() metodu VARDI ama Countable degildi;
+
+        // tryCountCalculate'in O(1) hizli yolu takiliyordu.
+
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+
+        $it = $d->getIterator();
+
+        $this->assertInstanceOf(DictionaryIterator::class, $it);
+
+        $this->assertInstanceOf(\Countable::class, $it);
+
+        $this->assertCount(3, $it);
+
+    }
+
+
+
+    public function testIteratorCountIsLive(): void
+
+    {
+
+        $d = new Dictionary(['a' => 1]);
+
+        $it = $d->getIterator();
+
+        $this->assertCount(1, $it);
+
+        $d->addKeyValue('b', 2);
+
+        $this->assertCount(2, $it);
+
+    }
+
+
+
+    public function testGetKeysCountUsesCountableFastPath(): void
+
+    {
+
+        // tryCountCalculate zinciri Countable ile O(1) olmali.
+
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+
+        $this->assertSame(2, $d->getKeys()->count());
+
+        $this->assertSame(2, $d->getValues()->count());
+
+        $this->assertSame(2, $d->asEnumerable()->count());
+
+    }
+
+
+
+    #endregion
+
+
+
+    #region F.21-3: yuzey kilitleri
+
+
+
+    public function testRemoveAndOutValueRenamedNoAlias(): void
+
+    {
+
+        // F.21-3 K-9: removeAndOutValue -> removeByKeyAndOutValue
+
+        // (.NET Remove(TKey, out TValue) paritesi; alias YOK — 2.20 kalibi).
+
+        $this->assertFalse(
+
+            method_exists(Dictionary::class, 'removeAndOutValue'),
+
+            'Eski ad removeAndOutValue kalmamali.'
+
+        );
+
+        $this->assertTrue(method_exists(Dictionary::class, 'removeByKeyAndOutValue'));
+
+    }
+
+
+
+    public function testRemoveByKeyAndOutValueNullKeyThrows(): void
+
+    {
+
+        // removeByKey AILESINDENDIR: null'da ATAR (try* degil).
+
+        $d = new Dictionary(['a' => 1]);
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $d->removeByKeyAndOutValue(null, $out);
+
+    }
+
+
+
+    public function testRemoveByKeyAndOutValueClearsOutValueOnMiss(): void
+
+    {
+
+        $d = new Dictionary(['a' => 1]);
+
+        $out = 'kalan-deger';
+
+        $this->assertFalse($d->removeByKeyAndOutValue('yok', $out));
+
+        $this->assertNull($out);
+
+        $this->assertSame(1, $d->count());
+
+    }
+
+
+
+    public function testInterfaceDocblockDeclaresKeyValuePairList(): void
+
+    {
+
+        // K-8: DictionaryInterface::toList() docblock'u ListInterface<TValue>
+
+        // diyordu; gercek cikis KeyValuePair.
+
+        $doc = (new ReflectionMethod(DictionaryInterface::class, 'toList'))->getDocComment();
+
+        $this->assertIsString($doc);
+
+        $this->assertStringContainsString('ListInterface<KeyValuePair<TKey, TValue>>', $doc);
+
+        $this->assertStringNotContainsString('@return ListInterface<TValue>', $doc);
+
+    }
+
+
+
+    public function testGetKeysDoesNotInheritConstructorComparer(): void
+
+    {
+
+        // F.21-3 K-4 KARARI: getKeys/getValues ctor comparer'ini MIRAS ALMAZ
+
+        // (Default kullanir). Kilit: yon degisirse test kirilsin.
+
+        $d = new Dictionary(null, null, new F21DictCaseInsensitiveComparer());
+
+        $d->addKeyValue('Anahtar', 1);
+
+
+
+        $this->assertTrue($d->containsKey('anahtar'), 'koleksiyon ctor CI saygili');
+
+        $this->assertFalse(
+
+            $d->getKeys()->containsItem('anahtar'),
+
+            'getKeys ctor CI tasimamali (Default/birebir).'
+
+        );
+
+        $this->assertTrue($d->getKeys()->containsItem('Anahtar'));
+
+    }
+
+
+
+    #endregion
+
 }

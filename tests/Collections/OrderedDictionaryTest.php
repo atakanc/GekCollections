@@ -324,7 +324,7 @@ final class OrderedDictionaryTest extends TestCase
 
     #endregion containsKey / removeByKey / contains / remove (K-3)
 
-    #region tryGetValue / removeAndOutValue / containsValue (Dictionary paritesi)
+    #region tryGetValue / removeByKeyAndOutValue / containsValue (Dictionary paritesi)
 
     public function testTryGetValue(): void
     {
@@ -339,10 +339,10 @@ final class OrderedDictionaryTest extends TestCase
     public function testRemoveAndOutValue(): void
     {
         $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
-        $this->assertTrue($d->removeAndOutValue('b', $out));
+        $this->assertTrue($d->removeByKeyAndOutValue('b', $out));
         $this->assertSame(2, $out);
         $this->assertSame(2, $d->count());
-        $this->assertFalse($d->removeAndOutValue('yok', $out2));
+        $this->assertFalse($d->removeByKeyAndOutValue('yok', $out2));
         $this->assertNull($out2);
     }
 
@@ -350,7 +350,7 @@ final class OrderedDictionaryTest extends TestCase
     {
         $d = new OrderedDictionary();
         $this->expectException(InvalidArgumentException::class);
-        $d->removeAndOutValue(null, $x);
+        $d->removeByKeyAndOutValue(null, $x);
     }
 
     public function testContainsValue(): void
@@ -360,7 +360,7 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertFalse($d->containsValue(99));
     }
 
-    #endregion tryGetValue / removeAndOutValue / containsValue (Dictionary paritesi)
+    #endregion tryGetValue / removeByKeyAndOutValue / containsValue (Dictionary paritesi)
 
     #region add / addRange / clear / count
 

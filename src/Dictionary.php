@@ -14,6 +14,7 @@ use Gek\Collections\Iterators\DictionaryIterator;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
+use JsonSerializable;
 use Traversable;
 
 /**
@@ -60,9 +61,13 @@ use Traversable;
  * @implements DictionaryInterface<TKey, TValue>
  * @implements IteratorAggregate<TKey, TValue>
  */
-class Dictionary implements DictionaryInterface, IteratorAggregate
+class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializable
 {
-
+    /**
+     * Serilestirme formati surumu (madde 3.6). `v` etiketi olmayan veya
+     * farkli surum tasiyan payload'lar BILINCLI olarak okunmaz.
+     */
+    private const SERIALIZATION_VERSION = 1;
 
     #region fields
 
@@ -320,11 +325,18 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     }
 
     /**
-     * @param TValue|null $outValues
-     * @return bool
+     * Anahtari siler ve silinen degeri `$value` uzerinden dondurur
+     * (.NET `Dictionary.Remove(TKey, out TValue)` paritesi).
+     *
+     * `removeByKey` ailesindendir: null key ATAR (D3) — `tryGetValue`/`tryAddKeyValue`
+     * gibi "null -> false" degildir. Anahtar yoksa `false` ve `$value = null`.
+     *
+     * @param mixed       $key
+     * @param TValue|null $value Silinen deger; anahtar yoksa null.
+     * @return bool Anahtar silinebildiyse true.
      * @throws InvalidArgumentException $key null ise (D3)
      */
-    public function removeAndOutValue(mixed $key, &$outValues): bool
+    public function removeByKeyAndOutValue(mixed $key, mixed &$value): bool
     {
         if ($key === null) {
             throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
@@ -334,12 +346,12 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
         $slot = $this->_data[$hash] ?? null;
         if ($slot !== null && is_array($slot)) {
             if ($comparer->equalsObjects($slot[0], $key)) {
-                $outValues = $slot[1];
+                $value = $slot[1];
                 unset($this->_data[$hash]);
                 $this->_count--;
                 return true;
             }
-            $outValues = null;
+            $value = null;
             return false;
         }
         if ($slot !== null) {
@@ -351,7 +363,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
             $chain = &$this->_chains[$hash];
             foreach ($chain as $i => $kvp) {
                 if ($comparer->equalsObjects($kvp[0], $key)) {
-                    $outValues = $kvp[1];
+                    $value = $kvp[1];
                     unset($chain[$i]);
                     $this->_count--;
                     $chain = array_values($chain);
@@ -360,7 +372,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
                 }
             }
         }
-        $outValues = null;
+        $value = null;
         return false;
     }
 
@@ -556,7 +568,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
             }
             return false;
         }
-        // YERINDE silme (F.11-pre.5) — bkz. removeAndOutValue yorumu.
+        // YERINDE silme (F.11-pre.5) — bkz. removeByKeyAndOutValue yorumu.
         $chain = &$this->_chains[$hash];
         foreach ($chain as $i => $kvp) {
             if ($comparer->equalsObjects($kvp[0], $key)) {
@@ -751,4 +763,269 @@ class Dictionary implements DictionaryInterface, IteratorAggregate
     }
 
     #endregion utils
+
+
+
+    #region Serialization
+
+
+
+    /**
+
+     * Nesnenin serilestirilecek durumunu dondurur.
+
+     *
+
+     * Madde 3.4: hash'ler SERILESTIRILMEZ. Payload yalnizca `[$key, $value]`
+
+     * pair listesini tasir; hash uzayi `__unserialize`'da secilen comparer ile
+
+     * yeniden uretilir. (Eski PHP varsayilan serilestirme `_data`'nin ham hash
+
+     * anahtarlarini payload'a gomuyordu — comparer degisirse erisim kiriliyordu;
+
+     * F.21-3 P15 kaniti.)
+
+     *
+
+     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+
+     *
+
+     * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz); ozel
+
+     * comparer nesnenin KENDISI olarak gomulur (ayri serialize YASAK — madde 3.8
+
+     * allowed_classes filtresi boylece comparera da uygulanir).
+
+     *
+
+     * Madde 3.3: `_keys`/`_values` cache'i (Enumerable) payload'a GIRMEZ —
+
+     * akis veri degil tarifdir; cache `__unserialize`/`getKeys`'te tembel kurulur.
+
+     *
+
+     * @return array{v: int, d: list<array{0: TKey, 1: TValue}>, c?: EqualityComparerInterface}
+
+     * @since 7.4
+
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+
+     */
+
+    public function __serialize(): array
+
+    {
+
+        $payload = [
+
+            'v' => self::SERIALIZATION_VERSION,
+
+            'd' => $this->toArray(),
+
+        ];
+
+        if ($this->_comparer !== null) {
+
+            $payload['c'] = $this->_comparer;
+
+        }
+
+        return $payload;
+
+    }
+
+
+
+    /**
+
+     * Verilen veri dizisinden nesne durumunu geri yukler.
+
+     *
+
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Ham yapiya guvenmek `Undefined
+
+     * array key` + sarmalanmamis `TypeError` uretiyordu; simdi beklenmeyen
+
+     * yapida kutuphane istisnasi firlatilir.
+
+     *
+
+     * Madde 3.4: her pair `addKeyValue` ile yeniden eklenir — hash'ler o anki
+
+     * comparer ile yeniden uretilir (duplicate/null key payload'i da boylece
+
+     * dogal yoldan reddedilir).
+
+     *
+
+     * @param array<string, mixed> $data
+
+     * @return void
+
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+
+     *         format surumu taninmiyorsa
+
+     * @since 7.4
+
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+
+     */
+
+    public function __unserialize(array $data): void
+
+    {
+
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+
+            throw new InvalidArgumentException(
+
+                'Invalid serialized Dictionary payload: expected ["v" => int, "d" => array].'
+
+            );
+
+        }
+
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+
+            throw new InvalidArgumentException(
+
+                sprintf(
+
+                    'Unsupported serialized Dictionary format version: %s (expected %d).',
+
+                    var_export($data['v'], true),
+
+                    self::SERIALIZATION_VERSION
+
+                )
+
+            );
+
+        }
+
+        // Madde 3.9: 'c' alan yoksa/null ise default; nesne geldiyse aynen kullanilir.
+
+        if (array_key_exists('c', $data)
+
+            && $data['c'] !== null
+
+            && !$data['c'] instanceof EqualityComparerInterface
+
+        ) {
+
+            throw new InvalidArgumentException(
+
+                'Invalid serialized Dictionary payload: "c" must be an EqualityComparerInterface.'
+
+            );
+
+        }
+
+        if (isset($data['c'])) {
+
+            $this->_comparer = $data['c'];
+
+        }
+
+        foreach ($data['d'] as $pair) {
+
+            if (!is_array($pair) || count($pair) !== 2
+
+                || !array_key_exists(0, $pair) || !array_key_exists(1, $pair)
+
+            ) {
+
+                throw new InvalidArgumentException(
+
+                    'Invalid serialized Dictionary payload: "d" must be a list of [key, value] pairs.'
+
+                );
+
+            }
+
+            $this->addKeyValue($pair[0], $pair[1]);
+
+        }
+
+    }
+
+
+
+    #endregion Serialization
+
+
+
+    #region JsonSerializable
+
+
+
+    /**
+
+     * JSON cikisi: `toArray()` ile birebir ayni 4.11 pair semasi
+
+     * (`[["a",1],["b",2]]`). Madde 4.2 uctuncu kural: json ile toArray arasinda
+
+     * sira/fark OLAMAZ. Madde 9.8 (Dictionary JSON semantigi) burada kapanir:
+
+     * KeyValuePair dizisi DEGIL, duz `[$key, $value]` ikilileri.
+
+     *
+
+     * @return list<array{0: TKey, 1: TValue}>
+
+     */
+
+    #[\Override]
+
+    public function jsonSerialize(): mixed
+
+    {
+
+        return $this->toArray();
+
+    }
+
+
+
+    #endregion JsonSerializable
+
+
+
+    #region Clone
+
+
+
+    /**
+
+     * Madde 11: derin kopya YOK. `_data`/`_chains` PHP dizi deger semantigiyle
+
+     * (COW) zaten bagimsiz kopyalanir; `_comparer` stateless, paylasilabilir.
+
+     * Tek tehlike `_keys`/`_values` cache'idir: iclerindeki Enumerable/Iterator
+
+     * ORIJINAL Dictionary'yi isaret eder — klon bunlari paylasirsa `getKeys()`
+
+     * klonu degil orijinali okur (F.21-3 P17 kaniti). Cache sifirlanir; tembel
+
+     * yeniden kurulur.
+
+     */
+
+    public function __clone(): void
+
+    {
+
+        $this->_keys = null;
+
+        $this->_values = null;
+
+    }
+
+
+
+    #endregion Clone
+
 }
