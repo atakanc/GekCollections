@@ -73,42 +73,139 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #region fields
 
     /**
-     * @var Iterator<array-key, TValue>
+     * MADDE 4.12 / M6 (fabrika modeli): bu akis iterator TASIMAZ, iterator
+     * FABRIKASI tasir. Her terminal tuketimi (foreach, count, toArray,
+     * elementAt, ...) fabrikadan TAZE zincir ceker. Eski tasarim
+     * getIterator() SONUCUNU sabitledigi icin generator kaynakli
+     * koleksiyonlarda count()+toArray() kalibi kiriliyordu (4.12 bloker);
+     * fabrika bunu yapisal olarak cozer ve eleman basina dispatch
+     * eklemez (M3/M4 sarmalayicinin hiz RED'ine karsit).
+     *
+     * @var \Closure():Iterator<array-key, TValue>
      */
-    protected Iterator $_iterable;
+    protected \Closure $_factory;
+
+    /**
+     * Sayim fabrikasi (K-1): tryCountCalculate'in instanceof zincirinin
+     * yerini alir. null = sayim enumerasyon gerektirir (O(n)).
+     *
+     * @var \Closure():int|null
+     */
+    protected ?\Closure $_countFn = null;
+
+    /**
+     * OrderedEnumerable icin: siralama sarmalayicisi SOYULMUS taban
+     * fabrika. thenBy zinciri her adimda bu fabrikadan bastan kurar.
+     *
+     * @var \Closure():Iterator<array-key, TValue>|null
+     */
+    protected ?\Closure $_baseFactory = null;
+
+    /** derive() kurali: sayim GECERSIZ (varsayilan — guvenli taraf). */
+    private const COUNT_NONE = 'none';
+
+    /** derive() kurali: sayim kaynaktan oldugu gibi devralinir. */
+    private const COUNT_INHERIT = 'inherit';
+
+    /** derive() kurali: bos kaynak 1 ogeye cikirilir (defaultIfEmpty). */
+    private const COUNT_DEFAULT_IF_EMPTY = 'defaultIfEmpty';
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<array-key, TValue> $_iterable Kaynak. Iterator beklenir;
-     *                            IteratorAggregate, dizi ve generator gibi diğer
-     *                            iterable türleri convertToIterator() ile Iterator'a çevrilir.
+     * @param iterable<array-key, TValue>|\Closure():Iterator<array-key, TValue> $source
+     *        Kaynak: Iterator, IteratorAggregate, dizi, generator veya
+     *        (dahili) iterator fabrikasi. IteratorAggregate'de getIterator()
+     *        SONUCU degil kendisi saklanir; her tuketimde yeniden cagrilir.
+     * @param \Closure():int|null $countFn Dahili: sayim fabrikasi.
      */
-    public function __construct(iterable $_iterable)
+    public function __construct(iterable|\Closure $source, ?\Closure $countFn = null)
     {
-        $this->_iterable = self::convertToIterator($_iterable);
+        // Zincir duzlestirme: Enumerable'i sarmalamak yerine fabrikasini
+        // devral (eski convertToIterator'daki $mixed->_iterable karsiligi).
+        if ($source instanceof self) {
+            $this->_factory = $source->_factory;
+            $this->_countFn = $source->_countFn;
+            return;
+        }
+        if ($source instanceof \Closure) {
+            $this->_factory = $source;
+            $this->_countFn = $countFn;
+            return;
+        }
+        $this->_factory = self::factoryOf($source);
+        $this->_countFn = $countFn ?? self::countFactoryOf($source);
     }
 
     #endregion ctor
 
-    #region derive (zincir uretimi — madde 2.3: durum taserilmez)
+    #region derive (madde 4.12 M6: fabrika zinciri uretimi)
 
     /**
-     * Zincirde yeni bir `Enumerable` uretir. Madde 2.3 (STATELESS): taserilecek
-     * karsilastirici durumu YOKTUR — her operasyon karsilastiricisini per-call
-     * parametre ile alir. `self` baglami korunur (OrderedEnumerable uzerinde
-     * arayici cagrisi yine `Enumerable` dondurur — mevcut davranis).
+     * Zincirde yeni bir `Enumerable` uretir (madde 4.12 M6 fabrika modeli).
+     *
+     * `$wrap` alt zincirin TAZE iterator'unu alip bu halkain iterator'unu
+     * kurar; zincir iterator AGACI degil closure ZINCIRI olarak yasir ve
+     * her tuketimde bastan kurulur. Halka kuran ctor'larin hicbiri tuketim
+     * yapmaz (F.21-5 keşif kaniti), kurulum O(1)'dir.
+     *
+     * SAYIM DEVRİ HARITASI (eski tryCountCalculate zincirinin karsiligi):
+     *   devralir : cast, ordered, reverse, select, sort
+     *   duzeltir : skip/skipLast -> max(0, c - n) ; take/takeLast -> min(n, c)
+     *              defaultIfEmpty -> c == 0 ? 1 : c
+     *   gecersiz : where, distinct(By), except(By), intersect(By), union(By),
+     *              groupBy, join, groupJoin, selectMany, skipWhile, takeWhile,
+     *              zip, chunk, ofType, append, concat, limit, normalizeKeys, cache
      *
      * @template TDerived
-     * @param iterable<array-key, TDerived> $iterator Iterator veya IteratorAggregate
-     *        (orn. SortIterator); ctor `convertToIterator()` ile normalize eder.
+     * @param \Closure(Iterator):Iterator<array-key, TDerived> $wrap
+     * @param 'none'|'inherit'|'defaultIfEmpty'|array{0:'skip'|'take',1:int} $countRule
      * @return self<TDerived>
      */
-    protected function derive(iterable $iterator): self
+    protected function derive(\Closure $wrap, string|array $countRule = self::COUNT_NONE): self
     {
-        return new self($iterator);
+        $inner = $this->_factory;
+        return new self(
+            static fn(): \Iterator => $wrap($inner()),
+            $this->deriveCount($countRule)
+        );
+    }
+
+    /**
+     * derive() icin sayim fabrikasi kurar. Kaynak sayilamiyorsa (null)
+     * her kural null dondurur — sayim O(n)e duser, sonuc yanlis olmaz.
+     *
+     * @param 'none'|'inherit'|'defaultIfEmpty'|array{0:'skip'|'take',1:int} $countRule
+     * @return \Closure():int|null
+     */
+    private function deriveCount(string|array $countRule): ?\Closure
+    {
+        if ($countRule === self::COUNT_NONE) {
+            return null;
+        }
+        if ($countRule === self::COUNT_INHERIT) {
+            return $this->_countFn;
+        }
+        $inner = $this->_countFn;
+        if ($inner === null) {
+            return null;
+        }
+        if ($countRule === self::COUNT_DEFAULT_IF_EMPTY) {
+            return static function () use ($inner): int {
+                $c = $inner();
+                return $c === 0 ? 1 : $c;
+            };
+        }
+        [$op, $n] = $countRule;
+        if ($n < 0) {
+            // Eski tryCountCalculate: negatif atlamada sayim BELIRSIZ.
+            return null;
+        }
+        return $op === 'skip'
+            ? static fn(): int => max(0, $inner() - $n)
+            : static fn(): int => min($n, $inner());
     }
 
     #endregion derive
@@ -123,35 +220,118 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      */
     public static function wrap(mixed $iterable): self
     {
-        return new self(self::convertToIterator($iterable));
+        return new self(self::factoryOf($iterable), self::countFactoryOf($iterable));
     }
 
-    public static function convertToIterator(mixed $mixed): Iterator
+    /**
+     * Kaynaktan iterator FABRIKASI uretir (madde 4.12 M6).
+     *
+     * Kritik fark (eski convertToIterator'a karsi): IteratorAggregate
+     * dalinda getIterator() SONUCU degil cAGRISI saklanir. Koleksiyonlarin
+     * uretici govdesi koleksiyonun icinde yasadigi icin (4.12) generator
+     * dondurmeleri artik zinciri kirmez — her tuketim taze uretir.
+     *
+     * @return \Closure():Iterator
+     */
+    public static function factoryOf(mixed $mixed): \Closure
     {
-        if (($mixed instanceof Enumerable)) {
-            $mixed = $mixed->_iterable;
+        if ($mixed instanceof Enumerable) {
+            return $mixed->_factory;
         }
         if ($mixed instanceof Iterator) {
-            return $mixed;
-        } elseif ($mixed instanceof IteratorAggregate) {
-            return $mixed->getIterator();
-        }elseif (is_array($mixed)) {
-            return new ArrayIterator($mixed);
-        } elseif (is_string($mixed)) {
-            return new StringIterator($mixed);
-        } elseif (is_object($mixed)) {
-            $genFn = function () use ($mixed) {
+            return static fn(): Iterator => $mixed;
+        }
+        if ($mixed instanceof IteratorAggregate) {
+            return static fn(): Iterator => self::iteratorize($mixed);
+        }
+        if (is_array($mixed)) {
+            return static fn(): Iterator => new ArrayIterator($mixed);
+        }
+        if (is_string($mixed)) {
+            // Eski davranis paritesi: StringIterator ctor'u kod noktasi
+            // dogrulamasi yapar (gecersiz kodlama -> InvalidArgumentException);
+            // uretim closure DISINDA kalir ki hata zamanlamasi degismesin.
+            // StringIterator rewind edilebilir; ayni ornek yeniden kullanilabilir.
+            $strIt = new StringIterator($mixed);
+            return static fn(): Iterator => $strIt;
+        }
+        if (is_object($mixed)) {
+            return static function () use ($mixed): \Generator {
                 foreach ($mixed as $k => $v) {
                     yield $k => $v;
                 }
             };
-            return $genFn();
-        } elseif (is_resource($mixed)) {
-            return new StreamIterator($mixed);
-
-        } else {
-            throw new GekCollectionsException('Unsupported type for Enumerable::wrap.');
         }
+        if (is_resource($mixed)) {
+            return static fn(): Iterator => new StreamIterator($mixed);
+        }
+        throw new GekCollectionsException('Unsupported type for Enumerable::wrap.');
+    }
+
+    /**
+     * Kaynak sayilabiliyorsa O(1) sayim fabrikasi uretir; sayim
+     * enumerasyon gerektiriyorsa null (madde 4.12 M6, K-1).
+     *
+     * IteratorAggregate'da aggregate'in KENDI count()'su kullanilir;
+     * 10 koleksiyonun hepsinde aggregate ve iterator sayimi esittir
+     * (eski tryCountCalculate'in Countable kapisiyla ayni semantik).
+     *
+     * @return \Closure():int|null
+     */
+    private static function countFactoryOf(mixed $mixed): ?\Closure
+    {
+        if ($mixed instanceof Enumerable) {
+            return $mixed->_countFn;
+        }
+        if (is_array($mixed)) {
+            // Dizi Countable DEGIL (count() kabul eder, instanceof
+            // hayir). Eski zincirde dizi once ArrayIterator'a donusup
+            // Countable kapisindan gecerdi; burada dogrudan cozulur.
+            return static fn(): int => count($mixed);
+        }
+        if ($mixed instanceof \Countable) {
+            return static fn(): int => count($mixed);
+        }
+        return null;
+    }
+
+    /**
+     * Traversable'i taze Iterator'a cevirir.
+     *
+     * SortIterator gibi IteratorAggregate halkalar fabrika zincirine
+     * Iterator olarak girmelidir (eski convertToIterator'in
+     * IteratorAggregate dali getIterator() sonucunu verirdi —
+     * davranis paritesi; SortIterator siralamayi getIterator()da
+     * yapar, yani siralama artik her tuketimde tazelenir).
+     *
+     * @param \Traversable<mixed, mixed> $t
+     */
+    private static function iteratorize(\Traversable $t): Iterator
+    {
+        // Traversable = Iterator | IteratorAggregate birlesimi; her
+        // IteratorAggregate katmani getIterator() ile soyulur (runtime'da
+        // koleksiyon getIterator'lari Iterator dondurur, dongu 1 turda
+        // cikar; dongu yalnizca ic ice aggregate'e karsi savunmalidir).
+        $guard = 0;
+        while ($t instanceof IteratorAggregate) {
+            $t = $t->getIterator();
+            if (++$guard > 16) {
+                throw new GekCollectionsException('iteratorize: nested IteratorAggregate depth exceeded.');
+            }
+        }
+        if (!$t instanceof Iterator) {
+            throw new GekCollectionsException('iteratorize: Traversable did not resolve to Iterator.');
+        }
+        return $t;
+    }
+
+    /**
+     * Tek seferlik Iterator uretimi (BC: haric kullanicilar icin durur).
+     * Dahili akis factoryOf() uzerindendir.
+     */
+    public static function convertToIterator(mixed $mixed): Iterator
+    {
+        return (self::factoryOf($mixed))();
     }
 
     #endregion statics
@@ -167,7 +347,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function getIterator(): Traversable
     {
-        return $this->_iterable;
+        return ($this->_factory)();
     }
 
     #endregion IteratorAggregate
@@ -196,18 +376,19 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      */
     #[\Override]
     public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed    {
-        $this->_iterable->rewind();
-        if (!$this->_iterable->valid()) {
+        $it = ($this->_factory)();
+        $it->rewind();
+        if (!$it->valid()) {
             throw new InvalidOperationException('The iterator does not contain any elements.');
         }
         $total = $start;
         if ($total === null) {
-            $total = $this->_iterable->current();
-            $this->_iterable->next();
+            $total = $it->current();
+            $it->next();
         }
-        while ($this->_iterable->valid()) {
-            $fn($total, $this->_iterable->current());
-            $this->_iterable->next();
+        while ($it->valid()) {
+            $fn($total, $it->current());
+            $it->next();
         }
         return $resultFn === null ? $total : $resultFn($total);
     }
@@ -221,7 +402,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function all(callable $fn): bool
     {
-        foreach ($this->_iterable as $k => $v) {
+        foreach ($this->getIterator() as $k => $v) {
             if (!$fn($v, $k, $this)) {
                 return false;
             }
@@ -239,11 +420,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     public function any(?callable $fn = null): bool
     {
         if ($fn === null) {
-            $this->_iterable->rewind();
-            return $this->_iterable->valid();
+            $it = ($this->_factory)();
+            $it->rewind();
+            return $it->valid();
         }
 
-        foreach ($this->_iterable as $k => $v) {
+        foreach ($this->getIterator() as $k => $v) {
             if ($fn($v, $k, $this)) {
                 return true;
             }
@@ -263,10 +445,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function append(mixed $item, mixed $key = null): EnumerableInterface
     {
-        $ai = new AppendIterator();
-        $ai->append($this->_iterable);
-        $ai->append(new ArrayIterator([$key ?? 0 => $item]));
-        return $this->derive($ai);
+        return $this->derive(
+            static function (Iterator $it) use ($item, $key): Iterator {
+                $append = new AppendIterator();
+                $append->append($it);
+                $append->append(new ArrayIterator([$key ?? 0 => $item]));
+                return $append;
+            }
+        );
     }
 
     /**
@@ -281,14 +467,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
         $sum = 0;
         $count = 0;
         if ($fn === null) {
-            foreach ($this->_iterable as $v) {
+            foreach ($this->getIterator() as $v) {
                 if ($v !== null) {
                     $sum += $v;
                     $count++;
                 }
             }
         } else {
-            foreach ($this->_iterable as $k => $v) {
+            foreach ($this->getIterator() as $k => $v) {
                 $v = $fn($v, $k, $this);
                 if ($v !== null) {
                     $sum += $v;
@@ -313,7 +499,13 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     public function cast(callable|string $type): EnumerableInterface
     {
 
-        return $this->derive(new CastIterator($this->_iterable, $type));
+        // Eager dogrulama paritesi: CastIterator ctor'u gecersiz tip
+        // adinda InvalidArgumentException atar (zamanlama degismesin).
+        new CastIterator(new ArrayIterator([]), $type);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new CastIterator($it, $type),
+            self::COUNT_INHERIT
+        );
     }
 
 
@@ -327,7 +519,13 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function chunk(int $size): EnumerableInterface
     {
-        return $this->derive(new ChunkIterator($this->_iterable, $size));
+        // Eager dogrulama paritesi: ChunkIterator ctor'u $size < 1 i
+        // FIRLATIR. Fabrika tembel oldugundan kural, zincir kurulumunda
+        // ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
+        new ChunkIterator(new ArrayIterator([]), $size);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new ChunkIterator($it, $size)
+        );
     }
 
 
@@ -340,10 +538,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function concat(iterable $second): EnumerableInterface
     {
-        $i = new AppendIterator();
-        $i->append($this->_iterable);
-        $i->append(static::convertToIterator($second));
-        return $this->derive($i);
+        return $this->derive(
+            static function (Iterator $it) use ($second): Iterator {
+                $append = new AppendIterator();
+                $append->append($it);
+                $append->append(self::factoryOf($second)());
+                return $append;
+            }
+        );
     }
 
     /**
@@ -355,12 +557,16 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function concatAll(iterable ...$others): EnumerableInterface
     {
-        $i = new AppendIterator();
-        $i->append($this->_iterable);
-        foreach ($others as $other) {
-            $i->append(self::convertToIterator($other));
-        }
-        return $this->derive($i);
+        return $this->derive(
+            static function (Iterator $it) use ($others): Iterator {
+                $append = new AppendIterator();
+                $append->append($it);
+                foreach ($others as $other) {
+                    $append->append(self::factoryOf($other)());
+                }
+                return $append;
+            }
+        );
     }
 
     /**
@@ -400,17 +606,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
             }
             return $count;
         }
-        if ($this->_iterable instanceof \Countable) {
-            return $this->_iterable->count();
+        if ($this->_countFn !== null) {
+            return ($this->_countFn)();
         }
         $count = 0;
-        // Sayim dongusu duruma bagimlidir; iterator daha once tuketilmis olabilir.
-        // callable dallinda foreach zaten rewound yaptigi icin iki dalli tutarli
-        // kilmak icin buraya da rewind eklenir.
-        $this->_iterable->rewind();
-        while ($this->_iterable->valid()) {
+        // Sayim her zaman TAZE iterator uzerinden yapilir; onceki bir
+        // tuketimin birakabileceği konum durumu miras alinmaz.
+        foreach (($this->_factory)() as $v) {
             $count++;
-            $this->_iterable->next();
         }
         return $count;
     }
@@ -425,7 +628,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function defaultIfEmpty(mixed $default, mixed $defaultKey = null): EnumerableInterface
     {
-        return $this->derive(new DefaultIfEmptyIterator($this->_iterable, $default, $defaultKey));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new DefaultIfEmptyIterator($it, $default, $defaultKey),
+            self::COUNT_DEFAULT_IF_EMPTY
+        );
     }
 
     /**
@@ -437,7 +643,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        return $this->derive(new DistinctIterator($this->_iterable, $equalityComparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new DistinctIterator($it, $equalityComparer)
+        );
     }
 
     /**
@@ -451,7 +659,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        return $this->derive(new DistinctByIterator($this->_iterable, $keySelectorFn, $equalityComparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new DistinctByIterator($it, $keySelectorFn, $equalityComparer)
+        );
     }
 
     /**
@@ -465,13 +675,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function elementAt(mixed $key, bool $includeKey = false): mixed
     {
-        if ($this->_iterable instanceof ArrayAccess) {
-            // offsetExists kontrolu: onceki halde dogrudan $this->_iterable[$key]
-            // okunuyordu; anahtar yoksa PHP "Undefined array key" uyarisi verip
-            // null donduruyordu, oysa docblock "key sinirlarin disindaysa throw"
-            // vaat ediyor. Kontrol eklenince akis asagidaki throw'a dogru ilerler.
-            if ($this->_iterable->offsetExists($key)) {
-                $res = $this->_iterable[$key];
+        $it = ($this->_factory)();
+        if ($it instanceof ArrayAccess) {
+            // offsetExists kontrolu: anahtar yoksa docblock'un vaat ettigi
+            // throw akisina ilerlenir (PHP "Undefined array key" uyarisi degil).
+            if ($it->offsetExists($key)) {
+                $res = $it[$key];
                 if (!$includeKey) {
                     return $res;
                 }
@@ -505,9 +714,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function elementAtOrDefault(mixed $key, mixed $default, bool $includeKey = false, mixed $defaultKey = null): mixed
     {
-        if ($this->_iterable instanceof ArrayAccess) {
-            if ($this->_iterable->offsetExists($key)) {
-                $res = $this->_iterable[$key];
+        $it = ($this->_factory)();
+        if ($it instanceof ArrayAccess) {
+            if ($it->offsetExists($key)) {
+                $res = $it[$key];
                 if (!$includeKey) {
                     return $res;
                 }
@@ -545,9 +755,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function elementAtOrNull(mixed $key, bool $includeKey = false): mixed
     {
-        if ($this->_iterable instanceof ArrayAccess) {
-            if ($this->_iterable->offsetExists($key)) {
-                $res = $this->_iterable[$key];
+        $it = ($this->_factory)();
+        if ($it instanceof ArrayAccess) {
+            if ($it->offsetExists($key)) {
+                $res = $it[$key];
                 if (!$includeKey) {
                     return $res;
                 }
@@ -587,7 +798,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(new ExceptIterator($this->_iterable, self::convertToIterator($second), $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new ExceptIterator($it, self::factoryOf($second)(), $comparer)
+        );
     }
 
     /**
@@ -602,7 +815,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(new ExceptByIterator($this->_iterable, self::convertToIterator($second), $selectorFn, $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new ExceptByIterator($it, self::factoryOf($second)(), $selectorFn, $comparer)
+        );
     }
 
     /**
@@ -722,7 +937,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
         if ($elementSelector === null) {
             $elementSelector = fn($i) => $i;
         }
-        return $this->derive(new GroupedIterator($this->_iterable, $keySelector, $elementSelector, $comparer, $resultSelector));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new GroupedIterator($it, $keySelector, $elementSelector, $comparer, $resultSelector)
+        );
     }
 
     /**
@@ -741,7 +958,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(new GroupJoinIterator($this->_iterable, self::convertToIterator($inner), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new GroupJoinIterator($it, self::factoryOf($inner)(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
+        );
     }
 
     /**
@@ -754,7 +973,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(new IntersectIterator($this->_iterable, self::convertToIterator($second), $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new IntersectIterator($it, self::factoryOf($second)(), $comparer)
+        );
     }
 
     /**
@@ -770,7 +991,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     public function intersectBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
 
-        return $this->derive(new IntersectByIterator($this->_iterable, self::convertToIterator($second), $keySelector, $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new IntersectByIterator($it, self::factoryOf($second)(), $keySelector, $comparer)
+        );
     }
 
     /**
@@ -789,7 +1012,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(new JoinIterator($this->_iterable, self::convertToIterator($inner), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new JoinIterator($it, self::factoryOf($inner)(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
+        );
     }
 
     /**
@@ -1052,7 +1277,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function ofType(string|callable $typeName): EnumerableInterface
     {
-        return $this->derive(new OfTypeIterator($this->_iterable, $typeName));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new OfTypeIterator($it, $typeName)
+        );
     }
 
     /**
@@ -1064,7 +1291,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function order(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, false));
+        return new OrderedEnumerable(
+            $this->_factory,
+            [[null, $comparer, false]],
+            $this->_countFn
+        );
     }
 
     /**
@@ -1077,7 +1308,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, false));
+        return new OrderedEnumerable(
+            $this->_factory,
+            [[$selectorFn, $comparer, false]],
+            $this->_countFn
+        );
     }
 
     /**
@@ -1090,7 +1325,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, $selectorFn, $comparer, true));
+        return new OrderedEnumerable(
+            $this->_factory,
+            [[$selectorFn, $comparer, true]],
+            $this->_countFn
+        );
     }
 
     /**
@@ -1102,7 +1341,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderByKey(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, false));
+        return new OrderedEnumerable(
+            $this->_factory,
+            [[fn($i, $k) => $k, $comparer, false]],
+            $this->_countFn
+        );
     }
 
     /**
@@ -1114,7 +1357,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderByKeyDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, fn($i, $k) => $k, $comparer, true));
+        return new OrderedEnumerable(
+            $this->_factory,
+            [[fn($i, $k) => $k, $comparer, true]],
+            $this->_countFn
+        );
     }
 
     /**
@@ -1126,7 +1373,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function orderDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(new OrderedIterator($this->_iterable, null, $comparer, true));
+        return new OrderedEnumerable(
+            $this->_factory,
+            [[null, $comparer, true]],
+            $this->_countFn
+        );
     }
 
     /**
@@ -1139,12 +1390,16 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function prepend(mixed $item, mixed $key = null): EnumerableInterface
     {
-        $it = new AppendIterator();
-        $kvp = new KvpArrayIterator();
-        $kvp->addKeyValue($key ?? 0, $item);
-        $it->append($kvp);
-        $it->append($this->_iterable);
-        return $this->derive($it);
+        return $this->derive(
+            static function (Iterator $it) use ($item, $key): Iterator {
+                $append = new AppendIterator();
+                $kvp = new KvpArrayIterator();
+                $kvp->addKeyValue($key ?? 0, $item);
+                $append->append($kvp);
+                $append->append($it);
+                return $append;
+            }
+        );
     }
 
     /**
@@ -1185,7 +1440,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function reverse(): EnumerableInterface
     {
-        return $this->derive(new ReverseIterator($this->_iterable));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new ReverseIterator($it),
+            self::COUNT_INHERIT
+        );
     }
 
     /**
@@ -1199,7 +1457,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function select(callable $selectorFn, ?callable $keySelectorFn = null): EnumerableInterface
     {
-        return $this->derive(new SelectIterator($this->_iterable, $selectorFn, $keySelectorFn));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new SelectIterator($it, $selectorFn, $keySelectorFn),
+            self::COUNT_INHERIT
+        );
     }
 
     /**
@@ -1212,7 +1473,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function selectMany(callable $collectionSelector): EnumerableInterface
     {
-        return $this->derive(new SelectManyIterator($this->_iterable, $collectionSelector));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new SelectManyIterator($it, $collectionSelector)
+        );
     }
 
     /**
@@ -1228,11 +1491,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
         if ($this === $second) {
             return true;
         }
-        if ($this->_iterable === $second) {
+        if ($second instanceof self && $second->_factory === $this->_factory) {
             return true;
         }
         if (!($second instanceof EnumerableInterface)) {
-            $second = new self(self::convertToIterator($second));
+            $second = new self($second);
         }
         $tCount = 0;
         if ($this->tryGetNonEnumeratedCount($tCount)) {
@@ -1360,7 +1623,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function skip(int $count): EnumerableInterface
     {
-        return $this->derive(new SkipIterator($this->_iterable, $count));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new SkipIterator($it, $count),
+            ['skip', $count]
+        );
     }
 
     /**
@@ -1372,7 +1638,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function skipLast(int $count): EnumerableInterface
     {
-        return $this->derive(new SkipLastIterator($this->_iterable, $count));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new SkipLastIterator($it, $count),
+            ['skip', $count]
+        );
     }
 
     /**
@@ -1384,7 +1653,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function skipWhile(callable $whereFn): EnumerableInterface
     {
-        return $this->derive(new SkipWhileIterator($this->_iterable, $whereFn));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new SkipWhileIterator($it, $whereFn)
+        );
     }
 
     /**
@@ -1398,17 +1669,18 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     {
         $sum = 0;
         if ($selectorFn === null) {
-            $this->_iterable->rewind();
+            $it = ($this->_factory)();
+            $it->rewind();
             // Eski halde valid() kontrolu yapilmadan current() cagrilirdi;
             // EmptyIterator'da BadMethodCallException firlatirdi.
-            if (!$this->_iterable->valid()) {
+            if (!$it->valid()) {
                 return 0;
             }
-            $sum = $this->_iterable->current() ?? 0;
-            $this->_iterable->next();
-            while ($this->_iterable->valid()){
-                $sum += $this->_iterable->current();
-                $this->_iterable->next();
+            $sum = $it->current() ?? 0;
+            $it->next();
+            while ($it->valid()) {
+                $sum += $it->current();
+                $it->next();
             }
             return $sum;
         }
@@ -1427,7 +1699,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function take(int $count): EnumerableInterface
     {
-        return $this->derive(new TakeIterator($this->_iterable, $count));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new TakeIterator($it, $count),
+            ['take', $count]
+        );
     }
 
     /**
@@ -1439,7 +1714,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function takeLast(int $count): EnumerableInterface
     {
-        return $this->derive(new TakeLastIterator($this->_iterable, $count));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new TakeLastIterator($it, $count),
+            ['take', $count]
+        );
     }
 
     /**
@@ -1451,7 +1729,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function takeWhile(callable $whereFn): EnumerableInterface
     {
-        return $this->derive(new TakeWhileIterator($this->_iterable, $whereFn));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new TakeWhileIterator($it, $whereFn)
+        );
     }
 
     /**
@@ -1464,7 +1744,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function toArray(bool $preserveKeys = false): array
     {
-        return iterator_to_array($this->_iterable, $preserveKeys);
+        return iterator_to_array(($this->_factory)(), $preserveKeys);
     }
 
     /**
@@ -1506,7 +1786,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
         // HashSet::__construct(?iterable $collection, int $capacity, comparer $comparer)
         // seklinde; $comparer, 3. parametredir. Eskiden 2. parametreye (capacity)
         // gonderildigi icin TypeError firliordu.
-        return new HashSet($this->_iterable, 0, $comparer);
+        return new HashSet(($this->_factory)(), 0, $comparer);
     }
 
     /**
@@ -1517,75 +1797,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function toArrayList(): ArrayList
     {
-        return new ArrayList($this->_iterable);
-    }
-
-    /**
-     * @param Traversable<int|string, mixed> $iterator
-     */
-    protected function tryCountCalculate(Traversable $iterator, int &$count):bool{
-
-        if ($iterator instanceof \Countable){
-            $count  = $iterator->count();
-            return true;
-        }
-
-        if($iterator instanceof CastIterator){
-            return $this->tryCountCalculate($iterator->getInnerIterator(),$count);
-        }
-
-        if($iterator instanceof DefaultIfEmptyIterator){
-            if($this->tryCountCalculate($iterator->getInnerIterator(),$count)){
-                if($count === 0){
-                    $count = 1;
-                }
-                return true;
-            }
-        }
-
-        if($iterator instanceof OrderedIterator){
-            return $this->tryCountCalculate($iterator->getInnerIterator(),$count);
-        }
-
-        if($iterator instanceof ReverseIterator){
-            return $this->tryCountCalculate($iterator->getInnerIterator(),$count);
-        }
-
-        if($iterator instanceof SelectIterator){
-            return $this->tryCountCalculate($iterator->getInnerIterator(),$count);
-        }
-
-        if($iterator instanceof SkipIterator || $iterator instanceof SkipLastIterator){
-            if($this->tryCountCalculate($iterator->getInnerIterator(),$count)){
-                $skiped = $iterator->getSkipCount();
-                if($skiped < 0){
-                    $count = 0;
-                    return false;
-                }
-                $count -= $skiped;
-                $count = max($count,0);
-                return true;
-            }
-        }
-
-        if($iterator instanceof SortIterator){
-            return $this->tryCountCalculate($iterator->getIterator(),$count);
-        }
-
-        if($iterator instanceof TakeIterator || $iterator instanceof TakeLastIterator){
-            if ($this->tryCountCalculate($iterator->getInnerIterator(),$count)){
-                $take = $iterator->getTakeCount();
-                if($take < 0){
-                    $count = 0;
-                    return false;
-                }
-                $count = min($take,$count);
-                return true;
-            }
-        }
-
-        $count = 0;
-        return false;
+        return new ArrayList(($this->_factory)());
     }
 
     /**
@@ -1597,7 +1809,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function tryGetNonEnumeratedCount(int &$count): bool
     {
-        return $this->tryCountCalculate($this->_iterable,$count);
+        if ($this->_countFn === null) {
+            $count = 0;
+            return false;
+        }
+        $count = ($this->_countFn)();
+        return true;
     }
 
     /**
@@ -1610,7 +1827,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(new UnionIterator($this->_iterable, self::convertToIterator($second), $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new UnionIterator($it, self::factoryOf($second)(), $comparer)
+        );
     }
 
     /**
@@ -1625,7 +1844,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function unionBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(new UnionByIterator($this->_iterable, self::convertToIterator($second), $keySelector, $comparer));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new UnionByIterator($it, self::factoryOf($second)(), $keySelector, $comparer)
+        );
     }
 
     /**
@@ -1637,7 +1858,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function where(callable $fn): EnumerableInterface
     {
-       return $this->derive(new \CallbackFilterIterator($this->_iterable, $fn));
+       return $this->derive(
+            static fn(Iterator $it): Iterator => new \CallbackFilterIterator($it, $fn)
+        );
     }
 
     /**
@@ -1654,11 +1877,17 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function zip(iterable $second, ?iterable $third = null, ?callable $resultSelector = null): EnumerableInterface
     {
-        if ($third !== null) {
-            $third = self::convertToIterator($third);
-        }
-        $second = self::convertToIterator($second);
-        return $this->derive(new ZipIterator($this->_iterable, $second, $third, $resultSelector));
+        // Fabrika modeli: ikinci/ucuncu kaynaklar da her tuketimde
+        // TAZE uretilir (disarida bir kez uretip paylasmak generator
+        // kaynakli zincirleri ikinci tuketimde bitirirdi).
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new ZipIterator(
+                $it,
+                self::factoryOf($second)(),
+                $third !== null ? self::factoryOf($third)() : null,
+                $resultSelector
+            )
+        );
     }
 
     /**
@@ -1669,7 +1898,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function limit(int $skip, int $take = -1): EnumerableInterface
     {
-        return $this->derive(new LimitIterator($this->_iterable, $skip, $take));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new LimitIterator($it, $skip, $take)
+        );
     }
 
     /**
@@ -1679,7 +1910,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function sort(?callable $compareFn = null): EnumerableInterface
     {
-        return $this->derive(new SortIterator($this->_iterable, $compareFn));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn)),
+            self::COUNT_INHERIT
+        );
     }
 
     /**
@@ -1689,7 +1923,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function sortDesc(?callable $compareFn = null): EnumerableInterface
     {
-        return $this->derive(new SortIterator($this->_iterable, $compareFn, true));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn, true)),
+            self::COUNT_INHERIT
+        );
     }
 
     /**
@@ -1699,7 +1936,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function sortKey(?callable $compareFn = null): EnumerableInterface
     {
-        return $this->derive(new SortIterator($this->_iterable, $compareFn, false, true));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn, false, true)),
+            self::COUNT_INHERIT
+        );
     }
 
     /**
@@ -1709,7 +1949,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface
     {
-        return $this->derive(new SortIterator($this->_iterable, $compareFn, true, true));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn, true, true)),
+            self::COUNT_INHERIT
+        );
     }
 
     /**
@@ -1765,7 +2008,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     #[\Override]
     public function normalizeKeys(bool $preverseOldKeys = false): EnumerableInterface
     {
-        return $this->derive(new NormalizeKeysIterator($this->_iterable,$preverseOldKeys));
+        return $this->derive(
+            static fn(Iterator $it): Iterator => new NormalizeKeysIterator($it, $preverseOldKeys)
+        );
     }
 
     /**
@@ -1774,7 +2019,15 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
      */
     #[\Override]
     public function cache(bool $executeIterator = false):EnumerableInterface{
-        return $this->derive(new CachedIterator($this->_iterable,$executeIterator));
+        $inner = $this->_factory;
+        $shared = null;
+        return new self(
+            static function () use ($inner, $executeIterator, &$shared): Iterator {
+                // CachedIterator kendi rewind'unda memoize eder; ayni ornek
+                // tuketimler arasinda paylasilir (eski davranis paritesi).
+                return $shared ??= new CachedIterator($inner(), $executeIterator);
+            }
+        );
     }
 
     #endregion EnumerableInterface

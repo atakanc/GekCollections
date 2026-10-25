@@ -101,11 +101,11 @@ final class EnumerableComparerTest extends TestCase
      */
     public function testFactoriesExposeNoComparerParameters(): void
     {
-        $this->assertSame(
-            1,
-            (new ReflectionMethod(Enumerable::class, '__construct'))->getNumberOfParameters(),
-            'Enumerable::__construct tek parametre (kaynak) olmali'
-        );
+        // M6: ctor 2 parametre — kaynak + dahili sayim fabrikasi;
+        // KARSILASTIRICI parametresi hâlâ YOK (madde 2.3 kilidi).
+        $ctorParams = (new ReflectionMethod(Enumerable::class, '__construct'))->getParameters();
+        $this->assertCount(2, $ctorParams, 'Enumerable::__construct kaynak + countFn olmali');
+        $this->assertSame('countFn', $ctorParams[1]->getName(), 'ikinci parametre countFn olmali');
         $this->assertSame(
             1,
             (new ReflectionMethod(Enumerable::class, 'wrap'))->getNumberOfParameters(),

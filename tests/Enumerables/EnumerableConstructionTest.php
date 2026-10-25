@@ -203,6 +203,12 @@ class EnumerableConstructionTest extends TestCase
     {
         $param = (new \ReflectionMethod(Enumerable::class, '__construct'))->getParameters()[0];
 
-        $this->assertSame('iterable', (string) $param->getType());
+        // M6: tip `iterable|\Closure`. Reflection PHP 8.2+ `iterable`i
+        // `Traversable|array` olarak acar; kilidin ruhu: her turlu
+        // iterable girebilmeli + fabrika kabul edilmeli (genisleme).
+        $type = (string) $param->getType();
+        $this->assertStringContainsString('Traversable', $type);
+        $this->assertStringContainsString('array', $type);
+        $this->assertStringContainsString('Closure', $type);
     }
 }
