@@ -6,6 +6,8 @@ namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\ReferenceEqualityComparer;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
@@ -13,6 +15,37 @@ use Gek\Collections\Iterators\OrderedSetIterator;
 use Gek\Collections\OrderedSet;
 use Gek\Collections\StringEqualityComparer;
 use PHPUnit\Framework\TestCase;
+
+/**
+ * F.21-6 fixture: tum uyeler TEK hash uretir (zincir yolu) — adlandirilmis
+ * sinif, serilestirilebilir (anonim sinif serialize edilemez).
+ */
+final class F21OsWeakHashComparer extends EqualityComparer
+{
+    #[\Override]
+    public function equalsObjects(mixed $x, mixed $y): bool
+    {
+        return $x === $y;
+    }
+
+    #[\Override]
+    public function getHashCodeObject(mixed $obj): int
+    {
+        return 7;
+    }
+
+    #[\Override]
+    public function __invoke(mixed $x, mixed $y): bool
+    {
+        return $this->equalsObjects($x, $y);
+    }
+
+    #[\Override]
+    public function equals(mixed $other): bool
+    {
+        return $other instanceof EqualityComparerInterface && static::class === get_class($other);
+    }
+}
 
 /**
  * F.13 (2026-10-14) — `OrderedSet<T>` (hash index + slot native array
@@ -697,4 +730,218 @@ final class OrderedSetTest extends TestCase
     }
 
     #endregion buyuk olcek duman
+
+    #region F.21-6: madde 2.12 null-temsil + object uye (madde 56 dersi)
+
+    public function testComparerNullRepresentationInternally(): void
+    {
+        // Madde 2.12 (HashSet c0eb345 emsali): default ctor karsilastiriciyi
+        // SAKLAMAZ — null = default tek kaynak; getComparer() okuma
+        // noktasinda cozer (daima non-null).
+        $s = new OrderedSet();
+        $ref = new \ReflectionProperty(OrderedSet::class, '_comparer');
+        $this->assertNull($ref->getValue($s), 'default ctor comparer saklamaz (2.12)');
+        $this->assertInstanceOf(EqualityComparerInterface::class, $s->getComparer());
+
+        $custom = StringEqualityComparer::ordinalIgnoreCase();
+        $t = new OrderedSet(null, $custom);
+        $this->assertSame($custom, $ref->getValue($t), 'ozel comparer saklanir');
+    }
+
+    public function testObjectMembersFullChannel(): void
+    {
+        // Madde 56 dersi (HashSet F.17.5): hash motorlarina object + null
+        // uye testi ZORUNLU. OrderedSet motorunda _index degeri yapisal
+        // olarak int|ChainSentinel (uye asla yazilmaz) → sentinel tespiti
+        // instanceof ile savunma derinliginde; bu test davranisi kilitler.
+        $o1 = new \stdClass();
+        $o2 = new \stdClass();
+        $s = new OrderedSet([$o1, null, $o2]);
+        $this->assertSame(3, $s->count());
+        $this->assertTrue($s->contains($o1));
+        $this->assertTrue($s->contains($o2));
+        $this->assertTrue($s->contains(null));
+        $this->assertSame([$o1, null, $o2], $s->toArray(), 'sira: ekleme sirasi');
+        $this->assertTrue($s->remove($o1));
+        $this->assertFalse($s->contains($o1));
+        $this->assertSame([null, $o2], $s->toArray());
+        // ayni kimlik tekrar eklenmez; baska nesne AYRI uye (===)
+        $this->assertFalse($s->addSet($o2));
+        $this->assertTrue($s->addSet(new \stdClass()));
+        $this->assertSame(3, $s->count());
+    }
+
+    #endregion F.21-6: 2.12 + object uye
+
+    #region F.21-6: serialize sozlesmesi (madde 3.2/3.4/3.6/3.8/3.9)
+
+    public function testSerializePayloadShapeAndVersion(): void
+    {
+        $s = new OrderedSet(['b', 'a', 'c']);
+        $payload = (new \ReflectionClass(OrderedSet::class))
+            ->getMethod('__serialize')
+            ->invoke($s);
+        $this->assertSame(1, $payload['v'], 'v etiketi (3.6)');
+        $this->assertSame(['b', 'a', 'c'], $payload['d'], 'd = ekleme sirali liste');
+        $this->assertArrayNotHasKey('c', $payload, 'default comparer yazilmaz (3.9)');
+        // 3.4: hash haritalari + sayac/slot durumu payload'a GIRMEZ
+        $raw = serialize($s);
+        $this->assertStringNotContainsString('_index', $raw);
+        $this->assertStringNotContainsString('_chains', $raw);
+        $this->assertStringNotContainsString('_nextSlot', $raw);
+        $this->assertStringNotContainsString('_count', $raw);
+    }
+
+    public function testSerializeRoundTripKeepsOrderAndRebuildsHashes(): void
+    {
+        $s = new OrderedSet([3, 1, 2]);
+        $s->remove(1);
+        $s->add(1); // re-add → sona
+        $rt = unserialize(serialize($s));
+        $this->assertSame([3, 2, 1], $rt->toArray(), 'ekleme sirasi birebir');
+        $this->assertSame(3, $rt->count());
+        $this->assertTrue($rt->contains(1));
+        $this->assertFalse($rt->addSet(3), 'benzersizlik yeniden kuruldu');
+        // _nextSlot/bos slot durumu tasinmaz: taze setle ayni davranis
+        $this->assertSame((new OrderedSet([3, 2, 1]))->toArray(), $rt->toArray());
+    }
+
+    public function testSerializeRoundTripWeakHashChain(): void
+    {
+        // Zayif hash: zincir yolu serialize → unserialize'da yeniden uretilir
+        $s = new OrderedSet(['p', 'q', 'r', 's'], $this->serializableWeakHashComparer());
+        $rt = unserialize(serialize($s));
+        $this->assertSame(['p', 'q', 'r', 's'], $rt->toArray());
+        $this->assertTrue($rt->contains('q'));
+        $this->assertTrue($rt->remove('q'));
+        $this->assertSame(['p', 'r', 's'], $rt->toArray(), 'zincir yeniden kuruldu');
+    }
+
+    public function testSerializeCustomComparerEmbeddedAsObject(): void
+    {
+        // Madde 3.9: ozel comparer NESNE olarak gomulur (sinif adi string
+        // DEGIL — HashSet Z-4 guvenlik dersi); round-trip semantigi korur.
+        $s = new OrderedSet(['I', 'j'], StringEqualityComparer::ordinalIgnoreCase());
+        $payload = (new \ReflectionClass(OrderedSet::class))
+            ->getMethod('__serialize')
+            ->invoke($s);
+        $this->assertInstanceOf(EqualityComparerInterface::class, $payload['c']);
+        $rt = unserialize(serialize($s));
+        $this->assertTrue($rt->addSet('k'), 'round-trip sonrasi yeni uye eklenir');
+        $this->assertFalse($rt->addSet('i'), 'ordinalIgnoreCase: i === I round-trip sonrasi da');
+        $this->assertSame(['I', 'j', 'k'], $rt->toArray());
+    }
+
+    public function testSerializeDefaultComparerKeepsSingletonIdentity(): void
+    {
+        // Z-5 emsali (HashSet): default payload'a girmedigi icin singleton
+        // kimlik (=== hizli yolu) korunur.
+        $rt = unserialize(serialize(new OrderedSet([1])));
+        $this->assertSame(EqualityComparer::Default(), $rt->getComparer());
+        $this->assertInstanceOf(ReferenceEqualityComparer::class, $rt->getComparer());
+    }
+
+    /**
+     * Madde 3.8: 5 bozuk-payload vakasi — sessiz bozuk okuma yerine
+     * InvalidArgumentException (ArrayList/Dictionary/HashSet kalibi).
+     */
+    public function testUnserializeRejectsCorruptPayloads(): void
+    {
+        // V1: v yok
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedSet::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedSet(), ['d' => [1, 2]]);
+    }
+
+    public function testUnserializeRejectsWrongVersion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedSet::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedSet(), ['v' => 99, 'd' => [1]]);
+    }
+
+    public function testUnserializeRejectsMissingOrScalarData(): void
+    {
+        $unser = (new \ReflectionClass(OrderedSet::class))->getMethod('__unserialize');
+        $this->expectException(InvalidArgumentException::class);
+        $unser->invoke(new OrderedSet(), ['v' => 1]);
+    }
+
+    public function testUnserializeRejectsScalarDataField(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedSet::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedSet(), ['v' => 1, 'd' => 5]);
+    }
+
+    public function testUnserializeRejectsNonComparerField(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedSet::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedSet(), ['v' => 1, 'd' => [], 'c' => 'StdClass']);
+    }
+
+    /**
+     * serialize() cagrisiyla uctan uca: v-siz eski (varsayilan) payload
+     * artik OKUNMAZ — BILINCLI KIRILMA (3.6 kalibi).
+     */
+    public function testLegacyDefaultPayloadRejected(): void
+    {
+        // Eski varsayilan payload semasi (alan adlariyla) → v yok → exception
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedSet::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedSet(), [
+                '_slots' => [0 => 'a'],
+                '_index' => [],
+                '_chains' => [],
+                '_nextSlot' => 1,
+                '_count' => 1,
+            ]);
+    }
+
+    #endregion F.21-6: serialize sozlesmesi
+
+    #region F.21-6: JsonSerializable (madde 3.3)
+
+    public function testJsonSerializeIsInsertionOrderList(): void
+    {
+        $s = new OrderedSet(['b', 'a', 'c']);
+        $this->assertSame(['b', 'a', 'c'], $s->jsonSerialize());
+        $this->assertSame('["b","a","c"]', json_encode($s), 'ic yapi sizmaz');
+        $this->assertSame('[]', json_encode(new OrderedSet()), 'bos set [] (obje degil)');
+    }
+
+    public function testJsonSerializeMatchesForeachOrder(): void
+    {
+        // 4.2 ucuncu kural: jsonSerialize = foreach sirasi = toArray
+        $s = new OrderedSet([5, 3, 8]);
+        $s->remove(3);
+        $s->add(3);
+        $foreach = [];
+        foreach ($s as $v) {
+            $foreach[] = $v;
+        }
+        $this->assertSame($foreach, $s->jsonSerialize());
+    }
+
+    #endregion F.21-6: JsonSerializable
+
+    #region yardimcilar
+
+    /**
+     * Serilestirilebilir zayif-hash comparer (anonim sinif serilestirilemez
+     * — madde 3.9 fail-fast'i; zincir round-trip testi icin adlandirilmis
+     * fixture dosyasi kullanilir).
+     */
+    private function serializableWeakHashComparer(): EqualityComparerInterface
+    {
+        return new F21OsWeakHashComparer();
+    }
+
+    #endregion yardimcilar
 }

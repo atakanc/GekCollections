@@ -11,7 +11,9 @@ use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\OrderedSetIterator;
 use Gek\Collections\Utils\ChainSentinel;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use IteratorAggregate;
+use JsonSerializable;
 use Traversable;
 
 /**
@@ -69,8 +71,14 @@ use Traversable;
  * @implements SetInterface<TValue>
  * @implements IteratorAggregate<int, TValue>
  */
-class OrderedSet implements SetInterface, IteratorAggregate
+class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
 {
+    /**
+     * F.21-6 (madde 3.6): serilestirme formati surumu. Payload'da `v`
+     * etiketi ZORUNLU; taninmayan surum okunmaz (sessiz bozuk okuma
+     * yerine exception).
+     */
+    private const SERIALIZATION_VERSION = 1;
 
     /**
      * `findSlot` cikti icin "bulunamadi" isareti.
@@ -136,10 +144,14 @@ class OrderedSet implements SetInterface, IteratorAggregate
     /**
 
     /**
-     * @var EqualityComparerInterface
+     * Esitlik karsilastirici. Madde 2.12: null = default (tek kaynak;
+     * okuma noktalarinda `?? EqualityComparer::Default()` ile cozulur).
+     * Default ctor'da SAKLANMAZ — HashSet `c0eb345` emsali.
+     *
+     * @var EqualityComparerInterface|null
      * @internal
      */
-    public EqualityComparerInterface $_comparer;
+    protected EqualityComparerInterface|null $_comparer = null;
 
     #endregion fields
 
@@ -154,7 +166,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
      */
     public function __construct(?iterable $items = null, ?EqualityComparerInterface $comparer = null)
     {
-        $this->_comparer = $comparer ?? EqualityComparer::Default();
+        $this->_comparer = $comparer;
         if ($items === null) {
             return;
         }
@@ -181,9 +193,11 @@ class OrderedSet implements SetInterface, IteratorAggregate
      */
     private function hashOf(mixed $item): int
     {
-        return $item !== null
-            ? $this->_comparer->getHashCodeObject($item)
-            : 0;
+        if ($item === null) {
+            return 0;
+        }
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
+        return $comparer->getHashCodeObject($item);
     }
 
     /**
@@ -192,13 +206,13 @@ class OrderedSet implements SetInterface, IteratorAggregate
      */
     protected function findSlot(mixed $item): int
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($item);
         $slot = $this->_index[$hash] ?? null;
         if ($slot === null) {
             return self::NOT_FOUND;
         }
-        if (!is_object($slot)) {
+        if (!$slot instanceof ChainSentinel) {
             return $comparer->equalsObjects($this->_slots[$slot], $item) ? $slot : self::NOT_FOUND;
         }
         foreach ($this->_chains[$hash] as $slotKey) {
@@ -218,7 +232,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
      */
     protected function addIfNotPresent(mixed $item): bool
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($item);
         $slot = $this->_index[$hash] ?? null;
         // HIZLI YOL: hash henuz bos.
@@ -229,7 +243,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
             $this->_count++;
             return true;
         }
-        if (!is_object($slot)) {
+        if (!$slot instanceof ChainSentinel) {
             if ($comparer->equalsObjects($this->_slots[$slot], $item)) {
                 return false;
             }
@@ -289,7 +303,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
         $this->_slots = $slots;
         $this->_index = [];
         $this->_chains = [];
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         foreach ($slots as $slotKey => $item) {
             $hash = $item !== null
                 ? $comparer->getHashCodeObject($item)
@@ -299,7 +313,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
                 $this->_index[$hash] = $slotKey;
                 continue;
             }
-            if (!is_object($slot)) {
+            if (!$slot instanceof ChainSentinel) {
                 $this->_index[$hash] = ChainSentinel::get();
                 $this->_chains[$hash] = [$slot, $slotKey];
                 continue;
@@ -349,7 +363,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
      */
     protected static function equalityComparersAreEqual(self $set1, self $set2): bool
     {
-        return $set1->_comparer->equals($set2->_comparer);
+        return ($set1->_comparer ?? EqualityComparer::Default())->equals($set2->_comparer ?? EqualityComparer::Default());
     }
 
     /**
@@ -482,7 +496,7 @@ class OrderedSet implements SetInterface, IteratorAggregate
      */
     public function getComparer(): EqualityComparerInterface
     {
-        return $this->_comparer;
+        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**
@@ -585,13 +599,13 @@ class OrderedSet implements SetInterface, IteratorAggregate
     #[\Override]
     public function remove(mixed $item): bool
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($item);
         $slot = $this->_index[$hash] ?? null;
         if ($slot === null) {
             return false;
         }
-        if (!is_object($slot)) {
+        if (!$slot instanceof ChainSentinel) {
             if (!$comparer->equalsObjects($this->_slots[$slot], $item)) {
                 return false;
             }
@@ -910,4 +924,112 @@ class OrderedSet implements SetInterface, IteratorAggregate
     }
 
     #endregion IteratorAggregate
+
+    #region Serialization
+
+    /**
+     * Nesnenin serilestirilecek durumunu dondurur (F.21-6, HashSet
+     * `c0eb345` kalibi).
+     *
+     * Madde 3.4: hash haritalari (`_index`/`_chains`) SERILESTIRILMEZ —
+     * payload yalnizca ekleme sirali oge listesini tasir; hash'ler
+     * `__unserialize`'da o anki comparer ile yeniden uretilir. `_nextSlot`
+     * ve `_count` da yazilmaz: `__unserialize` liste sifirdan kurulurken
+     * ikisini dogru kurar (eski varsayilan payload ikisini gomup bayat
+     * degerleri geri yukluyordu).
+     *
+     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     *
+     * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz —
+     * 2.12 null-temsil sayesinde `_comparer === null` dogrudan okunur);
+     * ozel comparer NESNENIN KENDISI olarak gomulur (ayri serialize
+     * YASAK; `allowed_classes` filtresi boylece comparera da uygulanir).
+     * Closure comparer → PHP doğal fail-fast'i (madde 3.9).
+     *
+     * @return array{v: int, d: list<TValue>, c?: EqualityComparerInterface}
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        $payload = [
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->toArray(),
+        ];
+        if ($this->_comparer !== null) {
+            $payload['c'] = $this->_comparer;
+        }
+        return $payload;
+    }
+
+    /**
+     * Verilen veri dizisinden nesne durumunu geri yukler.
+     *
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
+     * dogrulamasiydi: `_count=-1` kabul ediliyor, `_count=9` + 3 slot
+     * cabanlari sessiz cabuskiyordu (F.21-6 P-V1/P-V3 kaniti).
+     *
+     * Madde 3.4: her oge `addIfNotPresent` ile yeniden eklenir — hash
+     * haritalari ve slot numaralari o anki comparer ile bastan uretilir;
+     * ekleme sirasi payload sirasiyla birebir korunur (K-6).
+     *
+     * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __unserialize(array $data): void
+    {
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized OrderedSet payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized OrderedSet format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Madde 3.9: 'c' alani varsa EqualityComparerInterface olmali.
+        if (array_key_exists('c', $data)
+            && $data['c'] !== null
+            && !$data['c'] instanceof EqualityComparerInterface
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid serialized OrderedSet payload: "c" must be an EqualityComparerInterface.'
+            );
+        }
+        if (isset($data['c'])) {
+            $this->_comparer = $data['c'];
+        }
+        foreach ($data['d'] as $item) {
+            $this->addIfNotPresent($item);
+        }
+    }
+
+    #endregion Serialization
+
+    #region JsonSerializable
+
+    /**
+     * JSON'a gidecek veriyi dondurur (F.21-6, madde 3.3).
+     *
+     * Eski hali: `jsonSerialize` YOKTU → `json_encode` ic yapiyi sizdiriyordu
+     * ({"_slots":[...],"_index":{...},"_nextSlot":3,...} — F.21-6 P-K7 kaniti).
+     * Set semantigi geregi liste semasi (anahtarsiz); sira = ekleme sirasi
+     * (`toArray` ile ayni kapi — 4.2 ucuncu kural birebir).
+     *
+     * @link https://www.php.net/jsonserializable.jsonserialize
+     */
+    #[\Override]
+    public function jsonSerialize(): mixed
+    {
+        return $this->toArray();
+    }
+
+    #endregion JsonSerializable
 }
