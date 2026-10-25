@@ -5,14 +5,16 @@ namespace Gek\Collections;
 
 use Countable;
 use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
-use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Iterators\SortedSetIterator;
 use IteratorAggregate;
+use JsonSerializable;
 use Traversable;
 
 /**
@@ -53,7 +55,7 @@ use Traversable;
  * @implements SetInterface<TValue>
  * @implements IteratorAggregate<int, TValue>
  */
-class SortedSet implements SetInterface, IteratorAggregate
+class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
 {
 
     #region fields
@@ -67,10 +69,19 @@ class SortedSet implements SetInterface, IteratorAggregate
     public array $_items = [];
 
     /**
-     * @var ComparerInterface
+     * Siralama karsilastiricisi — 2.12 NULL-TEMSIL (F.21-8a): `null` =
+     * varsayilan (`Comparer::invariant()`). Deger ctor'da degil HER OKUMA
+     * NOKTASINDA `?? Comparer::invariant()` ile cozulur; boylece "null =
+     * default" tek kaynak olur ve madde 3.9'un serilestirme kurali dogal
+     * cikar (default payload'a hic yazilmaz). Uc kardesiyle (Dictionary/
+     * HashSet/OrderedSet) hizali: protected + varsayilan null.
+     *
+     * @var ComparerInterface|null
      * @internal
      */
-    public ComparerInterface $_comparer;
+    protected ?ComparerInterface $_comparer = null;
+
+    private const SERIALIZATION_VERSION = 1;
 
     #endregion fields
 
@@ -78,8 +89,11 @@ class SortedSet implements SetInterface, IteratorAggregate
 
     /**
      * @param iterable<TValue>|null $items
-     * @param ComparerInterface|callable|null $comparer `Comparer::invariant()`
-     *                                         varsayilan (D-B). Callable
+     * @param ComparerInterface|callable|null $comparer null = varsayilan
+     *                                         (`Comparer::invariant()`;
+     *                                         2.12 null-temsil — acik
+     *                                         invariant() da null'a
+     *                                         indirgenir). Callable
      *                                         verilirse otomatik
      *                                         CallableComparer'a sarilir
      *                                         (madde 2.11; callable ile
@@ -88,7 +102,12 @@ class SortedSet implements SetInterface, IteratorAggregate
      */
     public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
-        $this->_comparer = Comparer::normalize($comparer, Comparer::invariant());
+        // 2.12 null-temsil (F.21-8a): varsayilan (null) VE acikca verilen
+        // `Comparer::invariant()` (singleton ayni kimlik — F.20d-2b) null'a
+        // indirgenir; "null = default" tek kaynak. Callable sarmalama
+        // onceligi korunur (madde 2.11: once instanceof, sonra is_callable).
+        $normalized = Comparer::normalize($comparer, Comparer::invariant());
+        $this->_comparer = $normalized === Comparer::invariant() ? null : $normalized;
         if ($items === null) {
             return;
         }
@@ -109,7 +128,7 @@ class SortedSet implements SetInterface, IteratorAggregate
      */
     protected function findSlot(mixed $item): int
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         $items = $this->_items;
         $n = count($items);
         $lo = 0;
@@ -163,7 +182,7 @@ class SortedSet implements SetInterface, IteratorAggregate
      */
     protected function addAllUnique(iterable $items): void
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         /** @var list<mixed> $collected */
         $collected = [];
         foreach ($items as $item) {
@@ -217,7 +236,7 @@ class SortedSet implements SetInterface, IteratorAggregate
      */
     protected function mergeTwoSortedUnique(array $a, array $b): array
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         $merged = [];
         $i = 0;
         $j = 0;
@@ -258,7 +277,7 @@ class SortedSet implements SetInterface, IteratorAggregate
      */
     protected function intersectTwoSortedUnique(array $a, array $b): array
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         $kept = [];
         $i = 0;
         $j = 0;
@@ -290,7 +309,7 @@ class SortedSet implements SetInterface, IteratorAggregate
      */
     protected function symmetricDifferenceTwoSortedUnique(array $a, array $b): array
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         $result = [];
         $i = 0;
         $j = 0;
@@ -398,7 +417,7 @@ class SortedSet implements SetInterface, IteratorAggregate
             }
             return [0, $otherNonEmpty ? 1 : 0];
         }
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         $uniqueInBoth = 0;
         $onlyInOther = 0;
         /** @var list<mixed> $seen */
@@ -428,11 +447,15 @@ class SortedSet implements SetInterface, IteratorAggregate
     #region methods
 
     /**
+     * Karsilastiriciyi dondurur (madde 2.12 getter semantigi: daima
+     * non-null — "bu koleksiyonun siralama semantigi nedir"). 2.12
+     * null-temsil: `_comparer === null` iken varsayilan singleton.
+     *
      * @return ComparerInterface
      */
     public function getComparer(): ComparerInterface
     {
-        return $this->_comparer;
+        return $this->_comparer ?? Comparer::invariant();
     }
 
     /**
@@ -530,6 +553,22 @@ class SortedSet implements SetInterface, IteratorAggregate
      */
     public function __clone(): void
     {
+    }
+
+    /**
+     * Karsilastirma tabanli ESITLIK karsilastiricisi (madde 2.4 —
+     * F.21-8a, ilk uygulayici): `compare() === 0` esitlik olcu.
+     *
+     * Adapter her istekte TAZE uretilir, property'de TUTULMAZ (madde
+     * 2.4: state koleksiyonda kalir). getHashCodeObject()
+     * NotSupportedException atar — adapter yalniz karsilastirma
+     * tabanli operatörlerde gecerli, hash tabanlilarinda DEGIL.
+     *
+     * @return EqualityComparerInterface
+     */
+    public function getEqualityComparer(): EqualityComparerInterface
+    {
+        return new ComparisonEqualityComparer($this->getComparer());
     }
 
     #endregion methods
@@ -898,4 +937,106 @@ class SortedSet implements SetInterface, IteratorAggregate
     }
 
     #endregion IteratorAggregate
+
+    #region Serialization
+
+    /**
+     * Nesnenin serilestirilecek durumunu dondurur (F.21-8a, madde 3.2;
+     * OrderedSet `15ed1a8` kalibi).
+     *
+     * Motor saf veri oldugundan (hash/slot yok) payload = sirali liste;
+     * madde 3.6 versiyon etiketi ZORUNLU. Madde 3.9: default comparer
+     * serilestirilmez (2.12 null-temsil sayesinde `_comparer === null`
+     * dogrudan okunur, alan hic yazilmaz); ozel comparer NESNENIN
+     * KENDISI olarak gomulur (allowed_classes filtresi comparera da
+     * uygulanir). CallableComparer fail-fast'ini kendi tasir (madde
+     * 2.11); Comparer F.21-8a'dan beri serilestirilebilir (mode +
+     * culture etiketi; Collator uyanista yeniden kurulur).
+     *
+     * @return array{v: int, d: list<TValue>, c?: ComparerInterface}
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        $payload = [
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->_items,
+        ];
+        if ($this->_comparer !== null) {
+            $payload['c'] = $this->_comparer;
+        }
+        return $payload;
+    }
+
+    /**
+     * Verilen veri dizisinden nesne durumunu geri yukler (madde 3.8
+     * payload dogrulamasi ZORUNLU).
+     *
+     * Kurulus `addAllUnique` iledir: payload sirasi zaten comparer
+     * sirasinda olsa da, disaridan gelmis (bozuk/carpilmis) payload'a
+     * guvenilmez — sort-once + dedup motor degismezlerini (liste,
+     * benzersizlik, siralama) mutlak kurar. Ayni kapidan `Comparer::
+     * invariant()` acik payload'i 2.12 null-temsil'e kendiliginden
+     * donusur (ctor indirgemesiyle ayni kural).
+     *
+     * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa
+     *         veya format surumu taninmiyorsa
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __unserialize(array $data): void
+    {
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized SortedSet payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized SortedSet format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Madde 3.9: 'c' alani varsa ComparerInterface olmali.
+        if (array_key_exists('c', $data)
+            && $data['c'] !== null
+            && !$data['c'] instanceof ComparerInterface
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid serialized SortedSet payload: "c" must be a ComparerInterface.'
+            );
+        }
+        if (isset($data['c'])) {
+            $this->_comparer = $data['c'] === Comparer::invariant()
+                ? null
+                : $data['c'];
+        }
+        $this->addAllUnique($data['d']);
+    }
+
+    #endregion Serialization
+
+    #region JsonSerializable
+
+    /**
+     * JSON'a gidecek veriyi dondurur (F.21-8a, madde 3.3).
+     *
+     * Eski hali: `jsonSerialize` YOKTU → `json_encode` ic yapiyi
+     * sizdiriyordu ({"_items":[...],"_comparer":{}} — F.21-8 probe
+     * P3 kaniti). Set semantigi geregi liste semasi; sira = siralama
+     * sirasi (`toArray` ile ayni kapi — 4.2 ucuncu kural birebir).
+     *
+     * @link https://www.php.net/jsonserializable.jsonserialize
+     */
+    #[\Override]
+    public function jsonSerialize(): mixed
+    {
+        return $this->toArray();
+    }
+
+    #endregion JsonSerializable
 }

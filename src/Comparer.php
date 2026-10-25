@@ -5,6 +5,7 @@ namespace Gek\Collections;
 use Collator;
 use Gek\Collections\Contracts\ComparableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Locale;
 
 /**
@@ -42,6 +43,16 @@ class Comparer implements ComparerInterface
 
     protected ?Collator $collator = null;
 
+    /**
+     * Culture tag (F.21-8a, madde 3.9): the Collator itself is NOT
+     * serializable ("Serialization of 'Collator' is not allowed"), so the
+     * tag is kept as the serializable source of truth and the Collator is
+     * rebuilt on wake. `null` = platform default locale.
+     *
+     * @var string|null
+     */
+    protected ?string $culture = null;
+
     #region ctor
 
     /**
@@ -51,6 +62,7 @@ class Comparer implements ComparerInterface
     public function __construct( ?string $culture = null )
     {
         $this->mode = self::MODE_CULTURE;
+        $this->culture = $culture;
         $this->collator = new Collator($culture ?? Locale::getDefault());
     }
 
@@ -244,6 +256,67 @@ class Comparer implements ComparerInterface
     }
 
     #endregion ComparerInterface
+
+    #region Serialization
+
+    /**
+     * F.21-8a (madde 3.9): Comparer ARTIK serilestirilebilir — kütüphanenin
+     * kendi yüzeyi "özel karşılaştırıcı sınıfları serileştirilebilir olmalı"
+     * şartını kendisi karşılamalı (önceki halde culture/invariant modlarında
+     * `Serialization of 'Collator' is not allowed` patlıyordu; probe
+     * f21_probe_collator.php).
+     *
+     * Collator serileştirilemez nesne olduğundan payload mode + culture
+     * ETİKETİ taşır; Collator uyanışta etiketten yeniden kurulur.
+     *
+     * BİLİNÇLİ KIRILMA: `Comparer::invariant()` singleton kimliği round-trip
+     * sonrası korunmaz (uyanan nesne taze örnektir) — Sorted* hızlı yolu
+     * (`comparersAreEqual`: `===`) düşer, DOĞRULUK etkilenmez. Varsayılan
+     * koleksiyonlar bu yoldan geçmez: 2.12 null-temsil sayesinde default
+     * comparer payload'a HİÇ yazılmaz.
+     *
+     * @return array{m: int, c: string|null}
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        return [
+            'm' => $this->mode,
+            'c' => $this->culture,
+        ];
+    }
+
+    /**
+     * Payload doğrulaması (madde 3.8): mode 0/1/2 + culture null|string
+     * dışında ise InvalidArgumentException. MODE_CULTURE'da collator
+     * yeniden kurulur; ordinal modlarda null kalır.
+     *
+     * @param array<string, mixed> $data
+     * @return void
+     */
+    public function __unserialize(array $data): void
+    {
+        if (
+            !isset($data['m'])
+            || !is_int($data['m'])
+            || ($data['m'] !== self::MODE_ORDINAL
+                && $data['m'] !== self::MODE_ORDINAL_IC
+                && $data['m'] !== self::MODE_CULTURE)
+            || !array_key_exists('c', $data)
+            || ($data['c'] !== null && !is_string($data['c']))
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid serialized Comparer payload: expected ["m" => int 0..2, "c" => string|null].'
+            );
+        }
+        $this->mode = $data['m'];
+        $this->culture = $data['c'];
+        $this->collator = $this->mode === self::MODE_CULTURE
+            ? new Collator($this->culture ?? Locale::getDefault())
+            : null;
+    }
+
+    #endregion Serialization
 
     /**
      * Platform default culture comparer (singleton).

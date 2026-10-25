@@ -6,7 +6,9 @@ namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Comparer;
 use Gek\Collections\CallableComparer;
+use Gek\Collections\ComparisonEqualityComparer;
 use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
@@ -15,7 +17,9 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\Iterators\SortedSetIterator;
 use Gek\Collections\SortedSet;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 /**
  * F.12 (2026-10-12) — `SortedSet<T>` (sıralı native array + binary search
@@ -648,4 +652,251 @@ final class SortedSetTest extends TestCase
     }
 
     #endregion asEnumerable / toArray
+
+    #region F.21-8a: 2.12 null-temsil (comparer)
+
+    public function testComparerFieldIsProtectedAndDefaultsToNull(): void
+    {
+        // 2.12 null-temsil kilidi (OrderedSet/HashSet/OrderedDictionary emsali):
+        // alan protected + varsayilan null; "null = default" tek kaynak.
+        $ref = new ReflectionProperty(SortedSet::class, '_comparer');
+        $this->assertTrue($ref->isProtected(), '_comparer protected olmali');
+        $s = new SortedSet();
+        $this->assertNull($ref->getValue($s), 'ctor varsayilan: _comparer null olmali');
+    }
+
+    public function testExplicitInvariantComparerReducesToNull(): void
+    {
+        // Kullanici karari (F.21-8a): acikca verilen Comparer::invariant()
+        // (singleton ayni kimlik) null'a indirgenir — "null = default".
+        $p = new ReflectionProperty(SortedSet::class, '_comparer');
+        $s = new SortedSet(null, Comparer::invariant());
+        $this->assertNull($p->getValue($s));
+        // getter semantigi (2.12): donus daima non-null, ayni singleton.
+        $this->assertSame(Comparer::invariant(), $s->getComparer());
+    }
+
+    public function testCustomComparerStoredAndExposed(): void
+    {
+        // NOT: Comparer::ordinal() singleton DEGIL (her cagiri taze ornek;
+        // yalniz invariant() singleton — F.20d-2b), bu yuzden ayni ornek
+        // degiskeni uzerinden assertSame yapilir.
+        $p = new ReflectionProperty(SortedSet::class, '_comparer');
+        $ord = Comparer::ordinal();
+        $s = new SortedSet(null, $ord);
+        $this->assertSame($ord, $p->getValue($s));
+        $this->assertSame($ord, $s->getComparer());
+    }
+
+    #endregion F.21-8a: 2.12 null-temsil (comparer)
+
+    #region F.21-8a: serialize sozlesmesi (madde 3.2/3.6/3.8/3.9)
+
+    public function testSerializeDefaultSetPayloadShape(): void
+    {
+        // Varsayilan set: payload ['v'=>1,'d'=>liste]; 'c' ALAN OLARAK YOK
+        // (3.9 — default serilestirilmez; 2.12 null-temsil).
+        $s = new SortedSet([3, 1, 2]);
+        $payload = $s->__serialize();
+        $this->assertSame([1, 2, 3], $payload['d']);
+        $this->assertSame(1, $payload['v']);
+        $this->assertArrayNotHasKey('c', $payload);
+    }
+
+    public function testSerializeRoundTripDefault(): void
+    {
+        // F.21-8 oncesi KIRIK davranisin karsiti: varsayilan (Collator'lu)
+        // set de simdi serilestirilebilir — default payload'a hic girmiyor.
+        $s = new SortedSet([3, 1, 2, null]);
+        $rt = unserialize(serialize($s));
+        $this->assertInstanceOf(SortedSet::class, $rt);
+        $this->assertSame([null, 1, 2, 3], $rt->toArray());
+        $this->assertSame(Comparer::invariant(), $rt->getComparer());
+    }
+
+    public function testSerializeRoundTripWithOrdinalComparer(): void
+    {
+        // Ozel comparer NESNE olarak gomulur (3.9); sira semantigi korunur.
+        // Round-trip taze ornek uretir (singleton kimlik beklenmez — 3.9
+        // belge notu); DOGRULUK semantigi kilitlenir.
+        $s = new SortedSet(['B', 'a', 'C'], Comparer::ordinal());
+        $rt = unserialize(serialize($s));
+        // ordinal: buyuk harf oncede (ASCII) — sira = ['B','C','a']
+        $this->assertSame(['B', 'C', 'a'], $rt->toArray());
+        $this->assertInstanceOf(Comparer::class, $rt->getComparer());
+        $this->assertSame(-1, $rt->getComparer()->compare('B', 'a'));
+        // invariant olsaydi sira ['a','B','C'] olurdu — fark kaniti:
+        $this->assertNotSame(Comparer::invariant(), $rt->getComparer());
+    }
+
+    public function testSerializeRoundTripWithCultureComparer(): void
+    {
+        // F.21-8a Comparer serilestirilebilirlik: culture etiketi tasinir,
+        // Collator uyanista yeniden kurulur (TR siralamasi korunur).
+        $s = new SortedSet(['gol', 'cal', 'göl'], Comparer::culture('tr'));
+        $rt = unserialize(serialize($s));
+        $this->assertSame(['cal', 'gol', 'göl'], $rt->toArray());
+        $this->assertSame(0, $rt->getComparer()->compare('a', 'a'));
+        $this->assertSame(-1, $rt->getComparer()->compare('c', 'ç'));
+    }
+
+    public function testSerializeRoundTripPreservesComparerFastPath(): void
+    {
+        // Round-trip sonraki kume islemi ayni comparer semantigiyle calisir.
+        $s = new SortedSet([1, 3], Comparer::ordinal());
+        $rt = unserialize(serialize($s));
+        $rt->unionWith(new SortedSet([2, 3], Comparer::ordinal()));
+        $this->assertSame([1, 2, 3], $rt->toArray());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function brokenPayloadProvider(): array
+    {
+        return [
+            'v yok' => [['d' => [1, 2]]],
+            'd yok' => [['v' => 1]],
+            'd dizi degil' => [['v' => 1, 'd' => 'abc']],
+            'v string' => [['v' => 'bir', 'd' => [1]]],
+            'v desteklenmeyen' => [['v' => 2, 'd' => [1]]],
+            'c dizi degil nesne degil' => [['v' => 1, 'd' => [1], 'c' => 'comparer']],
+            'c stdClass' => [['v' => 1, 'd' => [1], 'c' => new \stdClass()]],
+        ];
+    }
+
+    /**
+     * @dataProvider brokenPayloadProvider
+     */
+    public function testUnserializeRejectsBrokenPayload(array $payload): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $s = new SortedSet();
+        $s->__unserialize($payload);
+    }
+
+    public function testUnserializeRebuildsOrderAndDedupFromScrambledPayload(): void
+    {
+        // Disaridan carpilmis payload: sort-once + dedup motor degismezlerini
+        // mutlak kurar (1/1.0 comparer esitligi ile tek uye).
+        $s = new SortedSet();
+        $s->__unserialize(['v' => 1, 'd' => [3, 1, 1.0, 2, 3]]);
+        $this->assertSame([1, 2, 3], $s->toArray());
+    }
+
+    public function testUnserializeInvariantComparerPayloadReducesToNull(): void
+    {
+        // 3.9 + 2.12: acik invariant() payload'i null-temsil'e donusur.
+        $p = new ReflectionProperty(SortedSet::class, '_comparer');
+        $s = new SortedSet();
+        $s->__unserialize(['v' => 1, 'd' => [1], 'c' => Comparer::invariant()]);
+        $this->assertNull($p->getValue($s));
+        $this->assertSame(Comparer::invariant(), $s->getComparer());
+    }
+
+    #endregion F.21-8a: serialize sozlesmesi
+
+    #region F.21-8a: JsonSerializable (madde 3.3)
+
+    public function testJsonSerializeIsListSemantics(): void
+    {
+        $s = new SortedSet([3, 1, 2]);
+        $this->assertSame('[1,2,3]', json_encode($s));
+        $this->assertSame(json_encode($s->toArray()), json_encode($s)); // 4.2 parite
+    }
+
+    public function testJsonSerializeEmptySet(): void
+    {
+        $this->assertSame('[]', json_encode(new SortedSet()));
+    }
+
+    public function testJsonDoesNotLeakInternalStructure(): void
+    {
+        // F.21-8 probe P3 karsiti: {"_items":...,"_comparer":{}} sizintasi
+        // kalici olarak kapali.
+        $raw = json_encode(new SortedSet([1, 2], Comparer::ordinal()));
+        $this->assertStringNotContainsString('_items', $raw);
+        $this->assertStringNotContainsString('_comparer', $raw);
+    }
+
+    public function testJsonMatchesForeachOrder(): void
+    {
+        $s = new SortedSet(['b', 'A', 'c'], Comparer::ordinalIgnoreCase());
+        $walk = [];
+        foreach ($s as $v) {
+            $walk[] = $v;
+        }
+        $this->assertSame(json_encode($walk), json_encode($s));
+    }
+
+    #endregion F.21-8a: JsonSerializable
+
+    #region F.21-8a: getEqualityComparer (madde 2.4 ilk uygulayici)
+
+    public function testGetEqualityComparerCompareEquality(): void
+    {
+        $eq = (new SortedSet([1, 2]))->getEqualityComparer();
+        $this->assertInstanceOf(EqualityComparerInterface::class, $eq);
+        $this->assertInstanceOf(ComparisonEqualityComparer::class, $eq);
+        // compare() === 0 esitligi: 1 / 1.0 / "1" invariant'da esit.
+        $this->assertTrue($eq->equalsObjects(1, 1.0));
+        $this->assertTrue($eq->equalsObjects('1', 1));
+        $this->assertFalse($eq->equalsObjects(1, 2));
+        $this->assertTrue($eq(1, 1.0)); // __invoke paritesi
+    }
+
+    public function testGetEqualityComparerUsesCollectionComparer(): void
+    {
+        // ordinalIgnoreCase: 'I' === 'i'; ordinal: 'I' !== 'i'.
+        $ci = (new SortedSet(null, Comparer::ordinalIgnoreCase()))->getEqualityComparer();
+        $this->assertTrue($ci->equalsObjects('I', 'i'));
+        $ord = (new SortedSet(null, Comparer::ordinal()))->getEqualityComparer();
+        $this->assertFalse($ord->equalsObjects('I', 'i'));
+    }
+
+    public function testGetHashCodeObjectThrows(): void
+    {
+        // Madde 2.4 KESIN: tutarli hash uretilemez — hash tabanli kullanim
+        // fail-fast (toHashSet sessiz veri kaybi tuzaiginin kilidi).
+        $eq = (new SortedSet([1]))->getEqualityComparer();
+        $this->expectException(NotSupportedException::class);
+        $eq->getHashCodeObject('herhangi');
+    }
+
+    public function testEqualityComparerIdentitySemantics(): void
+    {
+        // equals: ayni sinif + sarmalanan comparer === (madde 2.16 CMP tarafi).
+        $set = new SortedSet([1]);
+        $a = $set->getEqualityComparer();
+        $b = $set->getEqualityComparer();
+        $this->assertNotSame($a, $b, 'adapter her istekte taze uretilir');
+        $this->assertTrue($a->equals($b), 'ayni koleksiyonun adapterlari esit');
+        $other = (new SortedSet([1], Comparer::ordinal()))->getEqualityComparer();
+        $this->assertFalse($a->equals($other), 'farkli comparer -> farkli semantik');
+        // getHashCode: equals'in === olcusuyle tutarli (spl_object_id).
+        $this->assertSame($a->getHashCode(), $b->getHashCode());
+        // Sarilan comparer erisimi.
+        $this->assertSame(Comparer::invariant(), $a->getComparer());
+    }
+
+    public function testEqualityComparerSerializeRoundTrip(): void
+    {
+        $eq = (new SortedSet([1], Comparer::ordinal()))->getEqualityComparer();
+        $rt = unserialize(serialize($eq));
+        $this->assertInstanceOf(ComparisonEqualityComparer::class, $rt);
+        // Kimlik === olcusu round-trip'te korunmaz (taze ornek); SEMANTIK
+        // korunur: ordinal 'I' !== 'i', invariant'dan farkli.
+        $this->assertTrue($rt->equalsObjects('I', 'I'));
+        $this->assertFalse($rt->equalsObjects('I', 'i'));
+        $this->assertInstanceOf(Comparer::class, $rt->getComparer());
+    }
+
+    public function testEqualityComparerRejectsBrokenPayload(): void
+    {
+        $eq = (new SortedSet([1]))->getEqualityComparer();
+        $this->expectException(InvalidArgumentException::class);
+        $eq->__unserialize(['c' => new \stdClass()]);
+    }
+
+    #endregion F.21-8a: getEqualityComparer (madde 2.4 ilk uygulayici)
 }
