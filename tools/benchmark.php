@@ -28,7 +28,7 @@ declare(strict_types=1);
  *   sorted    — SortedSet (F.12, sirali native array motoru) vs native referans:
  *               build (rastgele sira, O(n^2) toplam — bilgi) / contains (binary
  *               search) / add+remove churn (O(n) memmove, K=2000) / tam foreach
- *               (LIVE iterator + version check) / kucuk-N churn
+ *               (snapshot generator, F.21-8b) / kucuk-N churn
  *   sorteddict— SortedDictionary (F.12b, SortedSet ile AYNI motor; iki paralel
  *               array) vs native referans: contains (binary search) / add+remove
  *               churn (2x memmove, K=2000) / tam foreach / ctor sort-once.
@@ -709,7 +709,7 @@ $scenarios['sorted']['workloads'] = [
                 $v = $sortedExtra[$i % count($sortedExtra)];
                 return (int) $s->addSet($v) + (int) $s->remove($v);
             }],
-            ['name' => 'iteration: tam foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $s, int $i): int {
+            ['name' => 'iteration: tam foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $s, int $i): int {
                 /** @var SortedSet $s */
                 $sum = 0;
                 foreach ($s as $v) {

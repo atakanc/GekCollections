@@ -15,7 +15,6 @@ use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
-use Gek\Collections\Iterators\SortedSetIterator;
 use Gek\Collections\SortedSet;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -615,14 +614,42 @@ final class SortedSetTest extends TestCase
         );
     }
 
-    public function testGetIteratorTypeAndCountable(): void
+    public function testGetIteratorFreshGeneratorAndCountChannel(): void
     {
+        // F.21-8b (Faz C): getIterator() artik TAZE generator; sayim kanali
+        // koleksiyonun kendi count()'u (eski iterator Countable'i degil).
         $s = new SortedSet([1, 2]);
         $it = $s->getIterator();
-        $this->assertInstanceOf(SortedSetIterator::class, $it);
+        $this->assertInstanceOf(\Generator::class, $it);
         $this->assertInstanceOf(\Traversable::class, $it);
-        $this->assertInstanceOf(\Iterator::class, $it);
-        $this->assertSame(2, $it->count());
+        $this->assertSame(2, $s->count());
+        // Ayni generator ikinci kez tuketilemez (4.12: taze getIterator sart)
+        // — davranis kilidi: ilk tur tam, ikinci tur bos.
+        $first = iterator_to_array($it, false);
+        $this->assertSame([1, 2], $first);
+        $second = iterator_to_array($s->getIterator(), false);
+        $this->assertSame([1, 2], $second, 'taze getIterator her zaman calisir');
+    }
+
+    public function testIteratorClassRemoved(): void
+    {
+        // Yuzey kilidi (7b emsali): SortedSetIterator sinifi kaldirildi.
+        $this->assertFalse(
+            class_exists(\Gek\Collections\Iterators\SortedSetIterator::class),
+            'SortedSetIterator sinifi Faz C ile silinmis olmali'
+        );
+    }
+
+    public function testAsEnumerableDoubleConsumption(): void
+    {
+        // F.21-8b (M6 kalibi): asEnumerable koleksiyonun KENDISINI sarar —
+        // ayni Enumerable uzerinde ard arda iki tuketim taze generator cekir.
+        $s = new SortedSet([3, 1, 2]);
+        $en = $s->asEnumerable();
+        $this->assertSame([1, 2, 3], $en->toArray());
+        $this->assertSame([1, 2, 3], $en->toArray());
+        // Sayim O(1) kanali: koleksiyonun Countable kapisi.
+        $this->assertSame(3, $en->count());
     }
 
     #endregion iterator (SNAPSHOT)
@@ -899,4 +926,125 @@ final class SortedSetTest extends TestCase
     }
 
     #endregion F.21-8a: getEqualityComparer (madde 2.4 ilk uygulayici)
+
+    #region F.21-8b: reverse (.NET Reverse paritesi)
+
+    public function testReverseBasicAndLazy(): void
+    {
+        $s = new SortedSet([3, 1, 2]);
+        $rev = $s->reverse();
+        $this->assertInstanceOf(EnumerableInterface::class, $rev);
+        $this->assertSame([3, 2, 1], $rev->toArray());
+        // Sayim O(1) kanali (countFn).
+        $this->assertSame(3, $rev->count());
+        // Cache yok: mutasyon sonrasi cagri yeni goruntuyu alir.
+        $s->add(4);
+        $this->assertSame([4, 3, 2, 1], $s->reverse()->toArray());
+    }
+
+    public function testReverseSnapshotSemantics(): void
+    {
+        // Ilk rewind'da array_reverse kopyasi alinir; sonraki mutasyon
+        // yansimaz (madde 4.10 foreach paritesi).
+        $s = new SortedSet([1, 2, 3]);
+        $rev = $s->reverse();
+        $it = $rev->getIterator();
+        $it->rewind(); // kopya bu an alinir
+        $s->add(99);
+        $s->remove(1);
+        $seen = [];
+        foreach ($it as $v) {
+            $seen[] = $v;
+        }
+        $this->assertSame([3, 2, 1], $seen);
+    }
+
+    public function testReverseEmptyAndChainSafety(): void
+    {
+        // Bos koleksiyon -> bos akis; zincirde (concat) guvenli (madde 60
+        // — bos generator zincirleri ConcatIterator ile probe'lu).
+        $empty = new SortedSet();
+        $this->assertSame([], $empty->reverse()->toArray());
+        $this->assertSame(0, $empty->reverse()->count());
+        $full = new SortedSet([1, 2]);
+        $this->assertSame([2, 1], $empty->reverse()->concat($full->reverse())->toArray());
+    }
+
+    public function testReverseComparerAware(): void
+    {
+        $s = new SortedSet(['b', 'A', 'c'], Comparer::ordinalIgnoreCase());
+        // ordinalIgnoreCase sirasi: A,b,c (lower-fold) -> ters: c,b,A
+        $this->assertSame(['c', 'b', 'A'], $s->reverse()->toArray());
+    }
+
+    #endregion F.21-8b: reverse
+
+    #region F.21-8b: hizli yollar + sort-once genel yollar
+
+    public function testExceptWithSameComparerFastPath(): void
+    {
+        // Iki-imlec hizli yol (F.21-8b) — sonuc eski O(m·n) yol ile birebir.
+        $a = new SortedSet([1, 2, 3, 4, 5, 9]);
+        $b = new SortedSet([2, 4, 9]);
+        $a->exceptWith($b);
+        $this->assertSame([1, 3, 5], $a->toArray());
+        // Esit-ama-farkli deger: 1.0 siler, 1 kalmaz (comparer esitligi).
+        $c = new SortedSet([1, 2]);
+        $c->exceptWith(new SortedSet([1.0]));
+        $this->assertSame([2], $c->toArray());
+    }
+
+    public function testExceptWithDifferentComparerFallsBack(): void
+    {
+        // Farkli comparer → genel yol (dogrulugu korur; hizli yol DEGIL).
+        $a = new SortedSet(['b', 'A', 'c']);
+        $b = new SortedSet(['a'], Comparer::ordinalIgnoreCase());
+        $a->exceptWith($b);
+        // default invariant: 'a' !== 'A' → hicbir sey silinmez.
+        $this->assertSame(['A', 'b', 'c'], $a->toArray());
+    }
+
+    public function testIntersectGeneralPathKeepsThisSideValues(): void
+    {
+        // sort-once genel yol: esit-ama-farkli degerde BU SET'in degeri
+        // yasamaya devam eder (1 kalir, 1.0 degil) — eski keep-set semantigi.
+        $a = new SortedSet([1, 2, 3]);
+        $a->intersectWith([1.0, 3.0, 9]);
+        $this->assertSame([1, 3], $a->toArray());
+        $this->assertIsInt($a->toArray()[0], 'bu set\'in degeri korunur (int 1)');
+    }
+
+    public function testSymmetricGeneralPathSemantics(): void
+    {
+        // sort-once simetrik fark: kesisim elemani bu set'inki; other-only
+        // eklenir; this-only kalir.
+        $a = new SortedSet([1, 2, 3]);
+        $a->symmetricExceptWith([2, 4]);
+        $this->assertSame([1, 3, 4], $a->toArray());
+        $b = new SortedSet([1, 2]);
+        $b->symmetricExceptWith([1.0, 3]); // 1.0 kesisim — bu set'in 1'i kalir
+        $this->assertSame([2, 3], $b->toArray());
+        // Bos other: degismez.
+        $c = new SortedSet([1, 2]);
+        $c->symmetricExceptWith([]);
+        $this->assertSame([1, 2], $c->toArray());
+    }
+
+    public function testGeneralPathsGeneratorSinglePass(): void
+    {
+        // Generator other TEK kez tuketilir (sort-once tek gecis).
+        $consumed = 0;
+        $gen = (static function () use (&$consumed): iterable {
+            foreach ([4, 5, 6] as $v) {
+                $consumed++;
+                yield $v;
+            }
+        })();
+        $a = new SortedSet([1, 3, 5, 7]);
+        $a->intersectWith($gen);
+        $this->assertSame([5], $a->toArray());
+        $this->assertSame(3, $consumed, 'generator tam olarak bir kez gezildi');
+    }
+
+    #endregion F.21-8b: hizli yollar + sort-once genel yollar
 }
