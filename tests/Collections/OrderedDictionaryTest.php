@@ -12,7 +12,6 @@ use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Iterators\OrderedDictionaryIterator;
 use Gek\Collections\OrderedDictionary;
 use Gek\Collections\StringEqualityComparer;
 use Gek\Collections\Utils\KeyValuePair;
@@ -571,31 +570,66 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertSame(['aa', 'ab', 'ba', 'bb'], $pairs);
     }
 
-    public function testIteratorOnlyKeysOnlyValuesModes(): void
+    public function testGetKeysValuesKeySemanticsParity(): void
     {
+        // F.21-7b: eski OnlyKeys/OnlyValues modlarinin anahtar semantigi
+        // getKeys()/getValues() generatorlarinda korunur — key = generator'in
+        // kendi 0..n-1 sayaci, current = gercek anahtar / deger.
         $d = new OrderedDictionary(['x' => 10, 'y' => 20]);
-        $keys = new OrderedDictionaryIterator($d, OrderedDictionaryIterator::OnlyKeys);
-        $values = new OrderedDictionaryIterator($d, OrderedDictionaryIterator::OnlyValues);
         $k = [];
-        foreach ($keys as $idx => $cur) {
-            $k[] = [$idx, $cur]; // OnlyKeys: key=indeks, current=anahtar
+        foreach ($d->getKeys() as $idx => $cur) {
+            $k[] = [$idx, $cur]; // getKeys: key=indeks, current=anahtar
         }
         $this->assertSame([[0, 'x'], [1, 'y']], $k);
         $v = [];
-        foreach ($values as $idx => $cur) {
-            $v[] = [$idx, $cur]; // OnlyValues: key=indeks, current=deger
+        foreach ($d->getValues() as $idx => $cur) {
+            $v[] = [$idx, $cur]; // getValues: key=indeks, current=deger
         }
         $this->assertSame([[0, 10], [1, 20]], $v);
     }
 
-    public function testGetIteratorTypeAndCountable(): void
+    public function testGetIteratorFreshGeneratorAndEnumerableCountChannel(): void
     {
+        // F.21-7b (madde 4.12 Faz C): getIterator() her cagrida taze generator;
+        // ard arda iki tam tur ayni sirayi verir (eski sinif-iterator rewind
+        // edilebilirdi, generator taze uretilir — davranis paritesi).
         $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
         $it = $d->getIterator();
-        $this->assertInstanceOf(OrderedDictionaryIterator::class, $it);
         $this->assertInstanceOf(\Traversable::class, $it);
-        $this->assertInstanceOf(\Iterator::class, $it);
-        $this->assertSame(2, $it->count());
+        $this->assertInstanceOf(\Generator::class, $it);
+        $this->assertSame(['a' => 1, 'b' => 2], iterator_to_array($d->getIterator()));
+        $this->assertSame(['a' => 1, 'b' => 2], iterator_to_array($d->getIterator()), '2. tur taze');
+        // Sayim O(1) kanali: asEnumerable artik koleksiyonu sarar → koleksiyon
+        // Countable kapisi (generator Countable DEGIL; sayim koleksiyondan gelir).
+        $en = $d->asEnumerable();
+        $c = 0;
+        $this->assertTrue($en->tryGetNonEnumeratedCount($c), 'sayim O(1) kanali acik');
+        $this->assertSame(2, $c);
+    }
+
+    public function testAsEnumerableDoubleConsumption(): void
+    {
+        // F.21-7b (madde 4.12 kalbi): ayni Enumerable ile count()+toArray()
+        // ve ard arda iki terminal tuketim — fabrika her terminalde taze zincir
+        // ceker (eski halde getIterator() SONUCU sabitlenirdi; generator govdeyle
+        // 2. tuketim 'already closed generator' olurdu).
+        $d = new OrderedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $en = $d->asEnumerable();
+        $this->assertSame(3, $en->count());
+        $this->assertSame([3, 1, 2], $en->toArray());
+        $this->assertSame([3, 1, 2], $en->toArray(), '2. toArray taze');
+        $this->assertSame(6, $en->sum(), '3. terminal taze');
+    }
+
+    public function testIteratorClassRemoved(): void
+    {
+        // F.21-7b yuzey kilidi: OrderedDictionaryIterator sinifi KALKTI
+        // (Faz C uretici govde koleksiyonda; sahte-OuterIterator/Countable
+        // yuzeyleri de sinifla birlikte gitti).
+        $this->assertFalse(
+            class_exists('Gek\Collections\Iterators\OrderedDictionaryIterator'),
+            'OrderedDictionaryIterator sinifi kaldirilmali (Faz C)'
+        );
     }
 
     #endregion iterator (SNAPSHOT)

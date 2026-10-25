@@ -11,7 +11,6 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Iterators\OrderedDictionaryIterator;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
@@ -78,14 +77,17 @@ use Traversable;
  * (sona TASINMAZ). `addKeyValue` ise duplicate'te ATAR (D2, K-7 — Dictionary
  * paritesi: "add" ekleme, "offsetSet" yazma).
  *
- * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach basladigi andaki
- * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (basarili yeni
- * ekleme / remove / clear / removeWhere) iterasyona YANSIMAZ (PHP native
- * array semantigi). Eski LIVE + version counter karari kaldirildi:
- * `_version` property'si PHP `==` esitligini bozuyordu. Iterasyon =
- * EKLEME SIRASI. Normal modda `key()` = GERCEK anahtar (Dictionary/
- * SortedDictionary paritesi); object/float anahtar PHP foreach limitine
- * tabi (hata defteri 51 — object anahtar icin getKeys/toArray kullanilir).
+ * GEZINTI (madde 4.10 + 4.12 Faz C, F.21-7b): `getIterator()` uretici
+ * govdesi koleksiyonda — her tuketim taze generator. Snapshot semantigi
+ * PHP native foreach COW'undan gelir (elle snapshot ALINMAZ): govde, deger
+ * tablosunun COW takma adini uretim aninda yakalar; tur ici yapisal
+ * degisiklik (ekleme / remove / clear / removeWhere) iterasyona YANSIMAZ,
+ * overwrite de eski degeri gosterir — native array foreach'in birebir
+ * karsiligi. Iterasyon = EKLEME SIRASI. `key()` = GERCEK anahtar
+ * (Dictionary/SortedDictionary paritesi); object/float anahtar PHP foreach
+ * limitine tabi (hata defteri 51 — object anahtar icin getKeys/toArray
+ * kullanilir; generator'da da sinif iterator'da da ayni davranis — probe
+ * Q1/Q2 paritesi).
  *
  * @template TKey   Anahtarin turu.
  * @template TValue Degerin turu.
@@ -692,8 +694,15 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
 
     /**
      * Anahtarlari EKLEME SIRASIYLA tembel (lazy) akis olarak dondurur.
-     * CACHE YOK (K-6): her cagrida taze Enumerable (LIVE semantigiyle
-     * tutarli — F.12b K-5 gerekcesi).
+     * CACHE YOK (K-6): her cagrida taze Enumerable.
+     *
+     * F.21-7b (madde 4.12 M6 Faz C): uretici = koleksiyon govdeli closure
+     * (her tuketimde taze generator); sayim O(1) kanali `countFn` ile
+     * tasinir — generator Countable olamaz, eski iterator'un CANLI sayim
+     * sozlesmesinin (koleksiyonun guncel boyutu) karsiligidir.
+     *
+     * Anahtar semantigi (eski OnlyKeys modu paritesi): current = GERCEK
+     * anahtar, key = generator'in kendi 0..n-1 sayaci.
      *
      * @return EnumerableInterface<TKey>
      */
@@ -701,13 +710,19 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     public function getKeys(): EnumerableInterface
     {
         return new Enumerable(
-            new OrderedDictionaryIterator($this, OrderedDictionaryIterator::OnlyKeys)
+            function (): \Generator {
+                foreach ($this->_slotKeys as $key) {
+                    yield $key;
+                }
+            },
+            fn(): int => $this->_count
         );
     }
 
     /**
      * Degerleri (anahtarlarin ekleme sirasiyla) tembel akis olarak dondurur.
-     * CACHE YOK (K-6).
+     * CACHE YOK (K-6). Uretici/sayim F.21-7b — `getKeys()` ile ayni kalip
+     * (eski OnlyValues modu paritesi: current = deger, key = 0..n-1).
      *
      * @return EnumerableInterface<TValue>
      */
@@ -715,7 +730,12 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     public function getValues(): EnumerableInterface
     {
         return new Enumerable(
-            new OrderedDictionaryIterator($this, OrderedDictionaryIterator::OnlyValues)
+            function (): \Generator {
+                foreach ($this->_slotValues as $value) {
+                    yield $value;
+                }
+            },
+            fn(): int => $this->_count
         );
     }
 
@@ -732,7 +752,15 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        return new Enumerable($this->getIterator());
+        //
+        // F.21-7b (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
+        // SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
+        // getIterator() cAGRISini saklar → her terminal tuketimi taze generator
+        // ceker (count()+toArray() kalibi yapisal dogru; generator govdeyle
+        // SONUC sabitleme "already closed generator" olurdu — OrderedSet 6b
+        // probe A/B kaniti). Sayim O(1) kanali: countFactoryOf Countable
+        // kapisi koleksiyonun kendi count()'sunu okur.
+        return new Enumerable($this);
     }
 
     /**
@@ -854,12 +882,26 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     }
 
     /**
-     * @return Traversable<TKey, TValue>&\Iterator
+     * Ekleme sirasiyla `[$gercekAnahtar => $deger]` üreten taze generator
+     * (F.21-7b, madde 4.12 Faz C: uretici govde koleksiyonda).
+     *
+     * IKI-TABLO TUZAGI: deger tablosunun COW takma adi uretim aninda
+     * alinir. Tur ici remove/clear `_slotValues`'i degistirirse `$values`
+     * ESKI goruntude devam eder — native foreach semantiginin birebir
+     * karsiligi. Naif `$this->_slotValues[$slotKey]` canli okumasi silinen
+     * slotta "undefined key" + null sizdirirdi (clear-during-walk kilidi).
+     * Mutasyon YOKSA iki COW takma adi da gercek kopya URETMEZ (refcount
+     * artisi kadar maliyet).
+     *
+     * @return \Generator<mixed, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        return new OrderedDictionaryIterator($this, OrderedDictionaryIterator::Normal);
+        $values = $this->_slotValues;
+        foreach ($this->_slotKeys as $slotKey => $key) {
+            yield $key => $values[$slotKey];
+        }
     }
 
     /**

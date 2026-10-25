@@ -1297,7 +1297,7 @@ $scenarios['ordereddict']['workloads'] = [
         'mode' => 'independent',
         'make' => static fn(): null => null,
         'phases' => [
-            ['name' => 'OrderedDictionary foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$odIntKeys): int {
+            ['name' => 'OrderedDictionary foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$odIntKeys): int {
                 /** @var list<int> $odIntKeys */
                 $d = new OrderedDictionary(array_combine($odIntKeys, $odIntKeys));
                 $sum = 0;
