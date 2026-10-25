@@ -14,8 +14,41 @@ use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Iterators\OrderedDictionaryIterator;
 use Gek\Collections\OrderedDictionary;
+use Gek\Collections\StringEqualityComparer;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
+
+/**
+ * F.21-7a fixture: TUM anahtarlar TEK hash uretir (zincir yolu) —
+ * ADLANDIRILMIS sinif, serilestirilebilir (anonim sinif serialize edilemez;
+ * F.21-6a dersi). Eşitlik `===`.
+ */
+final class F21OdWeakHashComparer extends EqualityComparer
+{
+    #[\Override]
+    public function equalsObjects(mixed $x, mixed $y): bool
+    {
+        return $x === $y;
+    }
+
+    #[\Override]
+    public function getHashCodeObject(mixed $obj): int
+    {
+        return 7;
+    }
+
+    #[\Override]
+    public function __invoke(mixed $x, mixed $y): bool
+    {
+        return $this->equalsObjects($x, $y);
+    }
+
+    #[\Override]
+    public function equals(mixed $other): bool
+    {
+        return $other instanceof EqualityComparerInterface && static::class === get_class($other);
+    }
+}
 
 /**
  * F.14 (2026-10-14) — `OrderedDictionary<TKey,TValue>` (hash index + slot
@@ -745,7 +778,259 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertInstanceOf(\IteratorAggregate::class, $d);
         $this->assertInstanceOf(\Countable::class, $d);
         $this->assertInstanceOf(AsEnumerableInterface::class, $d);
+        // F.21-7a: JsonSerializable (madde 3.3/4.1)
+        $this->assertInstanceOf(\JsonSerializable::class, $d);
     }
 
     #endregion arayuz sozlesmesi
+
+    #region F.21-7a: madde 2.12 null-temsil + object anahtar (madde 56 dersi)
+
+    public function testComparerNullRepresentationInternally(): void
+    {
+        // Madde 2.12 (HashSet c0eb345 / OrderedSet 15ed1a8 emsali): default
+        // ctor karsilastiriciyi SAKLAMAZ — null = default tek kaynak;
+        // getComparer() okuma noktasinda cozer (daima non-null).
+        $d = new OrderedDictionary();
+        $ref = new \ReflectionProperty(OrderedDictionary::class, '_comparer');
+        $this->assertNull($ref->getValue($d), 'default ctor comparer saklamaz (2.12)');
+        $this->assertInstanceOf(EqualityComparerInterface::class, $d->getComparer());
+        $this->assertSame(EqualityComparer::Default(), $d->getComparer(), 'okuma noktasi default cozer');
+
+        $custom = StringEqualityComparer::ordinalIgnoreCase();
+        $t = new OrderedDictionary(null, $custom);
+        $this->assertSame($custom, $ref->getValue($t), 'ozel comparer saklanir');
+    }
+
+    public function testObjectKeysFullChannelWeakHash(): void
+    {
+        // Madde 56 dersi (hash motorlarina object anahtar tam kanali ZORUNLU):
+        // sentinel tespiti `instanceof ChainSentinel` savunma derinligi —
+        // zayif hash ile ZINCIR yolunda object anahtarlar.
+        $k1 = new \stdClass();
+        $k2 = new \stdClass();
+        $k3 = new \stdClass();
+        $d = new OrderedDictionary(null, new F21OdWeakHashComparer());
+        $d->addKeyValue($k1, 'bir');
+        $d->addKeyValue($k2, 'iki');
+        $d->addKeyValue($k3, 'uc');
+        $this->assertSame(3, $d->count());
+        $this->assertTrue($d->containsKey($k2), 'zincirde lookup');
+        $this->assertTrue($d->tryGetValue($k3, $v));
+        $this->assertSame('uc', $v);
+        $this->assertTrue($d->removeByKey($k2));
+        $this->assertFalse($d->containsKey($k2));
+        $this->assertTrue($d->containsKey($k1), 'settleChain sonrasi kalanlar');
+        $this->assertTrue($d->containsKey($k3));
+        // farkli kimlik AYRI anahtar (===)
+        $this->assertTrue($d->tryAddKeyValue(new \stdClass(), 'yeni'));
+        $this->assertFalse($d->tryAddKeyValue($k1, 'dup'));
+        // 3 ekleme - 1 remove + 1 yeni = 3 (mevcut: k1, k3, yeni)
+        $this->assertSame(3, $d->count());
+    }
+
+    #endregion F.21-7a: 2.12 + object anahtar
+
+    #region F.21-7a: serialize sozlesmesi (madde 3.2/3.4/3.6/3.8/3.9)
+
+    public function testSerializePayloadShapeAndVersion(): void
+    {
+        $d = new OrderedDictionary(['b' => 2, 'a' => 1, 'c' => 3]);
+        $payload = (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__serialize')
+            ->invoke($d);
+        $this->assertSame(1, $payload['v'], 'v etiketi (3.6)');
+        $this->assertSame([['b', 2], ['a', 1], ['c', 3]], $payload['d'], 'd = ekleme sirali pair listesi (4.11)');
+        $this->assertArrayNotHasKey('c', $payload, 'default comparer yazilmaz (3.9)');
+        // 3.4: hash haritalari + slot/sayac durumu payload'a GIRMEZ
+        $raw = serialize($d);
+        $this->assertStringNotContainsString('_index', $raw);
+        $this->assertStringNotContainsString('_chains', $raw);
+        $this->assertStringNotContainsString('_nextSlot', $raw);
+        $this->assertStringNotContainsString('_count', $raw);
+        $this->assertStringNotContainsString('_slotKeys', $raw);
+        $this->assertStringNotContainsString('_slotValues', $raw);
+        $this->assertStringNotContainsString('_comparer', $raw);
+    }
+
+    public function testSerializeRoundTripKeepsOrderAndRebuildsHashes(): void
+    {
+        $d = new OrderedDictionary(['x' => 1, 'y' => 2, 'z' => 3]);
+        $d->removeByKey('y');
+        $d->addKeyValue('y', 22); // re-add → sona
+        $rt = unserialize(serialize($d));
+        $this->assertSame(['x', 'z', 'y'], array_column($rt->toArray(), 0), 'ekleme sirasi birebir');
+        $this->assertSame([['x', 1], ['z', 3], ['y', 22]], $rt->toArray());
+        $this->assertSame(3, $rt->count());
+        $this->assertTrue($rt->containsKey('y'));
+        $this->assertFalse($rt->tryAddKeyValue('x', 99), 'benzersizlik yeniden kuruldu');
+    }
+
+    public function testSerializeRoundTripWeakHashChain(): void
+    {
+        // Zayif hash: zincir yolu serialize → unserialize'da yeniden uretilir
+        $d = new OrderedDictionary(null, new F21OdWeakHashComparer());
+        $d->addKeyValue('p', 1);
+        $d->addKeyValue('q', 2);
+        $d->addKeyValue('r', 3);
+        $rt = unserialize(serialize($d));
+        $this->assertSame(['p', 'q', 'r'], array_column($rt->toArray(), 0));
+        $this->assertTrue($rt->containsKey('q'));
+        $this->assertTrue($rt->removeByKey('q'));
+        $this->assertSame(['p', 'r'], array_column($rt->toArray(), 0), 'zincir yeniden kuruldu');
+    }
+
+    public function testSerializeCustomComparerEmbeddedAsObject(): void
+    {
+        // Madde 3.9: ozel comparer NESNE olarak gomulur (sinif adi string
+        // DEGIL — HashSet Z-4 guvenlik dersi); round-trip semantigi korur.
+        $d = new OrderedDictionary(['I' => 1, 'j' => 2], StringEqualityComparer::ordinalIgnoreCase());
+        $payload = (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__serialize')
+            ->invoke($d);
+        $this->assertInstanceOf(EqualityComparerInterface::class, $payload['c']);
+        $rt = unserialize(serialize($d));
+        $this->assertTrue($rt->containsKey('i'), 'ordinalIgnoreCase: i === I round-trip sonrasi da');
+        $this->assertSame(1, $rt['i']);
+        $this->assertTrue($rt->tryAddKeyValue('k', 3));
+        $this->assertFalse($rt->tryAddKeyValue('J', 4), 'duplicate kontrolu round-trip sonrasi da calisir');
+    }
+
+    public function testSerializeDefaultComparerKeepsSingletonIdentity(): void
+    {
+        // P5 kaniti: default payload'a girmedigi icin singleton kimlik
+        // (=== hizli yolu) korunur.
+        $rt = unserialize(serialize(new OrderedDictionary(['a' => 1])));
+        $this->assertSame(EqualityComparer::Default(), $rt->getComparer());
+        $this->assertInstanceOf(ReferenceEqualityComparer::class, $rt->getComparer());
+    }
+
+    /**
+     * Madde 3.8: bozuk-payload vakalari — sessiz bozuk okuma yerine
+     * InvalidArgumentException (ArrayList/Dictionary/HashSet/OrderedSet kalibi).
+     */
+    public function testUnserializeRejectsMissingVersion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['d' => [['a', 1]]]);
+    }
+
+    public function testUnserializeRejectsWrongVersion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 99, 'd' => [['a', 1]]]);
+    }
+
+    public function testUnserializeRejectsMissingData(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 1]);
+    }
+
+    public function testUnserializeRejectsScalarDataField(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 1, 'd' => 5]);
+    }
+
+    public function testUnserializeRejectsNonComparerField(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 1, 'd' => [], 'c' => 'StdClass']);
+    }
+
+    public function testUnserializeRejectsNonPairElement(): void
+    {
+        // 'd' pair listesi olmali: scalar eleman reddedilir
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 1, 'd' => ['a']]);
+    }
+
+    public function testUnserializeRejectsShortPair(): void
+    {
+        // 2-elemanli olmayan pair reddedilir
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 1, 'd' => [['a']]]);
+    }
+
+    public function testUnserializeRejectsDuplicateKeyPayload(): void
+    {
+        // 3.4 kalibi (Dictionary D2): duplicate payload dogal yoldan reddedilir
+        // (addKeyValue duplicate'te atar).
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 1, 'd' => [['a', 1], ['a', 2]]]);
+    }
+
+    public function testUnserializeRejectsNullKeyPayload(): void
+    {
+        // K-3/D3: null anahtar payload'i dogal yoldan reddedilir.
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), ['v' => 1, 'd' => [[null, 1]]]);
+    }
+
+    /**
+     * Eski varsayilan payload semasi (alan adlariyla, `v` yok) artik
+     * OKUNMAZ — BILINCLI KIRILMA (3.6 kalibi).
+     */
+    public function testLegacyDefaultPayloadRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new \ReflectionClass(OrderedDictionary::class))
+            ->getMethod('__unserialize')
+            ->invoke(new OrderedDictionary(), [
+                '_slotKeys' => [0 => 'a'],
+                '_slotValues' => [0 => 1],
+                '_index' => [],
+                '_chains' => [],
+                '_nextSlot' => 1,
+                '_count' => 1,
+            ]);
+    }
+
+    #endregion F.21-7a: serialize sozlesmesi
+
+    #region F.21-7a: JsonSerializable (madde 3.3, 4.11 pair semasi)
+
+    public function testJsonSerializePairListMatchesToArray(): void
+    {
+        // Eski hali: jsonSerialize YOKTU → json_encode ic yapiyi sizdiriyordu
+        // ({"_slotKeys":[...],"_index":{"<hash>":0},...} — P-K7 kaniti).
+        $d = new OrderedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $this->assertSame([['c', 3], ['a', 1], ['b', 2]], $d->jsonSerialize());
+        $this->assertSame('[["c",3],["a",1],["b",2]]', json_encode($d));
+        // 4.2 uctuncu kural: json ile toArray birebir ayni
+        $this->assertSame($d->toArray(), $d->jsonSerialize());
+    }
+
+    public function testJsonSerializeEmptyAndForeachOrderParity(): void
+    {
+        $this->assertSame('[]', json_encode(new OrderedDictionary()));
+        // sira paritesi: json ← toArray ← foreach (tek sira kaynagi _slotKeys)
+        $d = new OrderedDictionary(['z' => 1, 'm' => 2, 'a' => 3]);
+        $foreachKeys = [];
+        foreach ($d as $k => $v) {
+            $foreachKeys[] = $k;
+        }
+        $this->assertSame($foreachKeys, array_column($d->jsonSerialize(), 0));
+    }
+
+    #endregion F.21-7a: JsonSerializable
 }

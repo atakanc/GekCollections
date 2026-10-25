@@ -15,6 +15,7 @@ use Gek\Collections\Iterators\OrderedDictionaryIterator;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
+use JsonSerializable;
 use Traversable;
 
 /**
@@ -92,8 +93,13 @@ use Traversable;
  * @implements DictionaryInterface<TKey, TValue>
  * @implements IteratorAggregate<TKey, TValue>
  */
-class OrderedDictionary implements DictionaryInterface, IteratorAggregate
+class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonSerializable
 {
+    /**
+     * Serileştirme format sürümü (madde 3.6). `v` etiketi olmayan payload
+     * OKUNMAZ — sessiz bozuk okuma yerine `InvalidArgumentException`.
+     */
+    private const SERIALIZATION_VERSION = 1;
 
     /**
      * `findSlot` cikti icin "bulunamadi" isareti.
@@ -165,10 +171,16 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
     public int $_count = 0;
 
     /**
-     * @var EqualityComparerInterface
+     * Eşitlik karşılaştırıcısı. Madde 2.12: null = default (TEK KAYNAK;
+     * okuma noktalarında `?? EqualityComparer::Default()` ile çözülür).
+     * Default ctor'da SAKLANMAZ — HashSet `c0eb345` / OrderedSet `15ed1a8`
+     * emsali. Madde 3.9: "default serileştirilmez" kuralı bu null-temsilin
+     * ücretsiz kazanimıdır (alan yokluğu = default).
+     *
+     * @var EqualityComparerInterface|null
      * @internal
      */
-    public EqualityComparerInterface $_comparer;
+    protected EqualityComparerInterface|null $_comparer = null;
 
     #endregion fields
 
@@ -188,7 +200,8 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      */
     public function __construct(?iterable $items = null, ?EqualityComparerInterface $comparer = null)
     {
-        $this->_comparer = $comparer ?? EqualityComparer::Default();
+        // Madde 2.12: default SAKLANMAZ — null = default tek kaynak.
+        $this->_comparer = $comparer;
         if ($items === null) {
             return;
         }
@@ -216,7 +229,8 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      */
     private function hashOf(mixed $key): int
     {
-        return $this->_comparer->getHashCodeObject($key);
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
+        return $comparer->getHashCodeObject($key);
     }
 
     /**
@@ -225,13 +239,13 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      */
     protected function findSlot(mixed $key): int
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($key);
         $slot = $this->_index[$hash] ?? null;
         if ($slot === null) {
             return self::NOT_FOUND;
         }
-        if (!is_object($slot)) {
+        if (!$slot instanceof ChainSentinel) {
             return $comparer->equalsObjects($this->_slotKeys[$slot], $key) ? $slot : self::NOT_FOUND;
         }
         foreach ($this->_chains[$hash] as $slotKey) {
@@ -248,7 +262,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      * @param TKey  $key
      * @param TValue $value
      * @param bool  $overwrite true  = offsetSet (mevcutsa degeri yazar;
-     *                                  sira KORUNUR, version ARTMAZ — K-4)
+     *                                  sira KORUNUR — K-4)
      *                         false = addKeyValue (mevcutsa ATAR; D2/K-7)
      * @return void
      * @throws InvalidArgumentException null key (K-3/D3) / (overwrite=false) duplicate (D2/K-7)
@@ -258,7 +272,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
         if ($key === null) {
             throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
         }
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($key);
         $slot = $this->_index[$hash] ?? null;
         // HIZLI YOL: hash henuz bos → yeni slot SONA eklenir.
@@ -270,11 +284,11 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
             $this->_count++;
             return;
         }
-        if (!is_object($slot)) {
+        if (!$slot instanceof ChainSentinel) {
             if ($comparer->equalsObjects($this->_slotKeys[$slot], $key)) {
                 if ($overwrite) {
-                    // K-4: deger YERINDE guncellenir — sira/boyut degismez,
-                    // version ARTMAZ (foreach guvende devam eder).
+                    // K-4: deger YERINDE guncellenir — sira/boyut degismez
+                    // (snapshot gezinti deger degisiminden zaten etkilenmez — 4.10).
                     $this->_slotValues[$slot] = $value;
                     return;
                 }
@@ -345,14 +359,14 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      */
     protected function removeKeyInternal(mixed $key, mixed &$outValues): bool
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($key);
         $slot = $this->_index[$hash] ?? null;
         if ($slot === null) {
             $outValues = null;
             return false;
         }
-        if (!is_object($slot)) {
+        if (!$slot instanceof ChainSentinel) {
             if (!$comparer->equalsObjects($this->_slotKeys[$slot], $key)) {
                 $outValues = null;
                 return false;
@@ -383,7 +397,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
     /**
      * Filtre sonrasi index/chains tablolarini sifirdan kurar (O(n)).
      * `_slotKeys`/`_slotValues` ANAHTARLARI (slotKey) KORUNARAK gelir →
-     * ekleme sirasi bozulmaz. `_nextSlot` korunur; versiyon artar.
+     * ekleme sirasi bozulmaz. `_nextSlot` korunur.
      *
      * @param array<int, TKey>   $slotKeys
      * @param array<int, TValue> $slotValues
@@ -394,7 +408,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
         $this->_slotValues = $slotValues;
         $this->_index = [];
         $this->_chains = [];
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? EqualityComparer::Default();
         foreach ($slotKeys as $slotKey => $key) {
             $hash = $comparer->getHashCodeObject($key);
             $slot = $this->_index[$hash] ?? null;
@@ -402,7 +416,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
                 $this->_index[$hash] = $slotKey;
                 continue;
             }
-            if (!is_object($slot)) {
+            if (!$slot instanceof ChainSentinel) {
                 $this->_index[$hash] = ChainSentinel::get();
                 $this->_chains[$hash] = [$slot, $slotKey];
                 continue;
@@ -433,7 +447,8 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      */
     protected static function equalityComparersAreEqual(self $d1, self $d2): bool
     {
-        return $d1->_comparer->equals($d2->_comparer);
+        return ($d1->_comparer ?? EqualityComparer::Default())
+            ->equals($d2->_comparer ?? EqualityComparer::Default());
     }
 
     #endregion utils
@@ -446,7 +461,9 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
      */
     public function getComparer(): EqualityComparerInterface
     {
-        return $this->_comparer;
+        // Madde 2.12 getter semantigi: donus daima non-null — null = default
+        // okuma noktasinda cozulur.
+        return $this->_comparer ?? EqualityComparer::Default();
     }
 
     /**
@@ -545,6 +562,122 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
     }
 
     #endregion methods
+
+    #region Serialization
+
+    /**
+     * Nesnenin serileştirilecek durumunu döndürür (F.21-7a, Dictionary
+     * `e05eea8` / OrderedSet `15ed1a8` kalibi).
+     *
+     * Madde 3.4: hash haritalari (`_index`/`_chains`) SERILESTIRILMEZ —
+     * payload yalnizca ekleme sirali pair listesini tasir; hash'ler
+     * `__unserialize`'da o anki comparer ile yeniden uretilir. `_nextSlot`
+     * ve `_count` da yazilmaz: `__unserialize` listeyi sifirdan kurarken
+     * ikisini dogru kurar (eski varsayilan payload bes alanin tamamini
+     * gomup bayat degerleri geri yukluyordu — F.21-7 P1/P2 kaniti).
+     *
+     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     *
+     * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz —
+     * 2.12 null-temsil sayesinde `_comparer === null` dogrudan okunur;
+     * eski halde default `ReferenceEqualityComparer` payload'a girip
+     * round-trip'te singleton kimligi olduruyordu — P5 kaniti); ozel
+     * comparer NESNENIN KENDISI olarak gomulur (ayri serialize YASAK;
+     * `allowed_classes` filtresi boylece comparera da uygulanir).
+     *
+     * @return array{v: int, d: list<array{0: TKey, 1: TValue}>, c?: EqualityComparerInterface}
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        $payload = [
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->toArray(),
+        ];
+        if ($this->_comparer !== null) {
+            $payload['c'] = $this->_comparer;
+        }
+        return $payload;
+    }
+
+    /**
+     * Verilen veri dizisinden nesne durumunu geri yukler.
+     *
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
+     * dogrulamasiydi: `_count=-1` kabul ediliyor, `_count=9` + 3 slot
+     * cabanlari sessiz celiskiyordu (F.21-7 P4 V1/V2 kaniti).
+     *
+     * Madde 3.4: her pair `addKeyValue` ile yeniden eklenir — hash
+     * haritalari o anki comparer ile bastan uretilir; duplicate/null key
+     * payload'i de boylece dogal yoldan reddedilir (Dictionary kalibi).
+     *
+     * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __unserialize(array $data): void
+    {
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized OrderedDictionary payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized OrderedDictionary format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Madde 3.9: 'c' alan yoksa/null ise default; nesne geldiyse aynen kullanilir.
+        if (array_key_exists('c', $data)
+            && $data['c'] !== null
+            && !$data['c'] instanceof EqualityComparerInterface
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid serialized OrderedDictionary payload: "c" must be an EqualityComparerInterface.'
+            );
+        }
+        if (isset($data['c'])) {
+            $this->_comparer = $data['c'];
+        }
+        foreach ($data['d'] as $pair) {
+            if (!is_array($pair) || count($pair) !== 2
+                || !array_key_exists(0, $pair) || !array_key_exists(1, $pair)
+            ) {
+                throw new InvalidArgumentException(
+                    'Invalid serialized OrderedDictionary payload: "d" must be a list of [key, value] pairs.'
+                );
+            }
+            $this->addKeyValue($pair[0], $pair[1]);
+        }
+    }
+
+    #endregion Serialization
+
+    #region JsonSerializable
+
+    /**
+     * JSON cikisi: `toArray()` ile birebir ayni 4.11 pair semasi
+     * (`[["a",1],["b",2]]`). Madde 4.2 uctuncu kural: json ile toArray
+     * arasinda sira/sekil farki OLAMAZ. Eski hali: `jsonSerialize` YOKTU
+     * → `json_encode` ic yapiyi sizdiriyordu
+     * ({"_slotKeys":[...],"_index":{"<hash>":0},...} — F.21-7 P-K7 kaniti).
+     *
+     * @return list<array{0: TKey, 1: TValue}>
+     * @link https://www.php.net/jsonserializable.jsonserialize
+     */
+    #[\Override]
+    public function jsonSerialize(): mixed
+    {
+        return $this->toArray();
+    }
+
+    #endregion JsonSerializable
 
     #region DictionaryInterface
 
@@ -762,7 +895,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate
 
     /**
      * offsetSet = OVERWRITE (.NET indexer sadakati; D2/K1). Mevcut
-     * anahtarda sira KORUNUR, version ARTMAZ (K-4).
+     * anahtarda sira KORUNUR (K-4).
      *
      * @param mixed $offset
      * @param mixed $value
