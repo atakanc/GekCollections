@@ -2,7 +2,6 @@
 
 namespace Gek\Collections\Enumerables;
 
-use AppendIterator;
 use ArrayAccess;
 use ArrayIterator;
 use EmptyIterator;
@@ -17,6 +16,7 @@ use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
 use Gek\Collections\Enumerables\Iterators\CachedIterator;
 use Gek\Collections\Enumerables\Iterators\CastIterator;
 use Gek\Collections\Enumerables\Iterators\ChunkIterator;
+use Gek\Collections\Enumerables\Iterators\ConcatIterator;
 use Gek\Collections\Enumerables\Iterators\DefaultIfEmptyIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctByIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctIterator;
@@ -446,12 +446,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     public function append(mixed $item, mixed $key = null): EnumerableInterface
     {
         return $this->derive(
-            static function (Iterator $it) use ($item, $key): Iterator {
-                $append = new AppendIterator();
-                $append->append($it);
-                $append->append(new ArrayIterator([$key ?? 0 => $item]));
-                return $append;
-            }
+            static fn(Iterator $it): Iterator => new ConcatIterator(
+                $it,
+                new ArrayIterator([$key ?? 0 => $item])
+            )
         );
     }
 
@@ -539,12 +537,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     public function concat(iterable $second): EnumerableInterface
     {
         return $this->derive(
-            static function (Iterator $it) use ($second): Iterator {
-                $append = new AppendIterator();
-                $append->append($it);
-                $append->append(self::factoryOf($second)());
-                return $append;
-            }
+            static fn(Iterator $it): Iterator => new ConcatIterator(
+                $it,
+                self::factoryOf($second)()
+            )
         );
     }
 
@@ -559,12 +555,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     {
         return $this->derive(
             static function (Iterator $it) use ($others): Iterator {
-                $append = new AppendIterator();
-                $append->append($it);
+                $parts = [$it];
                 foreach ($others as $other) {
-                    $append->append(self::factoryOf($other)());
+                    $parts[] = self::factoryOf($other)();
                 }
-                return $append;
+                return new ConcatIterator(...$parts);
             }
         );
     }
@@ -1392,12 +1387,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     {
         return $this->derive(
             static function (Iterator $it) use ($item, $key): Iterator {
-                $append = new AppendIterator();
                 $kvp = new KvpArrayIterator();
                 $kvp->addKeyValue($key ?? 0, $item);
-                $append->append($kvp);
-                $append->append($it);
-                return $append;
+                return new ConcatIterator($kvp, $it);
             }
         );
     }

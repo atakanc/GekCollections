@@ -1070,7 +1070,7 @@ $scenarios['orderedset']['workloads'] = [
         'mode' => 'independent',
         'make' => static fn(): null => null,
         'phases' => [
-            ['name' => 'OrderedSet foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$osIntKeys): int {
+            ['name' => 'OrderedSet foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function ($c, int $i) use (&$osIntKeys): int {
                 /** @var list<int> $osIntKeys */
                 $s = new OrderedSet($osIntKeys);
                 $sum = 0;

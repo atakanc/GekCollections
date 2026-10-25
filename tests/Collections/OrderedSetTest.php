@@ -11,7 +11,6 @@ use Gek\Collections\ReferenceEqualityComparer;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Iterators\OrderedSetIterator;
 use Gek\Collections\OrderedSet;
 use Gek\Collections\StringEqualityComparer;
 use PHPUnit\Framework\TestCase;
@@ -670,15 +669,82 @@ final class OrderedSetTest extends TestCase
         $this->assertSame($first, $second);
     }
 
-    public function testGetIteratorTypeAndCountable(): void
+    public function testGetIteratorFreshGeneratorAndEnumerableCountChannel(): void
     {
+        // F.21-6b (madde 4.12 Faz C): getIterator() her tuketimde TAZE
+        // generator uretir (OrderedSetIterator sinifi kalkti). Ard arda iki
+        // tam tur ayni sonucu vermeli — sabitlenmis generator tuzağı kilitli.
         $s = new OrderedSet([1, 2]);
         $it = $s->getIterator();
-        $this->assertInstanceOf(OrderedSetIterator::class, $it);
         $this->assertInstanceOf(\Traversable::class, $it);
-        $this->assertInstanceOf(\Iterator::class, $it);
-        $this->assertInstanceOf(\Countable::class, $it);
-        $this->assertSame(2, $it->count());
+        $this->assertInstanceOf(\Generator::class, $it);
+        $first = iterator_to_array($it, false);
+        $second = iterator_to_array($s->getIterator(), false);
+        $this->assertSame([1, 2], $first);
+        $this->assertSame($first, $second, 'ard arda iki tam tur ayni sonuc');
+
+        // Sayim O(1) kanali: asEnumerable() koleksiyonu sarar; sayim
+        // countFactoryOf'un Countable kapisiyla koleksiyonun kendi
+        // count()'undan okunur (enumerasyon YOK).
+        $en = $s->asEnumerable();
+        $preCount = 0;
+        $this->assertTrue(
+            $en->tryGetNonEnumeratedCount($preCount),
+            'enumerasyonsuz sayim kanali korunmali (Countable)'
+        );
+        $this->assertSame(2, $preCount);
+    }
+
+    public function testConsecutiveAndNestedForeachOnEnumerable(): void
+    {
+        // F.21-6b kullanicI istegi: "Enumerable kismini hizlandirirken oradan
+        // gol yemeyelim" — ayni Enumerable nesnesiyle ARD ARDA tuketim ve
+        // IC ICE foreach; generator tuketildi mi zincir bitmemeli.
+        $s = new OrderedSet([1, 2, 3]);
+        $en = $s->asEnumerable()->select(static fn(int $x): int => $x * 10);
+
+        // Ard arda 3 tam tur (ayni zincir nesnesi)
+        $this->assertSame([10, 20, 30], $en->toArray());
+        $this->assertSame([10, 20, 30], $en->toArray());
+        $seen = [];
+        foreach ($en as $v) {
+            $seen[] = $v;
+        }
+        $this->assertSame([10, 20, 30], $seen);
+
+        // IC ICE foreach: ayni zincir iki seviyede
+        $rows = [];
+        foreach ($en as $a) {
+            foreach ($en as $b) {
+                $rows[] = $a + $b;
+            }
+        }
+        $this->assertSame(
+            [20, 30, 40, 30, 40, 50, 40, 50, 60],
+            $rows,
+            'ic ice foreach: her seviye kendi taze generatorunu alir'
+        );
+
+        // Karmasik kalip: count + toArray + first + sum ayni nesnede
+        $this->assertSame(3, $en->count());
+        $this->assertSame(10, $en->first());
+        $this->assertSame(60, $en->sum());
+        $this->assertSame([10, 20, 30], $en->toArray(), 'terminal kalibi sonrasi da taze');
+    }
+
+    public function testIteratorKeyIsZeroBasedNotSlotKey(): void
+    {
+        // K-4 kilidi (F.21-6b): generator kendi 0,1,2... sayacini verir;
+        // ortadan silme sonrasi olusan SEYREK slotKey anahtari sizmaz.
+        $s = new OrderedSet([1, 2, 3, 4]);
+        $s->remove(2);
+        $s->remove(3); // _slots anahtarlari simdi {0, 3} — seyreklesti
+        $keys = [];
+        foreach ($s as $k => $v) {
+            $keys[] = $k;
+        }
+        $this->assertSame([0, 1], $keys, 'key = 0..n-1 (slotKey DEGIL)');
+        $this->assertSame([1, 4], array_values(iterator_to_array($s, false)));
     }
 
     #endregion iterator

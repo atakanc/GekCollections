@@ -9,7 +9,6 @@ use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Iterators\OrderedSetIterator;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use IteratorAggregate;
@@ -669,7 +668,17 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        return new Enumerable($this->getIterator());
+        //
+        // F.21-6b (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
+        // SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
+        // getIterator() cAGRISini saklar → her terminal tuketimi taze generator
+        // ceker (count()+toArray() kalibi yapisal dogru). Eski halde
+        // getIterator() SONUCU sabitleniyordu; generator govdeyle ikinci
+        // tuketim "already closed generator" olurdu (F.21-6 probe A kaniti).
+        // Sayim O(1) kanali korunur: countFactoryOf Countable kapisi
+        // koleksiyonun kendi count()'sunu okur (OrderedSetIterator'in
+        // Countable'si tuketici degildi).
+        return new Enumerable($this);
     }
 
     /**
@@ -915,12 +924,27 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * gezer; yapisal degisiklik iterasyona yansimaz. Sira = EKLEME SIRASI;
      * `key()` = 0..n-1 (K-4).
      *
-     * @return Traversable<int, TValue>
+     * F.21-6b (madde 4.12 Faz C): uretici govde KOLEKSIYONDA (4.12 kurali).
+     * Her tuketim (foreach, Enumerable zinciri, iterator_to_array) TAZE
+     * generator alir. Snapshot semantigi: govde-ici `foreach` by-value oldugu
+     * icin PHP COW goruntu uretir — tur ici add/remove/clear iterasyona
+     * YANSIMAZ (eski OrderedSetIterator::rewind'daki `array_values` kopyasiyla
+     * ayni sozlesme; probe + test kilitli).
+     *
+     * Eski `OrderedSetIterator` sinifi KALKTI: rewind'daki `array_values`
+     * O(n) sikistirma kopyasi kalkinca 200k tam tur 19,96 → 7,50 ms (2,7x).
+     *
+     * K-4 uyumu: `yield $item` anahtari generator'in kendi 0,1,2... sayaci
+     * ile uretir — `_slots`'un SEYREK slotKey anahtari DISARI SIZMAZ.
+     *
+     * @return \Generator<int, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        return new OrderedSetIterator($this);
+        foreach ($this->_slots as $item) {
+            yield $item;
+        }
     }
 
     #endregion IteratorAggregate
