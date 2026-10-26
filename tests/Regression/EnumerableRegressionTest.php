@@ -15,8 +15,10 @@ use PHPUnit\Framework\TestCase;
 class EnumerableRegressionTest extends TestCase
 {
     /**
-     * count() sayım döngüsünden önce rewind yapmalı. DictionaryIterator bir
+     * count() her zaman tazeliği korur. Tarihsel hata: DictionaryIterator bir
      * generator sardığı için tüketildikten sonra rewind edilmezse 0 dönerdi.
+     * F.22 E-1 (Faz C) sonrası sayım kanalı asEnumerable() → countFn (O(1));
+     * davranış kilidi duruyor (F.21-5 dersi: davranış kilidi silinmez).
      */
     public function testCountRewindsUnderlyingIterator(): void
     {

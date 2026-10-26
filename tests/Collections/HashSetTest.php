@@ -845,9 +845,10 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Yuzey kilitleri (madde 3.1 + 2.20 RED + 2.21): Serializable ve
-     * serialize()/unserialize() metotlari, ensureCapacity, capacity ctor
-     * parametresi YOK; iterator Countable KALIYOR (tryCountCalculate O(1) yolu).
+     * Yuzey kilitleri (madde 3.1 + 2.20 RED + 2.21 + F.22 E-1): Serializable,
+     * serialize()/unserialize(), ensureCapacity, HashSetIterator ve
+     * createIterator() YOK; capacity ctor parametresi duruyor; getIterator()
+     * uretici govde (Countable DEGIL — sayim O(1) kanali Enumerable countFn).
      */
     public function testSurfaceLocks(): void
     {
@@ -863,11 +864,25 @@ class HashSetTest extends TestCase
         // bilgi amaclı (buyume C tarafinda). Yuzey kilidi: parametre duruyor ve
         // negatif deger ATIYOR (sessiz yok sayma yok).
         $this->assertContains('capacity', $params, 'capacity ctor parametresi durmali (2.20 RED — Dictionary paritesi)');
+        // F.22 E-1 yuzey kilitleri: HashSetIterator + createIterator KALKTI;
+        // getIterator() uretici govde (Countable degil — sayim O(1) kanali
+        // artik Enumerable countFn'i). NOT: expectException artik EN SONDA —
+        // eski siralamada exception testi altindaki kilit satirlari HIC
+        // KOSMUYORDU (metot exception ile biter; 26.10 test dersi).
+        $this->assertFalse(
+            class_exists('Gek\\Collections\\Iterators\\HashSetIterator'),
+            'HashSetIterator sinifi kaldirilmali (F.22 E-1 Faz C)'
+        );
+        $this->assertFalse(
+            method_exists(HashSet::class, 'createIterator'),
+            'createIterator() KALKTI — govde getIterator() (F.22 E-1)'
+        );
+        $it = (new HashSet([1, 2, 3]))->getIterator();
+        $this->assertInstanceOf(\Generator::class, $it, 'getIterator uretici govde (Faz C)');
+        $this->assertNotInstanceOf(\Countable::class, $it);
+        $this->assertSame(3, (new HashSet([1, 2, 3]))->asEnumerable()->count(), 'sayim O(1) countFn kanali');
         $this->expectException(\Gek\Collections\Exceptions\ArgumentOutOfRangeException::class);
         new HashSet(null, -1);
-        $it = (new HashSet([1, 2, 3]))->getIterator();
-        $this->assertInstanceOf(Countable::class, $it, 'iterator Countable kalmali (tryCountCalculate O(1))');
-        $this->assertCount(3, $it);
     }
 
     /**
@@ -885,4 +900,87 @@ class HashSetTest extends TestCase
         $copy->add(4);
         $this->assertSame(3, $src->count());
     }
+
+    #region F.22 E-1: Faz C — snapshot + zincir + yuzey kilitleri
+
+    public function testSnapshotDuringRemove(): void
+    {
+        // Madde 4.10: tur ici remove gezintiye gorunmez (Stack I-2 emsali).
+        $hs = new HashSet([1, 2, 3, 4]);
+        $seen = [];
+        foreach ($hs as $v) {
+            $seen[] = $v;
+            if ($v === 1) {
+                $hs->remove(2);
+            }
+        }
+        $this->assertSame([1, 2, 3, 4], $seen);
+    }
+
+    public function testSnapshotDuringClear(): void
+    {
+        $hs = new HashSet([1, 2, 3]);
+        $seen = [];
+        foreach ($hs as $v) {
+            $seen[] = $v;
+            $hs->clear();
+        }
+        $this->assertSame([1, 2, 3], $seen);
+    }
+
+    public function testChainWalkAndSnapshot(): void
+    {
+        // Sabit-hash comparer: tek bucket'ta zincir (F21DictFixedHash emsali).
+        $hs = new HashSet(null, 0, new F22HashSetFixedHashComparer());
+        $hs->add('x');
+        $hs->add('y');
+        $hs->add('z');
+        $seen = [];
+        foreach ($hs as $v) {
+            $seen[] = $v;
+            if ($v === 'x') {
+                $hs->remove('y');
+            }
+        }
+        $this->assertSame(['x', 'y', 'z'], $seen, 'snapshot: silme gezintiye gorunmez');
+        $this->assertSame(['x', 'z'], $hs->toArray(), 'motor gercekten guncellendi');
+    }
+
+    public function testNullMemberFirstAndHashKeys(): void
+    {
+        // Anahtar semantigi (K7): null uye en basta (anahtar 0), digerleri
+        // hash kodu anahtariyla (contract DEGIL — README belgeli).
+        $hs = new HashSet([null, 7]);
+        $ec = EqualityComparer::reference();
+        $pairs = [];
+        foreach ($hs as $k => $v) {
+            $pairs[] = [$k, $v];
+        }
+        $this->assertCount(2, $pairs);
+        $this->assertSame(0, $pairs[0][0]);
+        $this->assertNull($pairs[0][1]);
+        $this->assertSame($ec->getHashCodeObject(7), $pairs[1][0]);
+        $this->assertSame(7, $pairs[1][1]);
+    }
+
+    public function testAsEnumerableDoubleConsumption(): void
+    {
+        // M6 kusuru kilidi: getIterator() SONUCU sabitleme kalkti.
+        $hs = new HashSet([1, 2, 3]);
+        $en = $hs->asEnumerable();
+        $this->assertSame([1, 2, 3], $en->toArray());
+        $this->assertSame([1, 2, 3], $en->toArray());
+    }
+
+    public function testEnumerableCountIsLive(): void
+    {
+        // Sayim CANLI: countFn koleksiyonun guncel count()'sunu okur.
+        $hs = new HashSet([1, 2, 3]);
+        $en = $hs->asEnumerable();
+        $this->assertSame(3, $en->count());
+        $hs->add(4);
+        $this->assertSame(4, $en->count());
+    }
+
+    #endregion
 }

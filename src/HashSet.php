@@ -8,7 +8,6 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Utils\ChainSentinel;
-use Gek\Collections\Iterators\HashSetIterator;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use IteratorAggregate;
@@ -46,7 +45,13 @@ use Traversable;
  * load-factor/tombstone YOK.
  *
  * GEZINTI ANAHTARI: `_data` iterasyonu `hash → oge` verir (bkz.
- * createIterator). Anahtarlar contract DEGILDIR (README'de belgeli).
+ * `getIterator()`). Anahtarlar contract DEGILDIR (README'de belgeli).
+ *
+ * GEZINTI (madde 4.10 + 4.12 Faz C, F.22 E-1): uretici govde koleksiyonda;
+ * her tuketim taze generator (govde basinda COW takma adlari). Eski
+ * `HashSetIterator` sinifi + `createIterator()` sarmalayicisi SILINDI
+ * (rewind'da createIterator cagiran ikinci katman eleman basi dispatch
+ * ekliyordu — olcum 13,58 → 4,97 ms).
  *
  * @template TValue Kumeyi olusturan ogelerin turu.
  *
@@ -76,7 +81,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      *
      * NOTE (TValue tip akisi): PHPStan 2.x union'da `ChainSentinel`
      * (object) tasinca TValue'nin object oldugunu varsaymasin diye
-     * kullanim noktalarinda `@var` bridge'i (bkz. createIterator).
+     * kullanim noktalarinda `@var` bridge'i (bkz. `getIterator()`).
      *
      * @var array<int, TValue|ChainSentinel>
      * @internal
@@ -397,7 +402,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         // $other, $this ile aynı nesne olabilir (self-aliasing). Bu durumda
         // iterasyon sırasında koleksiyonun mutasyona uğraması veri kaybına
         // yol açar; bu yüzden önce snapshot alınır.
-        $items = iterator_to_array($other->createIterator(), false);
+        $items = iterator_to_array($other->getIterator(), false);
         foreach ($items as $item) {
             if (!$this->remove($item)) {
                 $this->addIfNotPresent($item);
@@ -641,17 +646,23 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        return new Enumerable($this->getIterator());
+        //
+        // F.22 E-1 (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
+        // SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
+        // cAGRISini saklar → her terminal tuketimi taze generator ceker
+        // (OrderedDictionary 7b emsali). Sayim O(1) kanali: countFactoryOf
+        // Countable kapisi koleksiyonun kendi count()'sunu okur.
+        return new Enumerable($this);
     }
 
     /**
      * Koleksiyonu PHP native array'e cevirir (CollectionInterface::toArray).
      *
      * Kume semantigi geregi anahtarlar her zaman dusurulur: HashSet'in
-     * iterator'i anahtar olarak hash kodunu uretir (bkz. createIterator) ve
+     * iterator'i anahtar olarak hash kodunu uretir (bkz. `getIterator()`) ve
      * bu degerler array icinde anlam tasimaz.
      *
-     * F.21-4 (madde 4.2 ucuncu kural): sira createIterator ile BIREBIR ayni
+     * F.21-4 (madde 4.2 ucuncu kural): sira getIterator ile BIREBIR ayni
      * olmali — tek ic ice dongu. Eski iki ayri dongu (`_data` tekilleri, sonra
      * `_chains` zincirleri) zincire tasinan ogeyi `toArray`'da EN SONA, foreach'te
      * kendi hash konumuna koyuyordu; cakisma ureten comparer'da iki kapidan farkli
@@ -979,40 +990,39 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region IteratorAggregate
 
     /**
-     * Temel gezinti jeneratori. Anahtar = hash kodu (contract DEGIL —
-     * README'de belgeli); deger = oge.
+     * Temel gezinti jeneratori (F.22 E-1, madde 4.12 Faz C: uretici govde
+     * koleksiyonda; eski `HashSetIterator` sinifi + `createIterator()`
+     * sarmalayicisi SILINDI). Anahtar = hash kodu (contract DEGIL —
+     * README'de belgeli); deger = oge. `null` uye ayri bayrakta, gezintide
+     * en bastadir.
+     *
+     * CANLI OKUMA (madde 4.10): iki tablonun takma adi govde basinda (ilk
+     * rewind) alinir — tur ici remove/clear/add gezintiye gorunmez (Stack
+     * I-2/Queue emsali). Eski sarmalayici rewind'da createIterator cirdigi
+     * icin tuzağı gostermezdi; snapshot semantigi aynen korundu.
      *
      * @return \Generator<int, TValue>
      */
-    public function createIterator(): \Generator
+    #[\Override]
+    public function getIterator(): Traversable
     {
+        $data = $this->_data;
+        $chains = $this->_chains;
         if ($this->_hasNullSlot) {
             yield 0 => null;
         }
-        foreach ($this->_data as $hash => $slot) {
+        foreach ($data as $hash => $slot) {
             if (!$slot instanceof ChainSentinel) {
                 /** @var TValue $slot */
                 yield $hash => $slot;
             } else {
                 /** @var list<TValue> $chain */
-                $chain = $this->_chains[$hash];
+                $chain = $chains[$hash];
                 foreach ($chain as $item) {
                     yield $hash => $item;
                 }
             }
         }
-    }
-
-    /**
-     * Retrieve an external iterator.
-     * @link https://www.php.net/iteratoraggregate.getiterator
-     * @return Traversable<int, TValue>
-     * @throws \Exception on failure.
-     */
-    #[\Override]
-    public function getIterator(): Traversable
-    {
-        return new HashSetIterator($this);
     }
 
     #endregion IteratorAggregate

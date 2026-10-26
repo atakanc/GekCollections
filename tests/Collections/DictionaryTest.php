@@ -6,7 +6,6 @@ use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\EqualityComparer;
-use Gek\Collections\Iterators\DictionaryIterator;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
@@ -383,9 +382,11 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 3.3: Enumerable serilestirilemez; _keys/_values cache'i
+        // Madde 3.3: payload yalnizca veridir. F.21-3 P18'de cache payload'i
 
-        // payload'a GIRMEMELI (F.21-3 P18: cache dolu payload 4,4x sisiriyordu).
+        // 4,4x sisiriyordu; F.22 E-1 ile cache KALKTI — kilit payload
+
+        // kararliligini korur (getKeys/getValues cagrisi semayi degistirmez).
 
         $bare = new Dictionary(['a' => 1, 'b' => 2]);
 
@@ -839,35 +840,32 @@ class DictionaryTest extends TestCase
 
 
 
-    #region F.21-3: clone cache bagimsizligi (madde 11)
+    #region F.21-3/F.22 E-1: clone bagimsizligi (madde 11)
 
 
 
-    public function testCloneResetsKeysValuesCache(): void
+    public function testCloneIndependenceWithoutCacheAndMagicClone(): void
 
     {
 
-        // F.21-3 P17: cache klon'a kopyalanirsa icindeki Enumerable ORIJINALI
+        // F.22 E-1 (madde 11): _keys/_values cache'i + __clone KALKTI — COW
 
-        // okur — klon mutasyonu gorunmez.
+        // bagimsizligi tek basina yeter (HashSet `c0eb345` emsali). F.21-3 P17
+
+        // kilitleri pozitif klon-bagimsizligina donustu (F.21-5 dersi: yon
+
+        // degisti ise tersine cevirme + pozitif kontrol).
+
+        $this->assertFalse(
+            method_exists(Dictionary::class, '__clone'),
+            'Dictionary __clone TASIMIYOR (tembel cache yok — madde 11)'
+        );
 
         $d = new Dictionary(['a' => 1]);
-
-        $keysBefore = $d->getKeys();
-
-        $valuesBefore = $d->getValues();
-
-
 
         $clone = clone $d;
 
         $clone->addKeyValue('b', 2);
-
-
-
-        $this->assertNotSame($keysBefore, $clone->getKeys());
-
-        $this->assertNotSame($valuesBefore, $clone->getValues());
 
         $this->assertSame(['a', 'b'], $clone->getKeys()->toArray());
 
@@ -879,8 +877,11 @@ class DictionaryTest extends TestCase
 
         $this->assertSame(1, $d->count());
 
-    }
+        // CACHE YOK: iki cagri ayni Enumerable nesnesi DEGIL (K-6 hiza).
 
+        $this->assertNotSame($d->getKeys(), $d->getKeys());
+
+    }
 
 
     public function testCloneIndependenceWithChains(): void
@@ -925,66 +926,317 @@ class DictionaryTest extends TestCase
 
 
 
-    #region F.21-3: DictionaryIterator Countable (kriter 3)
+    #region F.22 E-1: Faz C — yuzey + snapshot + parite kilitleri
 
 
-
-    public function testIteratorIsCountable(): void
-
-    {
-
-        // F.21-3 P12: count() metodu VARDI ama Countable degildi;
-
-        // tryCountCalculate'in O(1) hizli yolu takiliyordu.
-
-        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
-
-        $it = $d->getIterator();
-
-        $this->assertInstanceOf(DictionaryIterator::class, $it);
-
-        $this->assertInstanceOf(\Countable::class, $it);
-
-        $this->assertCount(3, $it);
-
-    }
-
-
-
-    public function testIteratorCountIsLive(): void
+    public function testGetIteratorIsFreshGenerator(): void
 
     {
 
-        $d = new Dictionary(['a' => 1]);
+        // F.22 E-1 yuzey kilidi: DictionaryIterator sinifi KALKTI;
 
-        $it = $d->getIterator();
+        // getIterator() taze generator (madde 4.12 Faz C).
 
-        $this->assertCount(1, $it);
-
-        $d->addKeyValue('b', 2);
-
-        $this->assertCount(2, $it);
-
-    }
-
-
-
-    public function testGetKeysCountUsesCountableFastPath(): void
-
-    {
-
-        // tryCountCalculate zinciri Countable ile O(1) olmali.
+        $this->assertFalse(
+            class_exists('Gek\Collections\Iterators\DictionaryIterator'),
+            'DictionaryIterator sinifi kaldirilmali (Faz C)'
+        );
 
         $d = new Dictionary(['a' => 1, 'b' => 2]);
 
-        $this->assertSame(2, $d->getKeys()->count());
+        $it = $d->getIterator();
 
-        $this->assertSame(2, $d->getValues()->count());
+        $this->assertInstanceOf(\Generator::class, $it);
 
-        $this->assertSame(2, $d->asEnumerable()->count());
+        $this->assertNotInstanceOf(\Countable::class, $it);
+
+        $first = iterator_to_array($it);
+
+        $this->assertSame(['a' => 1, 'b' => 2], $first);
+
+        $second = iterator_to_array($d->getIterator());
+
+        $this->assertSame($first, $second, 'taze uretim ayni icerigi vermeli');
 
     }
 
+
+    public function testEnumerableCountIsLive(): void
+
+    {
+
+        // Eski testIteratorCountIsLive karsiligi: sayim CANLI — countFn
+
+        // koleksiyonun guncel count()'sunu okur (Faz A kalibi).
+
+        $d = new Dictionary(['a' => 1]);
+
+        $en = $d->asEnumerable();
+
+        $this->assertSame(1, $en->count());
+
+        $d->addKeyValue('b', 2);
+
+        $this->assertSame(2, $en->count());
+
+        $this->assertSame(2, $d->getKeys()->count());
+
+        $d->removeByKey('a');
+
+        $this->assertSame(1, $d->getValues()->count());
+
+    }
+
+
+    public function testSnapshotDuringRemoveByKey(): void
+
+    {
+
+        // Madde 4.10 (kesif P2): tur ici removeByKey gezintiye gorunmez.
+
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4]);
+
+        $seen = [];
+
+        foreach ($d as $k => $v) {
+
+            $seen[] = $k;
+
+            if ($k === 'b') {
+
+                $d->removeByKey('c');
+
+            }
+
+        }
+
+        $this->assertSame(['a', 'b', 'c', 'd'], $seen);
+
+    }
+
+
+    public function testSnapshotDuringClear(): void
+
+    {
+
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+
+        $seen = [];
+
+        foreach ($d as $k => $v) {
+
+            $seen[] = $k;
+
+            if ($k === 'a') {
+
+                $d->clear();
+
+            }
+
+        }
+
+        $this->assertSame(['a', 'b', 'c'], $seen);
+
+    }
+
+
+    public function testSnapshotDuringInsert(): void
+
+    {
+
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+
+        $seen = [];
+
+        foreach ($d as $k => $v) {
+
+            $seen[] = $k;
+
+            if ($k === 'a') {
+
+                $d->addKeyValue('z', 99); // snapshot yoksa sonsuz dongu tuzaqi
+
+            }
+
+        }
+
+        $this->assertSame(['a', 'b'], $seen);
+
+    }
+
+
+    public function testSnapshotInChainEngine(): void
+
+    {
+
+        // Zincir motorda canli _chains okuma riski (kesif P2b).
+
+        $d = new Dictionary(null, null, new F21DictFixedHashComparer());
+
+        $d->addKeyValue('a', 1);
+
+        $d->addKeyValue('b', 2);
+
+        $d->addKeyValue('c', 3);
+
+        $seen = [];
+
+        foreach ($d as $k => $v) {
+
+            $seen[] = $k;
+
+            if ($k === 'a') {
+
+                $d->removeByKey('b');
+
+            }
+
+        }
+
+        $this->assertSame(['a', 'b', 'c'], $seen);
+
+    }
+
+
+    public function testMixedPlacementParity(): void
+
+    {
+
+        // Kesif P2c (madde 4.2): karisik yerlesimde (tekil + sentinel bucket)
+
+        // foreach = toArray = toList = json = getKeys = getValues.
+
+        $d = new Dictionary(null, null, new F22DictMixedHashComparer());
+
+        $d->addKeyValue('a', 1);
+
+        $d->addKeyValue('b', 2);
+
+        $d->addKeyValue('c', 3);
+
+        $d->addKeyValue('d', 4);
+
+        $foreachPairs = [];
+
+        foreach ($d as $k => $v) {
+
+            $foreachPairs[] = [$k, $v];
+
+        }
+
+        $listPairs = [];
+
+        foreach ($d->toList() as $kvp) {
+
+            $listPairs[] = [$kvp->getKey(), $kvp->getValue()];
+
+        }
+
+        $this->assertSame([['a', 1], ['b', 2], ['c', 3], ['d', 4]], $foreachPairs);
+
+        $this->assertSame($foreachPairs, $d->toArray());
+
+        $this->assertSame($foreachPairs, $listPairs);
+
+        $this->assertSame($foreachPairs, $d->jsonSerialize());
+
+        $this->assertSame(['a', 'b', 'c', 'd'], $d->getKeys()->toArray());
+
+        $this->assertSame([1, 2, 3, 4], $d->getValues()->toArray());
+
+    }
+
+
+    public function testAsEnumerableDoubleConsumption(): void
+
+    {
+
+        // M6 kusuru kilidi: ayni ornek iki tam tuketim + iki PARALEL tuketici
+
+        // (eski getIterator() SONUCU sabitleme paralelde cursor paylasirdi).
+
+        $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+
+        $en = $d->asEnumerable();
+
+        $this->assertSame([1, 2, 3], $en->toArray());
+
+        $this->assertSame([1, 2, 3], $en->toArray());
+
+        $sum = 0;
+
+        foreach ($en as $v) {
+
+            foreach ($en as $w) {
+
+                $sum += $w;
+
+            }
+
+            break; // tek dis tur yeter — ic tur 1+2+3
+
+        }
+
+        $this->assertSame(6, $sum);
+
+    }
+
+
+    public function testGetKeysValuesDoubleConsumption(): void
+
+    {
+
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
+
+        $keys = $d->getKeys();
+
+        $values = $d->getValues();
+
+        $this->assertSame(['a', 'b'], $keys->toArray());
+
+        $this->assertSame(['a', 'b'], $keys->toArray());
+
+        $this->assertSame([1, 2], $values->toArray());
+
+        $this->assertSame([1, 2], $values->toArray());
+
+    }
+
+
+    public function testGetKeysKeySemantics(): void
+
+    {
+
+        // OnlyKeys modu paritesi: current = gercek anahtar, key = 0..n-1.
+
+        $d = new Dictionary(['x' => 10, 'y' => 20]);
+
+        $indexed = [];
+
+        foreach ($d->getKeys() as $k => $v) {
+
+            $indexed[$k] = $v;
+
+        }
+
+        $this->assertSame([0 => 'x', 1 => 'y'], $indexed);
+
+    }
+
+
+    public function testEmptyEngineWalkSafety(): void
+
+    {
+
+        $d = new Dictionary();
+
+        $this->assertSame([], iterator_to_array($d->getIterator()));
+
+        $this->assertSame([], $d->getKeys()->toArray());
+
+        $this->assertSame(0, $d->asEnumerable()->count());
+
+    }
 
 
     #endregion

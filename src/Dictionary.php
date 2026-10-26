@@ -10,7 +10,6 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Iterators\DictionaryIterator;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
@@ -55,6 +54,12 @@ use Traversable;
  * `Dictionary<string, int>` olarak cozulur; `getValues()` =>
  * `EnumerableInterface<int>`, `getKeys()` => `EnumerableInterface<string>`.
  *
+ * GEZINTI (madde 4.10 + 4.12 Faz C, F.22 E-1): `getIterator()` govdesi
+ * koleksiyonda; her tuketim taze generator (govde basinda COW takma
+ * adlari — tur ici mutasyon gezintiye gorunmez). Eski `DictionaryIterator`
+ * sinifi (Normal/OnlyKeys/OnlyValues 3 mod) SILINDI; OnlyKeys/OnlyValues
+ * yuzleri `getKeys()`/`getValues()` closure ureticilerine tasindi.
+ *
  * @template TKey   Anahtarin turu.
  * @template TValue Degerin turu.
  *
@@ -98,20 +103,6 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     public int $_count = 0;
 
     protected ?EqualityComparerInterface $_comparer = null;
-
-    /**
-     * @var EnumerableInterface<mixed>|null
-     * Not: DictionaryIterator 3 modda calisir (Normal/OnlyKeys/OnlyValues);
-     * deger tipi runtime moduna bagli. Statik olarak `mixed` en dogru.
-     */
-    protected ?EnumerableInterface $_keys = null;
-
-    /**
-     * @var EnumerableInterface<mixed>|null
-     * Not: DictionaryIterator 3 modda calisir (Normal/OnlyKeys/OnlyValues);
-     * deger tipi runtime moduna bagli. Statik olarak `mixed` en dogru.
-     */
-    protected ?EnumerableInterface $_values = null;
 
     #endregion fields
 
@@ -160,29 +151,63 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     /**
      * Sozlukteki anahtarlari tembel (lazy) bir akis olarak dondurur.
      *
+     * F.22 E-1 (madde 4.12 M6 Faz C): closure uretici govde + `countFn`
+     * sayim kanali (OrderedDictionary `93888c9` kalibi; eski
+     * DictionaryIterator OnlyKeys modu paritesi: current = GERCEK anahtar,
+     * key = ureticinin kendi 0..n-1 sayaci). CACHE YOK (K-6 hiza): her
+     * cagri taze Enumerable — eskiden `_keys` cache'i `__clone`'i zorunlu
+     * kiliyordu (F.21-3 P17); cache kalkinca `__clone` de kalkti (madde 11).
+     *
      * @return EnumerableInterface<TKey>
      */
     #[\Override]
     public function getKeys(): EnumerableInterface
     {
-        if ($this->_keys === null) {
-            $this->_keys = new Enumerable(new DictionaryIterator($this, DictionaryIterator::OnlyKeys));
-        }
-        return $this->_keys;
+        return new Enumerable(
+            function (): \Generator {
+                $data = $this->_data;
+                $chains = $this->_chains;
+                foreach ($data as $hash => $slot) {
+                    if ($slot instanceof ChainSentinel) {
+                        foreach ($chains[$hash] as $pair) {
+                            yield $pair[0];
+                        }
+                        continue;
+                    }
+                    yield $slot[0];
+                }
+            },
+            fn(): int => $this->_count
+        );
     }
 
     /**
      * Sozlukteki degerleri tembel (lazy) bir akis olarak dondurur.
+     *
+     * F.22 E-1 — `getKeys()` ile ayni kalip (eski OnlyValues modu
+     * paritesi: current = deger, key = 0..n-1).
      *
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function getValues(): EnumerableInterface
     {
-        if ($this->_values === null) {
-            $this->_values = new Enumerable(new DictionaryIterator($this, DictionaryIterator::OnlyValues));
-        }
-        return $this->_values;
+        return new Enumerable(
+            function (): \Generator {
+                $data = $this->_data;
+                $chains = $this->_chains;
+                foreach ($data as $hash => $slot) {
+                    if ($slot instanceof ChainSentinel) {
+                        foreach ($chains[$hash] as $pair) {
+                            yield $pair[1];
+                        }
+                        continue;
+                    }
+                    yield $slot[1];
+                }
+            },
+            fn(): int => $this->_count
+        );
     }
 
     /**
@@ -198,7 +223,15 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        return new Enumerable($this->getIterator());
+        //
+        // F.22 E-1 (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
+        // SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
+        // cAGRISini saklar → her terminal tuketimi taze generator ceker
+        // (count()+toArray() kalibi yapisal dogru; SONUC sabitleme "already
+        // closed generator" olurdu — OrderedDictionary 7b emsali). Sayim
+        // O(1) kanali: countFactoryOf Countable kapisi koleksiyonun kendi
+        // count()'sunu okur.
+        return new Enumerable($this);
     }
 
     /**
@@ -370,12 +403,38 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * @return Traversable<TKey, TValue>&\Iterator
+     * Ekleme (bucket) sirasiyla `[$gercekAnahtar => $deger]` üreten taze
+     * generator (F.22 E-1, madde 4.12 Faz C: uretici govde koleksiyonda;
+     * eski `DictionaryIterator` sinifi SILINDI).
+     *
+     * IKI-TABLO COW (OrderedDictionary 7b kalibi): her iki tablonun takma
+     * adi govde basinda (ilk rewind) alinir. Eski sinif-iterator yalnizca
+     * bucket listesini dondurup slotlari CANLI okuyordu (madde 4.10
+     * ihlali — Stack I-2/Queue emsali; kesif P2: tur ici clear() → ["a"],
+     * tur ici removeByKey → silinen ogge tur ortasinda kayboluyordu).
+     * Tur ici remove/clear/insert `$data`/`$chains` goruntusunu
+     * degistirmez. Mutasyon YOKSA takma adlar gercek kopya URETMEZ
+     * (refcount artisi kadar maliyet).
+     *
+     * SIRA (madde 4.2): bucket sirasi + zincir sirasi tek ic ice gecis —
+     * toArray/toList/jsonSerialize ile birebir ayni tek kaynak.
+     *
+     * @return \Generator<TKey, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        return new DictionaryIterator($this, DictionaryIterator::Normal);
+        $data = $this->_data;
+        $chains = $this->_chains;
+        foreach ($data as $hash => $slot) {
+            if (!$slot instanceof ChainSentinel) {
+                yield $slot[0] => $slot[1];
+                continue;
+            }
+            foreach ($chains[$hash] as $pair) {
+                yield $pair[0] => $pair[1];
+            }
+        }
     }
 
     /**
@@ -618,16 +677,18 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toList(): ListInterface
     {
+        // F.22 E-1 (madde 4.2): tek ic ice gecis — getIterator/toArray ile
+        // birebir ayni sira (eski iki ayri dongu karisik yerlesimde zincir
+        // ogelerini EN SONA tasiyarak foreach'tan ayrisiyordu — kesif P2c).
         $list = new ArrayList();
-        foreach ($this->_data as $slot) {
-            if (is_array($slot)) {
-                $list->add(new KeyValuePair($slot[0], $slot[1]));
+        foreach ($this->_data as $hash => $slot) {
+            if ($slot instanceof ChainSentinel) {
+                foreach ($this->_chains[$hash] as $kvp) {
+                    $list->add(new KeyValuePair($kvp[0], $kvp[1]));
+                }
+                continue;
             }
-        }
-        foreach ($this->_chains as $chain) {
-            foreach ($chain as $kvp) {
-                $list->add(new KeyValuePair($kvp[0], $kvp[1]));
-            }
+            $list->add(new KeyValuePair($slot[0], $slot[1]));
         }
         return $list;
     }
@@ -649,17 +710,21 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toArray(): array
     {
+        // F.22 E-1 (madde 4.2 ucuncu kural): getIterator ile BIREBIR ayni
+        // tek ic ice gecis — karisik yerlesimde (tekil + sentinel bucket)
+        // eski iki ayri dongu zincir ogelerini EN SONA tasir ve foreach
+        // sirasindan ayrisiyordu (kesif P2c: foreach a,b,c,d vs toArray
+        // a,d,b,c). HashSet F.21-4 T-1 dersinin Dictionary karsiligi.
         $result = [];
-        foreach ($this->_data as $slot) {
-            if (is_array($slot)) {
-                $result[] = [$slot[0], $slot[1]];
+        foreach ($this->_data as $hash => $slot) {
+            if ($slot instanceof ChainSentinel) {
+                foreach ($this->_chains[$hash] as $pair) {
+                    // Motor slotlari zaten duz [key, value] listesi (COW kopya).
+                    $result[] = $pair;
+                }
+                continue;
             }
-        }
-        foreach ($this->_chains as $chain) {
-            foreach ($chain as $pair) {
-                // Motor slotlari zaten duz [key, value] listesi (COW kopya).
-                $result[] = $pair;
-            }
+            $result[] = [$slot[0], $slot[1]];
         }
         return $result;
     }
@@ -793,9 +858,11 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
      *
 
-     * Madde 3.3: `_keys`/`_values` cache'i (Enumerable) payload'a GIRMEZ —
+     * Madde 3.3: koleksiyon-referansi tasiyan tembel cache YOK (F.22 E-1:
 
-     * akis veri degil tarifdir; cache `__unserialize`/`getKeys`'te tembel kurulur.
+     * `_keys`/`_values` kaldirildi — akis veri degil tarifdir, her cagri
+
+     * taze uretilir; payload yalnizca veridir).
 
      *
 
@@ -984,41 +1051,4 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
 
     #endregion JsonSerializable
-
-
-
-    #region Clone
-
-
-
-    /**
-
-     * Madde 11: derin kopya YOK. `_data`/`_chains` PHP dizi deger semantigiyle
-
-     * (COW) zaten bagimsiz kopyalanir; `_comparer` stateless, paylasilabilir.
-
-     * Tek tehlike `_keys`/`_values` cache'idir: iclerindeki Enumerable/Iterator
-
-     * ORIJINAL Dictionary'yi isaret eder — klon bunlari paylasirsa `getKeys()`
-
-     * klonu degil orijinali okur (F.21-3 P17 kaniti). Cache sifirlanir; tembel
-
-     * yeniden kurulur.
-
-     */
-
-    public function __clone(): void
-
-    {
-
-        $this->_keys = null;
-
-        $this->_values = null;
-
-    }
-
-
-
-    #endregion Clone
-
 }
