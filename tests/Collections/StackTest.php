@@ -4,6 +4,7 @@ namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Stack;
 use PHPUnit\Framework\TestCase;
@@ -208,4 +209,170 @@ class StackTest extends TestCase
         $this->assertSame(3, $restored->count());
         $this->assertSame(3, $restored->peek());
     }
+
+    #region F.21-10a: serialize sozlesmesi (madde 3.1/3.6/3.8)
+
+    public function testSerializableSurfaceRemoved(): void
+    {
+        // Madde 3.1 (F.21-10a): Serializable + serialize()/unserialize()
+        // SILINDI — filtresiz unserialize() tasiyiciligi gadget yuzeyiydi
+        // (probe P13b: gomulu nesnenin __wakeup'u tetikleniyordu).
+        $this->assertFalse(is_subclass_of(Stack::class, \Serializable::class));
+        $this->assertFalse(method_exists(Stack::class, 'serialize'));
+        $this->assertFalse(method_exists(Stack::class, 'unserialize'));
+    }
+
+    public function testSerializePayloadSchema(): void
+    {
+        // Madde 3.6: v etiketi ZORUNLU; d = depolama listesi (dip-once).
+        $s = new Stack([1, 2, 3]);
+        $this->assertSame(
+            ['v' => 1, 'd' => [1, 2, 3]],
+            $s->__serialize()
+        );
+    }
+
+    public function testSerializeRoundTripPreservesFullOrder(): void
+    {
+        $s = new Stack(['a', 'b', 'c']);
+        $restored = unserialize(serialize($s));
+        $this->assertInstanceOf(Stack::class, $restored);
+        $this->assertSame($s->toArray(), $restored->toArray());
+        $this->assertSame('c', $restored->peek());
+    }
+
+    public function testUnserializeRejectsLegacyPayloadWithoutVersion(): void
+    {
+        // BILINCLI KIRILMA: v etiketi olmayan eski payload okunmaz —
+        // sessiz bozuk okuma yerine InvalidArgumentException.
+        $this->expectException(InvalidArgumentException::class);
+        (new Stack())->__unserialize(['d' => [1, 2]]);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function invalidPayloadProvider(): array
+    {
+        return [
+            'bos'            => [[]],
+            'd_yok'          => [['v' => 1]],
+            'd_scalar'       => [['v' => 1, 'd' => 5]],
+            'd_null'         => [['v' => 1, 'd' => null]],
+            'd_string'       => [['v' => 1, 'd' => 'abc']],
+            'v_bos_sifir'    => [['v' => 0, 'd' => [1]]],
+            'v_ikinci_surum' => [['v' => 2, 'd' => [1]]],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidPayloadProvider
+     */
+    public function testUnserializeRejectsInvalidPayload(array $payload): void
+    {
+        // Madde 3.8: dogrulama ZORUNLU — onceki hali ham TypeError/Warning
+        // sizdiriyordu (probe P2 A/B/C vakalari).
+        $this->expectException(InvalidArgumentException::class);
+        (new Stack())->__unserialize($payload);
+    }
+    public function testUnserializeRepairsKeyedPayload(): void
+    {
+        // Probe D vakasi: anahtarli dizi payloadi once count dogru ama
+        // peek/foreach KIRIK koleksiyon uretiyordu; simdi array_values ile
+        // liste degismezine cekilir — peek/pop/foreach TUTARLI.
+        $s = new Stack();
+        $s->__unserialize(['v' => 1, 'd' => ['a' => 10, 'b' => 20]]);
+        $this->assertSame(2, $s->count());
+        $this->assertSame(20, $s->peek());
+        $this->assertSame([20, 10], $s->toArray());
+        $this->assertSame([20, 10], iterator_to_array($s, false));
+    }
+
+    public function testUnserializeRepairsSparsePayload(): void
+    {
+        // Probe E/P17 vakasi: seyrek dizi → peek=NULL + pop='y' CELISKISI
+        // vardi; simdi yapisal kapanir.
+        $s = new Stack();
+        $s->__unserialize(['v' => 1, 'd' => [7 => 'x', 9 => 'y']]);
+        $this->assertSame(2, $s->count());
+        $this->assertSame('y', $s->peek());
+        $this->assertSame('y', $s->pop());
+        $this->assertSame('x', $s->pop());
+    }
+
+    #endregion F.21-10a serialize
+
+    #region F.21-10a: addRange (D2) + remove yon kurali (D4)
+
+    public function testAddRangeAcceptsStringKeyedArray(): void
+    {
+        // Probe P12: spread kalibi string anahtarli girdide
+        // ArgumentCountError ile cokuyordu; degerler anahtarsiz eklenir
+        // (ArrayList/Queue davranis hizasi).
+        $s = new Stack([1]);
+        $s->addRange(['a' => 10, 'b' => 20]);
+        $this->assertSame(3, $s->count());
+        $this->assertSame(20, $s->peek());
+        $this->assertSame([20, 10, 1], $s->toArray());
+    }
+
+    public function testAddRangeAcceptsStringKeyedTraversable(): void
+    {
+        $s = new Stack([1]);
+        $s->addRange(new \ArrayIterator(['a' => 10, 'b' => 20]));
+        $this->assertSame([20, 10, 1], $s->toArray());
+    }
+
+    public function testAddRangeTraversableSnapshot(): void
+    {
+        // ArrayList B-1 kalibi: Traversable girdide snapshot — kendi-ureten
+        // girdi sonsuz dongu uretemez, kopyasi eklenir.
+        $s = new Stack();
+        $g = (function () use ($s): \Generator {
+            for ($i = 0; $i < 10; $i++) {
+                $s->push(-1); // girdi tuketilirken koleksiyonu buyutur
+                yield $i;
+            }
+        })();
+        $s->addRange($g);
+        $this->assertSame(20, $s->count());
+    }
+
+    public function testRemoveFollowsAccessOrder(): void
+    {
+        // D4 YON KURALI (Queue madde 1.8 hizasi): erisim sirasi yonunde
+        // (TEPE → dip) ILK eslesen silinir. Depolama [a,b,c,b]; tepeye en
+        // yakin 'b' (son eleman) silinir → kalan tepe-once [c,b,a].
+        $s = new Stack(['a', 'b', 'c', 'b']);
+        $this->assertTrue($s->remove('b'));
+        $this->assertSame(['c', 'b', 'a'], $s->toArray());
+        $this->assertSame(3, $s->count());
+    }
+
+    #endregion F.21-10a addRange/remove
+
+    #region F.21-10a: clone (madde 11 + 2.23 kontrolu)
+
+    public function testCloneIndependence(): void
+    {
+        // COW ile native array zaten bagimsiz; tembel cache yok → __clone
+        // GEREKMIYOR (HashSet C-1 emsali: davranis + yokluk kilidi).
+        $a = new Stack([1, 2, 3]);
+        $b = clone $a;
+        $b->push(4);
+        $this->assertSame(3, $a->count());
+        $this->assertSame(4, $b->count());
+        $this->assertSame(3, $a->peek());
+        $this->assertSame(4, $b->peek());
+    }
+
+    public function testNoCloneMethodDefined(): void
+    {
+        $this->assertFalse(
+            (new \ReflectionClass(Stack::class))->hasMethod('__clone'),
+            'Stack COW ile zaten bagimsiz; __clone gereksiz (madde 2.23).'
+        );
+    }
+
+    #endregion F.21-10a clone
 }

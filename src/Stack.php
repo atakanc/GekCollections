@@ -8,12 +8,12 @@ use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Iterators\StackIterator;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Iterator;
 use IteratorAggregate;
 use JsonSerializable;
-use Serializable;
 use Traversable;
 
 /**
@@ -30,8 +30,13 @@ use Traversable;
  * @implements CollectionInterface<TValue>
  * @implements IteratorAggregate<int, TValue>
  */
-class Stack implements CollectionInterface, IteratorAggregate, Serializable, JsonSerializable
+class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
 {
+    /**
+     * Format surumu etiketi (madde 3.6). Payload semasi daha once kirildi,
+     * yine kirilacak; versiyonsuz eski veri sessiz bozuk okunurdu.
+     */
+    private const SERIALIZATION_VERSION = 1;
 
     #region fields
     /** @var list<TValue> */
@@ -243,12 +248,32 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
     #[\Override]
     public function addRange(iterable $items): void
     {
-        array_push($this->_array, ...$items);
+        // F.21-10a (D2): spread kalibi string anahtarli girdide
+        // `array_push() does not accept unknown named parameters` ile
+        // cokuyordu (probe P12); kuyruk eklemesi degerleri anahtarsiz alir
+        // (ArrayList B-1 kalibi, ArrayList/Queue davranis hizasi).
+        // Traversable girdide snapshot KORUNUR: kendi-ureten girdi sonsuz
+        // dongu uretemez (ArrayList B-1 test kilidi semantigi).
+        if (is_array($items)) {
+            foreach ($items as $item) {
+                $this->_array[] = $item;
+            }
+
+            return;
+        }
+
+        foreach (iterator_to_array($items, false) as $item) {
+            $this->_array[] = $item;
+        }
     }
 
     /**
+     * YON KURALI (F.21-10a, D4 — Queue madde 1.8 hizasi): yiginin KENDI
+     * ERISIM SIRASI yonunde (TEPE → dip) ILK esleseni cikarir; kalanlarin
+     * sirasi korunur. O(n).
+     *
      * @param TValue $item
-     * @return bool
+     * @return bool cikarilabildi ise true
      */
     #[\Override]
     public function remove(mixed $item): bool
@@ -257,7 +282,7 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
         // silme ihtiyaci icin asEnumerable zinciri kullanilir.
         $eq = EqualityComparer::Default();
         $arr = $this->_array;
-        for ($i = 0; $i < count($arr); $i++) {
+        for ($i = count($arr) - 1; $i >= 0; $i--) {
             if ($eq->equalsObjects($item, $arr[$i])) {
                 unset($arr[$i]);
                 $this->_array = array_values($arr);
@@ -285,54 +310,78 @@ class Stack implements CollectionInterface, IteratorAggregate, Serializable, Jso
 
     #endregion IteratorAggregate
 
-    #region Serializable
-
-    /**
-     * String representation of object.
-     * @link https://php.net/manual/en/serializable.serialize.php
-     * @return string|null The string representation of the object or null
-     * @throws Exception Returning other type than string or null
-     */
-    #[\Override]
-    public function serialize()
-    {
-        return serialize($this->__serialize());
-    }
-
-    /**
-     * Constructs the object.
-     * @link https://php.net/manual/en/serializable.unserialize.php
-     * @param string $data The string representation of the object.
-     * @return void
-     */
-    #[\Override]
-    public function unserialize(string $data)
-    {
-        $this->__unserialize(unserialize($data));
-    }
+    #region Serialization
 
     /**
      * Returns array containing all the necessary state of the object.
+     *
+     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     *
+     * Madde 3.1 (F.21-10a): PHP `Serializable` arayuzu ve `serialize()`/
+     * `unserialize()` metotlari KALDIRILDI (8.1'den beri deprecated;
+     * filtresiz `unserialize()` tasiyiciligi gadget yuzeyiydi — probe P13b:
+     * payloada gomulu nesnenin `__wakeup`'u tetikleniyordu). Tek giris/
+     * cikis kapisi `__serialize`/`__unserialize`.
+     *
+     * Stack'te yapisal karsilastirici YOKTUR (madde 2.10) — payload sade:
+     * surum etiketi + depolama listesi (dip-once IC temsil; `toArray`/
+     * foreach'in tepe-once sirasi DEĞIL — kurulum dogrudan ayni semayla
+     * okur, round-trip sirasi birebir korunur).
+     *
+     * @return array{v: int, d: list<TValue>}
      * @since 7.4
      * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __serialize(): array
     {
-        return ["d" => $this->_array];
+        return [
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->_array,
+        ];
     }
 
     /**
      * Restores the object state from the given data array.
+     *
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Onceki hali ham yapiya
+     * guveniyordu: `d` yoksa/scalarsa ham `TypeError` sizintisi; anahtarli
+     * veya seyrek dizi payloadi KABUL edilip count dogru ama peek/pop/
+     * foreach KIRIK koleksiyon uretiyordu (probe P2/P17 — sessiz yapisal
+     * bozukluk).
+     *
+     * BILINCLI KIRILMA: `v` etiketi olmayan eski payload'lar okunmaz —
+     * sessiz bozuk okuma yerine InvalidArgumentException.
+     *
      * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
      * @since 7.4
      * @link https://wiki.php.net/rfc/custom_object_serialization
      */
     public function __unserialize(array $data): void
     {
-        $this->_array = $data["d"];
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized Stack payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized Stack format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Payload dis girdi: anahtarlar yeniden surekliye cekilir — liste
+        // degismezini (0..n-1) dis payload bozamaz; peek/pop/foreach ayni
+        // yapiyi okur (probe D/E vakalari yapisal kapanir).
+        $this->_array = array_values($data['d']);
     }
 
-    #endregion Serializable
+    #endregion Serialization
 
     #region JsonSerializable
 
