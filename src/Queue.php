@@ -39,8 +39,13 @@ use Traversable;
  *    native `SplQueue` referansiyla benchmark'ta dogrulandi (madde 34).
  *
  * ITERASYON SIRASI: FIFO (head → tail). `toArray()` ve iterator kuyrugu
- * TUKETMEZ. Iterasyon sirasinda mutasyon tanimsizdir (guard yok — SPL
- * davranisiyla ayni seviye).
+ * TUKETMEZ. Iterator uretim ani COW takma adlarini alir (madde 4.10):
+ * tur ici mutasyon bu tura YANSIMAZ, exception YOK (F.21-11b D2 — onceki
+ * govde CANLI okuyup NULL sizdiriyordu).
+ *
+ * BOS KUYRUK SOZLESMESI (F.21-11b D4, madde 38 REVIZYONU): `dequeue` ve
+ * `peek` bos kuyrukta `InvalidOperationException` atar (.NET paritesi +
+ * Stack hizasi); sessiz akis `tryDequeue`/`tryPeek` kapisindadir.
  *
  * LSP NOTU (tarihce): Eskiden `QueueInterface` bilincli olarak DARDI cunku
  * `SplDoublyLinkedList::add(int, mixed)` ile `CollectionInterface::add(mixed)`
@@ -130,12 +135,76 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function dequeue(): mixed
     {
-        $n = count($this->items);
-        if ($this->head >= $n) {
+        // F.21-11b (D4): bos kontrolu + cikarma + sikistirma tek kaynakta
+        // (`tryDequeue`) — iki kopya arasinda senkron kaymasi riski kalkti.
+        if (!$this->tryDequeue($value)) {
             throw new InvalidOperationException('Cannot dequeue from an empty queue.');
         }
 
-        $value = $this->items[$this->head];
+        return $value;
+    }
+
+    /**
+     * Ondeki (ilk eklenen) ogeyi cikarmadan dondurur. O(1).
+     *
+     * F.21-11b (D4, kullanici karari): bos kuyrukta `null` DEGIL
+     * `InvalidOperationException` atar — .NET `Queue<T>.Peek()` paritesi ve
+     * `Stack::peek()` hizasi (kutuphanede "bos koleksiyondan okuma" tek
+     * sozlesmedir). Sessiz akis isteyen `tryPeek()` kapisini kullanir.
+     * ESKI DAVRANIS (<= F.21-11a): bos kuyrukta `null` (madde 38'deki SPL
+     * guard mirasi); 1.0.0 oncesi BC serbestisiyle degistirildi.
+     *
+     * @return TValue
+     * @throws InvalidOperationException kuyruk bos
+     */
+    #[\Override]
+    public function peek(): mixed
+    {
+        if ($this->head >= count($this->items)) {
+            throw new InvalidOperationException('Cannot peek at an empty queue.');
+        }
+        return $this->items[$this->head];
+    }
+
+    /**
+     * Ondeki (ilk eklenen) ogeyi cikarmadan `&$result` uzerinden dondurur.
+     * O(1). Bos kuyruk durum hatasi DEGIL — `false` dondurur (Stack
+     * `tryPeek` ailesi; .NET `Queue<T>.TryPeek` paritesi, F.21-11b D4).
+     *
+     * @param TValue|null $result
+     * @return bool kuyruk bos degilse true
+     */
+    #[\Override]
+    public function tryPeek(&$result): bool
+    {
+        if ($this->head >= count($this->items)) {
+            $result = null;
+            return false;
+        }
+        $result = $this->items[$this->head];
+        return true;
+    }
+
+    /**
+     * Ondeki (ilk eklenen) ogeyi kuyruktan cikarip `&$result` uzerinden
+     * dondurur. O(1) amortize. Bos kuyruk durum hatasi DEGIL — `false`
+     * dondurur (Stack `tryPop` ailesi; .NET `Queue<T>.TryDequeue` paritesi,
+     * F.21-11b D4). Sikistirma mantiginin TEK kaynagidir (`dequeue` buraya
+     * devreder).
+     *
+     * @param TValue|null $result
+     * @return bool kuyruk bos degilse true
+     */
+    #[\Override]
+    public function tryDequeue(&$result): bool
+    {
+        $n = count($this->items);
+        if ($this->head >= $n) {
+            $result = null;
+            return false;
+        }
+
+        $result = $this->items[$this->head];
         $this->items[$this->head] = null; // referans birak
         $this->head++;
 
@@ -153,22 +222,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
             $this->head = 0;
         }
 
-        return $value;
-    }
-
-    /**
-     * Ondeki (ilk eklenen) ogeyi cikarmadan dondurur. O(1).
-     *
-     * @return TValue|null BOS kuyrukta `null` (eski dizi tabanli sozlesme
-     *         korunur; `dequeue`'tan farkli olarak durum hatasi DEGIL).
-     */
-    #[\Override]
-    public function peek(): mixed
-    {
-        if ($this->head >= count($this->items)) {
-            return null;
-        }
-        return $this->items[$this->head];
+        return true;
     }
 
     #endregion QueueInterface (FIFO)
@@ -308,14 +362,29 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * Kuyrugu FIFO sirasiyla (head → tail) dolasir; kuyrugu TUKETMEZ.
      *
+     * CANLI OKUMA TUZAGI (F.21-11b D2 — Stack I-2 emsali, probe P1/P12):
+     * eski govde `$this->items`/`$this->head`'i CANLI okuyordu; tur ici
+     * `clear()` → [1,null,null,null,null] + "Undefined array key", tur ici
+     * `remove()` → NULL sizintisi + uyari, compaction (head kaymasi)
+     * sirasinda iterator → NULL. Cozum: takma adlar URETIM aninda alinir
+     * (COW) — mutasyon yoksa sifir kopya, mutasyon aninda tek ayrisma.
+     * Sozlesme (madde 4.10): tur ici mutasyon bu tura YANSIMAZ, exception
+     * YOK.
+     *
+     * ANAHTAR SEMANTIGI: `yield` deger-tek kullanildigi icin PHP kendi
+     * 0..n-1 sayacini verir — `array_keys(toArray())` ile birebir (mevcut
+     * davranis korundu; Stack I-3 emsali).
+     *
      * @return Traversable<int, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        $n = count($this->items);
-        for ($i = $this->head; $i < $n; $i++) {
-            yield $this->items[$i];
+        $items = $this->items;
+        $head  = $this->head;
+        $n     = count($items);
+        for ($i = $head; $i < $n; $i++) {
+            yield $items[$i];
         }
     }
 

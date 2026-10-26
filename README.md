@@ -771,7 +771,7 @@ two branches under one interface:
 ```
 GekCollectionsExceptionInterface  (marker — catch this to catch everything)
 ├── GekCollectionsException            extends \Exception
-│   ├── InvalidOperationException        empty Stack/LinkedList pop/peek,
+│   ├── InvalidOperationException        empty Stack/Queue/LinkedList pop/peek,
 │   │                                     thenBy before orderBy, internal invariants
 │   └── NotSupportedException            mutation on read-only views
 │                                        (Lookup/Grouping/RangeIterator/...
@@ -815,10 +815,16 @@ Own storage (PHP array + head index), full collection contract.
 interface QueueInterface extends CollectionInterface
 {
     public function enqueue(mixed $item): void;
-    public function dequeue(): mixed;   // throws on empty (Queue<T>.Dequeue parity)
-    public function peek(): mixed;      // null on empty queue (documented)
+    public function dequeue(): mixed;      // throws on empty (Queue<T>.Dequeue parity)
+    public function peek(): mixed;         // throws on empty (Queue<T>.Peek parity)
+    public function tryPeek(&$result): bool;    // silent flow: false on empty
+    public function tryDequeue(&$result): bool; // silent flow: false on empty
 }
 ```
+
+Empty-queue reads are one contract across the library (F.21-11b, .NET parity +
+`Stack` alignment): `dequeue`/`peek` throw `InvalidOperationException`, the
+`try*` doors return `false` and null out `&$result`.
 
 `Queue` is a full `CollectionInterface`: `add` is an alias of `enqueue`
 ("an item joins the collection"), and `contains`/`remove` are provided with

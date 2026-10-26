@@ -2,6 +2,8 @@
 
 namespace Gek\Collections\Contracts;
 
+use Gek\Collections\Exceptions\InvalidOperationException;
+
 /**
  * FIFO kuyruk sozlesmesi.
  *
@@ -52,7 +54,34 @@ interface QueueInterface extends CollectionInterface
     /**
      * Öndeki öğeyi çıkarmadan döndürür.
      *
+     * F.21-11b (D4, madde 38 REVIZYONU): bos kuyrukta `InvalidOperationException`
+     * atar — `dequeue` ile ayni sozlesme (.NET `Queue<T>.Peek` paritesi +
+     * `Stack::peek` hizasi). Sessiz akis: `tryPeek`.
+     *
      * @return TValue
+     * @throws InvalidOperationException kuyruk bos
      */
     public function peek(): mixed;
+
+    /**
+     * Ondeki ogeyi cikarmadan `&$result` uzerinden dondurur.
+     *
+     * F.21-11b (D4, .NET `Queue<T>.TryPeek` paritesi): bos kuyruk durum
+     * hatasi DEGIL — `false` dondurur, `&$result` null'lanir.
+     *
+     * @param TValue|null $result
+     * @return bool kuyruk bos degilse true
+     */
+    public function tryPeek(&$result): bool;
+
+    /**
+     * Ondeki ogeyi kuyruktan cikarip `&$result` uzerinden dondurur.
+     *
+     * F.21-11b (D4, .NET `Queue<T>.TryDequeue` paritesi): bos kuyruk durum
+     * hatasi DEGIL — `false` dondurur, `&$result` null'lanir.
+     *
+     * @param TValue|null $result
+     * @return bool kuyruk bos degilse true
+     */
+    public function tryDequeue(&$result): bool;
 }

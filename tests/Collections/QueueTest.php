@@ -59,10 +59,59 @@ class QueueTest extends TestCase
         $this->assertSame(3, $q->count());
     }
 
-    public function testPeekEmptyReturnsNull(): void
+    public function testPeekEmptyThrows(): void
     {
+        // F.21-11b (D4, madde 38 REVIZYONU): bos kuyrukta null DEGIL
+        // InvalidOperationException — .NET Queue<T>.Peek() paritesi ve
+        // Stack::peek() hizasi. ESKI DAVRANIS: sessiz null (SPL guard mirasi).
         $q = new Queue();
-        $this->assertNull($q->peek());
+        $this->expectException(InvalidOperationException::class);
+        $q->peek();
+    }
+
+    public function testTryPeek(): void
+    {
+        // D4 (.NET Queue<T>.TryPeek paritesi): bos kuyruk durum hatasi DEGIL.
+        $q = new Queue([7, 8]);
+        $this->assertTrue($q->tryPeek($r));
+        $this->assertSame(7, $r);
+        $this->assertSame(2, $q->count(), 'tryPeek tuketmez');
+
+        $q->dequeue();
+        $q->dequeue();
+        $this->assertFalse($q->tryPeek($r));
+        $this->assertNull($r, 'basarisiz denemede result nulllanir');
+    }
+
+    public function testTryDequeue(): void
+    {
+        // D4 (.NET Queue<T>.TryDequeue paritesi): sikistirma mantiginin tek
+        // kaynagi — dequeue buraya devreder.
+        $q = new Queue([1, 2]);
+        $this->assertTrue($q->tryDequeue($r));
+        $this->assertSame(1, $r);
+        $this->assertSame(1, $q->count());
+
+        $this->assertTrue($q->tryDequeue($r));
+        $this->assertSame(2, $r);
+        $this->assertSame(0, $q->count());
+
+        $this->assertFalse($q->tryDequeue($r));
+        $this->assertNull($r, 'basarisiz denemede result nulllanir');
+        $this->assertSame(0, $q->count());
+    }
+
+    public function testTryDequeueDrivesCompaction(): void
+    {
+        // tryDequeue sikistirma mantiginin TEK kaynagi: 200 enqueue + 150
+        // tryDequeue compactioni tetikler, FIFO bozulmaz.
+        $q = new Queue(range(1, 200));
+        for ($i = 1; $i <= 150; $i++) {
+            $this->assertTrue($q->tryDequeue($r));
+            $this->assertSame($i, $r);
+        }
+        $this->assertSame(50, $q->count());
+        $this->assertSame(range(151, 200), $q->toArray());
     }
 
     public function testClear(): void
@@ -231,7 +280,8 @@ class QueueTest extends TestCase
         $q->dequeue();
         $q->clear();
         $this->assertSame(0, $q->count());
-        $this->assertNull($q->peek());
+        // F.21-11b (D4): bos kuyrukta peek artik atiyor; sessiz kontrol tryPeek.
+        $this->assertFalse($q->tryPeek($r));
         $q->enqueue('yeniden');
         $this->assertSame(['yeniden'], $q->toArray());
     }
@@ -410,6 +460,123 @@ class QueueTest extends TestCase
     }
 
     #endregion F.21-11a clone
+
+    #region F.21-11b: iterator COW sozlesmesi (madde 4.10, D2)
+
+    public function testMidLoopDequeueDoesNotAffectCurrentTour(): void
+    {
+        // Probe P1: eski govde CANLI okuyordu; dequeue sans eseri dogru
+        // cikiyordu (iterator head onunde kosuyor) — kırılganlik, garanti
+        // degildi. Simdi URETIM ani takma adlarini alir: tur sabit gorus.
+        $q = new Queue([1, 2, 3, 4, 5]);
+        $out = [];
+        foreach ($q as $v) {
+            $out[] = $v;
+            $q->dequeue();
+        }
+        $this->assertSame([1, 2, 3, 4, 5], $out);
+        $this->assertSame(0, $q->count());
+    }
+
+    public function testMidLoopClearDoesNotLeakNulls(): void
+    {
+        // Probe P1 kaniti: tur ici clear → [1,null,null,null,null] + 4
+        // "Undefined array key" uyarisi. COW takma adi ile vaka kapandi.
+        $q = new Queue([1, 2, 3, 4, 5]);
+        $out = [];
+        $warnings = [];
+        set_error_handler(function (int $no, string $msg) use (&$warnings): bool {
+            $warnings[] = $msg;
+            return true;
+        });
+        try {
+            foreach ($q as $v) {
+                $out[] = $v;
+                $q->clear();
+            }
+        } finally {
+            restore_error_handler();
+        }
+        $this->assertSame([1, 2, 3, 4, 5], $out);
+        $this->assertSame([], $warnings, 'Null sizintisi/uyari beklenmiyordu.');
+        $this->assertSame(0, $q->count());
+    }
+
+    public function testMidLoopRemoveDoesNotLeakNulls(): void
+    {
+        // Probe P1 kaniti: tur ici remove → [1,2,4,5,null] + uyari.
+        $q = new Queue([1, 2, 3, 4, 5]);
+        $out = [];
+        $warnings = [];
+        set_error_handler(function (int $no, string $msg) use (&$warnings): bool {
+            $warnings[] = $msg;
+            return true;
+        });
+        try {
+            foreach ($q as $v) {
+                $out[] = $v;
+                $q->remove(3);
+            }
+        } finally {
+            restore_error_handler();
+        }
+        $this->assertSame([1, 2, 3, 4, 5], $out);
+        $this->assertSame([], $warnings);
+    }
+
+    public function testMidLoopEnqueueIsNotSeen(): void
+    {
+        // Tur ici enqueue da bu tura YANSIMAZ (madde 4.10 sozlesmesi).
+        $q = new Queue([1, 2, 3]);
+        $out = [];
+        foreach ($q as $v) {
+            $out[] = $v;
+            $q->enqueue(99);
+        }
+        $this->assertSame([1, 2, 3], $out);
+        $this->assertSame([1, 2, 3, 99, 99, 99], $q->toArray());
+    }
+
+    public function testCompactionDoesNotBreakLiveIterator(): void
+    {
+        // Probe P12 kaniti: compaction (array_slice head kaymasi) sirasinda
+        // canli iterator NULL donuyordu. COW ile iterator kendi kopyasinda
+        // yurur; compaction onu ilgilendirmez.
+        $q = new Queue(range(1, 200));
+        $it = $q->getIterator();
+        $it->rewind();
+        $first = $it->current();
+        for ($i = 0; $i < 150; $i++) {
+            $q->dequeue(); // compaction tetiklenir (head>=64 && head*2>=n)
+        }
+        $it->next();
+        $this->assertSame(1, $first);
+        $this->assertSame(2, $it->current());
+    }
+
+    public function testIteratorKeysMatchArrayKeysOfToArray(): void
+    {
+        // Anahtar semantigi kilidi (Stack I-3 emsali): foreach anahtarlari =
+        // array_keys(toArray()). dequeue sonrasi da 0..n-1 kalmali.
+        $q = new Queue(['a', 'b', 'c']);
+        $q->dequeue();
+        $keys = [];
+        foreach ($q as $k => $v) {
+            $keys[] = $k;
+        }
+        $this->assertSame(array_keys($q->toArray()), $keys);
+        $this->assertSame([0, 1], $keys);
+    }
+
+    public function testInterfaceExposesTrySurface(): void
+    {
+        // D4 arayuz kilidi: tryPeek/tryDequeue sozlesmenin parcasidir.
+        $ri = new \ReflectionClass(QueueInterface::class);
+        $this->assertTrue($ri->hasMethod('tryPeek'));
+        $this->assertTrue($ri->hasMethod('tryDequeue'));
+    }
+
+    #endregion F.21-11b iterator COW
 }
 
 /**
