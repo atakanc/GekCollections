@@ -3,8 +3,10 @@
 namespace Gek\Collections\Tests\Collections;
 
 use ArrayIterator;
+use Gek\Collections\Contracts\EquatableInterface;
 use Gek\Collections\Contracts\QueueInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Queue;
 use PHPUnit\Framework\TestCase;
@@ -232,5 +234,201 @@ class QueueTest extends TestCase
         $this->assertNull($q->peek());
         $q->enqueue('yeniden');
         $this->assertSame(['yeniden'], $q->toArray());
+    }
+
+    #region F.21-11a: serialize sozlesmesi (madde 3.2/3.6/3.8)
+
+    public function testSerializePayloadSchemaIsFifoLiveList(): void
+    {
+        // Madde 3.2/3.4: payload = surum etiketi + CANLI listenin FIFO
+        // kopyasi. head sayaci ve olu slotlar payload'a GIRMEZ.
+        $q = new Queue([1, 2, 3]);
+        $this->assertSame(['v' => 1, 'd' => [1, 2, 3]], $q->__serialize());
+
+        $q->dequeue();
+        $q->dequeue();
+        $q->enqueue(4);
+        // items = [null, null, 3, 4], head = 2 → payload yalniz [3, 4]
+        $this->assertSame(['v' => 1, 'd' => [3, 4]], $q->__serialize());
+    }
+
+    public function testSerializeDropsDeadSlots(): void
+    {
+        // Probe P4: 100 canli uye + 900 olu slotun varsayilan payloadi taze
+        // kuyruktan BUYUKTU; simdi payload canli sayiyla orantili.
+        $drained = new Queue(range(1, 1000));
+        for ($i = 0; $i < 900; $i++) {
+            $drained->dequeue();
+        }
+        $fresh = new Queue(range(901, 1000));
+        $this->assertSame($fresh->toArray(), $drained->toArray());
+        $this->assertSame(
+            strlen(serialize($fresh)),
+            strlen(serialize($drained)),
+            'Olu slotlar payloada sizmamali.'
+        );
+    }
+
+    public function testSerializeRoundTripPreservesOrderAndHead(): void
+    {
+        $q = new Queue(range(1, 10));
+        for ($i = 0; $i < 4; $i++) {
+            $q->dequeue();
+        }
+        $restored = unserialize(serialize($q));
+        $this->assertInstanceOf(Queue::class, $restored);
+        $this->assertSame($q->toArray(), $restored->toArray());
+        $this->assertSame(6, $restored->count());
+        $this->assertSame(5, $restored->peek());
+        // Kurulum head=0 ile temiz: dequeue akisi ayni devam eder.
+        $this->assertSame(5, $restored->dequeue());
+        $this->assertSame(5, $restored->count());
+    }
+
+    public function testUnserializeRejectsLegacyDefaultPayload(): void
+    {
+        // BILINCLI KIRILMA: varsayilan (items+head) semali eski payload
+        // okunmaz — sessiz bozuk okuma yerine InvalidArgumentException.
+        $legacy = 'O:21:"Gek\\Collections\\Queue":2:{s:8:"' . "\0*\0" . 'items";a:2:{i:0;i:1;i:1;i:2;}s:7:"' . "\0*\0" . 'head";i:0;}';
+        $this->expectException(InvalidArgumentException::class);
+        unserialize($legacy);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function brokenPayloadProvider(): array
+    {
+        return [
+            'bos'              => [[]],
+            'd yok'            => [['v' => 1]],
+            'v yok'            => [['d' => [1, 2]]],
+            'd dizi degil'     => [['v' => 1, 'd' => 'abc']],
+            'd null'           => [['v' => 1, 'd' => null]],
+            'v string'         => [['v' => 'bir', 'd' => [1]]],
+            'v desteklenmeyen' => [['v' => 2, 'd' => [1]]],
+        ];
+    }
+
+    /**
+     * @dataProvider brokenPayloadProvider
+     */
+    public function testUnserializeRejectsBrokenPayload(array $payload): void
+    {
+        // Madde 3.8: dogrulama ZORUNLU.
+        $this->expectException(InvalidArgumentException::class);
+        (new Queue())->__unserialize($payload);
+    }
+
+    public function testUnserializeRepairsKeyedPayload(): void
+    {
+        // Probe P5 items_anahtarli vakasi: anahtarli dizi foreach=[null,null]
+        // sessiz bozuklugu uretiyordu; simdi liste degismezine cekilir.
+        $q = new Queue();
+        $q->__unserialize(['v' => 1, 'd' => ['x' => 10, 'y' => 20]]);
+        $this->assertSame(2, $q->count());
+        $this->assertSame([10, 20], $q->toArray());
+        $this->assertSame(10, $q->peek());
+        $this->assertSame([10, 20], iterator_to_array($q, false));
+    }
+
+    public function testUnserializeCannotForgeNegativeCount(): void
+    {
+        // Probe P6 kaniti: varsayilan payloadda head ile oynama count()
+        // NEGATIF okuyordu (head=99 → count=-96). Yeni semada head alani
+        // payloadda YOK — olumsuzluk yapidan imkânsiz.
+        $q = new Queue([1, 2, 3]);
+        $payload = $q->__serialize();
+        $this->assertArrayNotHasKey('head', $payload);
+        $q->__unserialize($payload);
+        $this->assertSame(3, $q->count());
+        $this->assertGreaterThanOrEqual(0, $q->count());
+    }
+
+    #endregion F.21-11a serialize
+
+    #region F.21-11a: ctor null (D5) + esitlik semantigi kilidi (D3)
+
+    public function testConstructAcceptsNull(): void
+    {
+        // D5: new Stack(null) ile hiza — onceki hali TypeError atiyordu.
+        $q = new Queue(null);
+        $this->assertSame(0, $q->count());
+        $this->assertSame([], $q->toArray());
+        $q->enqueue(1);
+        $this->assertSame([1], $q->toArray());
+    }
+
+    public function testDefaultEqualitySemanticsUnchanged(): void
+    {
+        // D3 yalniz cagri kapisi degistirir ($eq(...) → equalsObjects) —
+        // varsayilan esitlik semantigi (=== temelli strict) BIREBIR korunur.
+        $q = new Queue([1, '1', 2]);
+        $this->assertTrue($q->contains(1));
+        $this->assertTrue($q->contains('1'));
+        $this->assertFalse($q->contains(3));
+        $this->assertFalse($q->contains(true));
+    }
+
+    public function testContainsAndRemoveRespectEquatableMembers(): void
+    {
+        // D3 semantiK kilidi: equalsObjects'un Equatable devri (madde 2.16)
+        // contains/remove akislarinda GECERLI — cagri kapisi equalsObjects
+        // oldugunun gozlemlenebilir kaniti (F.18 Q-4=B1 kalici semantigi).
+        $x = new F21QueueEquatable(5);
+        $q = new Queue([new F21QueueEquatable(7), $x]);
+        $this->assertTrue($q->contains(new F21QueueEquatable(5)));
+        $this->assertFalse($q->contains(new F21QueueEquatable(6)));
+
+        $this->assertTrue($q->remove(new F21QueueEquatable(5)));
+        $this->assertSame(1, $q->count());
+        $this->assertSame(7, $q->peek()->cents);
+    }
+
+    #endregion F.21-11a ctor/esitlik
+
+    #region F.21-11a: clone (madde 11 + 2.23 kontrolu)
+
+    public function testCloneIndependence(): void
+    {
+        // COW ile native array zaten bagimsiz; tembel cache yok → __clone
+        // GEREKMIYOR (HashSet/Stack C-1 emsali).
+        $a = new Queue([1, 2, 3]);
+        $b = clone $a;
+        $b->enqueue(4);
+        $b->dequeue();
+        $this->assertSame([1, 2, 3], $a->toArray());
+        $this->assertSame([2, 3, 4], $b->toArray());
+    }
+
+    public function testNoCloneMethodDefined(): void
+    {
+        $this->assertFalse(
+            (new \ReflectionClass(Queue::class))->hasMethod('__clone'),
+            'Queue COW ile zaten bagimsiz; __clone gereksiz (madde 2.23).'
+        );
+    }
+
+    #endregion F.21-11a clone
+}
+
+/**
+ * Equatable uyeli test uyesi — F.21-11a D3 semantik kilidi icin
+ * (adlandirilmis sinif: anonim sinif serialize edilemez, F.21-6a dersi).
+ */
+final class F21QueueEquatable implements EquatableInterface
+{
+    public function __construct(public int $cents)
+    {
+    }
+
+    public function equals(mixed $other): bool
+    {
+        return $other instanceof self && $other->cents === $this->cents;
+    }
+
+    public function getHashCode(): int
+    {
+        return $this->cents;
     }
 }

@@ -8,6 +8,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\QueueInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use IteratorAggregate;
 use JsonSerializable;
@@ -57,6 +58,12 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #region fields
 
     /**
+     * Format surumu etiketi (madde 3.6). Payload semasi daha once kirildi,
+     * yine kirilacak; versiyonsuz eski veri sessiz bozuk okunurdu.
+     */
+    private const SERIALIZATION_VERSION = 1;
+
+    /**
      * Fiziksel depolama. Gecerli aralik: [head, count(items)).
      * Head'den onceki slotlar tuketilmistir (null'lanmis olabilir).
      *
@@ -85,11 +92,14 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
      * semantigi yapısal degil; `contains` default esitlik kullanir, ozel
      * karsilastirma gereken yer `asEnumerable()` zinciridir.
      *
-     * @param iterable<TValue> $items
+     * F.21-11a (D5): `null` KABUL edilir — `new Stack(null)` ile hizalandi
+     * (eskiden TypeError; `new Queue()` ile birebir esdeger).
+     *
+     * @param iterable<TValue>|null $items
      */
-    public function __construct(iterable $items = [])
+    public function __construct(?iterable $items = null)
     {
-        foreach ($items as $item) {
+        foreach ($items ?? [] as $item) {
             $this->items[] = $item;
         }
     }
@@ -201,10 +211,15 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function contains(mixed $item): bool
     {
+        // F.21-11a (D3, madde 2.11): esitligin RESMI ayagi `equalsObjects` —
+        // `$eq(...)` callable kapiyi arayuz bildiriyor ve varsayilan
+        // uygulaması equalsObjects'a devrediyor; ancak ozel bir comparer
+        // `__invoke`'u farkli yazarsa buradan sessiz sapma uretebilirdi.
+        // Stack/ArrayList/LinkedList kalibiyla hizalandi.
         $eq = EqualityComparer::Default();
         $n = count($this->items);
         for ($i = $this->head; $i < $n; $i++) {
-            if ($eq($item, $this->items[$i])) {
+            if ($eq->equalsObjects($item, $this->items[$i])) {
                 return true;
             }
         }
@@ -226,10 +241,11 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function remove(mixed $item): bool
     {
+        // F.21-11a (D3, madde 2.11): bkz. contains — `equalsObjects` cagrilir.
         $eq = EqualityComparer::Default();
         $n = count($this->items);
         for ($i = $this->head; $i < $n; $i++) {
-            if ($eq($item, $this->items[$i])) {
+            if ($eq->equalsObjects($item, $this->items[$i])) {
                 // $i >= head oldugu icin head indeksi gecerli kalir.
                 array_splice($this->items, $i, 1);
                 return true;
@@ -304,6 +320,83 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     }
 
     #endregion IteratorAggregate
+
+    #region Serialization
+
+    /**
+     * Returns array containing all the necessary state of the object.
+     *
+     * Madde 3.2 (F.21-11a): sinifta `__serialize`/`__unserialize` HIC YOKTU;
+     * PHP varsayilan payload'i `items`'in TAMAMINI (tuketilmis null slotlar
+     * dâhil) ve `head` sayisini gomuyordu — ic temsil semasi disariya sizdi.
+     * Kanitlar (probe P3/P4): 100 canli uye + 900 olu slot payloadi taze
+     * kuyruktan BUYUK; `head` payloadda oynanan veri → `count()` NEGATIF
+     * okunabiliyordu (P6: head=99 → count=-96).
+     *
+     * Madde 3.4'un ruhu (ic durum serilestirilmez, kurulumda yeniden
+     * uretilir): payload YALNIZ canli listenin FIFO kopyasidir — `head` ve
+     * olu slotlar payload'a GIRMEZ, kurulum `head = 0` ile temiz baslar.
+     *
+     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     *
+     * Queue'nun yapisal karsilastiricisi YOKTUR (madde 2.10) — payload sade,
+     * `'c'` dali yok.
+     *
+     * @return array{v: int, d: list<TValue>}
+     * @since 7.4
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        return [
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->toArray(),
+        ];
+    }
+
+    /**
+     * Restores the object state from the given data array.
+     *
+     * Madde 3.8: payload dogrulamasi ZORUNLU. Varsayilan payload'da dogrulama
+     * imkâni yoktu: `head` alani uzerinden oynama `count()` NEGATIF /
+     * count-toArray CELISKISI uretiyordu (probe P5/P6: head=99 → count=-96;
+     * head=-1 → count=4 ama toArray=[3]; `items` anahtarli → foreach
+     * [null,null] sessiz bozukluk).
+     *
+     * BILINCLI KIRILMA: `v` etiketi olmayan (varsayilan `items`+`head`
+     * semali) eski payload'lar okunmaz — sessiz bozuk okuma yerine
+     * InvalidArgumentException.
+     *
+     * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
+     * @since 7.4
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __unserialize(array $data): void
+    {
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized Queue payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized Queue format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Payload dis girdi: liste degismezini (0..n-1) dis payload bozamaz;
+        // head sifirdan kurulur — ic temsil (head + olu slot) geri yuklenmez.
+        $this->items = array_values($data['d']);
+        $this->head  = 0;
+    }
+
+    #endregion Serialization
 
     #region JsonSerializable
 
