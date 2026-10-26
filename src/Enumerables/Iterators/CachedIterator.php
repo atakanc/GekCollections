@@ -42,10 +42,24 @@ class CachedIterator implements OuterIterator
 
     #region utils
 
+    /**
+     * F.23 D-b (madde 62 kardes-motor taramasi): `foreach` KALDIRILDI, acik
+     * rewind + while-valid geldi (Union/TakeLast kalibi). `foreach`'in gizli
+     * rewind'i, tuketilmis generator kaynakta `reCache()`/`clearCache()`+
+     * rewind yolunu "Cannot traverse an already closed generator" ile
+     * patlatiyordu (kesif R4/R5). Acik rewind ayni vakada kütüphanenin tek-
+     * tuketim semantigina uygun `Throwable` atar; rewind edilebilir kaynakta
+     * (ArrayIterator ve koleksiyonlar) reCache yeniden tamponlar — davranis
+     * esdegerligi testli.
+     *
+     * @return void
+     */
     protected function createCachedIterator():void{
+        $this->iterator->rewind();
         $this->cachedIterator = new KvpArrayIterator();
-        foreach ($this->iterator as $k => $v){;
-            $this->cachedIterator->addKeyValue($k,$v);
+        while ($this->iterator->valid()){
+            $this->cachedIterator->addKeyValue($this->iterator->key(), $this->iterator->current());
+            $this->iterator->next();
         }
     }
 

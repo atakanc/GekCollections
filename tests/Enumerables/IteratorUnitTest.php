@@ -4,12 +4,15 @@ namespace Gek\Collections\Tests\Enumerables;
 
 use ArrayIterator;
 use Gek\Collections\Comparer;
+use Gek\Collections\Enumerables\Iterators\CachedIterator;
 use Gek\Collections\Enumerables\Iterators\ChunkIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctIterator;
 use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
 use Gek\Collections\Enumerables\Iterators\ReverseIterator;
 use Gek\Collections\Enumerables\Iterators\SortIterator;
 use Gek\Collections\Enumerables\Iterators\TakeLastIterator;
+use Gek\Collections\Enumerables\Iterators\UnionByIterator;
+use Gek\Collections\Enumerables\Iterators\UnionIterator;
 use Gek\Collections\Enumerables\Iterators\SkipLastIterator;
 use Gek\Collections\Enumerables\Iterators\IterableSorter;
 use Gek\Collections\Utils\KeyValuePair;
@@ -27,6 +30,20 @@ class IteratorUnitTest extends TestCase
     private function ai(array $arr): ArrayIterator
     {
         return new ArrayIterator($arr);
+    }
+
+    /** F.23 D-b: bos generator — rewind'i ilk denemede kapanir (bug fitili). */
+    private function genEmpty(): \Generator
+    {
+        yield from [];
+    }
+
+    /** F.23 D-b: dolu generator — tuketimden sonra geri sarilamaz. */
+    private function genFull(): \Generator
+    {
+        yield 1;
+        yield 2;
+        yield 3;
     }
 
     // ---- SortIterator ----------------------------------------------------
@@ -365,6 +382,31 @@ class IteratorUnitTest extends TestCase
         $this->assertSame([42], iterator_to_array($it, false));
     }
 
+    public function testReverseIteratorEmptyGeneratorRewindable(): void
+    {
+        // F.23 D-b (kesif R2): bos generator kaynak 2x tuketimde bos akis
+        // uretir — tampon yolu rewind'i kirilgan noktada tekrar denemez
+        // (bos generator'un rewind'i PHP'de tekrarlanabilir, kapali-dolu
+        // ayrimi: testReverseIteratorGeneratorSourceSingleConsumption).
+        $it = new ReverseIterator($this->genEmpty());
+        $first = iterator_to_array($it, false);
+        $second = iterator_to_array($it, false);
+        $this->assertSame([], $first);
+        $this->assertSame([], $second);
+    }
+
+    public function testReverseIteratorGeneratorSourceSingleConsumption(): void
+    {
+        // F.23 D-b tek-tuketim semantigi (Stack testGeneratorSingleConsumption
+        // emsali; madde 61: expectException SONDA): tuketilmis generator
+        // geri sarilamaz -> Throwable.
+        $it = new ReverseIterator($this->genFull());
+        $first = iterator_to_array($it, false);
+        $this->assertSame([3, 2, 1], $first);
+        $this->expectException(\Throwable::class);
+        iterator_to_array($it, false);
+    }
+
     // ---- TakeLastIterator ------------------------------------------------
 
     public function testTakeLastIteratorBasic(): void
@@ -427,7 +469,125 @@ class IteratorUnitTest extends TestCase
         $this->assertSame([], iterator_to_array($it, false));
     }
 
-    // ---- IterableSorter --------------------------------------------------
+    // ---- UnionIterator (F.23 D-b) -----------------------------------------
+
+    public function testUnionIteratorEmptyGeneratorSource(): void
+    {
+        // F.23 D-b (madde 62 kardes tarama, E-2 P10 borcu): rewind() kaynagi
+        // rewind eder (bos generator KAPANIR); govdedeki `foreach` ikinci
+        // rewind denemesiydi -> "Cannot traverse an already closed generator"
+        // (kesif P1-P6, Q1-Q5). while-valid kalibiyla bos kaynak akis
+        // URETMEDEN kapanir; second tarafi akmaya devam eder.
+        $it = new UnionIterator($this->genEmpty(), $this->ai([9, 8]));
+        $this->assertSame([9, 8], iterator_to_array($it, false));
+    }
+
+    public function testUnionIteratorEmptyGeneratorSecond(): void
+    {
+        // Kesif P9: ikinci taraf bos generator — ilk taraf saglam akmali.
+        $it = new UnionIterator($this->genFull(), $this->genEmpty());
+        $this->assertSame([1, 2, 3], iterator_to_array($it, false));
+    }
+
+    public function testUnionIteratorBothSidesEmptyGenerator(): void
+    {
+        $it = new UnionIterator($this->genEmpty(), $this->genEmpty());
+        $this->assertSame([], iterator_to_array($it, false));
+    }
+
+    public function testUnionIteratorDedupsAcrossSides(): void
+    {
+        $it = new UnionIterator($this->ai([1, 2, 3]), $this->ai([3, 4]));
+        $this->assertSame([1, 2, 3, 4], iterator_to_array($it, false));
+    }
+
+    public function testUnionIteratorRewindableWithRewindableSource(): void
+    {
+        // R7 kilidi: rewind edilebilir kaynakla cift tuketim GECERLI
+        // davranistir (hashSet her rewind'ta clear() edilir — icerik ayni).
+        $it = new UnionIterator($this->ai([1, 2, 3]), $this->ai([3, 4]));
+        $first = iterator_to_array($it, false);
+        $second = iterator_to_array($it, false);
+        $this->assertSame([1, 2, 3, 4], $first);
+        $this->assertSame($first, $second);
+    }
+
+    public function testUnionIteratorGeneratorSourceSingleConsumption(): void
+    {
+        // K3 kilidi: tuketilmis (deger uretmis) generator geri sarilamaz ->
+        // Throwable; kütüphanenin tek-tuketim semantigi (Stack emsali;
+        // madde 61: expectException SONDA).
+        $it = new UnionIterator($this->genFull(), $this->ai([4]));
+        $first = iterator_to_array($it, false);
+        $this->assertSame([1, 2, 3, 4], $first);
+        $this->expectException(\Throwable::class);
+        iterator_to_array($it, false);
+    }
+
+    // ---- UnionByIterator (F.23 D-b) ---------------------------------------
+
+    public function testUnionByIteratorEmptyGeneratorSource(): void
+    {
+        // Q1-Q5 kilidi: UnionIterator ile birebir ayni tuzak, birebir ayni
+        // kalip (while-valid).
+        $it = new UnionByIterator($this->genEmpty(), $this->ai([9, 8]), fn($v) => $v);
+        $this->assertSame([9, 8], iterator_to_array($it, false));
+    }
+
+    public function testUnionByIteratorEmptyGeneratorSecond(): void
+    {
+        $it = new UnionByIterator($this->genFull(), $this->genEmpty(), fn($v) => $v);
+        $this->assertSame([1, 2, 3], iterator_to_array($it, false));
+    }
+
+    public function testUnionByIteratorKeySelectorSemantics(): void
+    {
+        $it = new UnionByIterator(
+            $this->ai(['a', 'b']),
+            $this->ai(['A', 'c']),
+            fn($v) => strtolower($v)
+        );
+        $this->assertSame(['a', 'b', 'c'], iterator_to_array($it, false));
+    }
+
+    // ---- CachedIterator (F.23 D-b) ----------------------------------------
+
+    public function testCachedIteratorReCacheWithRewindableSource(): void
+    {
+        // R3/R6 paritesi: rewind edilebilir kaynakta reCache yeniden
+        // tamponlar — davranis esdegerligi kilidi.
+        $it = new CachedIterator($this->ai([1, 2, 3]));
+        $first = iterator_to_array($it, false);
+        $it->reCache();
+        $second = iterator_to_array($it, false);
+        $this->assertSame([1, 2, 3], $first);
+        $this->assertSame($first, $second);
+    }
+
+    public function testCachedIteratorClearCacheThenRewindRewindableSource(): void
+    {
+        $it = new CachedIterator($this->ai([1, 2]));
+        $first = iterator_to_array($it, false);
+        $it->clearCache();
+        $this->assertFalse($it->isCached());
+        $second = iterator_to_array($it, false);
+        $this->assertSame($first, $second);
+    }
+
+    public function testCachedIteratorReCacheWithConsumedGeneratorThrows(): void
+    {
+        // R4/R5 kilidi: tuketilmis generator kaynagi reCache ile yeniden
+        // tamponlanamaz -> Throwable (tek-tuketim semantigi). D-b oncesi
+        // hata "already closed generator" latent tuzağıydı; simdi acik
+        // rewind kaynagindan "already run" — ikisi de Throwable.
+        // Madde 61: exception tetigi testin SON ifadesi (reCache() bizzat
+        // firlatir, iterator_to_array degil).
+        $it = new CachedIterator($this->genFull());
+        $first = iterator_to_array($it, false);
+        $this->assertSame([1, 2, 3], $first);
+        $this->expectException(\Throwable::class);
+        $it->reCache();
+    }    // ---- IterableSorter --------------------------------------------------
 
     public function testIterableSorterBasic(): void
     {

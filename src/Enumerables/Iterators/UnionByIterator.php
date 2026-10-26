@@ -63,18 +63,35 @@ class UnionByIterator  implements OuterIterator, SecondIteratorInterface
     #region utils
 
 
+    /**
+     * F.23 D-b (madde 62 kardes-motor taramasi, E-2 P10 borcu): `foreach`
+     * KALDIRILDI — UnionIterator ile birebir ayni tuzak ve birebir ayni
+     * kalip (while-valid; TakeLast `5abc4eb` emsali). rewind() her iki
+     * kaynagi zaten rewind ettigi icin `foreach` IKINCI rewind denemesiydi;
+     * bos generator kaynak "Cannot traverse an already closed generator"
+     * firlatiyordu (kesif Q1–Q5: bos Dictionary/HashSet/ArrayList ->
+     * unionBy -> toArray).
+     *
+     * @return Iterator<TKey, TValue>
+     */
     protected function createUnionIterator():Iterator{
         $keySelector = $this->keySelector;
         $this->hashSet->clear();
-        foreach ($this->iterator as $k => $v){
+        while ($this->iterator->valid()){
+            $k = $this->iterator->key();
+            $v = $this->iterator->current();
             if($this->hashSet->addSet($keySelector($v,$k,$this->iterator))){
                 yield $k => $v;
             }
+            $this->iterator->next();
         }
-        foreach ($this->second as $k => $v){
+        while ($this->second->valid()){
+            $k = $this->second->key();
+            $v = $this->second->current();
             if($this->hashSet->addSet($keySelector($v,$k,$this->second))){
                 yield $k => $v;
             }
+            $this->second->next();
         }
     }
 

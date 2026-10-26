@@ -38,13 +38,36 @@ class ReverseIterator implements OuterIterator
 
     #region utils
 
+    /**
+     * F.23 D-b (madde 62 kardes-motor taramasi): tampon dalindaki `foreach`
+     * KALDIRILDI, yerine acik rewind + while-valid geldi (Union/TakeLast
+     * kalibi). Iki sebep:
+     *
+     * 1. `foreach` govde icerisinde GIZLI bir rewind denemesiydi. Kaynak
+     *    generator bir kez tuketildiyse bu rewind "Cannot traverse an
+     *    already closed generator" firlatiyordu (kesif R1/R2: motor ornegi
+     *    2x rewind). Acik rewind ayni durumda kütüphanenin tek-tuketim
+     *    semantigina uygun `Throwable` atar (Stack
+     *    testGeneratorSingleConsumption emsali) — sessiz bos akas DEGIL.
+     * 2. Desen birligi: UnionIterator/UnionByIterator/TakeLastIterator/
+     *    SkipLastIterator hepsi kaynagi acik rewind + while-valid ile
+     *    tuketir; ReverseIterator desenin tek sapmasiydi.
+     *
+     * Kopya dali (ReversedCopyInterface) desen disi KALIR: reversedCopy()
+     * kaynagi hic tuketmez, her cagrida taze bagimsiz akas uretir — kaynak
+     * rewind'i gerekmez (ve gereksiz yere tuketirdi).
+     *
+     * @return Iterator<TKey, TValue>
+     */
     protected function createTempIterator():Iterator{
         if($this->iterator instanceof ReversedCopyInterface){
             return $this->iterator->reversedCopy();
         }
+        $this->iterator->rewind();
         $itr = new KvpArrayIterator();
-        foreach ($this->iterator as $k => $v){
-            $itr->addKeyValue($k,$v);
+        while ($this->iterator->valid()){
+            $itr->addKeyValue($this->iterator->key(), $this->iterator->current());
+            $this->iterator->next();
         }
         return $itr->reversedCopy();
     }
@@ -108,14 +131,12 @@ class ReverseIterator implements OuterIterator
     {
         $this->tempIterator = null;
         $this->tempIterator = $this->createTempIterator();
-        // F.21-2 bug duzeltmesi: uretilen gecici iterator'a rewind CAGRILMIYORDI.
-        // `reversedCopy()` generator dondururse ilk eleman yine uretilirdi
-        // (generator foreach ile sarmalanir), ancak sinif-iterator dondururse
-        // (LinkedListIterator) iterator hic konumlanmaz, akis BOŞ donerdi:
-        // `(new LinkedList([1,2,3]))->asEnumerable()->reverse()` -> [].
-        // rewind() cagrisi her iki implementasyonda da guvenlidir (idempotent
-        // siniflar + generator'da no-op degil; generator rewind ilk tureme
-        // esdegerdir).
+        // F.21-2 bug duzeltmesi (KORUNDU): uretilen gecici iterator'a rewind
+        // CAGRILMIYORDI. `reversedCopy()` daima generator dondurur
+        // (KvpArrayIterator::createReversed); rewind ilk turemeye esdegerdir
+        // ve cagrilmazsa akis bos donerdi. (F.23 D-b notu: F.21-2 donemindeki
+        // "sinif-iterator" dali LinkedListIterator ile birlikte kalkti;
+        // buradaki rewind artik yalniz generator tamponu icin ZORUNLU.)
         $this->tempIterator->rewind();
     }
 

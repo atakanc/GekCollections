@@ -2,9 +2,13 @@
 
 namespace Gek\Collections\Tests\Enumerables;
 
+use Gek\Collections\ArrayList;
+use Gek\Collections\Dictionary;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\HashSet;
+use Gek\Collections\LinkedList;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -101,6 +105,37 @@ class EnumerableFilteringTest extends TestCase
     public function testUnionBy(): void
     {
         $this->assertSame([1, 2, 3], Enumerable::wrap([1, 2])->unionBy([2, 3], fn($v) => $v)->toArray());
+    }
+
+    /**
+     * F.23 D-b regresyon (madde 62 kardes tarama, E-2 P10 borcu): Faz C ile
+     * koleksiyon uretecleri generator olunca "bos koleksiyon = bos generator"
+     * oldu; UnionIterator/UnionByIterator govdesindeki `foreach` ikinci rewind
+     * denemesi bos generator'da "Cannot traverse an already closed generator"
+     * firlatiyordu (kesif P1-P6, Q1-Q5). Latent baslangic: E-1 `5cc086d`.
+     * Dort generator-motor tipinde zincir dogru sonucu uretmeli.
+     */
+    public function testUnionOnEmptyCollectionsChain(): void
+    {
+        $this->assertSame([9, 8], (new Dictionary())->asEnumerable()->union([9, 8])->toArray());
+        $this->assertSame([9, 8], (new HashSet())->asEnumerable()->union([9, 8])->toArray());
+        $this->assertSame([9, 8], (new ArrayList())->asEnumerable()->union([9, 8])->toArray());
+        $this->assertSame([9, 8], (new LinkedList())->asEnumerable()->union([9, 8])->toArray());
+    }
+
+    public function testUnionByOnEmptyCollectionsChain(): void
+    {
+        $this->assertSame([9, 8], (new Dictionary())->asEnumerable()->unionBy([9, 8], fn($v) => $v)->toArray());
+        $this->assertSame([9, 8], (new HashSet())->asEnumerable()->unionBy([9, 8], fn($v) => $v)->toArray());
+        $this->assertSame([9, 8], (new ArrayList())->asEnumerable()->unionBy([9, 8], fn($v) => $v)->toArray());
+        $this->assertSame([9, 8], (new LinkedList())->asEnumerable()->unionBy([9, 8], fn($v) => $v)->toArray());
+    }
+
+    public function testUnionWithEmptyGeneratorSecondSide(): void
+    {
+        // Kesif P9: ikinci taraf bos generator — ilk taraf saglam akmali.
+        $second = (static function () { yield from []; })();
+        $this->assertSame([1, 2, 3], Enumerable::wrap([1, 2, 3])->union($second)->toArray());
     }
 
     public function testDistinctBy(): void

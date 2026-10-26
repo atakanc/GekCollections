@@ -59,17 +59,36 @@ class UnionIterator implements OuterIterator, SecondIteratorInterface
     #region utils
 
 
+    /**
+     * F.23 D-b (madde 62 kardes-motor taramasi, E-2 P10 borcu): `foreach`
+     * KALDIRILDI. rewind() her iki kaynagi zaten rewind eder; `foreach`
+     * IKINCI bir rewind denemesidir. Kaynak generator ise ve bos ise o ilk
+     * rewind onu KAPATIR — foreach "Cannot traverse an already closed
+     * generator" firlatiyordu (latent bug: E-1 `5cc086d` Dict/HS'yi generator
+     * yaptigindan beri bos koleksiyon -> union -> toArray ayni hatayi
+     * veriyordu; union testleri bos-kaynak vaka uretmedigi icin gorunmedi).
+     * while-valid-deseni (TakeLast `5abc4eb` ile ayni kalip) rewind'i tekrar
+     * denemez; bos kaynak akis URETMEDEN kapanir.
+     *
+     * @return Iterator<TKey, TValue>
+     */
     protected function createUnionIterator():Iterator{
         $this->hashSet->clear();
-        foreach ($this->iterator as $k => $v){
+        while ($this->iterator->valid()){
+            $k = $this->iterator->key();
+            $v = $this->iterator->current();
             if($this->hashSet->addSet($v)){
                 yield $k => $v;
             }
+            $this->iterator->next();
         }
-        foreach ($this->second as $k => $v){
+        while ($this->second->valid()){
+            $k = $this->second->key();
+            $v = $this->second->current();
             if($this->hashSet->addSet($v)){
                 yield $k => $v;
             }
+            $this->second->next();
         }
     }
 
