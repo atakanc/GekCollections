@@ -247,8 +247,11 @@ class LinkedListTest extends TestCase
     public function testReversedEnumerableChain(): void
     {
         // F.21-2 bug duzeltmesi: ReverseIterator::rewind() uretilen iterator'a
-        // rewind cagirmiyordu; LinkedListIterator (sinif-iterator) ReversedCopy
-        // yolunda akis BOS donuyordu.
+        // rewind cagirmiyordu; akis BOS donuyordu.
+        // F.22 E-2: LinkedListIterator + ReversedCopyInterface yuzeyi dustu —
+        // reverse artik ReverseIterator fallback tamponu (KvpArrayIterator)
+        // uzerinden calisir; davranis ayni, hiz duser (bilincli, kullanici
+        // karari 26.10).
         $ll = new LinkedList([1, 2, 3]);
         $this->assertSame([3, 2, 1], $ll->asEnumerable()->reverse()->toArray());
     }
@@ -535,25 +538,135 @@ class LinkedListTest extends TestCase
 
     public function testIteratorSurfaceLocks(): void
     {
-        // 2.21: sahte-OuterIterator kalkti; Countable korundu (tryCountCalculate
-        // O(1) hizli yolu — reverse zinciri kaniti).
+        // 2.21: sahte-OuterIterator kalkti. F.22 E-2: LinkedListIterator sinifi
+        // SILINDI (madde 4.12 uretici govde) — Countable yuzeyi de yapisal dustu
+        // (kullanici karari 26.10); sayim kanali artik koleksiyonun canli
+        // count()'udur (countFn).
+        $this->assertFalse(
+            class_exists('Gek\\Collections\\Iterators\\LinkedListIterator'),
+            'LinkedListIterator sinifi kaldirilmali (F.22 E-2).'
+        );
         $it = (new LinkedList([1, 2, 3]))->getIterator();
+        $this->assertInstanceOf(\Generator::class, $it, 'govde uretici olmali.');
         $this->assertFalse($it instanceof \OuterIterator, 'sahte-OuterIterator kalkmali (2.21).');
         $this->assertFalse(method_exists($it, 'getInnerIterator'));
-        $this->assertInstanceOf(\Countable::class, $it);
-        $this->assertCount(3, $it);
+        $this->assertFalse($it instanceof \Countable, 'Countable yuzeyi dustu (bilincli).');
+        $this->assertFalse(
+            $it instanceof \Gek\Collections\Iterators\ReversedCopyInterface,
+            'ReversedCopyInterface yuzeyi dustu (bilincli — kullanici karari 26.10).'
+        );
+        $this->assertCount(3, new LinkedList([1, 2, 3]), 'sayim koleksiyon kanalindan.');
     }
 
     public function testEnumerableDoubleConsumption(): void
     {
-        // Enumerable kaynagi koleksiyon (sinif-iterator rewind edilebilir):
-        // ayni zincir iki kez tuketilebilir (generator gecisinin on kosulu —
-        // 4.12 UYGULAMA NOTU).
+        // F.22 E-2 gocu: onceki hali sinif-iterator'un rewind edilebilirligine
+        // dayanirdi. Simdi fabrika modeli (asEnumerable → new Enumerable($this))
+        // her tuketimde taze uretir — zincir yeniden-uretilebilir.
         $en = (new LinkedList([1, 2, 3]))->asEnumerable();
         $this->assertSame(3, $en->count());
         $this->assertSame(3, $en->count());
         $this->assertSame([1, 2, 3], $en->toArray());
         $this->assertSame([1, 2, 3], $en->toArray());
+    }
+
+    #endregion
+
+    #region F.22 E-2: Faz C — uretici govde + reversed() countFn + anahtar paritesi
+
+    public function testIteratorKeysMatchArrayKeys(): void
+    {
+        // Anahtar paritesi (Stack I-3 emsali): foreach anahtarlari 0..n-1.
+        $ll = new LinkedList(['a', 'b', 'c']);
+        $keys = [];
+        foreach ($ll as $k => $v) {
+            $keys[] = $k;
+        }
+        $this->assertSame([0, 1, 2], $keys);
+    }
+
+    public function testIteratorSingleConsumption(): void
+    {
+        // 4.12 sozlesmesi (Stack `testGeneratorSingleConsumption` emsali):
+        // ayni uretici ikinci turda KAPALI — taze gorus taze getIterator() ile.
+        // expectException SONDA (GUIDELINES madde 61).
+        $ll = new LinkedList([1, 2, 3]);
+        $it = $ll->getIterator();
+        $this->assertSame([1, 2, 3], iterator_to_array($it));
+        $this->assertSame([1, 2, 3], iterator_to_array($ll->getIterator()), 'taze uretim tam akis');
+        $this->expectException(\Throwable::class);
+        iterator_to_array($it);
+    }
+
+    public function testReversedDoubleConsumptionAndCountO1(): void
+    {
+        // reversed() artik closure uretici + countFn (SortedSet `486e13a`
+        // emsali): ayni akis iki kez tuketilebilir, sayim O(1).
+        $ll = new LinkedList([1, 2, 3]);
+        $rev = $ll->reversed();
+        $this->assertSame([3, 2, 1], $rev->toArray());
+        $this->assertSame([3, 2, 1], $rev->toArray(), 'akis yeniden-uretilebilir');
+        $this->assertSame(3, $rev->count());
+        $c = 0;
+        $this->assertTrue($rev->tryGetNonEnumeratedCount($c) && $c === 3, 'sayim O(1) olmali');
+    }
+
+    public function testReversedKeysDescend(): void
+    {
+        // Eski LinkedListIterator(reversedMode) anahtar semantigi korunur:
+        // anahtarlar count-1'den 0'a azalan (degerle ters orantili).
+        $ll = new LinkedList(['x', 'y', 'z']);
+        $keys = [];
+        foreach ($ll->reversed() as $k => $v) {
+            $keys[$k] = $v;
+        }
+        $this->assertSame([2, 1, 0], array_keys($keys));
+        $this->assertSame(['z', 'y', 'x'], array_values($keys));
+    }
+
+    public function testReversedEmptyAndSingleChainSafe(): void
+    {
+        // Madde 60: bos/tek halka zincir guvenligi.
+        $empty = new LinkedList();
+        $this->assertSame([], $empty->reversed()->toArray());
+        $this->assertSame(0, $empty->reversed()->count());
+        $this->assertSame([], $empty->asEnumerable()->reverse()->toArray());
+        $this->assertSame([], $empty->asEnumerable()->takeLast(3)->toArray());
+        $this->assertSame([9], (new LinkedList([9]))->reversed()->toArray());
+    }
+
+    public function testReversedLiveRingSemantics(): void
+    {
+        // CANLI semantik paritesi (madde 4.10 revizyonu): ters akis da halkayi
+        // canli tarar — tur ici addFirst ters akista gorunur (ileri akista
+        // addLast gorunmesinin kardeşi). Baslangic dugumu referansi bitisi
+        // kurar (F.21-2 I-3).
+        $ll = new LinkedList([2, 3]);
+        $seen = [];
+        $guard = 0;
+        foreach ($ll->reversed() as $v) {
+            $seen[] = $v;
+            if ($v === 3) {
+                $ll->addFirst(1);
+            }
+            $this->assertLessThan(10, ++$guard, 'sonsuz dongu guard');
+        }
+        $this->assertSame([3, 2, 1], $seen);
+    }
+
+    public function testAsEnumerableParallelConsumersIndependent(): void
+    {
+        // Iki paralel tuketici ayni iterator ornegini paylasmaz (E-1 D4 emsali).
+        $ll = new LinkedList([1, 2, 3, 4, 5]);
+        $en = $ll->asEnumerable();
+        $it1 = $en->getIterator();
+        $it1->current();
+        $it1->next();
+        $seen = [];
+        foreach ($en as $v) {
+            $seen[] = $v;
+        }
+        $this->assertSame([1, 2, 3, 4, 5], $seen, 'ikinci tuketici bastan baslar');
     }
 
     #endregion

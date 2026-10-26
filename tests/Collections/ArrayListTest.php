@@ -9,8 +9,6 @@ use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Iterators\ListIterator;
-use Gek\Collections\Iterators\ReversedCopyInterface;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
 
@@ -851,70 +849,7 @@ class ArrayListTest extends TestCase
 
     #endregion F.21-1c: aralik + siralama
 
-    #region F.21-1d: iterator yuzey kilidi + snapshot sayaci + toArray invariant
-
-    public function testIteratorSurfaceLocks(): void
-    {
-        // B-4/B-5 (F.21-1d, model kiyas turu karari): getList() ve
-        // getInnerIterator()/OuterIterator KALDIRILDI. Gerekceler: sifir
-        // tuketici (src + tests taramasi) + sahte-OuterIterator anomalisinin
-        // kaniti: getInnerIterator 'ic iterator' yerine kendi tipinden taze
-        // nesne uretiyordu (bench f21it_behavior.php D5).
-        $this->assertFalse(
-            method_exists(ListIterator::class, 'getList'),
-            'getList() kaldirilmali (B-4).'
-        );
-        $this->assertFalse(
-            method_exists(ListIterator::class, 'getInnerIterator'),
-            'getInnerIterator() kaldirilmali (B-5).'
-        );
-        $this->assertFalse(
-            is_subclass_of(ListIterator::class, \OuterIterator::class),
-            'OuterIterator arayuzu birakilmali (B-5).'
-        );
-        // Korunanlar — src'de kanitli tuketiciler: Enumerable elementAt/
-        // elementAtOrNull ArrayAccess hizli yolu + count()/tryCountCalculate
-        // Countable hizli yolu; TakeLastIterator SeekableIterator +
-        // ReversedCopyInterface; ReverseIterator ReversedCopyInterface.
-        $this->assertTrue(is_subclass_of(ListIterator::class, \Countable::class));
-        $this->assertTrue(is_subclass_of(ListIterator::class, \ArrayAccess::class));
-        $this->assertTrue(is_subclass_of(ListIterator::class, \SeekableIterator::class));
-        $this->assertTrue(is_subclass_of(ListIterator::class, ReversedCopyInterface::class));
-    }
-
-    public function testIteratorSeekUsesSnapshotLength(): void
-    {
-        // B-6 senkron kilidi: seek/valid artik snapshotLen (int) kullanir.
-        // Snapshot alinmis halde koleksiyona eklenen oge seek sinirini
-        // DEGISTIRMEZ — sinir goruntunun, count CANLI (madde 4.10).
-        $list = new ArrayList([1, 2, 3]);
-        $it   = new ListIterator($list);
-        $it->seek(2); // son gecerli indeks — snapshot burada olusur
-        $this->assertSame(3, $it->current());
-        $list->add(4);
-        $this->assertSame(4, count($it)); // count() CANLI kurali
-        $this->expectException(ArgumentOutOfRangeException::class);
-        $it->seek(3); // snapshotLen=3 → sinir disi (canli 4 degil)
-    }
-
-    public function testIteratorValidTracksSnapshotLengthAcrossRewinds(): void
-    {
-        // B-6 + 4.10: tur icinde eklenen gorulmez (snapshotLen sabit);
-        // rewind taze snapshot alir → ikinci tur eklenenleri gorur.
-        $list = new ArrayList([1, 2, 3]);
-        $it   = new ListIterator($list);
-        $seen = [];
-        foreach ($it as $v) {
-            $seen[] = $v;
-            $list->add($v * 10);
-        }
-        $this->assertSame([1, 2, 3], $seen);
-        $seen2 = [];
-        foreach ($it as $v) {
-            $seen2[] = $v;
-        }
-        $this->assertSame([1, 2, 3, 10, 20, 30], $seen2);
-    }
+    #region F.21-1d: toArray invariant (iterator yuzey kilidi F.22 E-2'ye tasindi)
 
     public function testToArrayReturnsInvariantListAfterMutations(): void
     {
@@ -943,5 +878,146 @@ class ArrayListTest extends TestCase
         $this->assertSame([1, 2, 3], $list->toArray());
     }
 
-    #endregion F.21-1d: iterator yuzey + snapshot sayaci + toArray invariant
+    #endregion F.21-1d: toArray invariant
+
+    #region F.22 E-2: Faz C — uretici govde + sinif-yokluk + snapshot + sayim
+
+    public function testListIteratorClassRemoved(): void
+    {
+        // F.22 E-2 (madde 4.12): ListIterator sinifi SILINDI — uretici govde
+        // koleksiyonda yasar (E-1 `5cc086d` emsali). Yuzey kayiplari
+        // (Countable/ArrayAccess/SeekableIterator/ReversedCopyInterface)
+        // kullanici karari 26.10.
+        $this->assertFalse(
+            class_exists('Gek\\Collections\\Iterators\\ListIterator'),
+            'ListIterator sinifi kaldirilmali (F.22 E-2).'
+        );
+        $it = (new ArrayList([1]))->getIterator();
+        $this->assertInstanceOf(\Generator::class, $it, 'govde uretici olmali.');
+        $this->assertFalse($it instanceof \Countable, 'Countable yuzeyi dustu (bilincli).');
+        $this->assertFalse($it instanceof \ArrayAccess, 'ArrayAccess yuzeyi dustu (bilincli).');
+        $this->assertFalse($it instanceof \SeekableIterator, 'SeekableIterator yuzeyi dustu (bilincli).');
+        $this->assertFalse(
+            $it instanceof \Gek\Collections\Iterators\ReversedCopyInterface,
+            'ReversedCopyInterface yuzeyi dustu (bilincli — kullanici karari 26.10).'
+        );
+    }
+
+    public function testIteratorSnapshotAddDuringLoopInvisible(): void
+    {
+        // Madde 4.10: COW takma adi govdenin ilk calismasinda alinir; tur ici
+        // add iterasyona YANSIMAZ, ama ikinci TUR (taze uretim) eklenenleri gorur.
+        // Eski `testIteratorValidTracksSnapshotLengthAcrossRewinds` gocu:
+        // rewind-tazeleme yerine taze-uretim-tazeleme semantigi (4.12).
+        $list = new ArrayList([1, 2, 3]);
+        $seen = [];
+        foreach ($list as $v) {
+            $seen[] = $v;
+            $list->add($v * 10);
+        }
+        $this->assertSame([1, 2, 3], $seen, 'tur ici eklenen gorulmez (COW)');
+        $seen2 = iterator_to_array($list);
+        $this->assertSame([1, 2, 3, 10, 20, 30], $seen2, 'taze uretim taze gorus');
+    }
+
+    public function testIteratorSnapshotRemoveAndClearDuringLoop(): void
+    {
+        // Eski sinif-iterator snapshot semantigini korur: removeAt/clear turu
+        // bozmaz, eksiltme/temizleme sonraki tura yansir.
+        $list = new ArrayList([1, 2, 3, 4]);
+        $seen = [];
+        foreach ($list as $v) {
+            $seen[] = $v;
+            $list->removeAt(0);
+        }
+        $this->assertSame([1, 2, 3, 4], $seen);
+        $this->assertSame([], $list->toArray());
+
+        $list2 = new ArrayList([1, 2, 3]);
+        $seen = [];
+        foreach ($list2 as $v) {
+            $seen[] = $v;
+            $list2->clear();
+        }
+        $this->assertSame([1, 2, 3], $seen, 'tur ici clear gorulmez');
+        $this->assertSame([], iterator_to_array($list2), 'taze uretim bos gorus');
+    }
+
+    public function testIteratorKeysMatchArrayKeys(): void
+    {
+        // Anahtar paritesi (Stack I-3 emsali): foreach anahtarlari 0..n-1 ve
+        // array_keys(toArray()) ile birebir.
+        $list = new ArrayList(['a', 'b', 'c']);
+        $keys = [];
+        foreach ($list as $k => $v) {
+            $keys[] = $k;
+        }
+        $this->assertSame(array_keys($list->toArray()), $keys);
+    }
+
+    public function testIteratorSingleConsumption(): void
+    {
+        // 4.12 sozlesmesi (Stack `testGeneratorSingleConsumption` emsali):
+        // ayni uretici ikinci turda KAPALI — taze getIterator()/asEnumerable()
+        // sart. expectException SONDA (GUIDELINES madde 61).
+        $list = new ArrayList([1, 2, 3]);
+        $it = $list->getIterator();
+        $this->assertSame([1, 2, 3], iterator_to_array($it));
+        $this->assertSame([1, 2, 3], iterator_to_array($list->getIterator()), 'taze uretim tam akis');
+        $this->expectException(\Throwable::class);
+        iterator_to_array($it);
+    }
+
+    public function testAsEnumerableDoubleConsumptionAndCountO1(): void
+    {
+        // M6 kusuru kapandi: asEnumerable() artik `new Enumerable($this)` —
+        // ayni zincir iki kez tuketilebilir, sayim O(1) (countFn kanali,
+        // iterator Countable degilken de).
+        $list = new ArrayList([1, 2, 3]);
+        $en = $list->asEnumerable();
+        $this->assertSame(3, $en->count());
+        $this->assertSame(3, $en->count());
+        $this->assertSame([1, 2, 3], $en->toArray());
+        $this->assertSame([1, 2, 3], $en->toArray());
+        $c = 0;
+        $this->assertTrue($en->tryGetNonEnumeratedCount($c) && $c === 3, 'sayim O(1) olmali');
+    }
+
+    public function testAsEnumerableParallelConsumersIndependent(): void
+    {
+        // Iki paralel tuketici AYNI iterator ornegini PAYLASMAMALI (E-1 D4
+        // emsali): birinci kismi tuketim ikinci foreach'i kaydiramaz.
+        $list = new ArrayList([1, 2, 3, 4, 5]);
+        $en = $list->asEnumerable();
+        $it1 = $en->getIterator();
+        $it1->current(); // ilk tureme
+        $it1->next();    // konum 1'de birak
+        $seen = [];
+        foreach ($en as $v) {
+            $seen[] = $v;
+        }
+        $this->assertSame([1, 2, 3, 4, 5], $seen, 'ikinci tuketici bastan baslar');
+    }
+
+    public function testEmptyListIteratorChainSafe(): void
+    {
+        // Madde 60: bos koleksiyon zincir guvenligi.
+        $empty = new ArrayList();
+        $this->assertSame([], iterator_to_array($empty));
+        $this->assertSame(0, $empty->asEnumerable()->count());
+        $this->assertSame([], $empty->asEnumerable()->reverse()->toArray());
+        $this->assertSame([], $empty->asEnumerable()->takeLast(3)->toArray());
+    }
+
+    public function testEnumerableReverseStillWorksViaFallback(): void
+    {
+        // ReversedCopyInterface yuzeyi dustu; Enumerable::reverse() fallback
+        // tampon yoluyla (ReverseIterator::createTempIterator KvpArrayIterator
+        // dali) calismaya devam eder — davranis korumasi (hiz duser, dogru).
+        $list = new ArrayList([1, 2, 3]);
+        $this->assertSame([3, 2, 1], $list->asEnumerable()->reverse()->toArray());
+        $this->assertSame([4, 5], (new ArrayList([1, 2, 3, 4, 5]))->asEnumerable()->takeLast(2)->toArray());
+    }
+
+    #endregion F.22 E-2
 }

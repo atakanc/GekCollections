@@ -6,7 +6,6 @@ use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Iterators\ListIterator;
 use Gek\Collections\Utils\CollectionHelper;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
@@ -87,7 +86,10 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        return new Enumerable($this->getIterator());
+        // F.22 E-2 (madde 4.12 M6): Enumerable'e KOLEKSIYONUN KENDISI verilir
+        // (getIterator() SONUCU degil) — fabrika modeli her tuketimde taze
+        // uretir; iterator ornegi sabitleme (durum paylasimi) kusuru kapandi.
+        return new Enumerable($this);
     }
 
 
@@ -160,12 +162,29 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
+     * Retrieve an external iterator (F.22 E-2 / madde 4.12: uretici govde).
+     *
      * @return Traversable<int, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        return new ListIterator($this);
+        // Faz C kalibi (E-1 emsali `5cc086d`): govde koleksiyonda yasar;
+        // `ListIterator` sinifi silindi. COW takma adi govdenin ilk
+        // calismasinda alinir (madde 4.10) — tur ici mutasyon iterasyona
+        // YANSIMAZ (PHP native array semantigi). Index tabanli govde
+        // karisik yerlesim tuzaigina kapali (0..n-1 sabit, E-1 4.2 dersi).
+        //
+        // BILINCLI YUZEY KAYBI (kullanici karari 26.10): eski ListIterator'in
+        // Countable/ArrayAccess/SeekableIterator/ReversedCopyInterface yuzleri
+        // generator ile yapisal dustu. Sayim artik koleksiyonun canli count()
+        // uzerinden (countFn kanali); ReversedCopy avantaji gecici olarak
+        // gozardi (alternatif kullanici tarafinda araniyor).
+        $items = $this->innerArray;
+        $n = count($items);
+        for ($i = 0; $i < $n; $i++) {
+            yield $i => $items[$i];
+        }
     }
 
     #[\Override]

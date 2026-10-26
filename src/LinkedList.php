@@ -9,7 +9,6 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
-use Gek\Collections\Iterators\LinkedListIterator;
 use Gek\Collections\Utils\LinkedListNode;
 use IteratorAggregate;
 use JsonSerializable;
@@ -323,7 +322,28 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      */
     public function reversed(): EnumerableInterface
     {
-        return new Enumerable(new LinkedListIterator($this, true));
+        // F.22 E-2 (madde 4.12): closure uretici + countFn (SortedSet `reverse`
+        // `486e13a` emsali) — `LinkedListIterator` sinifi silindi. Halka
+        // sondan-basa canli gezilir; bitis kontrolu uretim anindaki BASLANGIC
+        // dugumu referansina baglidir (F.21-2 I-3 — tur sirasinda ilk/son
+        // dugum silinse bile halka bir kez dolanip dogru sekilde biter).
+        // countFn: sayim O(1) (koleksiyonun canli count()).
+        return new Enumerable(
+            function (): \Iterator {
+                $start = $this->head?->prev; // getLast
+                if ($start === null) {
+                    return;
+                }
+                $node = $start;
+                $i = $this->count - 1;
+                do {
+                    yield $i => $node->value;
+                    $node = $node->prev;
+                    $i--;
+                } while ($node !== $start && $node !== null);
+            },
+            fn(): int => $this->count
+        );
     }
 
     /**
@@ -454,7 +474,30 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getIterator(): Traversable
     {
-        return new LinkedListIterator($this);
+        // F.22 E-2 (madde 4.12): uretici govde koleksiyonda —
+        // `LinkedListIterator` sinifi silindi. Iterasyon CANLIDIR (madde 4.10
+        // revizyonu): govde halkadaki dugumleri canli tarar; bitis kontrolu
+        // `getFirst()` cagrisina degil, uretim anindaki BASLANGIC dugumu
+        // referansina baglidir (F.21-2 I-3). Tur ici `remove`, silinen dugumun
+        // baglanti referanslarini korudugu icin (detach: next/prev kalir) tur
+        // silinen dugumun uzerinden TAMAMLANIR (F.21-2 S5). Sonsuz tur riski
+        // kullanicinin sorumlulugundadir (tur ici addLast gorunur).
+        //
+        // BILINCLI YUZEY KAYBI (kullanici karari 26.10): eski
+        // LinkedListIterator'in Countable/ReversedCopyInterface yuzleri
+        // generator ile yapisal dustu; sayim koleksiyonun canli count()
+        // uzerinden (countFn), ters akis `reversed()` karsilar.
+        $start = $this->head;
+        if ($start === null) {
+            return;
+        }
+        $node = $start;
+        $i = 0;
+        do {
+            yield $i => $node->value;
+            $node = $node->next;
+            $i++;
+        } while ($node !== $start && $node !== null);
     }
 
     #endregion IteratorAggregate

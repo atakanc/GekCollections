@@ -103,9 +103,19 @@ class TakeLastIterator implements OuterIterator
             return $bufer->reversedCopy();
         }
 
+        // F.22 E-2 (madde 62 motor-kardesti dersi): `foreach` KALDIRILDI.
+        // rewind() bu noktada `$this->iterator`'i zaten rewind etti; generator
+        // kaynagi bos ise o rewind onu KAPATTI — `foreach` ikinci bir rewind
+        // denemesiyle "Cannot traverse an already closed generator" firlatiyordu
+        // (latent bug: E-1 `5cc086d` Dict/HS'yi generator yaptigindan beri bos
+        // Dict/HS -> takeLast -> toArray ayni hatayi veriyordu; E-2 ArrayList'i
+        // generator yapinca gorunur oldu). Mevcut konumdan tukeren while-
+        // valid-next deseni (yieldFromCurrent ile ayni kalip) rewind'i tekrar
+        // denemez; bos kaynak EmptyIterator'a duser.
         $bufer = new KvpArrayIterator();
-        foreach ($this->iterator as $k => $v){
-            $bufer->addKeyValue($k, $v);
+        while ($this->iterator->valid()){
+            $bufer->addKeyValue($this->iterator->key(), $this->iterator->current());
+            $this->iterator->next();
         }
         if($bufer->count() === 0){
             return new EmptyIterator();
