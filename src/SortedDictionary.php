@@ -11,7 +11,6 @@ use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Iterators\SortedDictionaryIterator;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
 use JsonSerializable;
@@ -66,15 +65,24 @@ use Traversable;
  * offsetGet/offsetExists/tryAddKeyValue/tryGetValue null'da ATMaz
  * (false/null).
  *
- * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach basladigi andaki
- * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik
- * (ekleme/silme/clear) iterasyona YANSIMAZ (PHP native array semantigi).
- * Eski LIVE + version counter karari kaldirildi: `_version` property'si
- * PHP `==` esitligini bozuyordu. Overwrite (mevcut anahtarin degerini
- * degistirme) zaten snapshot'i etkilemez. Iterasyon = SIRALAMA
- * SIRASI (anahtar sirasi). Normal modda `key()` = GERCEK anahtar
- * (Dictionary paritesi); object/float anahtar PHP foreach limitine tabi
- * (Dictionary ile ayni sinirlama — object anahtar icin getKeys/toArray).
+ * GEZINTI (madde 4.10 + 4.12 Faz C, F.21-9b): SNAPSHOT uretici —
+ * `getIterator()` govdesi koleksiyonda; her tuketim taze generator.
+ * Snapshot mekanizmasi COW: deger tablosunun takma adi govdenin ILK
+ * REWIND'inda alinir (`$values = $this->_values;`), anahtarlar foreach
+ * COW'u ile donar — mutasyon yoksa kopya YOK. Iterasyon sirasinda
+ * yapisal degisiklik (ekleme/silme/clear) akisa YANSIMAZ (PHP native
+ * array semantigi). Eski LIVE + version counter karari kaldirildi:
+ * `_version` property'si PHP `==` esitligini bozuyordu. Overwrite
+ * (mevcut anahtarin degerini degistirme) zaten snapshot'i etkilemez.
+ *
+ * IKI-TABLO TUZAGI (OrderedDictionary `93888c9` emsali — SoA motoru):
+ * deger CANLI okunursa (`$this->_values[$i]`) tur ici remove/clear silinen
+ * slotta "undefined key" + NULL SIZINTISI uretir (F.21-9 probe P7/P8
+ * kaniti: b→3 kaymasi, c→NULL). Takma ad bu yuzden govde basinda alinir.
+ *
+ * Iterasyon = SIRALAMA SIRASI (anahtar sirasi). Uretilen anahtar = GERCEK
+ * anahtar (Dictionary paritesi); object/float anahtar PHP foreach limitine
+ * tabi (Dictionary ile ayni sinirlama — object anahtar icin getKeys/toArray).
  *
  * MALEFET BEYANI (README'ye): insert/remove buyuk N'de pahalidir (O(n)
  * memmove, 2× — keys + values). "Build-once, oku/gez/ara" is yuku icin
@@ -408,26 +416,47 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
 
     /**
      * Anahtarlari SIRALAMA SIRASIYLA tembel (lazy) akis olarak dondurur.
-     * CACHE YOK (K-5): her cagrida taze Enumerable (LIVE semantigiyle tutarli).
+     * CACHE YOK (K-5): her cagrida taze Enumerable.
+     *
+     * F.21-9b (madde 4.12 Faz C, OrderedDictionary `93888c9` kalibi):
+     * koleksiyon govdeli closure uretici + `countFn` — sayim O(1) kanali
+     * (generator Countable olamaz; eski iterator'in Countable'ini countFn
+     * devralir). Anahtar semantigi paritesi: key = ureticinin 0..n-1
+     * sayaci (eski OnlyKeys modu).
      *
      * @return EnumerableInterface<TKey>
      */
     #[\Override]
     public function getKeys(): EnumerableInterface
     {
-        return new Enumerable(new SortedDictionaryIterator($this, SortedDictionaryIterator::OnlyKeys));
+        return new Enumerable(
+            function (): \Generator {
+                foreach ($this->_keys as $key) {
+                    yield $key;
+                }
+            },
+            fn(): int => count($this->_keys)
+        );
     }
 
     /**
      * Degerleri (anahtar sirasiyla) tembel (lazy) akis olarak dondurur.
-     * CACHE YOK (K-5).
+     * CACHE YOK (K-5). Uretici/sayim F.21-9b — `getKeys()` ile ayni kalip
+     * (eski OnlyValues modu paritesi: current = deger, key = 0..n-1).
      *
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function getValues(): EnumerableInterface
     {
-        return new Enumerable(new SortedDictionaryIterator($this, SortedDictionaryIterator::OnlyValues));
+        return new Enumerable(
+            function (): \Generator {
+                foreach ($this->_values as $value) {
+                    yield $value;
+                }
+            },
+            fn(): int => count($this->_values)
+        );
     }
 
     /**
@@ -443,7 +472,14 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        return new Enumerable($this->getIterator());
+        //
+        // F.21-9b (madde 4.12 M6 Faz C, OrderedSet `ecdb76b` kalibi):
+        // KOLEKSIYONUN KENDISI verilir, getIterator() SONUCU DEGIL — fabrika
+        // IteratorAggregate dalinda getIterator() cagrisini saklar, her
+        // tuketimde taze generator ceker (generator govdeyle SONUC sabitleme
+        // "already closed generator" olurdu); sayim O(1) kanali koleksiyonun
+        // kendi Countable kapisi.
+        return new Enumerable($this);
     }
 
     /**
@@ -469,18 +505,97 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Mevcut koleksiyona tek tek ekler (SortedSet.addRange deseni;
-     * incremental). Duplicate anahtarda ATAR (D2).
+     * Mevcut koleksiyona toplu ekler (F.21-9b, madde 4.12 Faz C ile
+     * birlikte sort-once merge). Duplicate anahtarda ATAR (D2).
+     *
+     * ESKI HAL (incremental): her eklemede 2× `array_splice` memmove →
+     * O(m·log n + m·n). Olcum (probe P15, 100k taban + 10k girdi):
+     * 8179 ms. YENI: girdiyi topla → TEK usort (O(m log m)) → girdi ici
+     * komsu-duplicate taramasi → iki-sirali-merge (O(n+m), cakisma = D2
+     * hatasi) → TEK atama.
+     *
+     * ATOMISITE (F.21-9b iyilestirmesi): hata durumunda motor HIC
+     * DEGISMEZ — yeni diziler kurulur, atama en sonda. Eski incremental
+     * yol hata atildiginda yarisi eklenmis koleksiyon birakirdi.
      *
      * @param iterable<TKey, TValue> $items
      * @return void
+     * @throws InvalidArgumentException null anahtar (K-7/D3) / duplicate anahtar (D2)
      */
     #[\Override]
     public function addRange(iterable $items): void
     {
+        $comparer = $this->_comparer ?? Comparer::invariant();
+        /** @var list<array{0: TKey, 1: TValue}> $pairs */
+        $pairs = [];
         foreach ($items as $key => $value) {
-            $this->addKeyValue($key, $value);
+            if ($key === null) {
+                throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
+            }
+            $pairs[] = [$key, $value];
         }
+        if ($pairs === []) {
+            return;
+        }
+        usort($pairs, static fn(array $a, array $b): int => $comparer->compare($a[0], $b[0]));
+        $m = count($pairs);
+        // Girdi ici duplicate: sort `compare() === 0` olanlari komsu yaptigi
+        // icin tarama O(m) biter (buildFromIterable ile ayni kural).
+        for ($i = 1; $i < $m; $i++) {
+            if ($comparer->compare($pairs[$i - 1][0], $pairs[$i][0]) === 0) {
+                throw new InvalidArgumentException(
+                    'An item with the same key has already been added.',
+                    argumentName: 'key'
+                );
+            }
+        }
+        $keys = $this->_keys;
+        $values = $this->_values;
+        $n = count($keys);
+        if ($n === 0) {
+            foreach ($pairs as $pair) {
+                $keys[] = $pair[0];
+                $values[] = $pair[1];
+            }
+            $this->_keys = $keys;
+            $this->_values = $values;
+            return;
+        }
+        // Iki-sirali-merge (iki imlec). Esitlik = ayni anahtar → D2 hatasi.
+        $newKeys = [];
+        $newValues = [];
+        $i = 0;
+        $j = 0;
+        while ($i < $n && $j < $m) {
+            $c = $comparer->compare($keys[$i], $pairs[$j][0]);
+            if ($c === 0) {
+                throw new InvalidArgumentException(
+                    'An item with the same key has already been added.',
+                    argumentName: 'key'
+                );
+            }
+            if ($c < 0) {
+                $newKeys[] = $keys[$i];
+                $newValues[] = $values[$i];
+                $i++;
+            } else {
+                $newKeys[] = $pairs[$j][0];
+                $newValues[] = $pairs[$j][1];
+                $j++;
+            }
+        }
+        while ($i < $n) {
+            $newKeys[] = $keys[$i];
+            $newValues[] = $values[$i];
+            $i++;
+        }
+        while ($j < $m) {
+            $newKeys[] = $pairs[$j][0];
+            $newValues[] = $pairs[$j][1];
+            $j++;
+        }
+        $this->_keys = $newKeys;
+        $this->_values = $newValues;
     }
 
     /**
@@ -562,12 +677,24 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * @return Traversable<TKey, TValue>&\Iterator
+     * Siralama sirasiyla (anahtar, deger) üretir (F.21-9b, madde 4.12
+     * Faz C; OrderedDictionary `93888c9` kalibi).
+     *
+     * IKI-TABLO COW: deger tablosunun takma adi govdenin ILK REWIND'inda
+     * alinir — anahtarlar foreach COW'u ile donar. Mutasyon yoksa sifir
+     * kopya; mutasyon aninda tek ayrisma (native foreach semantiginin
+     * birebir karsiligi, 4.10 snapshot). Naif govde (`$this->_values[$i]`
+     * canli okuma) tur ici remove/clear'da null sizdirir — P7/P8 kaniti.
+     *
+     * @return \Generator<TKey, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        return new SortedDictionaryIterator($this, SortedDictionaryIterator::Normal);
+        $values = $this->_values;
+        foreach ($this->_keys as $i => $key) {
+            yield $key => $values[$i];
+        }
     }
 
     /**

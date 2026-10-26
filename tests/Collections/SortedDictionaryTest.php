@@ -14,7 +14,6 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\NotSupportedException;
-use Gek\Collections\Iterators\SortedDictionaryIterator;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
@@ -364,6 +363,91 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([2, 1, 3], iterator_to_array($d->getValues(), false));
     }
 
+    public function testAddRangeSortOnceMergeKeepsAlignment(): void
+    {
+        // F.21-9b: girdi SIRASIZ gelir; merge sonrasi hiza invariant'i
+        // (keys[i] <-> values[i]) korunmali.
+        $d = new SortedDictionary(['d' => 4, 'f' => 6]);
+        $d->addRange(['e' => 5, 'a' => 1, 'c' => 3]);
+        $this->assertSame(
+            [['a', 1], ['c', 3], ['d', 4], ['e', 5], ['f', 6]],
+            $d->toArray()
+        );
+    }
+
+    public function testAddRangeDuplicateInInputThrows(): void
+    {
+        $d = new SortedDictionary();
+        $gen = (static function (): iterable {
+            yield 'a' => 1;
+            yield 'b' => 2;
+            yield 'a' => 3;
+        })();
+        $this->expectException(InvalidArgumentException::class);
+        $d->addRange($gen);
+    }
+
+    public function testAddRangeClashWithExistingThrows(): void
+    {
+        $d = new SortedDictionary(['a' => 1]);
+        $this->expectException(InvalidArgumentException::class);
+        $d->addRange(['z' => 9, 'a' => 2]);
+    }
+
+    public function testAddRangeIsAtomicOnFailure(): void
+    {
+        // F.21-9b iyilestirmesi: hata durumunda motor HIC degismez (eski
+        // incremental yol yarisi eklenmis koleksiyon birakirdi).
+        $d = new SortedDictionary(['m' => 1]);
+        try {
+            $d->addRange(['a' => 2, 'z' => 3, 'm' => 99]);
+            $this->fail('duplicate anahtar atmaliydi');
+        } catch (InvalidArgumentException) {
+            // beklenen
+        }
+        $this->assertSame([['m', 1]], $d->toArray(), 'kismi mutasyon YOK');
+    }
+
+    public function testAddRangeNullKeyThrowsAndIsAtomic(): void
+    {
+        $d = new SortedDictionary(['m' => 1]);
+        $gen = (static function (): iterable {
+            yield 'a' => 1;
+            yield null => 2;
+        })();
+        try {
+            $d->addRange($gen);
+            $this->fail('null anahtar atmaliydi');
+        } catch (InvalidArgumentException) {
+            // beklenen
+        }
+        $this->assertSame([['m', 1]], $d->toArray());
+    }
+
+    public function testAddRangeEmptyIsNoOp(): void
+    {
+        $d = new SortedDictionary(['a' => 1]);
+        $d->addRange([]);
+        $this->assertSame([['a', 1]], $d->toArray());
+    }
+
+    public function testAddRangeIntoEmptyBuildsSorted(): void
+    {
+        $d = new SortedDictionary();
+        $d->addRange(['c' => 3, 'a' => 1, 'b' => 2]);
+        $this->assertSame([['a', 1], ['b', 2], ['c', 3]], $d->toArray());
+    }
+
+    public function testAddRangeRespectsCustomComparer(): void
+    {
+        // Merge, koleksiyonun comparer'i ile konumlandirmali.
+        $d = new SortedDictionary(null, Comparer::ordinalIgnoreCase());
+        $d->addKeyValue('b', 2);
+        $d->addRange(['D' => 4, 'A' => 1]);
+        $this->assertSame(['A', 'b', 'D'], iterator_to_array($d->getKeys(), false));
+        $this->assertSame([1, 2, 4], iterator_to_array($d->getValues(), false));
+    }
+
     public function testClear(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2]);
@@ -506,14 +590,78 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([10, 20, 30], iterator_to_array($d->getValues(), false));
     }
 
-    public function testGetIteratorTypeAndCountable(): void
+    public function testGetIteratorFreshGeneratorAndEnumerableCountChannel(): void
     {
+        // F.21-9b (Faz C): getIterator() artik taze generator; her cagri
+        // yeni nesne. Sayim O(1) kanali koleksiyonun kendi Countable kapisi.
         $d = new SortedDictionary(['a' => 1, 'b' => 2]);
         $it = $d->getIterator();
-        $this->assertInstanceOf(SortedDictionaryIterator::class, $it);
+        $this->assertInstanceOf(\Generator::class, $it);
         $this->assertInstanceOf(\Traversable::class, $it);
-        $this->assertInstanceOf(\Iterator::class, $it);
-        $this->assertSame(2, $it->count());
+        $this->assertNotSame($it, $d->getIterator(), 'her tuketim taze generator');
+        $c = 0;
+        $this->assertTrue($d->asEnumerable()->tryGetNonEnumeratedCount($c), 'sayim O(1) kanali acik');
+        $this->assertSame(2, $c);
+    }
+
+    public function testAsEnumerableDoubleConsumption(): void
+    {
+        // M6 kusuru kilidi: asEnumerable() koleksiyonu sarar; ayni
+        // Enumerable iki kez tuketilebilir (getIterator() SONUCU
+        // sabitlenseydi ikinci tur "already closed generator" olurdu).
+        $d = new SortedDictionary(['a' => 1, 'b' => 2]);
+        $en = $d->asEnumerable();
+        $this->assertSame(3, $en->sum());
+        $this->assertSame(3, $en->sum(), 'ikinci tuketim taze generator ile calisir');
+    }
+
+    public function testIteratorClassRemoved(): void
+    {
+        $this->assertFalse(
+            class_exists('Gek\Collections\Iterators\SortedDictionaryIterator'),
+            'Faz C: sinif-iterator kalkti (4.12)'
+        );
+    }
+
+    public function testGetKeysValuesCountChannelIsO1(): void
+    {
+        // countFn kilidi: closure ureticide sayim O(1) (countFn'siz O(n)
+        // dususu OrderedDictionary 7b'de olculdu).
+        $d = new SortedDictionary(['b' => 2, 'a' => 1, 'c' => 3]);
+        $this->assertSame(3, $d->getKeys()->count());
+        $this->assertSame(3, $d->getValues()->count());
+        $this->assertSame([['a', 1], ['b', 2], ['c', 3]], $d->toArray());
+    }
+
+    public function testTwoTableCowNoNullLeakOnRemoveDuringWalk(): void
+    {
+        // IKI-TABLO TUZAGI kilidi (7b emsali, probe P7): tur ici removeByKey
+        // hiza kaymasi + null sizintisi YARATMAZ. Naif govde b=3, c=NULL
+        // uretir ve "Undefined array key" kopardi.
+        $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
+        $seen = [];
+        foreach ($d as $k => $v) {
+            $seen[$k] = $v;
+            if ($k === 'a') {
+                $d->removeByKey('b');
+            }
+        }
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $seen, 'b=2 snapshotta korunur');
+        $this->assertSame(['a' => 1, 'c' => 3], iterator_to_array($d), 'canli sozlukten silindi');
+    }
+
+    public function testTwoTableCowNoNullLeakOnClearDuringWalk(): void
+    {
+        // Probe P8 kilidi: tur ici clear deger tablosunu bosaltir; COW
+        // takma adi olmasa ikinci turlarda NULL sizardi.
+        $d = new SortedDictionary(['a' => 1, 'b' => 2]);
+        $seen = [];
+        foreach ($d as $k => $v) {
+            $seen[$k] = $v;
+            $d->clear();
+        }
+        $this->assertSame(['a' => 1, 'b' => 2], $seen);
+        $this->assertSame(0, $d->count());
     }
 
     #endregion iterator (K-4 / D-D)

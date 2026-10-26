@@ -280,6 +280,7 @@ size of the other collection.
 | | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = 0-based index; mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
 | | `clone` | O(1) | native array COW |
 | **SortedDictionary** | `addKeyValue` / `offsetSet` (new key) | **O(n)** | binary search + `array_splice` memmove on two parallel arrays (keys + values); the ctor is sort-once `O(n log n)` |
+| | `addRange(m)` | O(n + m) | sort-once merge: input sorted once, two-way merge into fresh arrays, single assignment; atomic — a duplicate/null key leaves the collection untouched |
 | | `containsKey` / `offsetGet` / `offsetExists` | O(log n) | binary search on the sorted key array |
 | | `removeByKey` / `offsetUnset` | O(n) | binary search + shift (two parallel splices) |
 | | `offsetSet` (existing key) | O(log n) | binary search + in-place value write (no shift) |

@@ -871,7 +871,7 @@ $scenarios['sorteddict']['workloads'] = [
                 $d->addKeyValue($v, $v);
                 return (int) $d->removeByKey($v);
             }],
-            ['name' => 'iteration: tam foreach (LIVE iterator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $d, int $i): int {
+            ['name' => 'iteration: tam foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $d, int $i): int {
                 /** @var SortedDictionary $d */
                 $sum = 0;
                 foreach ($d as $v) {
