@@ -6,6 +6,7 @@ namespace Gek\Collections\Tests\Collections;
 
 use Gek\Collections\Comparer;
 use Gek\Collections\CallableComparer;
+use Gek\Collections\ComparisonEqualityComparer;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
@@ -622,4 +623,187 @@ final class SortedDictionaryTest extends TestCase
     }
 
     #endregion arayuz sozlesmesi
+
+    #region F.21-9a: 2.12 null-temsil + serialize (3.2/3.6/3.8/3.9) + JSON (3.3) + madde 2.4
+
+    public function testComparerNullRepresentationAndReduction(): void
+    {
+        // 2.12 null-temsil (8a kalibi): protected + varsayilan null; acik
+        // invariant() da null'a indirgenir; getComparer() daima non-null.
+        $rp = new \ReflectionProperty(SortedDictionary::class, '_comparer');
+        $this->assertTrue($rp->isProtected(), 'protected (S-2 hiza)');
+        $d = new SortedDictionary();
+        $this->assertNull($rp->getValue($d), 'varsayilan = null-temsil');
+        $this->assertInstanceOf(Comparer::class, $d->getComparer(), 'getter daima non-null');
+        $d2 = new SortedDictionary(null, Comparer::invariant());
+        $this->assertNull($rp->getValue($d2), 'acik invariant() da null-a indirgenir');
+        $d3 = new SortedDictionary(null, Comparer::ordinal());
+        $this->assertNotNull($rp->getValue($d3), 'varsayilan-disi saklanir');
+    }
+
+    public function testSerializePayloadShapeDefaultComparerOmitted(): void
+    {
+        $d = new SortedDictionary(['b' => 2, 'a' => 1]);
+        $payload = $d->__serialize();
+        $this->assertSame(1, $payload['v'], '3.6 versiyon etiketi');
+        $this->assertSame([['a', 1], ['b', 2]], $payload['d'], 'd = sirali pair listesi (4.11)');
+        $this->assertArrayNotHasKey('c', $payload, '3.9: default payloada hic yazilmaz');
+        // Eski varsayilan payload alanlari (ic yapi) payloada GIRMEZ:
+        $this->assertArrayNotHasKey('_keys', $payload);
+        $this->assertArrayNotHasKey('_values', $payload);
+        $this->assertArrayNotHasKey('_comparer', $payload);
+    }
+
+    public function testSerializeDefaultSetRoundTrip(): void
+    {
+        // Pozitif kilit (8a semantik okumasi): default-set serialize ARTIK
+        // CALISIR (eski halde 3.9 ihlali vardi; callable kilidi ayri testte).
+        $d = new SortedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $back = unserialize(serialize($d));
+        $this->assertSame(3, $back->count());
+        $this->assertSame(['a', 'b', 'c'], iterator_to_array($back->getKeys(), false));
+        $this->assertSame([1, 2, 3], iterator_to_array($back->getValues(), false));
+        $this->assertSame(0, $back->getComparer()->compare('a', 'a'));
+    }
+
+    public function testSerializeRoundTripCultureComparerSemantics(): void
+    {
+        $d = new SortedDictionary(null, Comparer::culture('tr'));
+        $d->addKeyValue('i', 1);
+        $d->addKeyValue('ı', 2);
+        $back = unserialize(serialize($d));
+        $this->assertSame(
+            ['ı', 'i'],
+            iterator_to_array($back->getKeys(), false),
+            'TR alfabesi sirasi round-tripta korunur (Collator etiketten yeniden kurulur)'
+        );
+    }
+
+    public function testSerializeRoundTripOrdinalComparer(): void
+    {
+        $d = new SortedDictionary(['b' => 1, 'a' => 2], Comparer::ordinal());
+        $back = unserialize(serialize($d));
+        $this->assertSame(['a', 'b'], iterator_to_array($back->getKeys(), false));
+        $this->assertSame(0, $back->getComparer()->compare('a', 'a'));
+    }
+
+    public function testUnserializeInvariantObjectPayloadReducedToNull(): void
+    {
+        // Ctor indirgemesiyle ayni kural (8a): acik invariant() payload'i
+        // 2.12 null-temsil'e doner.
+        $d = new SortedDictionary();
+        $d->__unserialize(['v' => 1, 'd' => [['a', 1]], 'c' => Comparer::invariant()]);
+        $rp = new \ReflectionProperty(SortedDictionary::class, '_comparer');
+        $this->assertNull($rp->getValue($d));
+    }
+
+    public function testUnserializeRejectsMissingVersion(): void
+    {
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['d' => []]);
+    }
+
+    public function testUnserializeRejectsWrongVersion(): void
+    {
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['v' => 99, 'd' => []]);
+    }
+
+    public function testUnserializeRejectsMissingOrScalarData(): void
+    {
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['v' => 1, 'd' => 'scalar']);
+    }
+
+    public function testUnserializeRejectsScalarComparer(): void
+    {
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['v' => 1, 'd' => [], 'c' => 5]);
+    }
+
+    public function testUnserializeRejectsPairNotArray(): void
+    {
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['v' => 1, 'd' => ['a']]);
+    }
+
+    public function testUnserializeRejectsShortPair(): void
+    {
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['v' => 1, 'd' => [['a']]]);
+    }
+
+    public function testUnserializeRejectsDuplicateKeys(): void
+    {
+        // D2 dogal reddi (Dictionary kalibi): sort-once kurulus komsu
+        // duplicate'i yakalar.
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['v' => 1, 'd' => [['a', 1], ['a', 2]]]);
+    }
+
+    public function testUnserializeRejectsNullKey(): void
+    {
+        // Generator null->"" tuzağı kilidi: null anahtar pair dogrulama
+        // dongusunde reddedilir, generatora inilmez (K-7/D3).
+        $d = new SortedDictionary();
+        $this->expectException(InvalidArgumentException::class);
+        $d->__unserialize(['v' => 1, 'd' => [[null, 1]]]);
+    }
+
+    public function testUnserializeUnsortedPayloadIsRebuilt(): void
+    {
+        // Probe E: eski varsayilan yukleme sirasi bozuk _keys ile binary
+        // search'i SESSIZ kırıyordu; sort-once kurulus SIRAYI ONARIR.
+        $d = new SortedDictionary();
+        $d->__unserialize(['v' => 1, 'd' => [['z', 1], ['a', 2]]]);
+        $this->assertSame(['a', 'z'], iterator_to_array($d->getKeys(), false));
+        $this->assertTrue($d->containsKey('z'));
+        $this->assertTrue($d->containsKey('a'));
+    }
+
+    public function testJsonSerializePairSemanticsNoLeak(): void
+    {
+        // Probe P3 sızıntı kanıtı: {"_keys":[...],"_values":[...],"_comparer":{}}
+        $d = new SortedDictionary(['b' => 2, 'a' => 1]);
+        $this->assertSame('[["a",1],["b",2]]', json_encode($d), '4.11 pair semasi; ic yapi sizintisi YOK');
+    }
+
+    public function testJsonSerializeEmptyAndForeachParity(): void
+    {
+        $this->assertSame('[]', json_encode(new SortedDictionary()));
+        $d = new SortedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
+        $pairs = [];
+        foreach ($d as $k => $v) {
+            $pairs[] = [$k, $v];
+        }
+        $this->assertSame(json_encode($pairs), json_encode($d), '4.2: json == foreach sirasi');
+    }
+
+    public function testGetEqualityComparerSemantics(): void
+    {
+        // Madde 2.4 IKINCI UYGULAYICI (SortedSet `eab191d` kalibi).
+        $d = new SortedDictionary(['a' => 1], Comparer::ordinalIgnoreCase());
+        $eq = $d->getEqualityComparer();
+        $this->assertInstanceOf(ComparisonEqualityComparer::class, $eq);
+        $this->assertTrue($eq->equalsObjects('I', 'i'), 'esitlik = compare() === 0');
+        $this->assertFalse($eq->equalsObjects('I', 'x'));
+        $this->assertNotSame($eq, $d->getEqualityComparer(), 'adapter propertyde tutulmaz, taze');
+        $this->assertSame($d->getComparer(), $eq->getComparer());
+    }
+
+    public function testGetEqualityComparerHashFailFast(): void
+    {
+        $eq = (new SortedDictionary())->getEqualityComparer();
+        $this->expectException(NotSupportedException::class);
+        $eq->getHashCodeObject('x');
+    }
+
+    #endregion F.21-9a
 }

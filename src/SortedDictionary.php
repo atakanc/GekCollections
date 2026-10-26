@@ -14,6 +14,7 @@ use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Iterators\SortedDictionaryIterator;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
+use JsonSerializable;
 use Traversable;
 
 /**
@@ -41,6 +42,15 @@ use Traversable;
  * (ICU root 'und' — deterministik, platform/lokal bagimsiz). Pratik sonucu:
  * `1` int / `1.0` float / `"1"` string AYNI anahtar (invariant <=> sayisal
  * esitligi) — ctor dedup YALNIZCA comparer ile yapilir.
+ *
+ * SERILESTIRME (F.21-9a, madde 3.2/3.6/3.8/3.9): payload
+ * `['v' => 1, 'd' => sirali pair listesi]` + opsiyonel `'c'` comparer
+ * NESNESI; kurulus sort-once (buildFromIterable) — bozuk payload motor
+ * degismezlerini (hiza, siralama, benzersizlik) bozamaz; sirasi bozuk
+ * payload ONARILIR (F.21-9 probe E: eski varsayilan yuklemede binary
+ * search SESSIZ kiriliradi). Comparer serilestirilebilir (F.21-8a: mode +
+ * culture etiketi; Collator uyanista yeniden kurulur); CallableComparer
+ * fail-fast'ini kendi tasir (madde 2.11).
  *
  * CTOR COMPARER KURALI (madde 2.11 — D-C'nin daraltilmis hali, DECISIONS):
  * siralama tarafinda ctor `ComparerInterface|callable` kabul eder; gelen
@@ -77,7 +87,7 @@ use Traversable;
  * @implements DictionaryInterface<TKey, TValue>
  * @implements IteratorAggregate<TKey, TValue>
  */
-class SortedDictionary implements DictionaryInterface, IteratorAggregate
+class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSerializable
 {
 
     #region fields
@@ -99,10 +109,20 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
     public array $_values = [];
 
     /**
-     * @var ComparerInterface
+     * Siralama karsilastiricisi — 2.12 NULL-TEMSIL (F.21-9a): `null` =
+     * varsayilan (`Comparer::invariant()`). Deger ctor'da degil HER OKUMA
+     * NOKTASINDA `?? Comparer::invariant()` ile cozulur; boylece "null =
+     * default" tek kaynak olur ve madde 3.9'un serilestirme kurali dogal
+     * cikar (default payload'a hic yazilmaz). Uc kardesiyle (Dictionary/
+     * HashSet/OrderedSet) + SortedSet 8a ile hizali: protected + varsayilan
+     * null.
+     *
+     * @var ComparerInterface|null
      * @internal
      */
-    public ComparerInterface $_comparer;
+    protected ?ComparerInterface $_comparer = null;
+
+    private const SERIALIZATION_VERSION = 1;
 
     #endregion fields
 
@@ -121,7 +141,13 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
      */
     public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
-        $this->_comparer = Comparer::normalize($comparer, Comparer::invariant());
+        // 2.12 null-temsil (F.21-9a, SortedSet `eab191d` kalibi): varsayilan
+        // (null) VE acikca verilen `Comparer::invariant()` (singleton ayni
+        // kimlik — F.20d-2b) null'a indirgenir; "null = default" tek kaynak.
+        // Callable sarmalama onceligi korunur (madde 2.11: once instanceof,
+        // sonra is_callable).
+        $normalized = Comparer::normalize($comparer, Comparer::invariant());
+        $this->_comparer = $normalized === Comparer::invariant() ? null : $normalized;
         if ($items === null) {
             return;
         }
@@ -142,7 +168,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
      */
     protected function findSlot(mixed $key): int
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         $keys = $this->_keys;
         $n = count($keys);
         $lo = 0;
@@ -206,7 +232,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
      */
     protected function buildFromIterable(iterable $items): void
     {
-        $comparer = $this->_comparer;
+        $comparer = $this->_comparer ?? Comparer::invariant();
         /** @var list<array{0: TKey, 1: TValue}> $pairs */
         $pairs = [];
         foreach ($items as $key => $value) {
@@ -254,7 +280,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
         $slot = $this->findSlot($key);
         if ($slot >= 0) {
             if ($overwrite) {
-                // Mevcut anahtarin degeri: sira/boyut degismez → version ARTMAZ.
+                // Mevcut anahtarin degeri: sira/boyut degismez — snapshot'i
+                // etkilemez (madde 4.10; `_version` 4.10 revizyonuyla kalkti).
                 $this->_values[$slot] = $value;
                 return;
             }
@@ -275,7 +302,25 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
      */
     public function getComparer(): ComparerInterface
     {
-        return $this->_comparer;
+        return $this->_comparer ?? Comparer::invariant();
+    }
+
+    /**
+     * Koleksiyonun kendi siralama karsilastiricisindan turetilen esitlik
+     * karsilastirici ADAPTERI (madde 2.4 IKINCI UYGULAYICI, F.21-9a;
+     * SortedSet `eab191d` kalibi): esitlik olcuti `compare() === 0`.
+     *
+     * Adapter property'de TUTULMAZ, her cagrida taze uretilir (state
+     * koleksiyonda kalir; madde 2.12 getter semantigiyle uyum). Hash
+     * tabanli tuketicilerde KULLANILAMAZ: `getHashCodeObject()`
+     * NotSupportedException atar (hash'lenemezlik kaniti adapterin
+     * icinde).
+     *
+     * @return EqualityComparerInterface
+     */
+    public function getEqualityComparer(): EqualityComparerInterface
+    {
+        return new ComparisonEqualityComparer($this->getComparer());
     }
 
     /**
@@ -682,4 +727,128 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate
     }
 
     #endregion DictionaryInterface
+
+    #region Serialization
+
+    /**
+     * Nesnenin serilestirilecek durumunu dondurur (F.21-9a, madde 3.2;
+     * SortedSet `eab191d` kalibi).
+     *
+     * Payload = sirali pair listesi (4.11 semasi — `toArray` ile ayni kapi)
+     * + versiyon etiketi (3.6) + opsiyonel comparer NESNESI (3.9 —
+     * `allowed_classes` filtresi boylece comparera da uygulanir; default,
+     * 2.12 null-temsil sayesinde alana HIC yazilmaz). Motor saf veri
+     * oldugundan (hash/slot yok) `__unserialize` sort-once yeniden kurar —
+     * bozuk payload hiza/siralama/benzersizlik degismezlerini kiramaz.
+     *
+     * @return array{v: int, d: list<array{0: TKey, 1: TValue}>, c?: ComparerInterface}
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        $payload = [
+            'v' => self::SERIALIZATION_VERSION,
+            'd' => $this->toArray(),
+        ];
+        if ($this->_comparer !== null) {
+            $payload['c'] = $this->_comparer;
+        }
+        return $payload;
+    }
+
+    /**
+     * Verilen veri dizisinden nesne durumunu geri yukler (madde 3.8
+     * payload dogrulamasi ZORUNLU).
+     *
+     * Kurulus sort-once (`buildFromIterable`): payload sirasina guvenilmez —
+     * hiza, siralama ve benzersizlik degismezleri mutlak kurulur; duplicate
+     * anahtar D2 dogal yoldan reddedilir (Dictionary `e05eea8` kalibi).
+     * Null anahtar pair dogrulama dongusunde reddedilir — generator'a
+     * inilmez (PHP generator'da null anahtar "" olur; K-7/D3 kilidi onemli).
+     * Sirasi bozuk payload ONARILIR (F.21-9 probe E: eski varsayilan
+     * yukleme binary search'i SESSIZ kiriyordu). `Comparer::invariant()`
+     * acik payload'i kendiliginden 2.12 null-temsil'e doner (ctor
+     * indirgemesiyle ayni kural — 8a).
+     *
+     * @param array<string, mixed> $data
+     * @return void
+     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
+     *         format surumu taninmiyorsa
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __unserialize(array $data): void
+    {
+        if (!isset($data['v'], $data['d']) || !is_array($data['d'])) {
+            throw new InvalidArgumentException(
+                'Invalid serialized SortedDictionary payload: expected ["v" => int, "d" => array].'
+            );
+        }
+        if ($data['v'] !== self::SERIALIZATION_VERSION) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unsupported serialized SortedDictionary format version: %s (expected %d).',
+                    var_export($data['v'], true),
+                    self::SERIALIZATION_VERSION
+                )
+            );
+        }
+        // Madde 3.9: 'c' alani varsa ComparerInterface olmali.
+        if (array_key_exists('c', $data)
+            && $data['c'] !== null
+            && !$data['c'] instanceof ComparerInterface
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid serialized SortedDictionary payload: "c" must be a ComparerInterface.'
+            );
+        }
+        foreach ($data['d'] as $pair) {
+            if (!is_array($pair) || count($pair) !== 2
+                || !array_key_exists(0, $pair) || !array_key_exists(1, $pair)
+            ) {
+                throw new InvalidArgumentException(
+                    'Invalid serialized SortedDictionary payload: "d" must be a list of [key, value] pairs.'
+                );
+            }
+            // K-7/D3 kilidi: null anahtar generator'a inilmeden reddedilir
+            // (generator null anahtari ""ya cevirir — D3 kaybolurdu).
+            if ($pair[0] === null) {
+                throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
+            }
+        }
+        if (isset($data['c'])) {
+            $this->_comparer = $data['c'] === Comparer::invariant()
+                ? null
+                : $data['c'];
+        }
+        $pairs = $data['d'];
+        $this->buildFromIterable(
+            (static function (array $pairs): \Generator {
+                foreach ($pairs as $pair) {
+                    yield $pair[0] => $pair[1];
+                }
+            })($pairs)
+        );
+    }
+
+    #endregion Serialization
+
+    #region JsonSerializable
+
+    /**
+     * JSON'a gidecek veriyi dondurur (F.21-9a, madde 3.3).
+     *
+     * Eski hali: `jsonSerialize` YOKTU → `json_encode` ic yapiyi sizdiriyordu
+     * ({"_keys":[...],"_values":[...],"_comparer":{}} — F.21-9 probe P3
+     * kaniti). Sozluk semantigi: 4.11 pair semasi, sira = SIRALAMA SIRASI
+     * (`toArray` ile ayni kapi — 4.2 ucuncu kural birebir).
+     *
+     * @link https://www.php.net/jsonserializable.jsonserialize
+     */
+    #[\Override]
+    public function jsonSerialize(): mixed
+    {
+        return $this->toArray();
+    }
+
+    #endregion JsonSerializable
 }
