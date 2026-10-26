@@ -2,16 +2,13 @@
 
 namespace Gek\Collections;
 
-use Exception;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Iterators\StackIterator;
 use Gek\Collections\Exceptions\InvalidOperationException;
-use Iterator;
 use IteratorAggregate;
 use JsonSerializable;
 use Traversable;
@@ -152,22 +149,6 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
 
     #endregion methods
 
-    #region Internal
-
-    /**
-     * @return Iterator
-     * @internal
-     */
-    public function createIterator(): Iterator
-    {
-
-        for ($i = count($this->_array) - 1; $i >= 0; $i--) {
-            yield $i => $this->_array[$i];
-        }
-    }
-
-    #endregion Internal
-
     #region CollectionInterface
 
     /**
@@ -225,10 +206,13 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     public function asEnumerable(): EnumerableInterface
     {
         // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        return new Enumerable($this->getIterator());
+        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir.
+        //
+        // F.21-10b (madde 4.12): sarma DOGRUDAN koleksiyondur — `getIterator()`
+        // SONUCUNU sarmak uretecin tek kullanimlik olmasi yuzunden ikinci
+        // tuketimi kirardi (M6 kusuru). Sayim O(1) kanali koleksiyonun kendi
+        // Countable kapisindan gecer (tryGetNonEnumeratedCount kilidi testli).
+        return new Enumerable($this);
     }
 
     /**
@@ -297,15 +281,33 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     #region IteratorAggregate
 
     /**
-     * Retrieve an external iterator
-     * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
+     * Yigini LIFO sirasiyla (TEPE → dip) dolasir; yigini TUKETMEZ.
+     *
+     * F.21-10b (madde 4.12): uretici govde KOLEKSIYONDA — her tuketim taze
+     * uretici alir (ayni ureticinin ikinci turu "already closed generator"
+     * verir; tekrar gereken yerde taze `getIterator()`/`asEnumerable()`).
+     * `StackIterator` sinifi ve `createIterator()` SILINDI.
+     *
+     * CANLI OKUMA TUZAGI (I-2, probe P15): govde `$this->_array`'i dogrudan
+     * okursa tur ici `clear()`/`pop()` "Undefined array key" + NULL sizintisi
+     * uretiyordu. Cozum: takma ad URETIM aninda alinir (COW) — mutasyon
+     * yoksa sifir kopya, mutasyon aninda tek ayrisma. Sozlesme (madde 4.10):
+     * tur ici mutasyon bu tura YANSIMAZ, exception YOK.
+     *
+     * ANAHTAR SEMANTIGI (I-3): anahtar ureticinin kendi 0..n-1 sayacidir;
+     * depolama indeksi DISA SIZMAZ (OrderedSet K-4 emsali). Boylece foreach
+     * anahtarlari `array_keys(toArray())` ile birebir ayni olur.
+     *
      * @return Traversable<int, TValue>
-     * @throws Exception on failure.
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        return new StackIterator($this);
+        $arr = $this->_array;
+        $k   = 0;
+        for ($i = count($arr) - 1; $i >= 0; $i--) {
+            yield $k++ => $arr[$i];
+        }
     }
 
     #endregion IteratorAggregate

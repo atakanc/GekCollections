@@ -375,4 +375,128 @@ class StackTest extends TestCase
     }
 
     #endregion F.21-10a clone
+
+    #region F.21-10b: Faz C (madde 4.12) — uretici govde + yuzey kilitleri
+
+    public function testGetIteratorFreshGeneratorAndSurfaceRemoved(): void
+    {
+        // 4.12: uretici govde koleksiyonda — getIterator() taze Generator;
+        // StackIterator sinifi ve createIterator() SILINDI.
+        $s = new Stack([1]);
+        $this->assertInstanceOf(\Generator::class, $s->getIterator());
+        $this->assertFalse(method_exists(Stack::class, 'createIterator'));
+        $this->assertFalse(
+            class_exists('Gek\\Collections\\Iterators\\StackIterator'),
+            'StackIterator sinifi Faz C ile kalkmali.'
+        );
+    }
+
+    public function testGeneratorSingleConsumption(): void
+    {
+        // 4.12 sozlesmesi: ayni uretici ikinci turda bos/kapali — taze
+        // getIterator()/asEnumerable() sart (7b/8b/9b emsali bilincli fark).
+        $s = new Stack([1, 2, 3]);
+        $it = $s->getIterator();
+        $first = iterator_to_array($it, false);
+        $this->assertSame([3, 2, 1], $first);
+        $this->expectException(\Throwable::class);
+        iterator_to_array($it, false);
+    }
+
+    public function testIteratorKeysMatchToArrayKeys(): void
+    {
+        // I-3 kilidi: anahtar ureticinin kendi 0..n-1 sayaci — depolama
+        // indeksi DISA SIZMAZ; foreach anahtarlari array_keys(toArray()) ile
+        // birebir ayni (eski: {2,1,0} vs [0,1,2] celiskisi).
+        $s = new Stack(['a', 'b', 'c']);
+        $fk = [];
+        foreach ($s as $k => $v) {
+            $fk[$k] = $v;
+        }
+        $this->assertSame(array_keys($s->toArray()), array_keys($fk));
+        $this->assertSame([0, 1, 2], array_keys($fk));
+        $this->assertSame(['c', 'b', 'a'], array_values($fk));
+    }
+
+    public function testIteratorSnapshotDuringPop(): void
+    {
+        // I-2 kilidi (madde 4.10): tur ici pop — snapshot, exception YOK,
+        // NULL sizintisi YOK (eski: govde CANLI okuyordu).
+        $s = new Stack([1, 2, 3, 4, 5]);
+        $out = [];
+        foreach ($s as $v) {
+            $out[] = $v;
+            $s->pop();
+        }
+        $this->assertSame([5, 4, 3, 2, 1], $out);
+        $this->assertSame(0, $s->count());
+    }
+
+    public function testIteratorSnapshotDuringClear(): void
+    {
+        // I-2 kilidi: tur ici clear — eski hali [5,null,null,null,null] +
+        // 4 "Undefined array key" uyarisi uretiyordu (probe P4).
+        $s = new Stack([1, 2, 3, 4, 5]);
+        $out = [];
+        foreach ($s as $v) {
+            $out[] = $v;
+            $s->clear();
+        }
+        $this->assertSame([5, 4, 3, 2, 1], $out);
+        $this->assertSame(0, $s->count());
+    }
+
+    public function testIteratorSnapshotDuringPush(): void
+    {
+        // Eylemin ekledigi oge bu tura YANSIMAZ (COW snapshot, 4.10).
+        $s = new Stack([1, 2, 3]);
+        $out = [];
+        foreach ($s as $v) {
+            $out[] = $v;
+            $s->push(99);
+        }
+        $this->assertSame([3, 2, 1], $out);
+        $this->assertSame(6, $s->count());
+        $this->assertSame(99, $s->peek());
+    }
+
+    public function testAsEnumerableDoubleConsumption(): void
+    {
+        // 4.12: asEnumerable() koleksiyonu sarar — ayni Enumerable iki kez
+        // tuketilebilir (eski: getIterator() SONUCU sabitleniyordu, M6
+        // kusuru; 7b/8b/9b emsali).
+        $s = new Stack([1, 2, 3]);
+        $en = $s->asEnumerable();
+        $this->assertSame([3, 2, 1], iterator_to_array($en, false));
+        $this->assertSame([3, 2, 1], iterator_to_array($en, false));
+    }
+
+    public function testAsEnumerableCountChannelIsO1(): void
+    {
+        // Sayim O(1) kanali: koleksiyonun kendi Countable kapisindan gecer.
+        $s = new Stack(range(1, 1000));
+        $en = $s->asEnumerable();
+        $count = 0;
+        $this->assertTrue($en->tryGetNonEnumeratedCount($count));
+        $this->assertSame(1000, $count);
+        $this->assertSame(1000, $en->count());
+    }
+
+    public function testEmptyStackInConcatChain(): void
+    {
+        // Madde 60 (PHP bug #60961): bos koleksiyon = bos generator;
+        // ConcatIterator zinciri bos kaynakla KIRILMAZ.
+        $empty = new Stack();
+        $full  = new Stack([1, 2, 3]);
+        $this->assertSame(
+            [3, 2, 1],
+            $empty->asEnumerable()->concat($full)->toArray(false)
+        );
+        $this->assertSame(
+            [3, 2, 1],
+            $full->asEnumerable()->concat($empty)->toArray(false)
+        );
+    }
+
+    #endregion F.21-10b Faz C
 }
