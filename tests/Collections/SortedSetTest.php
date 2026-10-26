@@ -173,6 +173,85 @@ final class SortedSetTest extends TestCase
         $this->assertSame([5, 10, 20, 30], $s->toArray());
     }
 
+    public function testAddRangeSortOnceMergeSemantics(): void
+    {
+        // F.23 D-a (9b `f6d0566` kalibi): sort-once merge set semantisini
+        // birebir korur — mevcut ogeler sessiz atlanir, girdi ici duplicate
+        // teklesmez, null uye en basta, anahtarli girdide DEGERLER alinir.
+        $s = new SortedSet([1, 2, 3]);
+        $s->addRange([2, 3, 4]);
+        $this->assertSame([1, 2, 3, 4], $s->toArray());
+
+        $d = new SortedSet();
+        $d->addRange([3, 1, 2, 1, 3]);
+        $this->assertSame([1, 2, 3], $d->toArray());
+
+        $n = new SortedSet(['b']);
+        $n->addRange([null, 'a', 'c']);
+        $this->assertSame([null, 'a', 'b', 'c'], $n->toArray());
+
+        $k = new SortedSet();
+        $k->addRange(['x' => 5, 'y' => 1, 'z' => 3]);
+        $this->assertSame([1, 3, 5], $k->toArray());
+    }
+
+    public function testAddRangeComparerClashKeepsExistingValue(): void
+    {
+        // F.23 D-a: cakismada BU SET'in degeri yasas (addIfNotPresent
+        // semantiginin merge karsiligi — mergeTwoSortedUnique `a` tarafini
+        // alir). 1 int / 1.0 float invariant comparer'da ayni uye.
+        $s = new SortedSet([1]);
+        $s->addRange([1.0, 2.0]);
+        $this->assertSame(2, $s->count());
+        $this->assertIsInt($s->toArray()[0], 'mevcut 1 int korunur, 1.0 float yok sayilir');
+    }
+
+    public function testAddRangeIsAtomicOnFailure(): void
+    {
+        // F.23 D-a atomisite kilidi (9b emsali): girdi ortada patlarsa motor
+        // HIC degismez. Eski incremental yol yarisi eklenmis kume birakirdi
+        // (kesif T5: [1,2,3] -> [1,2,3,10,20]); sort-once girdiyi motora
+        // dokunmadan topladigi icin bu imkânsiz.
+        $s = new SortedSet([1, 2, 3]);
+        $gen = (static function (): \Generator {
+            yield 10;
+            yield 20;
+            throw new \RuntimeException('boom');
+        })();
+        try {
+            $s->addRange($gen);
+            $this->fail('Girdi exceptioni yukari yayilmaliydi.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('boom', $e->getMessage());
+        }
+        $this->assertSame([1, 2, 3], $s->toArray(), 'hata durumunda motor bozulmamis kalmali');
+        $this->assertSame(3, $s->count());
+    }
+
+    public function testAddRangeSelfGeneratingIterable(): void
+    {
+        // Kendi-üren generator (E-1/E-2 kalip kilitleri): girdi koleksiyonu
+        // referans verse de tuketim sirasi korunur.
+        $s = new SortedSet([1, 2, 3]);
+        $gen = (static function () use ($s): \Generator {
+            yield 10;
+            yield 20;
+            yield 30;
+        })();
+        $s->addRange($gen);
+        $this->assertSame([1, 2, 3, 10, 20, 30], $s->toArray());
+    }
+
+    public function testAddRangeRespectsCustomComparer(): void
+    {
+        // F.23 D-a: merge BU SET'in comparer'iyla kurulur; ordinal comparer'da
+        // buyuk harfler kücüklerden önce gelir, cakisma comparer esitligiyle
+        // ölcurülür ('B' tekrari atlanir).
+        $s = new SortedSet(['B', 'D'], Comparer::ordinal());
+        $s->addRange(['a', 'c', 'B']);
+        $this->assertSame(['B', 'D', 'a', 'c'], $s->toArray());
+    }
+
     public function testDedupByComparerNotStrict(): void
     {
         // D-B: esitlik = compare() === 0 → `1` int / `1.0` float / `"1"` string
@@ -335,11 +414,52 @@ final class SortedSetTest extends TestCase
 
     public function testUnionWithDifferentComparerFallsBack(): void
     {
-        // farkli comparer → O(m log n) genel yol (dogrulugu korur)
+        // F.23 D-a: genel yol da sort-once merge (artik O(m log m + n+m));
+        // kume siralamasi BU SET'in siralamasidir — farkli comparer girdisi
+        // bu set'in comparer'iyla yeniden siralanarak birlestirilir.
         $a = new SortedSet([1, 3, 5]);
         $b = new SortedSet([2, 4, 6], Comparer::ordinal());
         $a->unionWith($b);
         $this->assertSame([1, 2, 3, 4, 5, 6], $a->toArray());
+    }
+
+    public function testUnionWithGeneralPathMatchesFastPath(): void
+    {
+        // F.23 D-a parite kilidi: ayni-comparer hizli yolu ile genel yol
+        // birebir ayni sonucu uretmeli (sort-once merge ortaktir).
+        $fast = new SortedSet([1, 3, 5]);
+        $fast->unionWith(new SortedSet([2, 3, 4]));
+        $general = new SortedSet([1, 3, 5]);
+        $general->unionWith([2, 3, 4]);
+        $this->assertSame([1, 2, 3, 4, 5], $fast->toArray());
+        $this->assertSame($fast->toArray(), $general->toArray());
+    }
+
+    public function testUnionWithIsAtomicOnFailure(): void
+    {
+        // F.23 D-a atomisite kilidi (genel yol): girdi ortada patlarsa motor
+        // HIC degismez (eski yol yarisi eklenmis kume birakirdi — kesif T10).
+        $a = new SortedSet([1, 2, 3]);
+        $gen = (static function (): \Generator {
+            yield 10;
+            throw new \RuntimeException('boom');
+        })();
+        try {
+            $a->unionWith($gen);
+            $this->fail('Girdi exceptioni yukari yayilmaliydi.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('boom', $e->getMessage());
+        }
+        $this->assertSame([1, 2, 3], $a->toArray());
+    }
+
+    public function testUnionWithComparerClashKeepsExistingValue(): void
+    {
+        // F.23 D-a: genel yolda cakismada BU SET'in degeri yasas (T9).
+        $a = new SortedSet([1]);
+        $a->unionWith([1.0, 2.0]);
+        $this->assertSame(2, $a->count());
+        $this->assertIsInt($a->toArray()[0]);
     }
 
     public function testExceptWithSortedSet(): void

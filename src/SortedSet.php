@@ -665,15 +665,36 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
+     * Mevcut kumeye toplu ekler (set semantigi: mevcut ogeler sessizce yok
+     * sayilir). F.23 D-a (9b `f6d0566` kalibi): sort-once merge.
+     *
+     * ESKI HAL (incremental): her eklemede binary search + `array_splice`
+     * memmove → O(m·log n + m·n). Olcum (n=100k taban + m=10k girdi, Win):
+     * 4321 ms. YENI: girdiyi topla → TEK usort (O(m log m),
+     * `collectSortedUnique`) → iki-sirali-merge (O(n+m); cakismada BU SET'in
+     * degeri yasas — `mergeTwoSortedUnique` `$a` tarafini alir,
+     * `addIfNotPresent` semantiginin birebir karsiligi) → TEK atama.
+     *
+     * ATOMISITE: hata durumunda motor HIC DEGISMEZ — `collectSortedUnique`
+     * girdiyi (generator dâhil) motora DOKUNMADAN toplar. Eski incremental
+     * yol ortada patlayan generator'dan sonra yarisi eklenmis kume birakirdi
+     * (kesif T5: [1,2,3] -> [1,2,3,10,20]); simdi motor bozulmamis kalir.
+     *
      * @param iterable<TValue> $items
      * @return void
      */
     #[\Override]
     public function addRange(iterable $items): void
     {
-        foreach ($items as $item) {
-            $this->addIfNotPresent($item);
+        $others = $this->collectSortedUnique($items);
+        if ($others === []) {
+            return;
         }
+        if ($this->_items === []) {
+            $this->applyItems($others);
+            return;
+        }
+        $this->applyItems($this->mergeTwoSortedUnique($this->_items, $others));
     }
 
     /**
@@ -773,11 +794,23 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             $this->applyItems($this->mergeTwoSortedUnique($this->_items, $other->_items));
             return;
         }
-        foreach ($other as $item) {
-            $this->addIfNotPresent($item);
+        // F.23 D-a (kullanici karari — ayni tur kapsami): genel yol da
+        // sort-once merge. Eski halde her oge icin addIfNotPresent →
+        // O(m·log n + m·n) memmove (n=100k, m=10k: 4216 ms probe). Yeni:
+        // collectSortedUnique (BU SET'in comparer'iyla siralar — farkli-
+        // comparer girdisinde de dogru: kume siralamasi BU SET'in sirlama-
+        // sidir) + iki-imlec merge. Atomisite: hata durumunda motor hic
+        // degismez (eski yol yari eklenmis kume birakirdi — kesif T10).
+        $others = $this->collectSortedUnique($other);
+        if ($others === []) {
+            return;
         }
+        if ($this->_items === []) {
+            $this->applyItems($others);
+            return;
+        }
+        $this->applyItems($this->mergeTwoSortedUnique($this->_items, $others));
     }
-
     /**
      * @param iterable<TValue> $other
      * @return void
