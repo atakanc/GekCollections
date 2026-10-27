@@ -5,10 +5,21 @@ namespace Gek\Collections\Enumerables\Contracts;
 use Countable;
 use Gek\Collections\ArrayList;
 use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\HashSet;
+use Gek\Collections\CollectionType;
+use Gek\Collections\Contracts\CollectionInterface;
+use Gek\Collections\Contracts\ListInterface;
+use Gek\Collections\LinkedList;
+use Gek\Collections\OrderedDictionary;
+use Gek\Collections\OrderedSet;
+use Gek\Collections\Queue;
+use Gek\Collections\SortedDictionary;
+use Gek\Collections\SortedSet;
+use Gek\Collections\Stack;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
@@ -624,10 +635,10 @@ interface EnumerableInterface extends Countable
      * @param (callable(TValue, mixed, mixed): TKey)|null $keySelector
      * @param (callable(TValue, mixed, mixed): TValue2)|null $elementSelector
      * @param EqualityComparerInterface|null $comparer
-     * @return Dictionary<TKey, TValue2>
+     * @return DictionaryInterface<TKey, TValue2>
      * @throws InvalidOperationException
      */
-    public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): Dictionary;
+    public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): DictionaryInterface;
 
     /**
      * Anahtarları karşılaştırmak için karşılaştırıcıyı kullanarak bir Enumerable öğesinden bir HashSet oluşturur.
@@ -643,6 +654,45 @@ interface EnumerableInterface extends Countable
      * @return ArrayList<TValue>
      */
     public function toArrayList(): ArrayList;
+
+    /**
+     * Akistan degerleri koruyan bir liste uretir (anahtarlar DUSER).
+     *
+     * Donmus karar (madde 2.17 revizyon, F.25): anahtarlar dusurulur,
+     * preserveKeys YOK. Anahtari korumak isteyen `select` ile KVP uretip
+     * `toDictionary` kullanir. Somut tip ArrayList'tir (docblock ile daralir).
+     *
+     * @return ArrayList<TValue>
+     */
+    public function toList(): ListInterface;
+
+    /**
+     * Istenen koleksiyon tipini uretir (madde 2.17, F.25).
+     *
+     * options sozlesmesi (tip x opsiyon matrisi README'de):
+     *  - "comparer" (ComparerInterface|callable): yalniz Sorted* tipleri (madde 2.11)
+     *  - "equalityComparer" (EqualityComparerInterface): yalniz hash tipleri
+     * Bilinmeyen anahtar veya tipe ait olmayan anahtar -> InvalidArgumentException.
+     * capacity options'a GIRMEZ (madde 2.26).
+     *
+     * PHPStan conditional return: cagri noktasi somut tipi statik olarak gorur.
+     *
+     * @param CollectionType $type
+     * @param array{comparer?: ComparerInterface|callable, equalityComparer?: EqualityComparerInterface}|null $options
+     * @return ($type is CollectionType::ArrayList ? ArrayList<TValue>
+     *     : ($type is CollectionType::LinkedList ? LinkedList<TValue>
+     *     : ($type is CollectionType::Stack ? Stack<TValue>
+     *     : ($type is CollectionType::Queue ? Queue<TValue>
+     *     : ($type is CollectionType::HashSet ? HashSet<TValue>
+     *     : ($type is CollectionType::OrderedSet ? OrderedSet<TValue>
+     *     : ($type is CollectionType::SortedSet ? SortedSet<TValue>
+     *     : ($type is CollectionType::Dictionary ? Dictionary<array-key, TValue>
+     *     : ($type is CollectionType::OrderedDictionary ? OrderedDictionary<array-key, TValue>
+     *     : ($type is CollectionType::SortedDictionary ? SortedDictionary<array-key, TValue>
+     *     : CollectionInterface<TValue>))))))))))
+     * @throws \Gek\Collections\Exceptions\InvalidArgumentException
+     */
+    public function toCollection(CollectionType $type, ?array $options = null): CollectionInterface;
 
     /**
      * Numaralandırmayı zorlamadan bir dizideki öğelerin sayısını belirlemeye çalışır.

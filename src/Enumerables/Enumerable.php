@@ -48,6 +48,17 @@ use Gek\Collections\Enumerables\Iterators\UnionIterator;
 use Gek\Collections\Enumerables\Iterators\ZipIterator;
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
+use Gek\Collections\CollectionType;
+use Gek\Collections\Contracts\CollectionInterface;
+use Gek\Collections\Contracts\ListInterface;
+use Gek\Collections\LinkedList;
+use Gek\Collections\OrderedDictionary;
+use Gek\Collections\OrderedSet;
+use Gek\Collections\Queue;
+use Gek\Collections\SortedDictionary;
+use Gek\Collections\SortedSet;
+use Gek\Collections\Stack;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\GekCollectionsException;
@@ -1793,6 +1804,88 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function toArrayList(): ArrayList
     {
         return new ArrayList(($this->_factory)());
+    }
+    /**
+     * Akistan degerleri koruyan bir liste uretir (anahtarlar DUSER).
+     *
+     * @return ArrayList<TValue>
+     */
+    #[\Override]
+    public function toList(): ListInterface
+    {
+        return new ArrayList(($this->_factory)());
+    }
+
+    /**
+     * Istenen koleksiyon tipini uretir (madde 2.17, F.25).
+     *
+     * @param CollectionType $type
+     * @param array{comparer?: ComparerInterface|callable, equalityComparer?: EqualityComparerInterface}|null $options
+     * @return ($type is CollectionType::ArrayList ? ArrayList<TValue>
+     *     : ($type is CollectionType::LinkedList ? LinkedList<TValue>
+     *     : ($type is CollectionType::Stack ? Stack<TValue>
+     *     : ($type is CollectionType::Queue ? Queue<TValue>
+     *     : ($type is CollectionType::HashSet ? HashSet<TValue>
+     *     : ($type is CollectionType::OrderedSet ? OrderedSet<TValue>
+     *     : ($type is CollectionType::SortedSet ? SortedSet<TValue>
+     *     : ($type is CollectionType::Dictionary ? Dictionary<array-key, TValue>
+     *     : ($type is CollectionType::OrderedDictionary ? OrderedDictionary<array-key, TValue>
+     *     : ($type is CollectionType::SortedDictionary ? SortedDictionary<array-key, TValue>
+     *     : CollectionInterface<TValue>))))))))))
+     * @throws InvalidArgumentException
+     */
+    #[\Override]
+    public function toCollection(CollectionType $type, ?array $options = null): CollectionInterface
+    {
+        $comparer = null;
+        $equalityComparer = null;
+        if ($options !== null) {
+            foreach ($options as $key => $value) {
+                if ($key === 'comparer') {
+                    if (!$type->acceptsComparer()) {
+                        throw new InvalidArgumentException(
+                            "Option 'comparer' is not supported by collection type '{$type->value}'.",
+                            0,
+                            null,
+                            'options'
+                        );
+                    }
+                    $comparer = $value;
+                } elseif ($key === 'equalityComparer') {
+                    if (!$type->acceptsEqualityComparer()) {
+                        throw new InvalidArgumentException(
+                            "Option 'equalityComparer' is not supported by collection type '{$type->value}'.",
+                            0,
+                            null,
+                            'options'
+                        );
+                    }
+                    $equalityComparer = $value;
+                } else {
+                    throw new InvalidArgumentException(
+                        "Unknown option key '{$key}' for toCollection().",
+                        0,
+                        null,
+                        'options'
+                    );
+                }
+            }
+        }
+
+        $items = ($this->_factory)();
+
+        return match ($type) {
+            CollectionType::ArrayList => new ArrayList($items),
+            CollectionType::LinkedList => new LinkedList($items),
+            CollectionType::Stack => new Stack($items),
+            CollectionType::Queue => new Queue($items),
+            CollectionType::HashSet => new HashSet($items, $equalityComparer),
+            CollectionType::OrderedSet => new OrderedSet($items, $equalityComparer),
+            CollectionType::SortedSet => new SortedSet($items, $comparer),
+            CollectionType::Dictionary => new Dictionary($items, $equalityComparer),
+            CollectionType::OrderedDictionary => new OrderedDictionary($items, $equalityComparer),
+            CollectionType::SortedDictionary => new SortedDictionary($items, $comparer),
+        };
     }
 
     /**

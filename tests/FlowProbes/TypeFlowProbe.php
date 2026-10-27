@@ -7,6 +7,7 @@ namespace Gek\Collections\Tests\FlowProbes;
 use Gek\Collections\ArrayList;
 use Gek\Collections\Dictionary;
 use Gek\Collections\HashSet;
+use Gek\Collections\CollectionType;
 
 /**
  * TIPIK AKISI MUHAFIZI (statik analiz probe'u — ASLA calistirilmaz).
@@ -326,5 +327,44 @@ final class TypeFlowProbe
         $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrDefault(0);
 
         return $v + 1;
+    }
+
+    /**
+     * F.25-A toCollection conditional return: somut CollectionType::ArrayList
+     * cagrisi ArrayList'e daralmali. ListInterface metodu (insert) TEMIZ
+     * (hata OLMAMALI); sozluk metodu (addKeyValue) GHOST uretmeli.
+     * Daralma mixed'e duserse insert de ghost olur -> beklenmeyen hata -> KIRMIZI.
+     */
+    public function toCollectionArrayListFlow(): void
+    {
+        $c = (new ArrayList([1, 2, 3]))->asEnumerable()
+            ->toCollection(CollectionType::ArrayList);
+        $c->insert(0, 9); // ArrayList: TEMIZ (tip dogru)
+        // @flow-expect ghostToCollectionArrayList
+        $c->ghostToCollectionArrayList();
+    }
+
+    /**
+     * F.25-A toCollection Stack dali: push TEMIZ, insert GHOST (Stack
+     * ListInterface degil).
+     */
+    public function toCollectionStackFlow(): void
+    {
+        $c = (new ArrayList([1, 2, 3]))->asEnumerable()
+            ->toCollection(CollectionType::Stack);
+        $c->push(9); // Stack: TEMIZ (tip dogru)
+        // @flow-expect ghostToCollectionStack
+        $c->ghostToCollectionStack();
+    }
+
+    /**
+     * F.25-A toList: ArrayList'e daralmali; insert TEMIZ, addKeyValue GHOST.
+     */
+    public function toListFlow(): void
+    {
+        $l = (new ArrayList([1, 2, 3]))->asEnumerable()->toList();
+        $l->insert(0, 9); // ArrayList: TEMIZ (tip dogru)
+        // @flow-expect ghostEnumerableToList
+        $l->ghostEnumerableToList();
     }
 }

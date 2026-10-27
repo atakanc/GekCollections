@@ -174,6 +174,48 @@ foreach ($d->toArray() as [$key, $value]) {
 parameter (LSP-compatible widening). `Stack` does **not** — it has no
 externally meaningful index, so it has no key-preservation mode.
 
+### Targeted conversion: `toCollection()` and `toList()`
+
+Beyond the fixed `toX()` helpers, a terminal can name its target type
+explicitly with `toCollection(CollectionType, ?array $options)` — one entry
+point for all ten collection types. The static type follows the enum case:
+`toCollection(CollectionType::Stack, ...)` is typed `Stack<T>` by PHPStan
+(conditional return type), so there is no runtime cost and no loss of IDE
+support.
+
+```php
+use Gek\Collections\CollectionType;
+
+$items = $list->asEnumerable()->where($isEven);
+
+$queue  = $items->toCollection(CollectionType::Queue);          // Queue<int>
+$sorted = $items->toCollection(CollectionType::SortedSet, [      // SortedSet<int>
+    'comparer' => fn(int $a, int $b) => $b <=> $a,              // descending
+]);
+```
+
+`toList()` is the convenience terminal for the common "values into a list"
+case: it returns an `ArrayList<T>` and **drops keys** (there is no
+`preserveKeys` mode — select `[$key, $value]` pairs first if you need keys).
+
+**Options contract (fail-fast).** `$options` accepts only keys the target
+type actually supports; anything else throws `InvalidArgumentException` —
+nothing is silently ignored:
+
+| `CollectionType` case | `comparer` (`ComparerInterface|callable`) | `equalityComparer` (`EqualityComparerInterface`) |
+|---|---|---|
+| `ArrayList`, `LinkedList`, `Stack`, `Queue` | — | — |
+| `HashSet`, `OrderedSet` | — | supported |
+| `Dictionary`, `OrderedDictionary` | — | supported |
+| `SortedSet`, `SortedDictionary` | supported | — |
+
+- `comparer` (structural ordering) belongs to the `Sorted*` types only;
+  `equalityComparer` belongs to the hash-based types only. Passing a key the
+  target type does not own is an error, not a no-op.
+- There is **no `capacity` option**: capacity is not a concept this library
+  exposes (constructors size themselves).
+- Omitted option = the target type's default comparer/equality comparer.
+
 ## Quick start
 
 ```php
@@ -220,7 +262,7 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
-| Conversion (terminals) | `toArray`, `toArrayList`, `toHashSet`, `toDictionary`, `normalizeKeys`, `cache` |
+| Conversion (terminals) | `toArray`, `toArrayList`, `toHashSet`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
 
 The `*OrDefault` / `*OrNull` family uses **conditional type flow**: with
 `includeKey: false` the return type is the element type (unioned with the
