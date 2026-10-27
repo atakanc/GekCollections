@@ -52,10 +52,12 @@ use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\GekCollectionsException;
 use Gek\Collections\Exceptions\InvalidOperationException;
+use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\Iterators\StreamIterator;
 use Gek\Collections\Iterators\StringIterator;
 use Iterator;
 use IteratorAggregate;
+use JsonSerializable;
 use LimitIterator;
 use Traversable;
 
@@ -67,7 +69,7 @@ use Traversable;
  * @implements EnumerableInterface<TValue>
  * @implements IteratorAggregate<array-key, TValue>
  */
-class Enumerable implements EnumerableInterface, IteratorAggregate
+class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializable
 {
 
     #region fields
@@ -2023,4 +2025,42 @@ class Enumerable implements EnumerableInterface, IteratorAggregate
     }
 
     #endregion EnumerableInterface
+
+    #region Serialization (madde 3.3)
+
+    /**
+     * Enumerable serileştirilemez (madde 3.3).
+     *
+     * Bir akış bir hesaplama tarifi, veri değildir (.NET IEnumerable ile aynı
+     * gerekçe). Fail-fast: PHP'nin kendi "Serialization of 'Closure' is not
+     * allowed" hatasına güvenmek kullanıcıya ne yapacağını söylemez.
+     *
+     * @throws NotSupportedException Her zaman; materyalize etmek için toArray().
+     */
+    public function __serialize(): array
+    {
+        throw new NotSupportedException(
+            'An Enumerable is a computation recipe, not data, and cannot be serialized; '
+            . 'materialize it with toArray() (or toList()/toDictionary()) first.'
+        );
+    }
+
+    /**
+     * Enumerable JSON'a dönüştürülemez (madde 3.3).
+     *
+     * JsonSerializable uygulanırdı ama burada tek amaç sessiz `{}` üretmeyi
+     * engellemek: DECISIONS 4.1'in "JsonSerializable atlanırsa json_encode
+     * sessiz {} üretir" gerekçesi Enumerable için geçerli değildir — akış veri
+     * olmadığı için hata vermesi gerekir.
+     *
+     * @throws NotSupportedException Her zaman; materyalize etmek için toArray().
+     */
+    public function jsonSerialize(): mixed
+    {
+        throw new NotSupportedException(
+            'An Enumerable cannot be JSON-encoded; materialize it with toArray() first.'
+        );
+    }
+
+    #endregion Serialization
 }
