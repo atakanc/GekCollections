@@ -57,8 +57,10 @@ class EnumerableRegressionTest extends TestCase
     }
 
     /**
-     * toHashSet(), comparer'ı HashSet::__construct'un 3. parametresi yerine
-     * 2. parametresine (int $capacity) gönderiyordu -> TypeError.
+     * Tarihce: toHashSet(), comparer'ı HashSet::__construct'un 3. parametresi
+     * yerine 2. parametresine (int $capacity) gönderiyordu -> TypeError.
+     * F.25-K1 (madde 2.26): capacity kalktı, comparer 2. parametre; kilit yeni
+     * imzada aynı savı korur (comparer doğru parametreye gidiyor).
      */
     public function testToHashSetArgumentOrder(): void
     {

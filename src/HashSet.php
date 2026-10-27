@@ -9,7 +9,6 @@ use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use IteratorAggregate;
 use JsonSerializable;
 use Traversable;
@@ -123,18 +122,10 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
 
     /**
      * @param iterable<TValue>|null   $collection
-     * @param int                     $capacity (ikili-katman motorda
-     *                                          bilgi amacili; buyuma C
-     *                                          tarafinda otomatik).
-     *                                          Negatif deger atar.
      * @param EqualityComparerInterface|null $comparer
-     * @throws ArgumentOutOfRangeException negatif $capacity'de
      */
-    public function __construct(?iterable $collection = null, int $capacity = 0, ?EqualityComparerInterface $comparer = null)
+    public function __construct(?iterable $collection = null, ?EqualityComparerInterface $comparer = null)
     {
-        if ($capacity < 0) {
-            throw new ArgumentOutOfRangeException('Capacity must not be negative.', argumentName: 'capacity');
-        }
         // Madde 2.12: default ctor'da DEGIL, okuma noktasinda cozulur.
         // "null = default" tek kaynak; madde 3.9 serilestirme kurali buradan cikar.
         $this->_comparer = $comparer;

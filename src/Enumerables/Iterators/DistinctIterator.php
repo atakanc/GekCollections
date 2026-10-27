@@ -2,7 +2,6 @@
 
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Countable;
 use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\EqualityComparer;
@@ -42,11 +41,7 @@ class DistinctIterator implements OuterIterator
     {
         $this->iterator = $iterator;
 
-        if($iterator instanceof Countable){
-            $this->hashSet = new HashSet(capacity: $iterator->count(),comparer: $equalityComparer);
-        }else{
-            $this->hashSet = new HashSet(comparer: $equalityComparer);
-        }
+        $this->hashSet = new HashSet(comparer: $equalityComparer);
     }
 
     #endregion ctor

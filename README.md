@@ -833,7 +833,7 @@ GekCollectionsExceptionInterface  (marker — catch this to catch everything)
 │                                        (Lookup/Grouping/RangeIterator/...
 │                                        ArrayAccess setters)
 └── InvalidArgumentException         extends \InvalidArgumentException
-    └── ArgumentOutOfRangeException      out-of-range index/offset/size/capacity
+    └── ArgumentOutOfRangeException      out-of-range index/offset/size
 ```
 
 ```php

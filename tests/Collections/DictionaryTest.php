@@ -276,12 +276,21 @@ class DictionaryTest extends TestCase
         $d->addKeyValue(null, 1);
     }
 
-    public function testNegativeCapacityThrows(): void
+    public function testCapacityParameterRemoved(): void
     {
-        // F.11-pre: capacity artik "bilgi amacili" (buyuma C tarafinda);
-        // negatif deger yine de gecersiz giris olarak ATAR.
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Capacity must not be negative.');
+        // F.25-K1 (madde 2.26): capacity ctor'dan kalkti — F.11'de "bilgi amaci"na
+        // dusmus, bucket devriyle etkisizlesmisti (4a REVIZE). Yuzey kilidi: parametre
+        // listesi [enumerable, comparer] + POZITIF kontrol (comparer 2. sirada calisiyor)
+        // + negatif int artik TypeError (parametre hic yok).
+        $params = [];
+        foreach ((new ReflectionMethod(Dictionary::class, '__construct'))->getParameters() as $p) {
+            $params[] = $p->getName();
+        }
+        $this->assertSame(['enumerable', 'comparer'], $params);
+        $cmp = EqualityComparer::reference();
+        $d = new Dictionary(null, $cmp);
+        $this->assertSame($cmp, $d->getComparer(), 'pozitif kontrol: comparer 2. parametre');
+        $this->expectException(\TypeError::class);
         new Dictionary(null, -1);
     }
 
@@ -456,7 +465,7 @@ class DictionaryTest extends TestCase
 
         $comparer = new F21DictCaseInsensitiveComparer();
 
-        $d = new Dictionary(null, null, $comparer);
+        $d = new Dictionary(null, $comparer);
 
         $d->addKeyValue('Anahtar', 1);
 
@@ -496,7 +505,7 @@ class DictionaryTest extends TestCase
 
         $comparer = new F21DictFixedHashComparer();
 
-        $d = new Dictionary(null, null, $comparer);
+        $d = new Dictionary(null, $comparer);
 
         $d->addKeyValue('a', 1);
 
@@ -890,7 +899,7 @@ class DictionaryTest extends TestCase
 
         $comparer = new F21DictFixedHashComparer();
 
-        $d = new Dictionary(null, null, $comparer);
+        $d = new Dictionary(null, $comparer);
 
         $d->addKeyValue('a', 1);
 
@@ -1071,7 +1080,7 @@ class DictionaryTest extends TestCase
 
         // Zincir motorda canli _chains okuma riski (kesif P2b).
 
-        $d = new Dictionary(null, null, new F21DictFixedHashComparer());
+        $d = new Dictionary(null, new F21DictFixedHashComparer());
 
         $d->addKeyValue('a', 1);
 
@@ -1106,7 +1115,7 @@ class DictionaryTest extends TestCase
 
         // foreach = toArray = toList = json = getKeys = getValues.
 
-        $d = new Dictionary(null, null, new F22DictMixedHashComparer());
+        $d = new Dictionary(null, new F22DictMixedHashComparer());
 
         $d->addKeyValue('a', 1);
 
@@ -1331,7 +1340,7 @@ class DictionaryTest extends TestCase
 
         // (Default kullanir). Kilit: yon degisirse test kirilsin.
 
-        $d = new Dictionary(null, null, new F21DictCaseInsensitiveComparer());
+        $d = new Dictionary(null, new F21DictCaseInsensitiveComparer());
 
         $d->addKeyValue('Anahtar', 1);
 

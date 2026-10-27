@@ -547,7 +547,7 @@ class ComparerTest extends TestCase
         // Entegrasyon: Dictionary + cultureAware('tr') comparer
         // 'ISIK' (I=buyuk-I) ve 'isik' FARKLI anahtar (I != i turkce kurali)
         // AMA 'İSİK' ve 'isik' AYNI anahtar (I->i, I->i) — overwrite
-        $dict = new Dictionary(null, null, StringEqualityComparer::cultureAware('tr'));
+        $dict = new Dictionary(null, StringEqualityComparer::cultureAware('tr'));
         $dict->addKeyValue('isik', 1);
         $dict['İSİK'] = 2;               // ayni anahtar (I->i tr kurali) -> overwrite
         $dict->addKeyValue('ISIK', 3);   // FARKLI anahtar (I != i cifti) -> yeni
@@ -561,7 +561,7 @@ class ComparerTest extends TestCase
 
     public function testStringEqInHashSet(): void
     {
-        $set = new HashSet(null, 0, StringEqualityComparer::cultureAware('tr'));
+        $set = new HashSet(null, StringEqualityComparer::cultureAware('tr'));
         $set->add('isik');
         $set->add('İSİK');   // ayni anahtar -> eklenmez
         $set->add('ISIK');   // FARKLI anahtar -> eklenir
@@ -608,7 +608,7 @@ class ComparerTest extends TestCase
         $alefHamza = self::ucp('0623 0644 0633 0627 0645 0645 0645');
         $alefPlain = self::ucp('0627 0644 0633 0627 0645 0645 0645');
 
-        $dict = new Dictionary(null, null, StringEqualityComparer::cultureAware('ar'));
+        $dict = new Dictionary(null, StringEqualityComparer::cultureAware('ar'));
         $dict->addKeyValue($kitab, 1);
         $dict[$kitabT] = 2;        // tashkeel -> ayni anahtar, overwrite
         $dict->addKeyValue($alefHamza, 3);

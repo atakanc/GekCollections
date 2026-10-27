@@ -2,7 +2,6 @@
 
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Countable;
 use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Enumerables\Contracts\SecondIteratorInterface;
@@ -47,11 +46,7 @@ class ExceptIterator implements OuterIterator, SecondIteratorInterface
         $this->iterator = $iterator;
         $this->exceptedIterator = $exceptedIterator;
 
-        if($iterator instanceof Countable){
-            $this->hashSet = new HashSet(capacity: $iterator->count(),comparer: $equalityComparer);
-        }else{
-            $this->hashSet = new HashSet(comparer: $equalityComparer);
-        }
+        $this->hashSet = new HashSet(comparer: $equalityComparer);
     }
 
     #endregion ctor

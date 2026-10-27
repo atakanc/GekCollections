@@ -465,9 +465,9 @@ final class EquatableComparerTest extends TestCase
     {
         $cmp = self::moneyComparer();
 
-        $this->assertSame($cmp, (new HashSet([self::money(500)], 0, $cmp))->getComparer());
+        $this->assertSame($cmp, (new HashSet([self::money(500)], $cmp))->getComparer());
         $this->assertSame($cmp, (new OrderedSet([self::money(500)], $cmp))->getComparer());
-        $this->assertSame($cmp, (new Dictionary(null, null, $cmp))->getComparer());
+        $this->assertSame($cmp, (new Dictionary(null, $cmp))->getComparer());
         $this->assertSame($cmp, (new OrderedDictionary(null, $cmp))->getComparer());
 
         $this->assertInstanceOf(EqualityComparerInterface::class, (new HashSet())->getComparer());
@@ -491,14 +491,14 @@ final class EquatableComparerTest extends TestCase
         $cmp = self::moneyComparer();
         $extra = self::money(500);
 
-        $hs = new HashSet([self::money(500)], 0, $cmp);
+        $hs = new HashSet([self::money(500)], $cmp);
         $this->assertSame(
             1,
             $hs->asEnumerable()->concat([$extra])->distinct($hs->getComparer())->count(),
             'HashSet EQ (acik gecirme)'
         );
 
-        $dict = new Dictionary(null, null, $cmp);
+        $dict = new Dictionary(null, $cmp);
         $dict['k1'] = self::money(500);
         $this->assertSame(
             1,
@@ -537,7 +537,7 @@ final class EquatableComparerTest extends TestCase
         $cmp = self::identityComparer();
         $extra = self::money(500);
 
-        $hs = new HashSet([self::money(500)], 0, $cmp);
+        $hs = new HashSet([self::money(500)], $cmp);
         $this->assertSame(
             1,
             $hs->asEnumerable()->concat([$extra])->distinct()->count(),
@@ -572,7 +572,7 @@ final class EquatableComparerTest extends TestCase
         $cmp = self::identityComparer();
         $extra = self::money(500);
 
-        $hs = new HashSet([self::money(500)], 0, $cmp);
+        $hs = new HashSet([self::money(500)], $cmp);
 
         $this->assertSame(
             1,

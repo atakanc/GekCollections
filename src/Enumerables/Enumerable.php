@@ -1777,10 +1777,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toHashSet(?EqualityComparerInterface $comparer = null): HashSet
     {
-        // HashSet::__construct(?iterable $collection, int $capacity, comparer $comparer)
-        // seklinde; $comparer, 3. parametredir. Eskiden 2. parametreye (capacity)
-        // gonderildigi icin TypeError firliordu.
-        return new HashSet(($this->_factory)(), 0, $comparer);
+        // HashSet::__construct(?iterable $collection, comparer $comparer) seklinde;
+        // $comparer 2. parametredir (F.25-K1: capacity kalkti). Eski 3-parametre
+        // doneminde comparer yanlis parametreye gittigi icin TypeError firliordu —
+        // kilit: EnumerableRegressionTest::testToHashSetArgumentOrder.
+        return new HashSet(($this->_factory)(), $comparer);
     }
 
     /**

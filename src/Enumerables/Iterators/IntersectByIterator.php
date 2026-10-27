@@ -46,11 +46,7 @@ class IntersectByIterator implements OuterIterator, SecondIteratorInterface
         $this->iterator = $iterator;
         $this->secondIterator = $second;
         $this->keySelector = $keySelector;
-        if($iterator instanceof \Countable){
-            $this->hashSet = new HashSet(capacity: $iterator->count(),comparer: $comparer);
-        }else{
-            $this->hashSet = new HashSet(comparer: $comparer);
-        }
+        $this->hashSet = new HashSet(comparer: $comparer);
     }
 
     #endregion ctor

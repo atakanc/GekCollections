@@ -99,7 +99,7 @@ final class FullRangeHashRegressionTest extends TestCase
         // Eski maske -7'yi 7 yapardi; simdi zincir negatif anahtarla
         // kuruluyor — add/contains/remove/toArray zincir yolu testli.
         $weak = self::constantHashComparer(-7);
-        $hs = new HashSet(null, 0, $weak);
+        $hs = new HashSet(null, $weak);
         $a = new stdClass();
         $b = new stdClass();
         $c = new stdClass();
@@ -135,7 +135,7 @@ final class FullRangeHashRegressionTest extends TestCase
         $b = new stdClass();
         $c = new stdClass();
 
-        $base = new HashSet([$a, $b], 0, $weak);
+        $base = new HashSet([$a, $b], $weak);
 
         // Duz iterable → checkUniqueAndUnfoundElements yolu.
         $this->assertTrue($base->setEquals([$a, $b, $a]), 'dup elenmeli');

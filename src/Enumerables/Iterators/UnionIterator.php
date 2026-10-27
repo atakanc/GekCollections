@@ -47,11 +47,7 @@ class UnionIterator implements OuterIterator, SecondIteratorInterface
     {
         $this->iterator = $iterator;
         $this->second = $second;
-        if($iterator instanceof \Countable){
-            $this->hashSet = new HashSet(capacity: $iterator->count(),comparer: $comparer);
-        }else{
-            $this->hashSet = new HashSet(comparer: $comparer);
-        }
+        $this->hashSet = new HashSet(comparer: $comparer);
     }
 
     #endregion ctor

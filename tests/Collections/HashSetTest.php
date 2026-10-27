@@ -466,7 +466,7 @@ class HashSetTest extends TestCase
             }
         };
 
-        $hs = new HashSet(null, 0, $weak);
+        $hs = new HashSet(null, $weak);
         $p = new \stdClass();
         $q = new \stdClass();
         $r = new \stdClass();
@@ -847,7 +847,7 @@ class HashSetTest extends TestCase
     /**
      * Yuzey kilitleri (madde 3.1 + 2.20 RED + 2.21 + F.22 E-1): Serializable,
      * serialize()/unserialize(), ensureCapacity, HashSetIterator ve
-     * createIterator() YOK; capacity ctor parametresi duruyor; getIterator()
+     * createIterator() YOK; capacity ctor parametresi YOK (F.25-K1); getIterator()
      * uretici govde (Countable DEGIL — sayim O(1) kanali Enumerable countFn).
      */
     public function testSurfaceLocks(): void
@@ -860,10 +860,12 @@ class HashSetTest extends TestCase
         foreach ((new ReflectionMethod(HashSet::class, '__construct'))->getParameters() as $p) {
             $params[] = $p->getName();
         }
-        // Karar 4a (F.21-4): capacity parametresi KALIYOR — Dictionary paritesi,
-        // bilgi amaclı (buyume C tarafinda). Yuzey kilidi: parametre duruyor ve
-        // negatif deger ATIYOR (sessiz yok sayma yok).
-        $this->assertContains('capacity', $params, 'capacity ctor parametresi durmali (2.20 RED — Dictionary paritesi)');
+        // F.25-K1 (madde 2.26): capacity ctor'dan KALKTI — karar 4a REVIZE (parametre
+        // F.11'den beri etkisizdi). Yuzey kilidi tersine dondu: liste [collection,
+        // comparer] + POZITIF kontrol (comparer 2. sirada) + negatif int TypeError.
+        $this->assertSame(['collection', 'comparer'], $params, 'capacity ctor parametresi kalkmali (F.25-K1, madde 2.26)');
+        $cmpLock = EqualityComparer::reference();
+        $this->assertSame($cmpLock, (new HashSet(null, $cmpLock))->getComparer(), 'pozitif kontrol: comparer 2. parametre');
         // F.22 E-1 yuzey kilitleri: HashSetIterator + createIterator KALKTI;
         // getIterator() uretici govde (Countable degil — sayim O(1) kanali
         // artik Enumerable countFn'i). NOT: expectException artik EN SONDA —
@@ -881,7 +883,7 @@ class HashSetTest extends TestCase
         $this->assertInstanceOf(\Generator::class, $it, 'getIterator uretici govde (Faz C)');
         $this->assertNotInstanceOf(\Countable::class, $it);
         $this->assertSame(3, (new HashSet([1, 2, 3]))->asEnumerable()->count(), 'sayim O(1) countFn kanali');
-        $this->expectException(\Gek\Collections\Exceptions\ArgumentOutOfRangeException::class);
+        $this->expectException(\TypeError::class);
         new HashSet(null, -1);
     }
 
@@ -931,7 +933,7 @@ class HashSetTest extends TestCase
     public function testChainWalkAndSnapshot(): void
     {
         // Sabit-hash comparer: tek bucket'ta zincir (F21DictFixedHash emsali).
-        $hs = new HashSet(null, 0, new F22HashSetFixedHashComparer());
+        $hs = new HashSet(null, new F22HashSetFixedHashComparer());
         $hs->add('x');
         $hs->add('y');
         $hs->add('z');

@@ -259,6 +259,6 @@ final class DictionaryCollisionRegressionTest extends TestCase
                 return $x === $y;
             }
         };
-        return new Dictionary(null, null, $comparer);
+        return new Dictionary(null, $comparer);
     }
 }

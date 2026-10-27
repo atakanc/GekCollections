@@ -27,8 +27,8 @@ use Locale;
  *                     Collator-equal strings produce identical hashes).
  *
  * Usage:
- *   new Dictionary($source, null, StringEqualityComparer::ordinalIgnoreCase());
- *   new HashSet($items, 0, StringEqualityComparer::cultureAware('tr'));
+ *   new Dictionary($source, StringEqualityComparer::ordinalIgnoreCase());
+ *   new HashSet($items, StringEqualityComparer::cultureAware('tr'));
  *
  * @api
  */

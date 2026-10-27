@@ -110,18 +110,10 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
     /**
      * @param iterable<TKey, TValue>|null $enumerable
-     * @param int|null                    $capacity (yeni motorda bilgi
-     *                                              amacili; buyuma C
-     *                                              tarafinda otomatik).
-     *                                              Negatif deger atar.
      * @param EqualityComparerInterface|null $comparer
-     * @throws InvalidArgumentException negatif $capacity'de
      */
-    public function __construct(?iterable $enumerable = null, ?int $capacity = null, ?EqualityComparerInterface $comparer = null)
+    public function __construct(?iterable $enumerable = null, ?EqualityComparerInterface $comparer = null)
     {
-        if ($capacity !== null && $capacity < 0) {
-            throw new InvalidArgumentException('Capacity must not be negative.', argumentName: 'capacity');
-        }
         if ($comparer !== null) {
             $this->_comparer = $comparer;
         }
