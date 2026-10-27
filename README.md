@@ -256,7 +256,7 @@ size of the other collection.
 | | `clone` | O(n) | fresh ring of values (nodes are not shared; element objects are references — no deep copy) |
 | **Stack** | `push` / `pop` / `peek` | O(1) | `array_pop` — tail, no shift |
 | | `contains` / `remove` | O(n) | |
-| **Queue** | `enqueue` / `dequeue` / `peek` | O(1) amortized | head index + lazy compaction; the original `array_shift` queue was O(n) dequeue (removed in 1.0). In 1.0 the SPL-inherited base was replaced by this own-storage engine: measured 1.3× native `\SplQueue` on enqueue, 2.1× on dequeue (n=100k, Win) — the usual userland-dispatch floor, and it bought the `CollectionInterface` contract + `JsonSerializable` (see [Queue design](#queue-design)) |
+| **Queue** | `enqueue` / `dequeue` / `peek` | O(1) amortized | head index + lazy compaction; the original `array_shift` queue was O(n) dequeue (removed in 1.0). In 1.0 the SPL-inherited base was replaced by this own-storage engine: measured 1.25× native `\SplQueue` on enqueue, 2.8× on dequeue (n=100k, Win, re-measured 2026-10-27) — the usual userland-dispatch floor, and it bought the `CollectionInterface` contract + `JsonSerializable` (see [Queue design](#queue-design)) |
 | | `clear` | O(1) | reset storage + head (was n × dequeue under the SPL base) |
 | | `contains` / `remove` | O(n) | linear scan from the head (default equality); `remove` keeps the order of the rest |
 | **Dictionary** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | native array + short chains (no resize/rehash phase — the outer table is a PHP array, growth is handled in C) |
@@ -301,26 +301,76 @@ size of the other collection.
 | | `join` / set ops | O(n+m) | |
 | | `reverse` / `cache` | O(n) | buffer |
 
-### Measured reference (n=100,000, median of 7 runs, PHP 8.5.11, opcache_cli off)
+### Measured reference (n=100,000 — list scenario n=5,000 — median of 7 runs, PHP 8.5.11, opcache_cli off)
 
 Windows / Linux medians differ in absolute terms (different platform) —
 compare **relative order within one platform**, never across platforms.
 
 Dictionary numbers are the F.11 two-layer engine (native array backing,
 flat `[key, value]` singleton slots, short collision chains; see
-[The collections](#the-collections)). Both platforms are PHP 8.5.11 —
-compare relative order within one platform, never across platforms.
+[The collections](#the-collections)) with the F.22-E1 generator iterator
+(rewind-time snapshot, no iterator class). Re-measured 2026-10-27 after
+the M6 iterator retrofit — the iteration rows are new. Both platforms are
+PHP 8.5.11 — compare relative order within one platform, never across
+platforms.
 
 | Workload (ms) | Windows — Dictionary | Windows — native array | Linux — Dictionary | Linux — native array |
 |---|---|---|---|---|
-| int insert | 26.7 | **6.4** | 11.6 | **2.9** |
-| int lookup | 44.9 | **4.7** | 13.3 | **2.6** |
-| int remove | 27.4 | **5.1** | 11.4 | **2.6** |
-| str8 insert | 43.3 | **7.1** | 22.7 | **5.1** |
-| str8 lookup | 72.9 | **5.0** | 25.0 | **2.9** |
-| str8 remove | 44.2 | **5.5** | 26.5 | **3.1** |
+| int insert | 26.3 | **4.9** | 13.1 | **2.8** |
+| int lookup | 25.9 | **5.3** | 12.0 | **2.5** |
+| int full foreach | 5.2 | **0.94** | 3.2 | **0.45** |
+| int getKeys (vs `array_keys`) | 4.4 | **1.4** | 2.5 | **1.3** |
+| int getValues (vs `array_values`) | 4.5 | **0.94** | 2.5 | **0.46** |
+| int remove | 28.3 | **5.1** | 13.1 | **2.5** |
+| str8 insert | 45.8 | **6.8** | 25.2 | **5.7** |
+| str8 lookup | 44.6 | **5.6** | 21.6 | **2.9** |
+| str8 full foreach | 5.5 | **0.96** | 4.3 | **0.46** |
+| str8 remove | 47.8 | **5.5** | 23.7 | **3.2** |
 
-SortedSet (F.12 — sorted native array + binary search; median of 5 runs;
+HashSet (same hash engine as `Dictionary`, set semantics; F.22-E1
+generator iterator; the native reference is `$a[$k] = true`):
+
+| Workload (ms) | Windows — HashSet | Windows — native array | Linux — HashSet | Linux — native array |
+|---|---|---|---|---|
+| int add | 25.4 | **4.9** | 11.8 | **2.9** |
+| int contains | 26.4 | **5.4** | 11.8 | **2.5** |
+| int full foreach | 4.4 | **1.3** | 2.4 | **0.81** |
+| int remove | 27.6 | **5.2** | 12.9 | **2.5** |
+| str8 add | 43.9 | **6.6** | 22.5 | **4.9** |
+| str8 contains | 44.5 | **5.6** | 20.7 | **2.8** |
+| str8 full foreach | 5.1 | **1.4** | 2.7 | **0.80** |
+| str8 remove | 46.3 | **5.6** | 22.3 | **3.3** |
+
+ArrayList / LinkedList (n=5,000 — the O(n²)-total phases keep this
+scenario small; F.22-E2 generator iterators: ArrayList snapshot, LinkedList
+live ring + `reversed()` closure generator):
+
+| Workload (ms) | Win — ArrayList | Win — native | Win — LinkedList | Linux — ArrayList | Linux — native | Linux — LinkedList |
+|---|---|---|---|---|---|---|
+| build (n adds) | **0.38** | 0.43 | 3.71 | 0.14 | **0.10** | 0.98 |
+| full foreach | 0.18 | **0.09** | 0.46 | 0.10 | **0.02** | 0.13 |
+| reversed() | — | — | 0.47 | — | — | 0.13 |
+| insertHead | 68.7 | 131.8 | **3.9** | 68.6 | **55.6** | **1.3** |
+| contains | 600.5 | **14.4** (`in_array`) | 1294.9 | 219.2 | **5.4** | 267.9 |
+| removeHead | 62.6 | 124.4 | **3.3** | 61.2 | 61.1 | **0.95** |
+
+Queue / Stack (n=100,000; F.21-10b/11b generator iterators — the iteration
+rows are new; the SPL references have no iteration row — `foreach` over SPL
+walks a different structure):
+
+| Workload (ms) | Win — Queue | Win — `\SplQueue` | Linux — Queue | Linux — `\SplQueue` |
+|---|---|---|---|---|
+| enqueue / push | 6.97 | **5.58** | 3.25 | **2.88** |
+| full foreach (FIFO) | 3.13 | — | 1.74 | — |
+| dequeue / pop | 16.97 | **6.10** | 8.24 | **2.66** |
+
+| Workload (ms) | Win — Stack | Win — `\SplStack` | Linux — Stack | Linux — `\SplStack` |
+|---|---|---|---|---|
+| push | 7.25 | **5.58** | 3.65 | **2.88** |
+| full foreach (LIFO) | 3.61 | — | 1.94 | — |
+| pop | 9.29 | **6.12** | 4.25 | **2.76** |
+
+SortedSet (F.12 — sorted native array + binary search; median of 7 runs;
 the native reference rows are a plain sorted array doing the same workload,
 so the gap is per-operation userland dispatch, not algorithm; memory at
 steady state is 41.9 B/element on Windows and 21.0 B/element on Linux —
@@ -328,15 +378,15 @@ the same as a native int array):
 
 | Workload (ms) | Windows — SortedSet | Windows — native ref | Linux — SortedSet | Linux — native ref |
 |---|---|---|---|---|
-| build (100k random adds) | 14487.7 | 19.2 (append + sort) | 24081.1 | 14.3 (append + sort) |
-| contains (O(log n)) | 195.0 | **54.9** | 88.1 | **31.1** |
-| add+remove churn (K=2000) | 1666.8 | **731.7** | 2748.2 | **1392.7** |
-| full foreach | 17.2 | **0.85** | 9.6 | **0.45** |
-| ctor (sort-once) | 213.5 | — | 109.5 | — |
-| small-n churn (n=50, 100k ops) | 91.8 | — | 41.1 | — |
+| build (100k random adds) | 14176.6 | 19.5 (append + sort) | 24041.5 | 14.4 (append + sort) |
+| contains (O(log n)) | 197.8 | **59.9** | 89.0 | **31.1** |
+| add+remove churn (K=2000) | 1698.2 | **716.4** | 2765.5 | **1402.5** |
+| full foreach | 3.1 | **0.96** | 1.6 | **0.44** |
+| ctor (sort-once) | 224.0 | — | 108.1 | — |
+| small-n churn (n=50, 100k ops) | 95.7 | — | 42.5 | — |
 
 SortedDictionary (F.12b — same sorted-array engine as `SortedSet`, two
-parallel arrays; median of 5 runs; the native reference is a sorted key array
+parallel arrays; median of 7 runs; the native reference is a sorted key array
 plus a parallel value array doing the same workload. The churn ratio is the
 2× memmove of the two-array splice — still well under the 3× escape-valve
 threshold on both platforms, so the engine is confirmed identical to
@@ -344,10 +394,10 @@ threshold on both platforms, so the engine is confirmed identical to
 
 | Workload (ms) | Windows — SortedDictionary | Windows — native ref | Linux — SortedDictionary | Linux — native ref |
 |---|---|---|---|---|
-| contains (O(log n)) | 199.0 | **58.2** | 89.8 | **32.7** |
-| add+remove churn (K=2000) | 3422.2 | **1558.8** | 5464.7 | **2758.8** |
-| full foreach | 17.8 | **0.96** | 9.8 | **0.44** |
-| ctor (sort-once) | 337.4 | — | 201.3 | — |
+| contains (O(log n)) | 199.1 | **56.3** | 90.3 | **33.9** |
+| add+remove churn (K=2000) | 3416.9 | **1550.6** | 5504.7 | **2952.3** |
+| full foreach | 3.6 | **0.91** | 2.0 | **0.49** |
+| ctor (sort-once) | 303.3 | — | 215.1 | — |
 
 OrderedSet (F.13 — hash index + slot native array; median of 7 runs; the
 native reference is a plain `$a[$k] = true` array, which also preserves
@@ -358,13 +408,16 @@ two hash tables — one keyed by hash, one keyed by slot (order)):
 
 | Workload (ms) | Windows — OrderedSet | Windows — HashSet | Windows — native ref | Linux — OrderedSet | Linux — HashSet | Linux — native ref |
 |---|---|---|---|---|---|---|
-| int add | 23.6 | **21.2** | **5.0** | 12.8 | **9.6** | **3.0** |
-| int lookup | 24.7 | **23.9** | **5.3** | 11.2 | **9.9** | **2.6** |
-| int remove | 25.5 | **21.6** | **6.6** | 12.7 | **10.1** | **3.5** |
-| str8 add | 39.4 | **36.1** | **6.5** | 22.5 | **19.4** | **5.2** |
-| add+remove churn (K=2000) | 50.1 | 49.0 | **47.7** | 36.9 | 35.8 | **33.3** |
-| full foreach | 33.6 | **27.7** | **0.91** | 19.0 | **15.3** | **0.47** |
-| ctor (iterable) | 18.2 | **14.7** | — | 10.2 | **6.7** | — |
+| int add | 32.2 | **24.9** | **5.1** | 16.9 | **12.0** | **2.8** |
+| int lookup | 34.3 | **24.9** | **5.2** | 15.5 | **11.6** | **2.5** |
+| int remove | 35.0 | **27.5** | **6.4** | 16.3 | **12.8** | **3.4** |
+| str8 add | 50.7 | **42.3** | **6.4** | 27.3 | **22.6** | **5.7** |
+| add+remove churn (K=2000) | 52.7 | 49.6 | **47.9** | 34.6 | 33.2 | **32.0** |
+| full foreach (a) | 29.0 | **23.1** | **0.88** | 16.3 | **11.9** | **0.45** |
+| ctor (iterable) | 27.1 | **19.5** | — | 14.7 | **9.7** | — |
+
+(a) The `full foreach` row builds the 100k collection inside the timed step
+(the `ctor` row prices it separately) — subtract to isolate the walk.
 
 OrderedDictionary (F.14 — hash index + slot SoA; median of 7 runs; the
 native reference is a plain assoc array, which also preserves insertion order
@@ -373,21 +426,24 @@ tables. Memory is 125.8 B/element on Windows and 63.0 on Linux — *cheaper
 than `Dictionary`* (257.9 / 237.0): Dictionary stores a `[key, value]` pair
 array per hash slot, while OrderedDictionary's Struct-of-Arrays slots store
 keys and values in two flat arrays. The churn ratio vs the native reference
-is 1.07× (Windows) / 1.11× (Linux) — comfortably under the 3× escape-valve
+is 1.14× (Windows) / 1.14× (Linux) — comfortably under the 3× escape-valve
 threshold, and on par with `Dictionary` itself):
 
 | Workload (ms) | Windows — OrderedDictionary | Windows — Dictionary | Windows — native ref | Linux — OrderedDictionary | Linux — Dictionary | Linux — native ref |
 |---|---|---|---|---|---|---|
-| int insert | 26.6 | **23.0** | **5.3** | 14.8 | **12.1** | **3.3** |
-| int lookup | 24.4 | 25.3 | **5.4** | 11.6 | 14.3 | **2.6** |
-| int remove | 31.0 | **24.8** | **6.6** | 15.3 | **12.1** | **3.6** |
-| str8 insert | 42.8 | 43.6 | **7.9** | 25.4 | **23.6** | **6.0** |
-| str8 lookup | 41.6 | 43.0 | **6.4** | 20.1 | 20.3 | **2.8** |
-| str8 remove | 57.5 | **46.1** | **7.8** | 24.2 | **23.2** | **4.1** |
-| add+remove churn (K=2000) | 56.8 | 56.6 | **52.9** | 37.1 | 35.2 | **33.3** |
-| full foreach | 43.5 | 50.7 | **1.7** | 24.9 | 28.6 | **1.3** |
-| overwrite (existing key) | 27.0 | — | — | 12.7 | — | — |
-| ctor (iterable) | 24.8 | **21.8** | — | 13.8 | **13.1** | — |
+| int insert | 36.0 | **26.1** | **4.9** | 18.6 | **13.4** | **2.9** |
+| int lookup | 36.7 | **25.2** | **5.3** | 15.6 | **12.4** | **2.5** |
+| int remove | 41.0 | **27.3** | **6.5** | 18.8 | **13.6** | **3.4** |
+| str8 insert | 54.8 | **46.7** | **6.4** | 29.1 | **24.9** | **5.1** |
+| str8 lookup | 54.8 | **46.3** | **6.5** | 23.9 | **21.6** | **2.8** |
+| str8 remove | 61.3 | **50.5** | **6.8** | 27.9 | **23.6** | **4.0** |
+| add+remove churn (K=2000) | 57.5 | 55.2 | **50.5** | 36.6 | 33.0 | **31.9** |
+| full foreach (a) | 36.4 | 34.0 | **1.8** | 19.7 | 17.0 | **1.3** |
+| overwrite (existing key) | 42.0 | — | — | 16.7 | — | — |
+| ctor (iterable) | 34.9 | **24.9** | — | 17.8 | **13.5** | — |
+
+(a) The `full foreach` row builds the 100k collection inside the timed step
+(the `ctor` row prices it separately) — subtract to isolate the walk.
 
 **Full suite** (queue/stack/dict/set/list/contains/hash/sorted/sorteddict/
 orderedset/ordereddict) lives in `tools/benchmark.php`:

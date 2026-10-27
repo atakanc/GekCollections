@@ -9,18 +9,23 @@ declare(strict_types=1);
  *
  * SENARYOLAR (--scenario):
  *   queue     — Queue (F.19-2 kendi storage + head index) vs native \SplQueue
- *               referansi: enqueue/dequeue. KACIS VALFI: Queue, native SplQueue
+ *               referansi: enqueue / tam foreach (snapshot, FIFO) / dequeue. KACIS VALFI: Queue, native SplQueue
  *               ile ayni hiz sinifinda olmali (DECISIONS 1.8 "dequeue O(1)
  *               kalir" iddiasinin kaniti).
- *   stack     — Stack (array) vs native \SplStack referansi: push/pop
+ *   stack     — Stack (array) vs native \SplStack referansi: push / tam foreach
+ *               (snapshot, LIFO) / pop
  *               (F.19-0'da Spl\* sarmalayici ailesi silindi; A/B'nin diger
  *               ayagi artik dogrudan SPL sinifi — madde 36 sonucu gecerli:
  *               array kazanir, fark sabit oranda)
  *   dict      — Dictionary (yeni native-array-backing motor) vs PHP native array:
- *               insert / lookup / remove (int ve string anahtar)
- *   set       — HashSet vs PHP native array (set): add / contains / remove
+ *               insert / lookup / tam foreach (snapshot generator) / getKeys /
+ *               getValues / remove (int ve string anahtar)
+ *   set       — HashSet vs PHP native array (set): add / contains / tam foreach
+ *               (snapshot generator) / remove
  *   list      — ArrayList vs native array vs LinkedList:
- *               append / insertHead / contains / removeFirst (n=5000 varsayilan)
+ *               append / tam foreach (AL snapshot generator, LL canli halka +
+ *               reversed closure uretici) / insertHead / contains / removeFirst
+ *               (n=5000 varsayilan)
  *   contains  — containsValue O(n) vs HashSet contains O(1) vs ArrayList
  *               contains (indexOf) vs LINQ containsItem vs in_array
  *   hash      — HashCode/EqualityComparer hash uretimi: int/string/float/object
@@ -208,6 +213,14 @@ $scenarios = [
                         /** @var Queue $q */
                         $q->enqueue($i);
                     }],
+                    ['name' => 'iteration: tam foreach (snapshot, FIFO)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $q, int $i): int {
+                        /** @var Queue $q */
+                        $sum = 0;
+                        foreach ($q as $v) {
+                            $sum += $v;
+                        }
+                        return $sum;
+                    }],
                     ['name' => 'dequeue', 'runs' => fn(int $n): int => $n, 'step' => static function (object $q, int $i): mixed {
                         /** @var Queue $q */
                         if (($i & 1023) === 0) {
@@ -249,6 +262,14 @@ $scenarios = [
                     ['name' => 'push', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): void {
                         /** @var Stack $s */
                         $s->push($i);
+                    }],
+                    ['name' => 'iteration: tam foreach (snapshot, LIFO)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $s, int $i): int {
+                        /** @var Stack $s */
+                        $sum = 0;
+                        foreach ($s as $v) {
+                            $sum += $v;
+                        }
+                        return $sum;
                     }],
                     ['name' => 'pop', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i): mixed {
                         /** @var Stack $s */
@@ -338,6 +359,30 @@ $scenarios['dict']['workloads'] = [
                 /** @var Dictionary $d */
                 return $d->containsKey($dictIntKeys[$i]) ? 1 : 0;
             }],
+            ['name' => 'iteration: tam foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $d, int $i): int {
+                /** @var Dictionary $d */
+                $sum = 0;
+                foreach ($d as $v) {
+                    $sum += (int) $v;
+                }
+                return $sum;
+            }],
+            ['name' => 'getKeys (closure uretici)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $d, int $i): int {
+                /** @var Dictionary $d */
+                $sum = 0;
+                foreach ($d->getKeys() as $k) {
+                    $sum += (int) $k;
+                }
+                return $sum;
+            }],
+            ['name' => 'getValues (closure uretici)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $d, int $i): int {
+                /** @var Dictionary $d */
+                $sum = 0;
+                foreach ($d->getValues() as $v) {
+                    $sum += (int) $v;
+                }
+                return $sum;
+            }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictIntKeys): int {
                 /** @var Dictionary $d */
                 return $d->removeByKey($dictIntKeys[$i]) ? 1 : 0;
@@ -354,6 +399,27 @@ $scenarios['dict']['workloads'] = [
             }],
             ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictIntKeys): int {
                 return isset($a[$dictIntKeys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'iteration: tam foreach (native)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+            ['name' => 'array_keys', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach (array_keys($a) as $k) {
+                    $sum += (int) $k;
+                }
+                return $sum;
+            }],
+            ['name' => 'array_values', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach (array_values($a) as $v) {
+                    $sum += $v;
+                }
+                return $sum;
             }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictIntKeys): int {
                 unset($a[$dictIntKeys[$i]]);
@@ -374,6 +440,14 @@ $scenarios['dict']['workloads'] = [
                 /** @var Dictionary $d */
                 return $d->containsKey($dictStr8Keys[$i]) ? 1 : 0;
             }],
+            ['name' => 'iteration: tam foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $d, int $i): int {
+                /** @var Dictionary $d */
+                $sum = 0;
+                foreach ($d as $v) {
+                    $sum += (int) $v;
+                }
+                return $sum;
+            }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $d, int $i) use (&$dictStr8Keys): int {
                 /** @var Dictionary $d */
                 return $d->removeByKey($dictStr8Keys[$i]) ? 1 : 0;
@@ -390,6 +464,13 @@ $scenarios['dict']['workloads'] = [
             }],
             ['name' => 'lookup', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictStr8Keys): int {
                 return isset($a[$dictStr8Keys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'iteration: tam foreach (native)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
             }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$dictStr8Keys): int {
                 unset($a[$dictStr8Keys[$i]]);
@@ -413,6 +494,14 @@ $scenarios['set']['workloads'] = [
                 /** @var HashSet $s */
                 return $s->contains($setIntKeys[$i]) ? 1 : 0;
             }],
+            ['name' => 'iteration: tam foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $s, int $i): int {
+                /** @var HashSet $s */
+                $sum = 0;
+                foreach ($s as $v) {
+                    $sum += (int) $v;
+                }
+                return $sum;
+            }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setIntKeys): int {
                 /** @var HashSet $s */
                 return $s->remove($setIntKeys[$i]) ? 1 : 0;
@@ -429,6 +518,13 @@ $scenarios['set']['workloads'] = [
             }],
             ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setIntKeys): int {
                 return isset($a[$setIntKeys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'iteration: tam foreach (native)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
             }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setIntKeys): int {
                 unset($a[$setIntKeys[$i]]);
@@ -449,6 +545,14 @@ $scenarios['set']['workloads'] = [
                 /** @var HashSet $s */
                 return $s->contains($setStr8Keys[$i]) ? 1 : 0;
             }],
+            ['name' => 'iteration: tam foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $s, int $i): int {
+                /** @var HashSet $s */
+                $sum = 0;
+                foreach ($s as $v) {
+                    $sum += strlen((string) $v);
+                }
+                return $sum;
+            }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (object $s, int $i) use (&$setStr8Keys): int {
                 /** @var HashSet $s */
                 return $s->remove($setStr8Keys[$i]) ? 1 : 0;
@@ -465,6 +569,13 @@ $scenarios['set']['workloads'] = [
             }],
             ['name' => 'contains', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setStr8Keys): int {
                 return isset($a[$setStr8Keys[$i]]) ? 1 : 0;
+            }],
+            ['name' => 'iteration: tam foreach (native)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
             }],
             ['name' => 'remove', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i) use (&$setStr8Keys): int {
                 unset($a[$setStr8Keys[$i]]);
@@ -486,6 +597,14 @@ $scenarios['list']['workloads'] = [
             ['name' => 'build: add(n)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
                 /** @var ArrayList $l */
                 $l->add($i);
+            }],
+            ['name' => 'iteration: tam foreach (snapshot generator)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $l, int $i): int {
+                /** @var ArrayList $l */
+                $sum = 0;
+                foreach ($l as $v) {
+                    $sum += $v;
+                }
+                return $sum;
             }],
             ['name' => 'insertHead O(n): insert(0)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
                 /** @var ArrayList $l */
@@ -509,6 +628,13 @@ $scenarios['list']['workloads'] = [
             ['name' => 'build: append(n)', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i): void {
                 $a[] = $i;
             }],
+            ['name' => 'iteration: tam foreach (native)', 'runs' => static fn(int $n): int => 1, 'step' => static function (array &$a, int $i): int {
+                $sum = 0;
+                foreach ($a as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
             ['name' => 'insertHead O(n): array_unshift', 'runs' => fn(int $n): int => $n, 'step' => static function (array &$a, int $i): void {
                 array_unshift($a, $i);
             }],
@@ -528,6 +654,22 @@ $scenarios['list']['workloads'] = [
             ['name' => 'build: addLast(n)', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
                 /** @var LinkedList $l */
                 $l->addLast($i);
+            }],
+            ['name' => 'iteration: tam foreach (canli halka)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $l, int $i): int {
+                /** @var LinkedList $l */
+                $sum = 0;
+                foreach ($l as $v) {
+                    $sum += $v;
+                }
+                return $sum;
+            }],
+            ['name' => 'reversed (closure uretici + countFn)', 'runs' => static fn(int $n): int => 1, 'step' => static function (object $l, int $i): int {
+                /** @var LinkedList $l */
+                $sum = 0;
+                foreach ($l->reversed() as $v) {
+                    $sum += $v;
+                }
+                return $sum;
             }],
             ['name' => 'insertHead O(1): addFirst', 'runs' => fn(int $n): int => $n, 'step' => static function (object $l, int $i): void {
                 /** @var LinkedList $l */
@@ -1066,6 +1208,10 @@ $scenarios['orderedset']['workloads'] = [
     [
         // independent: her faz kendi 100k'lik koleksiyonunu kendisi kurar
         // (fazlar farkli tipler; make null — ctor workload deseni).
+        // OLCUM NOTU (A isi, 27.10): adim ici ctor ile koleksiyon KURULUR —
+        // sure ctor + foreach TOPLAMIDIR (ayrica ctor fazinda tek basina
+        // olculuyor). dict/set/list senaryolarindan fark: orada iteration
+        // sequential workload icinde, koleksiyon dolu halde olculur.
         'name' => 'iteration: tam foreach (n=100k dolu, her faz kendi koleksiyonu)',
         'mode' => 'independent',
         'make' => static fn(): null => null,
@@ -1293,6 +1439,10 @@ $scenarios['ordereddict']['workloads'] = [
     ],
     [
         // independent: her faz kendi 100k'lik koleksiyonunu kendisi kurar.
+        // OLCUM NOTU (A isi, 27.10): adim ici ctor ile koleksiyon KURULUR —
+        // sure ctor + foreach TOPLAMIDIR (ayrica ctor fazinda tek basina
+        // olculuyor). dict/set/list senaryolarindan fark: orada iteration
+        // sequential workload icinde, koleksiyon dolu halde olculur.
         'name' => 'iteration: tam foreach (n=100k dolu, her faz kendi koleksiyonu)',
         'mode' => 'independent',
         'make' => static fn(): null => null,
