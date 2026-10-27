@@ -523,19 +523,6 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
         return $removed;
     }
 
-    /**
-     * Kopyalanan ornek bagimsizdir. `$_slots`/`$_index`/`$_chains`: PHP
-     * COW (mutasyon C tarafinda taze dizi uretir) — derin kopya ZORUNLU
-     * DEGIL (F.13 K-1: node motorunun paylasilan-nesne tuzağı burada YOK).
-     * `$_nextSlot`/`$_count`: int (deger tipi). `$_comparer`:
-     * immutable servis nesnesi (paylasilir).
-     *
-     * @return void
-     */
-    public function __clone(): void
-    {
-    }
-
     #endregion methods
 
     #region SetInterface

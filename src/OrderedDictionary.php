@@ -551,18 +551,6 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         return $removed;
     }
 
-    /**
-     * Kopyalanan ornek bagimsizdir. `_slotKeys`/`_slotValues`/`_index`/
-     * `_chains`: PHP COW (mutasyon C tarafinda taze dizi uretir) — derin
-     * kopya ZORUNLU DEGIL. `_nextSlot`/`_count`: int (deger
-     * tipi). `_comparer`: immutable servis nesnesi (paylasilir).
-     *
-     * @return void
-     */
-    public function __clone(): void
-    {
-    }
-
     #endregion methods
 
     #region Serialization

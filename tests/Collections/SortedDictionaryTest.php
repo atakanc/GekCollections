@@ -687,6 +687,19 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(999, $clone['b']);
     }
 
+    /**
+     * Madde 11 kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
+     * verir — bu tipte __clone bildirimi OLMAMALI. (LinkedList istisnasi
+     * dongusel halka grafigi yuzundedir; burada array motoru COW ile bagimsiz.)
+     */
+    public function testNoCloneMethodDefined(): void
+    {
+        $this->assertFalse(
+            (new \ReflectionClass(SortedDictionary::class))->hasMethod('__clone'),
+            'SortedDictionary: COW ile zaten bagimsiz; __clone gereksiz (madde 11).'
+        );
+    }
+
     #endregion __clone bagimsizligi
 
     #region esitlik semantigi (D-B) + comparer cesitleri

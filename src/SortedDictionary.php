@@ -390,17 +390,6 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
         return false;
     }
 
-    /**
-     * Kopyalanan ornek bagimsizdir. $_keys/$_values: PHP COW (mutasyon C
-     * tarafinda taze dizi uretir) — derin kopya ZORUNLU DEGIL. $_comparer:
-     * immutable servis nesnesi (paylasilir).
-     *
-     * @return void
-     */
-    public function __clone(): void
-    {
-    }
-
     #endregion methods
 
     #region DictionaryInterface

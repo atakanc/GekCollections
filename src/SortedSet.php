@@ -588,17 +588,6 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Kopyalanan ornek bagimsizdir. $_items: PHP COW (mutasyon C
-     * tarafinda taze dizi uretir) — derin kopya ZORUNLU DEGIL. $_comparer:
-     * immutable servis nesnesi (paylasilir).
-     *
-     * @return void
-     */
-    public function __clone(): void
-    {
-    }
-
-    /**
      * Karsilastirma tabanli ESITLIK karsilastiricisi (madde 2.4 —
      * F.21-8a, ilk uygulayici): `compare() === 0` esitlik olcu.
      *
