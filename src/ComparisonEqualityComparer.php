@@ -14,13 +14,14 @@ use Gek\Collections\Exceptions\NotSupportedException;
  * SortedSet/SortedDictionary siralama temelli koleksiyonlardir: esitlik
  * olcutleri `compare() === 0` (tek kademeli). Bu adapter, koleksiyonun
  * kendi comparer'ini EqualityComparerInterface bekleyen arayuzlere
- * (Enumerable per-call esitlik parametreleri, toHashSet disi kullanimlar)
+ * (Enumerable per-call esitlik parametreleri, hash-olmayan tuketimler)
  * tasir.
  *
  * NEDEN HASH ÜRETIMIYOR (madde 2.4 KESIN): compare() transitiftir ama
  * normalize edici olmak zorunda degildir; tutarli hash uretilemez. Tembel
  * hash konsa esit nesneler farkli bucket'a duser ve hash tabanli tuketici
- * (toHashSet) SESSIZ veri kaybeder. Bu yuzden getHashCodeObject()
+ * (toCollection(CollectionType::HashSet)) SESSIZ veri kaybeder. Bu yuzden
+ * getHashCodeObject()
  * NotSupportedException atar: adapter YALNIZ karsilastirma tabanli
  * operatörlerde gecerlidir, hash tabanlilarinda degil.
  *

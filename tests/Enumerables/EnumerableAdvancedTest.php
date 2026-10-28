@@ -631,11 +631,13 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertNull(Enumerable::Empty()->maxBy(fn($v) => $v));
     }
 
-    // ---- toArrayList / toTypedList ---------------------------------------
+    // ---- toList ------------------------------------------------------------
 
-    public function testToArrayList(): void
+    public function testToList(): void
     {
-        $al = Enumerable::wrap([1, 2, 3])->toArrayList();
+        // F.25-B gocu: toArrayList kalkti; ayni iddia toList uzerinden
+        // yasiyor (madde 2.17 revizyon — kilidin yonu cevrildi, silinmedi).
+        $al = Enumerable::wrap([1, 2, 3])->toList();
         $this->assertInstanceOf(\Gek\Collections\ArrayList::class, $al);
         $this->assertSame([1, 2, 3], $al->toArray());
     }

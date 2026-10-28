@@ -95,12 +95,20 @@ final class TypeFlowProbe
         $arr[0]->ghostToArray();
     }
 
-    /** Terminal toArrayList -> int akisi. */
-    public function toArrayListFlow(): void
+    /**
+     * F.25-B toCollection LinkedList dali (toArrayList gocu): daralma
+     * LinkedList<TValue> olmali; LinkedList'e ozel addFirst TEMIZ (hata
+     * OLMAMALI), ghost YAKALANMALI. Daralma CollectionInterface'e duserse
+     * addFirst tanimsiz kalir -> beklenmeyen hata -> 2. yon assert kirilir.
+     * (foreach uzerinden kurulan muhafiz SAHTE YESIL verdi: CollectionInterface
+     * de TValue deger verdigi icin ghost hata uretmeye devam ediyordu.)
+     */
+    public function toCollectionLinkedListFlow(): void
     {
-        $l = (new ArrayList([1, 2, 3]))->asEnumerable()->toArrayList();
-        // @flow-expect ghostToList
-        $l[0]->ghostToList();
+        $l = (new ArrayList([1, 2, 3]))->asEnumerable()->toCollection(CollectionType::LinkedList);
+        $l->addFirst(9); // LinkedList: TEMIZ (tip dogru)
+        // @flow-expect ghostToCollectionLinkedList
+        $l->ghostToCollectionLinkedList();
     }
 
     /**

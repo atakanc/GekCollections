@@ -268,11 +268,15 @@ class LinkedListTest extends TestCase
         $this->assertSame([3, 2, 1], $ll->asEnumerable()->sortDesc()->toArray());
     }
 
-    public function testToArrayList(): void
+    public function testDirectConversionParity(): void
     {
+        // F.25-B gocu: LinkedList::toArrayList kalkti (madde 2.17 revizyon —
+        // terminal yuzey Enumerable'da toplanir). Madde 1.4'un kanit RUHU
+        // yasatilir: dogrudan donusumun kullanim yolu ctor'dur (zincir
+        // maliyeti yok); parite kilidi: ctor girdisi foreach sirasiyla birebir.
         $ll = new LinkedList([1, 2, 3]);
-        $al = $ll->toArrayList();
-        $this->assertInstanceOf(ArrayList::class, $al);
+        $al = new ArrayList($ll);
+        $this->assertSame($ll->toArray(), $al->toArray(), 'ctor paritesi');
         $this->assertSame([1, 2, 3], $al->toArray());
     }
 
@@ -525,7 +529,8 @@ class LinkedListTest extends TestCase
         // F.21-2 yuzey daraltmasi: Enumerable kisayollari kalkti, reverse →
         // reversed (alias YOK, 2.20 kalibi).
         $ll = new LinkedList();
-        foreach (['firstOrNull', 'lastOrNull', 'sortKey', 'sortKeyDesc', 'reverse'] as $gone) {
+        // F.25-B: toArrayList de kalkti (terminal yuzey Enumerable'da).
+        foreach (['firstOrNull', 'lastOrNull', 'sortKey', 'sortKeyDesc', 'reverse', 'toArrayList'] as $gone) {
             $this->assertFalse(
                 method_exists($ll, $gone),
                 "$gone kalkmali — Enumerable gecisi asEnumerable() ile sinirli."

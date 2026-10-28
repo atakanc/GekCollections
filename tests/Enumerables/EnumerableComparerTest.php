@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gek\Collections\Tests\Enumerables;
 
 use Gek\Collections\ArrayList;
+use Gek\Collections\CollectionType;
 use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
@@ -273,9 +274,12 @@ final class EnumerableComparerTest extends TestCase
         $this->assertSame(3, Enumerable::wrap([1, 2, 3])->min(null, self::descendingComparer()));
     }
 
-    public function testToHashSetUsesPerCallComparer(): void
+    public function testToCollectionHashSetUsesPerCallEqualityComparer(): void
     {
-        $set = Enumerable::wrap(['a', 'A', 'b'])->toHashSet(self::ciEqualityComparer());
+        // F.25-B gocu: toHashSet kalkti; per-call esitlik karsilastiricisi
+        // ayni iddiayi toCollection'un equalityComparer opsiyonundan gecer.
+        $set = Enumerable::wrap(['a', 'A', 'b'])
+            ->toCollection(CollectionType::HashSet, ['equalityComparer' => self::ciEqualityComparer()]);
         $this->assertCount(2, $set);
     }
 

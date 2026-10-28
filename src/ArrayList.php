@@ -540,7 +540,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     /**
      * Kosulu saglayan ogelerden YENI bir ArrayList uretir (orijinal degismez).
      *
-     * asEnumerable()->where($fn)->toArrayList() zincirinin kisa yoludur;
+     * asEnumerable()->where($fn)->toList() zincirinin kisa yoludur;
      * zincir kurmadan dogrudan dolu liste doner. .NET karsiligi:
      * FindAll(Predicate<T>).
      *

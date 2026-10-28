@@ -100,7 +100,7 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      *
      * FELSEFE (Adim F.1 karari): `array` PHP'nin native koleksiyon turudur;
      * her koleksiyon dogrudan array'e donebilir. Diger tip donusumleri
-     * (toHashSet/toDictionary/...) ise yalnizca `asEnumerable()` zincirinde
+     * (toCollection/toDictionary/...) ise yalnizca `asEnumerable()` zincirinde
      * yasir — bir koleksiyon baska her koleksiyona dogrudan cevrilemez.
      *
      * ANAHTAR SEMANTIGI sinifa gore degisir (yazili kural):

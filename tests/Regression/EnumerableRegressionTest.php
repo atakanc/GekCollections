@@ -2,6 +2,7 @@
 
 namespace Gek\Collections\Tests\Regression;
 
+use Gek\Collections\CollectionType;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Enumerables\Enumerable;
@@ -9,8 +10,9 @@ use Gek\Collections\HashSet;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Enumerable::count() rewind eksiği ve Enumerable::toHashSet() argüman sırası
- * düzeltmelerinin regresyon testleri.
+ * Enumerable::count() rewind eksiği ve hash terminali argüman aktarımının
+ * (toHashSet → F.25-B'den sonra toCollection(CollectionType::HashSet))
+ * regresyon testleri.
  */
 class EnumerableRegressionTest extends TestCase
 {
@@ -59,12 +61,14 @@ class EnumerableRegressionTest extends TestCase
     /**
      * Tarihce: toHashSet(), comparer'ı HashSet::__construct'un 3. parametresi
      * yerine 2. parametresine (int $capacity) gönderiyordu -> TypeError.
-     * F.25-K1 (madde 2.26): capacity kalktı, comparer 2. parametre; kilit yeni
-     * imzada aynı savı korur (comparer doğru parametreye gidiyor).
+     * F.25-K1 (madde 2.26): capacity kalktı. F.25-B (madde 2.17 revizyon):
+     * toHashSet kalktı; kilit aynı savı artık toCollection(CollectionType::
+     * HashSet) üzerinden yaşatır (equalityComparer ctor'a doğru parametreden
+     * ulaşır, sessiz veri kaybı yok).
      */
-    public function testToHashSetArgumentOrder(): void
+    public function testHashSetTerminalDeduplicates(): void
     {
-        $set = Enumerable::wrap([1, 2, 2, 3, 1])->toHashSet();
+        $set = Enumerable::wrap([1, 2, 2, 3, 1])->toCollection(CollectionType::HashSet);
 
         $this->assertInstanceOf(HashSet::class, $set);
         $this->assertSame(3, $set->count());
@@ -72,15 +76,15 @@ class EnumerableRegressionTest extends TestCase
         $this->assertFalse($set->contains(4));
     }
 
-    public function testToHashSetWithStrings(): void
+    public function testHashSetTerminalWithStrings(): void
     {
-        $set = Enumerable::wrap(['a', 'b', 'a', 'c'])->toHashSet();
+        $set = Enumerable::wrap(['a', 'b', 'a', 'c'])->toCollection(CollectionType::HashSet);
 
         $this->assertSame(3, $set->count());
         $this->assertEqualsCanonicalizing(['a', 'b', 'c'], $set->asEnumerable()->toArray());
     }
 
-    public function testToHashSetAcceptsCustomComparer(): void
+    public function testHashSetTerminalAcceptsCustomEqualityComparer(): void
     {
         $comparer = new class implements EqualityComparerInterface {
             public function equalsObjects(mixed $x, mixed $y): bool
@@ -109,14 +113,15 @@ class EnumerableRegressionTest extends TestCase
             }
         };
 
-        $set = Enumerable::wrap(['a', 'A', 'b', 'B', 'b'])->toHashSet($comparer);
+        $set = Enumerable::wrap(['a', 'A', 'b', 'B', 'b'])
+            ->toCollection(CollectionType::HashSet, ['equalityComparer' => $comparer]);
 
         $this->assertSame(2, $set->count(), 'case-insensitive comparer ile a/A ve b/B tek sayılmalı');
     }
 
-    public function testToHashSetOnEmptyEnumerable(): void
+    public function testHashSetTerminalOnEmptyEnumerable(): void
     {
-        $set = Enumerable::Empty()->toHashSet();
+        $set = Enumerable::Empty()->toCollection(CollectionType::HashSet);
 
         $this->assertSame(0, $set->count());
     }

@@ -7,6 +7,7 @@ use Gek\Collections\CollectionType;
 use Gek\Collections\Comparer;
 use Gek\Collections\Dictionary;
 use Gek\Collections\EqualityComparer;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\HashSet;
@@ -389,5 +390,31 @@ class ToCollectionTest extends TestCase
         $this->assertSame(['type', 'options'], $params);
         $this->assertTrue($method->getParameters()[1]->isDefaultValueAvailable());
         $this->assertNull($method->getParameters()[1]->getDefaultValue());
+    }
+
+    // ------------------------------------------------------------------
+    // yuzey kilidi (F.25-B)
+    // ------------------------------------------------------------------
+
+    /**
+     * F.25-B yuzey kilidi (madde 2.17 revizyon): toArrayList/toHashSet
+     * arayuzden ve govdeden KALKTI; terminal yuzeyin sahipleri
+     * toList/toDictionary/toCollection uclusudur.
+     */
+    public function testRemovedTerminalSurfaceLocks(): void
+    {
+        foreach (['toArrayList', 'toHashSet'] as $gone) {
+            $this->assertFalse(
+                method_exists(Enumerable::class, $gone),
+                "$gone govdeden kalkmali (2.17 revizyon)."
+            );
+            $this->assertFalse(
+                method_exists(EnumerableInterface::class, $gone),
+                "$gone arayuzden de kalkmali (2.17 revizyon)."
+            );
+        }
+        // Devralinan yuzey duruyor.
+        $this->assertTrue(method_exists(Enumerable::class, 'toList'));
+        $this->assertTrue(method_exists(Enumerable::class, 'toCollection'));
     }
 }

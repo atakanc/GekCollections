@@ -1780,32 +1780,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Anahtarları karşılaştırmak için karşılaştırıcıyı kullanarak bir \Gek\Collections\Enumerables\Enumerable öğesinden bir HashSet oluşturur.
-     *
-     * @param EqualityComparerInterface|null $comparer
-     * @return HashSet<TValue>
-     */
-    #[\Override]
-    public function toHashSet(?EqualityComparerInterface $comparer = null): HashSet
-    {
-        // HashSet::__construct(?iterable $collection, comparer $comparer) seklinde;
-        // $comparer 2. parametredir (F.25-K1: capacity kalkti). Eski 3-parametre
-        // doneminde comparer yanlis parametreye gittigi icin TypeError firliordu —
-        // kilit: EnumerableRegressionTest::testToHashSetArgumentOrder.
-        return new HashSet(($this->_factory)(), $comparer);
-    }
-
-    /**
-     * \Gek\Collections\Enumerables\Enumerable değerlerini içeren bir ArrayList oluşturur.
-     *
-     * @return ArrayList<TValue>
-     */
-    #[\Override]
-    public function toArrayList(): ArrayList
-    {
-        return new ArrayList(($this->_factory)());
-    }
-    /**
      * Akistan degerleri koruyan bir liste uretir (anahtarlar DUSER).
      *
      * @return ArrayList<TValue>

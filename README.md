@@ -22,7 +22,7 @@ modern PHP.
   guaranteed in **insertion order**; overwriting an existing key keeps its
   position (like Java `LinkedHashMap` / Python `dict`)
 - **LINQ terminal chain**: `first/last/single/elementAt`, `where/select`,
-  `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toHashSet`, `aggregate`,
+  `orderBy/thenBy`, `groupBy`, `join`, `toDictionary`, `toCollection`, `aggregate`,
   `zip`, set operations and more
 - **MIT license**
 
@@ -122,8 +122,8 @@ This keeps collection interfaces small and makes the LINQ boundary explicit.
 
 **`array` is the single universal exit gate.** Every collection can be
 converted directly to a PHP array via `toArray()`; every *other* conversion
-goes through the `asEnumerable()` chain (`toHashSet()`, `toDictionary()`,
-`toArrayList()`, `toGroupedArray()`, ...).
+goes through the `asEnumerable()` chain (`toCollection()`, `toDictionary()`,
+`toList()`, `toGroupedArray()`, ...).
 
 **Order rule — `toArray()` never disagrees with `foreach`.** The exit gate
 follows the collection's own *access* order, so `toArray()`, `foreach`,
@@ -176,9 +176,11 @@ externally meaningful index, so it has no key-preservation mode.
 
 ### Targeted conversion: `toCollection()` and `toList()`
 
-Beyond the fixed `toX()` helpers, a terminal can name its target type
-explicitly with `toCollection(CollectionType, ?array $options)` — one entry
-point for all ten collection types. The static type follows the enum case:
+The conversion surface is three methods: `toList()` and `toDictionary()` cover
+the everyday targets; any other target type is named explicitly with
+`toCollection(CollectionType, ?array $options)` — one entry point for all ten
+collection types (there are no per-type `toArrayList()`/`toHashSet()` helpers;
+the enum covers every type). The static type follows the enum case:
 `toCollection(CollectionType::Stack, ...)` is typed `Stack<T>` by PHPStan
 (conditional return type), so there is no runtime cost and no loss of IDE
 support.
@@ -262,7 +264,7 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
-| Conversion (terminals) | `toArray`, `toArrayList`, `toHashSet`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
+| Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
 
 The `*OrDefault` / `*OrNull` family uses **conditional type flow**: with
 `includeKey: false` the return type is the element type (unioned with the
@@ -339,7 +341,7 @@ size of the other collection.
 | | `first`/`last`/`single`/`any`/`all` | O(k) | early exit |
 | | `count`/`sum`/`min`/`max` | O(n) | full scan (Countable fast path is O(1) where available) |
 | | `orderBy` | **O(n log n)** | `usort`/`uasort` |
-| | `distinct` / `groupBy` / `toDictionary` / `toHashSet` | O(n) amortized | hash-based |
+| | `distinct` / `groupBy` / `toDictionary` / `toCollection(HashSet)` | O(n) amortized | hash-based |
 | | `join` / set ops | O(n+m) | |
 | | `reverse` / `cache` | O(n) | buffer |
 
@@ -734,7 +736,7 @@ $list->asEnumerable()->containsItem($v, $myEq);
 $stack->contains($v, $myEq);
 
 // 3) build a collection that DOES have the semantics you need
-$sorted = $items->asEnumerable()->orderBy($cmp)->toArrayList();
+$sorted = $items->asEnumerable()->orderBy($cmp)->toList();
 ```
 
 Why the split? A structural comparer decides *identity* (which hash bucket,

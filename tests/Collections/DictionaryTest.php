@@ -260,7 +260,7 @@ class DictionaryTest extends TestCase
         $this->assertSame(3, $en->sum());
     }
 
-    public function testToArrayList(): void
+    public function testToList(): void
     {
         $d = new Dictionary(['a' => 1, 'b' => 2]);
         $list = $d->toList();

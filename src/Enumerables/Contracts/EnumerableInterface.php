@@ -30,7 +30,7 @@ use IteratorAggregate;
  *
  * Zincirleme operatörler (`where/select/orderBy/...`) yeni bir
  * `EnumerableInterface` dondurur; terminal operatörler
- * (`toArray/toHashSet/toDictionary/count/first/...`) son degeri uretir.
+ * (`toArray/toList/toDictionary/toCollection/count/first/...`) son degeri uretir.
  *
  * @template TValue Akista dolasan ogelerin turu.
  */
@@ -639,21 +639,6 @@ interface EnumerableInterface extends Countable
      * @throws InvalidOperationException
      */
     public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): DictionaryInterface;
-
-    /**
-     * Anahtarları karşılaştırmak için karşılaştırıcıyı kullanarak bir Enumerable öğesinden bir HashSet oluşturur.
-     *
-     * @param EqualityComparerInterface|null $comparer
-     * @return HashSet<TValue>
-     */
-    public function toHashSet(?EqualityComparerInterface $comparer = null): HashSet;
-
-    /**
-     * Enumerable değerlerini içeren bir ArrayList oluşturur.
-     *
-     * @return ArrayList<TValue>
-     */
-    public function toArrayList(): ArrayList;
 
     /**
      * Akistan degerleri koruyan bir liste uretir (anahtarlar DUSER).

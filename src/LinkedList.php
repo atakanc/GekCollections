@@ -365,14 +365,6 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         return iterator_to_array($this, $useKeys);
     }
 
-    /**
-     * @return ArrayList<TValue>
-     */
-    public function toArrayList(): ArrayList
-    {
-        return new ArrayList($this);
-    }
-
     #endregion overrides
 
     #region CollectionInterface
