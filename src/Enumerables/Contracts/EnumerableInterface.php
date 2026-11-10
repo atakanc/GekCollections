@@ -520,13 +520,29 @@ interface EnumerableInterface extends Countable
     public function selectMany(callable $collectionSelector): EnumerableInterface;
 
     /**
-     * Belirtilen bir EqualityComparer kullanarak öğelerini karşılaştırarak iki dizinin eşit olup olmadığını belirler .
+     * Iki akisi ERISIM SIRASIYLA deger bazinda karsilastirir (LINQ
+     * SequenceEqual semantigi; madde 2.17, F.25-C).
+     *
+     * compareKeys = true (LINQ'dan BILINCLI genisleme; madde 1.8 remove
+     * emsali): pozisyon bazinda ANAHTAR ayagi da esitlik kosuluna girer —
+     * sozluk/assoc akislari icin. Anahtar olcusu (A karari): degerlerle
+     * AYNI $equalityComparer (null -> default). Varsayilan false = anahtarlar
+     * olcuye girmez (saf LINQ deger semantigi).
+     *
+     * Motor: SequenceHelper (sameSequence kapi -> walk; tek gecis, kisa
+devre). Sayim kisayolu
+     * iki taraf da sayilabiliyorsa yuruyusu hic baslatmaz.
      *
      * @param iterable<TValue> $second
-     * @param EqualityComparerInterface|null $comparer
-     * @return bool trueiki kaynak dizisi eşit uzunluktaysa ve karşılık gelen elemanları şuna göre eşitse comparer; Aksi takdirde, false.
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @param bool $compareKeys
+     * @return bool
      */
-    public function sequenceEqual(iterable $second, ?EqualityComparerInterface $comparer = null): bool;
+    public function sequenceEqual(
+        iterable $second,
+        ?EqualityComparerInterface $equalityComparer = null,
+        bool $compareKeys = false
+    ): bool;
 
     /**
      * Dizinin belirtilen koşulu karşılayan tek öğesini döndürür ve bu türden birden fazla öğe varsa bir istisna atar.

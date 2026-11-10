@@ -262,9 +262,14 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Projection | `select`, `selectMany`, `cast(callable\|string)`, `append`, `prepend`, `concat`, `concatAll`, `defaultIfEmpty`, `reverse`, `chunk` |
 | Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc`, `thenBy`, `thenByDescending` (on `OrderedEnumerable`) |
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy` |
-| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
+| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
 | Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
+
+`sequenceEqual` compares by value in access order (LINQ semantics). Pass
+`compareKeys: true` to also compare keys positionally — useful for dictionary
+and associative sequences; keys are measured with the same comparer as values
+(default `false`).
 
 The `*OrDefault` / `*OrNull` family uses **conditional type flow**: with
 `includeKey: false` the return type is the element type (unioned with the

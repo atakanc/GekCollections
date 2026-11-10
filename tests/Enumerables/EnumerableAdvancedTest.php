@@ -4,6 +4,8 @@ namespace Gek\Collections\Tests\Enumerables;
 
 use Gek\Collections\Comparer;
 use Gek\Collections\Dictionary;
+use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Enumerables\Iterators\Grouping;
@@ -282,6 +284,117 @@ class EnumerableAdvancedTest extends TestCase
     {
         $this->assertTrue(Enumerable::Empty()->sequenceEqual([]));
         $this->assertFalse(Enumerable::Empty()->sequenceEqual([1]));
+    }
+
+    /** F.25-C B1 REVIZE — POZITIF: varsayilan LINQ semantigi, anahtarlar olcuye girmez. */
+    public function testSequenceEqualCompareKeysFalseIgnoresKeys(): void
+    {
+        $this->assertTrue(
+            Enumerable::wrap(['a' => 1, 'b' => 2])->sequenceEqual([1, 2]),
+            'compareKeys varsayilani false: degerler esit ise anahtar farki onemsiz.'
+        );
+    }
+
+    /** F.25-C B1 REVIZE — NEGATIF KONTROL: ayni girdi, bayrak acik -> false. */
+    public function testSequenceEqualCompareKeysTrueRejectsKeyMismatch(): void
+    {
+        $this->assertFalse(
+            Enumerable::wrap(['a' => 1, 'b' => 2])->sequenceEqual([1, 2], null, true),
+            'Bayrak acikken anahtar uyusmazligi false uretmeli (pozitif+negatif cifti).'
+        );
+        $this->assertTrue(
+            Enumerable::wrap(['a' => 1, 'b' => 2])->sequenceEqual(['a' => 1, 'b' => 2], null, true),
+            'Anahtarlar da esit ise bayrak acikken true.'
+        );
+    }
+
+    /** F.25-C A KARARI — anahtar olcusu degerle ayni equality comparer. */
+    public function testSequenceEqualCompareKeysUsesSameComparerForKeys(): void
+    {
+        $ci = new class implements EqualityComparerInterface {
+            public function equalsObjects(mixed $x, mixed $y): bool
+            {
+                if (is_string($x) && is_string($y)) {
+                    return strcasecmp($x, $y) === 0;
+                }
+                return $x === $y;
+            }
+
+            public function getHashCodeObject(mixed $obj): int
+            {
+                return is_string($obj) ? \crc32(strtolower($obj)) : \spl_object_id($obj);
+            }
+
+            public function __invoke(mixed $x, mixed $y): bool
+            {
+                return $this->equalsObjects($x, $y);
+            }
+
+            public function equals(mixed $other): bool
+            {
+                return false;
+            }
+
+            public function getHashCode(): int
+            {
+                return 0;
+            }
+        };
+
+        $this->assertTrue(
+            Enumerable::wrap(['A' => 1])->sequenceEqual(['a' => 1], $ci, true),
+            'A karari: anahtar ayagi degerle ayni olcuyu kullanir (case-insensitive).'
+        );
+        $this->assertFalse(
+            Enumerable::wrap(['A' => 1])->sequenceEqual(['a' => 1], null, true),
+            'Default (strict) olcuyle "A" != "a".'
+        );
+    }
+
+    /** F.25-C — bayrak acikken deger uyusmazligi yine false. */
+    public function testSequenceEqualCompareKeysValueMismatchStillFalse(): void
+    {
+        $this->assertFalse(
+            Enumerable::wrap(['a' => 1, 'b' => 2])->sequenceEqual(['a' => 1, 'b' => 99], null, true)
+        );
+    }
+
+    /** F.25-C B2 — sayim kisayolu yuruyusu bastirir (sayilabilir ama tuketilemez kaynak). */
+    public function testSequenceEqualCountShortcutSkipsEnumeration(): void
+    {
+        $second = new class implements \Countable, \IteratorAggregate {
+            public function count(): int
+            {
+                return 2;
+            }
+
+            public function getIterator(): \Iterator
+            {
+                throw new \LogicException('Sayim kisayolu varken iterasyon baslamamali.');
+            }
+        };
+
+        $this->assertFalse(Enumerable::wrap([1, 2, 3])->sequenceEqual($second));
+    }
+
+    /** F.25-C yuzey kilidi — arayuz + somut: 3 parametre, esitlik tarafinda callable YOK (madde 2.11). */
+    public function testSequenceEqualSurfaceLock(): void
+    {
+        foreach ([EnumerableInterface::class, Enumerable::class] as $class) {
+            $params = (new \ReflectionMethod($class, 'sequenceEqual'))->getParameters();
+            $this->assertCount(3, $params, $class);
+            $this->assertSame(
+                ['second', 'equalityComparer', 'compareKeys'],
+                array_map(static fn(\ReflectionParameter $p): string => $p->getName(), $params),
+                $class
+            );
+            $this->assertStringNotContainsString(
+                'callable',
+                (string) $params[1]->getType(),
+                $class . ': esitlik tarafinda callable YASAK (madde 2.11).'
+            );
+            $this->assertFalse($params[2]->getDefaultValue(), $class);
+        }
     }
 
     // ---- single / singleOrNull / singleOrDefault -------------------------

@@ -60,6 +60,7 @@ use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\KeyValuePair;
+use Gek\Collections\Utils\SequenceHelper;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\GekCollectionsException;
 use Gek\Collections\Exceptions\InvalidOperationException;
@@ -1484,58 +1485,57 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Belirtilen bir EqualityComparer kullanarak öğelerini karşılaştırarak iki dizinin eşit olup olmadığını belirler .
+     * Iki akisi ERISIM SIRASIYLA deger bazinda karsilastirir (LINQ
+     * SequenceEqual semantigi; madde 2.17, F.25-C).
+     *
+     * compareKeys = true (LINQ'dan BILINCLI genisleme; madde 1.8 remove
+     * emsali): pozisyon bazinda ANAHTAR ayagi da esitlik kosuluna girer.
+     * Anahtar olcusu (A karari): degerlerle AYNI $equalityComparer.
      *
      * @param iterable<TValue> $second
-     * @param EqualityComparerInterface|null $comparer
-     * @return bool trueiki kaynak dizisi eşit uzunluktaysa ve karşılık gelen elemanları şuna göre eşitse comparer; Aksi takdirde, false.
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @param bool $compareKeys
+     * @return bool
      */
     #[\Override]
-    public function sequenceEqual(iterable $second, ?EqualityComparerInterface $comparer = null): bool
-    {
+    public function sequenceEqual(
+        iterable $second,
+        ?EqualityComparerInterface $equalityComparer = null,
+        bool $compareKeys = false
+    ): bool {
         if ($this === $second) {
             return true;
         }
         if ($second instanceof self && $second->_factory === $this->_factory) {
             return true;
         }
-        if (!($second instanceof EnumerableInterface)) {
-            $second = new self($second);
-        }
+
+        // SAYIM KISAYOLU (B2): motor sayim kavramini bilmez; sayilabilirlik
+        // burada cozulur ve fabrikalar walk'a devredilir. Eski hali sayimi
+        // cozup kendi iterator dongusunu kurardi; F.25-C'de yuruyusun tek
+        // kaynagi SequenceHelper::walk.
         $tCount = 0;
-        if ($this->tryGetNonEnumeratedCount($tCount)) {
-            $sCount = 0;
-            if ($second->tryGetNonEnumeratedCount($sCount)) {
-                if ($tCount != $sCount) {
-                    return false;
-                }
-            }
+        $sCount = 0;
+        $tCountable = $this->tryGetNonEnumeratedCount($tCount);
+        $sCountable = false;
+        if ($second instanceof self) {
+            $sCountable = $second->tryGetNonEnumeratedCount($sCount);
+        } elseif (is_countable($second)) {
+            $sCount = count($second);
+            $sCountable = true;
         }
-
-        if ($comparer === null) {
-            $comparer = EqualityComparer::Default();
-        }
-
-
-        /** @var Iterator $it1 */
-        $it1 = $this->getIterator();
-        /** @var Iterator $it2 */
-        $it2 = self::convertToIterator($second);
-        $it1->rewind();
-        $it2->rewind();
-        while ($it1->valid()) {
-            if (!($it2->valid() && $comparer->equalsObjects($it1->current(), $it2->current()) && $comparer->equalsObjects($it1->key(), $it2->key()))) {
-                return false;
-            }
-            $it1->next();
-            $it2->next();
-        }
-        if ($it2->valid()) {
+        if ($tCountable && $sCountable && $tCount !== $sCount) {
             return false;
         }
 
-        return true;
+        // Kapi: sameSequence (EC cozumu + deger [+ anahtar] olcusu). Anahtar
+        // olcusu (A karari): degerlerle ayni esitlik olcusu —
+        // ValueEqualityComparer'in (k,v) iki ayakli kalibiyla hizali.
+        $eq = $equalityComparer ?? EqualityComparer::Default();
+        $countA = $tCountable ? static fn(): int => $tCount : null;
+        $countB = $sCountable ? static fn(): int => $sCount : null;
 
+        return SequenceHelper::sameSequence($this, $second, $eq, $compareKeys, $countA, $countB);
     }
 
     /**

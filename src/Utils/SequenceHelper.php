@@ -15,9 +15,10 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
  *    "Value gozunde koleksiyon, kendi foreach sirasiyla bir PHP dizisidir".
  *    Oge/key esitligi callback'e birakilir — Value'nin stack'li ozinelemeli
  *    eq'su buradan gecer (motor esitlik SEMANTIGI bilmez).
- *  - `sameSequence()` ileride Enumerable::sequenceEqual'in bagimlilik
- *    yonunu sadelestirmek icin durur; PUBLIC yuzey karari sekans-esitligi
- *    tartismasindan sonra (madde 2.13 kalibi: once tartisma, sonra yuzey).
+ *  - Enumerable::sequenceEqual (madde 2.17, F.25-C): motoru sameSequence
+ *    kapi kapisindan tuketir; bagimlilik yonu akis -> kapi -> motor.
+ *    `sameSequence()` karsilastirici-secimli kapidir (null -> ===);
+ *    walk ham motor olarak dogrudan da kullanilabilir (Value dalı).
  *
  * Sozlesme:
  *  - iterable'lardan HICBIRI iki kez yürütülmez (tek geçis; generator
@@ -40,12 +41,28 @@ final class SequenceHelper
     /**
      * Iki iterable'i sirayla karsilastirir; esitlik olcutu callback'tir.
      *
-     * @param iterable<mixed, mixed>                   $a
-     * @param iterable<mixed, mixed>                   $b
+     * SAYIM KISAYOLU (F.25-C, B2): $countA ve $countB birlikte verilir ve
+     * degerleri esit ciksa paralel yuruyus HIC baslamaz; esit degilse sonuc
+     * false'dur. Motor sayimi KENDISI uretmez (sayilabilirlik kavramini
+     * bilmez) — fabrikalari cagiran taraf devreder; biri null ise kisayol
+     * sessizce devre disi kalir ve sonuc yine dogru olur.
+     *
+     * @param iterable<mixed, mixed>                     $a
+     * @param iterable<mixed, mixed>                     $b
      * @param callable(mixed, mixed, mixed, mixed): bool $eqItem
+     * @param \Closure():int|null                        $countA Sayim fabrikasi (kisayol)
+     * @param \Closure():int|null                        $countB Sayim fabrikasi (kisayol)
      */
-    public static function walk(iterable $a, iterable $b, callable $eqItem): bool
-    {
+    public static function walk(
+        iterable $a,
+        iterable $b,
+        callable $eqItem,
+        ?\Closure $countA = null,
+        ?\Closure $countB = null
+    ): bool {
+        if ($countA !== null && $countB !== null && $countA() !== $countB()) {
+            return false;
+        }
         $itA = self::toIterator($a);
         $itB = self::toIterator($b);
         $itA->rewind();
@@ -64,17 +81,43 @@ final class SequenceHelper
     }
 
     /**
-     * Karstirici-secimli sekans esitligi — $eq null ise `===` olcutu.
+     * Karsilastirici-secimli sekans esitligi — motorun POLITIKA kapisi.
      *
-     * @param iterable<mixed, mixed> $a
-     * @param iterable<mixed, mixed> $b
+     * $eq null ise `===` olcutu. compareKeys = true ise pozisyon bazinda
+     * ANAHTAR ayagi da ayni olcuyle kosula girer (madde 2.17, F.25-C A
+     * karari: anahtar olcusu degerle AYNI). Sayim fabrikalari walk'a
+     * aynen devredilir (kisayol sozlesmesi: sinif docblock'u).
+     *
+     * @param iterable<mixed, mixed>         $a
+     * @param iterable<mixed, mixed>         $b
+     * @param EqualityComparerInterface|null $eq
+     * @param bool                           $compareKeys
+     * @param \Closure():int|null            $countA Sayim fabrikasi (kisayol)
+     * @param \Closure():int|null            $countB Sayim fabrikasi (kisayol)
      */
-    public static function sameSequence(iterable $a, iterable $b, ?EqualityComparerInterface $eq = null): bool
-    {
-        if ($eq === null) {
-            return self::walk($a, $b, static fn(mixed $x, mixed $y): bool => $x === $y);
-        }
-        return self::walk($a, $b, static fn(mixed $x, mixed $y): bool => $eq->equalsObjects($x, $y));
+    public static function sameSequence(
+        iterable $a,
+        iterable $b,
+        ?EqualityComparerInterface $eq = null,
+        bool $compareKeys = false,
+        ?\Closure $countA = null,
+        ?\Closure $countB = null
+    ): bool {
+        $eqItem = $eq === null
+            ? static fn(
+                mixed $x,
+                mixed $y,
+                mixed $kx,
+                mixed $ky
+            ): bool => $x === $y && (!$compareKeys || $kx === $ky)
+            : static fn(
+                mixed $x,
+                mixed $y,
+                mixed $kx,
+                mixed $ky
+            ): bool => $eq->equalsObjects($x, $y) && (!$compareKeys || $eq->equalsObjects($kx, $ky));
+
+        return self::walk($a, $b, $eqItem, $countA, $countB);
     }
 
     /**

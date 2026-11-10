@@ -116,4 +116,60 @@ final class SequenceHelperTest extends TestCase
         $b = new \ArrayIterator([1, 2, 3]);
         $this->assertTrue(SequenceHelper::sameSequence($a, $b));
     }
+
+    // ---- F.25-C B2: sayim kisayolu ---------------------------------------
+
+    public function testWalkCountShortCircuitSuppressesWalk(): void
+    {
+        $calls = 0;
+        $ok = SequenceHelper::walk(
+            [1, 2, 3],
+            [1, 2],
+            static function (mixed $a, mixed $b) use (&$calls): bool {
+                $calls++;
+                return true;
+            },
+            static fn(): int => 3,
+            static fn(): int => 2
+        );
+        $this->assertFalse($ok);
+        $this->assertSame(0, $calls, 'Sayim farki varken callback HIC cagrilmamali.');
+    }
+
+    public function testWalkCountShortCircuitEqualCountsWalksNormally(): void
+    {
+        $ok = SequenceHelper::walk(
+            [1, 2],
+            [1, 2],
+            static fn(mixed $a, mixed $b): bool => $a === $b,
+            static fn(): int => 2,
+            static fn(): int => 2
+        );
+        $this->assertTrue($ok);
+    }
+
+    public function testWalkCountShortCircuitDisabledWhenOneCountMissing(): void
+    {
+        $ok = SequenceHelper::walk(
+            [1, 2, 3],
+            [1, 2],
+            static fn(mixed $a, mixed $b): bool => $a === $b,
+            static fn(): int => 3,
+            null
+        );
+        $this->assertFalse($ok, 'Kisayol devre disi; paralel yuruyus uzunluk farkini yakalar.');
+    }
+
+    public function testSameSequenceCompareKeysFoot(): void
+    {
+        $this->assertTrue(
+            SequenceHelper::sameSequence(['a' => 1], [0 => 1]),
+            'Kapi varsayilani: anahtar olcuye girmez.'
+        );
+        $this->assertFalse(
+            SequenceHelper::sameSequence(['a' => 1], [0 => 1], null, true),
+            'compareKeys=true: === anahtar olcusu.'
+        );
+        $this->assertTrue(SequenceHelper::sameSequence(['a' => 1], ['a' => 1], null, true));
+    }
 }
