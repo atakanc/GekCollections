@@ -786,4 +786,66 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertContains('World', $result);
         $this->assertContains('FOO', $result);
     }
+
+    // ---- F.26-F1: Grouping yuzey kilidi (debug_backtrace + Iterator RED) --
+
+    /**
+     * Madde 7.1 tedavisi + madde 4.1/4.12: Grouping'de magic uclus ve
+     * InternalAccessPerms beyaz-listesi OLMAMALI (debug_backtrace anti-pattern'i
+     * silindi; Lookup'un tum erisimi public getter/setter uzerinden) ve sinif
+     * Iterator DEGIL IteratorAggregate uygulamali (generator govde, madde 4.12).
+     */
+    public function testGroupingSurfaceLocks(): void
+    {
+        $rc = new \ReflectionClass(Grouping::class);
+
+        // Magic uclus + whitelist YOK (olu kod geri gelmesin)
+        foreach (['__get', '__set', '__call'] as $magic) {
+            $this->assertFalse($rc->hasMethod($magic), "Grouping::{$magic}() OLMAMALI (madde 7.1)");
+        }
+        $this->assertFalse(
+            array_key_exists('InternalAccessPerms', $rc->getConstants()),
+            'InternalAccessPerms sabiti OLMAMALI'
+        );
+
+        // Iterator DEGIL, IteratorAggregate (madde 4.1 + 4.12)
+        $this->assertFalse(
+            $rc->implementsInterface(\Iterator::class),
+            'Grouping Iterator UYGULAMAMALI (madde 4.1)'
+        );
+        $this->assertTrue(
+            $rc->implementsInterface(\IteratorAggregate::class),
+            'Grouping IteratorAggregate uygulamali (madde 4.12)'
+        );
+
+        // Gezinti durumu alani YOK (Iterator state'i self'te yasardi)
+        $this->assertFalse($rc->hasProperty('index'), 'index alanı OLMAMALI');
+    }
+
+    /**
+     * Cift tuketim kilidi: ayni Grouping uzerinde iki ayri foreach taze
+     * uretec gormeli. Eski Iterator modelinde gezinme durumu self'te
+     * yasadigi icin ikinci tur bos/eksik donerdi (madde 4.12 self-Iterator RED
+     * kaniti). Ayni sekilde ic ice iki tur (zip deseni) bagimsiz olmali.
+     */
+    public function testGroupingDoubleConsumption(): void
+    {
+        $group = Enumerable::wrap([1, 2, 3])
+            ->groupBy(fn($v) => 'all')
+            ->toArray()[0];
+
+        $first = iterator_to_array($group, false);
+        $second = iterator_to_array($group, false);
+        $this->assertSame([1, 2, 3], $first);
+        $this->assertSame([1, 2, 3], $second, 'ikinci tuketim ayni sirayi vermeli');
+
+        // Ic ice iki tur: 3x3=9 (self-Iterator tuzağinda 3 cikardi)
+        $product = 0;
+        foreach ($group as $a) {
+            foreach ($group as $b) {
+                $product += $a * $b;
+            }
+        }
+        $this->assertSame(36, $product, 'ic ice turlar bagimsiz uretec gormeli');
+    }
 }

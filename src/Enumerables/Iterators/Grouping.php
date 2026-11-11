@@ -7,14 +7,13 @@ use Countable;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\GroupingInterface;
-use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
-use Iterator;
+use IteratorAggregate;
+use Traversable;
 
 /**
  * @internal
@@ -22,13 +21,11 @@ use Iterator;
  * @template TValue
  * @implements GroupingInterface<TKey, TValue>
  * @implements AsEnumerableInterface<TValue>
- * @implements Iterator<int, TValue>
+ * @implements IteratorAggregate<int, TValue>
  * @implements ArrayAccess<int, TValue>
  */
-class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, Iterator, ArrayAccess
+class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, IteratorAggregate, ArrayAccess
 {
-    protected const InternalAccessPerms = [Lookup::class,GroupedIterator::class];
-
     #region fields
 
     protected mixed $key = null;
@@ -41,8 +38,6 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
 
     /** @var Grouping<TKey, TValue>|null */
     protected ?Grouping $next = null;
-
-    protected int $index = 0;
 
     #endregion fields
 
@@ -92,121 +87,28 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
 
     #endregion AsEnumerableInterface
 
-    #region Iterator
+    #region IteratorAggregate
 
     /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
+     * Grubun ogelerini erisim sirasiyla uretir.
+     *
+     * Madde 4.12: generator govde koleksiyonun icinde yasir; her tuketim
+     * taze uretec (Iterator yerine IteratorAggregate — madde 4.1). Grouping
+     * olusturmadan sonra salt-okunurdur (Lookup yalnizca kurulus sirasinda
+     * add eder), bu yuzden snapshot/canli-iterasyon tartismasi burada
+     * anlamsizdir.
+     *
+     * @return Traversable<int, TValue>
      */
     #[\Override]
-    public function current(): mixed
+    public function getIterator(): Traversable
     {
-        return $this->elements[$this->index];
+        yield from $this->elements;
     }
 
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->index++;
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return int|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->index;
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->index < count($this->elements);
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->index = 0;
-    }
-
-    #endregion Iterator
+    #endregion IteratorAggregate
 
     #region overrides
-
-    /**
-     * is utilized for reading data from inaccessible members.
-     *
-     * @param string $name
-     * @return mixed
-     * @link https://php.net/manual/en/language.oop5.overloading.php#language.oop5.overloading.members
-     */
-    public function __get(string $name)
-    {
-        $trace = debug_backtrace();
-        if(isset($trace[1]['class']) && in_array($trace[1]['class'], self::InternalAccessPerms)) {
-            return $this->$name;
-        }
-        trigger_error('Cannot access protected property ' . __CLASS__ . '::$' . $name, E_USER_ERROR);
-
-    }
-
-    /**
-     * run when writing data to inaccessible members.
-     *
-     * @param string $name
-     * @param mixed $value
-     * @return void
-     * @link https://php.net/manual/en/language.oop5.overloading.php#language.oop5.overloading.members
-     */
-    public function __set(string $name, $value): void
-    {
-        $trace = debug_backtrace();
-        if(isset($trace[1]['class']) && in_array($trace[1]['class'], self::InternalAccessPerms)) {
-            $this->$name = $value;
-            return;
-        }
-        trigger_error('Cannot access protected property ' . __CLASS__ . '::$' . $name, E_USER_ERROR);
-
-    }
-
-    /**
-     * is triggered when invoking inaccessible methods in an object context.
-     *
-     * @param string $name
-     * @param list<mixed> $arguments
-     * @return mixed
-     * @link https://php.net/manual/en/language.oop5.overloading.php#language.oop5.overloading.methods
-     */
-    public function __call(string $name, array $arguments)
-    {
-        $trace = debug_backtrace();
-        if(isset($trace[1]['class']) && in_array($trace[1]['class'], self::InternalAccessPerms)) {
-            return $this->$name(...$arguments);
-
-        }
-        trigger_error('Cannot access protected method ' . __CLASS__ . '::$' . $name, E_USER_ERROR);
-    }
 
     /**
      * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
@@ -356,7 +258,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
      *
      * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|\Gek\Collections\Utils\KeyValuePair|null dizi boşsa veya hiçbir öğe koşul işlevinde testi geçemezse null ; aksi takdirde, yüklem işlevinde testi geçen son öğe.
+     * @return mixed|\Gek\Collections\Utils\KeyValuePair|null dizi boşsa veya hiçbir öğe koşul işlevinde testi geçemezse null ; aksi takdirde, yüklem işlevindeki testi geçen son öğe.
      */
     public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
     {
