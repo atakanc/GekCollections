@@ -78,14 +78,30 @@ interface EnumerableInterface extends Countable
     public function any(?callable $fn = null): bool;
 
     /**
-     * Dizinin sonuna bir değer ekler.
+     * Dizinin sonuna bir deger ekler.
      *
-     * @param mixed $item Eklenecek değer
-     * @param mixed|null $key Eklenecek değerin anahtarı
+     * F.27-G2b imza daralmasi (DECISIONS 2.28 madde 1): ESKI `$key`
+     * parametresi KALDIRILDI. Anahtarli ekleme ayri yuzeydedir
+     * (appendKeyed). Bu yuzey akisin anahtarlarina DOKUNMAZ; eklenen
+     * deger akisin sonuna kendi akis konumunda eklenir.
+     *
+     * @param mixed $item Eklenecek deger
      * @return EnumerableInterface<TValue>
      */
-    public function append(mixed $item, mixed $key = null): EnumerableInterface;
+    public function append(mixed $item): EnumerableInterface;
 
+    /**
+     * Dizinin sonuna ANAHTARLI bir deger ekler (key'li akis icin).
+     *
+     * F.27-G2b yeni yuzeyi. Cakisma politikasi YOKTUR: eklenen anahtar
+     * mevcut bir anahtarla cakissa akis IKI kaydi da tasir; tekillik
+     * gerekiyorsa terminalde cozulur. Motor streaming'dir, tamponlamaz.
+     *
+     * @param mixed $key  Eklenecek degerin anahtari
+     * @param mixed $item Eklenecek deger
+     * @return EnumerableInterface<TValue>
+     */
+    public function appendKeyed(mixed $key, mixed $item): EnumerableInterface;
     /**
      * Giriş dizisinin her öğesinde belirtilmişse bir dönüştürme işlevi çağırılarak elde edilen bir sayı değerleri dizisinin ortalamasını hesaplar .
      *
@@ -106,12 +122,16 @@ interface EnumerableInterface extends Countable
     /**
      * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
      *
-     * @param int $size Her parçanın maksimum boyutu.
+     * F.27-G2b imza genislemesi: parca anahtari ureteci ($keySelector)
+     * eklendi. Parca ici anahtarlar DUSER (her parca 0,1,... reindex;
+     * ESKI davranis kilidi).
+     *
+     * @param int                                                        $size        Her parçanın maksimum boyutu.
+     * @param (callable(EnumerableInterface<TValue>, int): mixed)|null   $keySelector Parca anahtari ureteci ($chunk, $index); null -> parca indeksi.
      * @return EnumerableInterface<TValue> Giriş dizisinin boyut parçalarına bölünmüş öğelerini içeren bir iterable.
      * @throws ArgumentOutOfRangeException $size değeri 1^in altında olduğunda
      */
-    public function chunk(int $size): EnumerableInterface;
-
+    public function chunk(int $size, ?callable $keySelector = null): EnumerableInterface;
     /**
      * İki diziyi birleştirir.
      *
@@ -202,6 +222,18 @@ interface EnumerableInterface extends Countable
      * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
      */
     public function elementAtOrNull(mixed $key, bool $includeKey = false): mixed;
+
+    /**
+     * Akisi tuketir, her oge icin yan etki cagrir (terminal).
+     *
+     * F.27-G2b yeni yuzeyi. peek'ten farki: peek tembel/non-terminaldir
+     * (akis tuketilene kadar action calismaz, zincir devam eder); each
+     * cagri aninda akisin TAMAMINI tuketir ve HICBIR sey dondurmez.
+     *
+     * @param (callable(TValue, mixed): void) $action ($value, $key) alir.
+     * @return void
+     */
+    public function each(callable $action): void;
 
 
     /**
@@ -471,14 +503,43 @@ interface EnumerableInterface extends Countable
     public function orderDescending(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
+     * Her oge icin yan etki calistirir; akisa dokunmaz (non-terminal).
+     *
+     * F.27-G2b yeni yuzeyi. Yan etki TEMBEL'dir: akis tuketilene kadar
+     * action hic calismaz; peek() cagrisi tek basina HICBIR sey yapmaz
+     * (LINQ deferred execution). Anahtarlar ve sayim kisa yolu korunur.
+     * each ile karistirmayin: each terminaldir, cagri aninda tuketir.
+     *
+     * @param (callable(TValue, mixed): void) $action ($value, $key) alir.
+     * @return EnumerableInterface<TValue>
+     */
+    public function peek(callable $action): EnumerableInterface;
+
+    /**
      * Dizinin başına bir değer ekler.
      *
+     * F.27-G2b imza daralmasi (DECISIONS 2.28 madde 1): ESKI `$key`
+     * parametresi KALDIRILDI. Anahtarli ekleme ayri yuzeydedir
+     * (prependKeyed). Bu yuzey akisin anahtarlarina DOKUNMAZ; eklenen
+     * deger akisin basina kendi akis konumunda eklenir.
+     *
      * @param mixed $item Kaynak dizinin başına eklenecek değer
-     * @param mixed|null $key Kaynak dizinin başına eklenecek değerin anahtarı
      * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
      */
-    public function prepend(mixed $item, mixed $key = null): EnumerableInterface;
+    public function prepend(mixed $item): EnumerableInterface;
 
+    /**
+     * Dizinin başına ANAHTARLI bir deger ekler (key'li akis icin).
+     *
+     * F.27-G2b yeni yuzeyi. Cakisma politikasi YOKTUR; tekillik
+     * gerekiyorsa terminalde cozulur. Bas-model enjekte edilen kaydi
+     * AKISTAN ONCE yayinladigi icin sonsuz akista da calisir.
+     *
+     * @param mixed $key  Eklenecek degerin anahtari
+     * @param mixed $item Eklenecek deger
+     * @return EnumerableInterface<TValue>
+     */
+    public function prependKeyed(mixed $key, mixed $item): EnumerableInterface;
     /**
      * Belirli bir aralıkta bir tam sayı dizisi oluşturur.
      *
@@ -612,6 +673,17 @@ devre). Sayim kisayolu
     public function skipWhile(callable $whereFn): EnumerableInterface;
 
     /**
+     * Kosul DOGRU OLANA KADAR atlar; gectikten sonra bir daha atmaz
+     * (skipWhile'in negasyonu).
+     *
+     * F.27-G2b yeni yuzeyi. Anahtarlar korunur.
+     *
+     * @param (callable(TValue, mixed): bool) $whereFn
+     * @return EnumerableInterface<TValue>
+     */
+    public function skipUntil(callable $whereFn): EnumerableInterface;
+
+    /**
      * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
      *
      * @param (callable(TValue, mixed, mixed): (int|float|\GMP))|null $selectorFn
@@ -642,6 +714,18 @@ devre). Sayim kisayolu
      * @return EnumerableInterface<TValue>
      */
     public function takeWhile(callable $whereFn): EnumerableInterface;
+
+    /**
+     * Kosul DOGRU OLANA KADAR alir (takeWhile'in negasyonu).
+     *
+     * F.27-G2b yeni yuzeyi: `takeWhile(fn) == takeUntil(not fn)`.
+     * Ilk-oge-esik semantigi takeWhile ile birebirdir: kosul ilk ogede
+     * true ise akis HIC baslamaz. Anahtarlar korunur.
+     *
+     * @param (callable(TValue, mixed): bool) $whereFn
+     * @return EnumerableInterface<TValue>
+     */
+    public function takeUntil(callable $whereFn): EnumerableInterface;
 
     /**
      * Bir Enumerable den bir dizi oluşturur.

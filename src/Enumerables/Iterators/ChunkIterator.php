@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gek\Collections\Enumerables\Iterators;
 
+use Closure;
 use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
@@ -18,10 +19,15 @@ use Traversable;
  * `mixed` olarak bildirilir.
  *
  * KEY STRATEJISI (ESKI parite — chunk key URETIR):
- *  - parca anahtari: parca indeksi (0,1,2,...).
+ *  - keySelector verilse  -> parcanin key'i keySelector($chunk, $index)
+ *    (F.27-G2b genislemesi; DECISIONS 2.28 madde 1: keySelector dogal
+ *    imzasinda ($chunk, $index) alir).
+ *  - verilmezse           -> parca indeksi (0,1,2,...) — ESKI parite.
  *  - parca ICINDEKI anahtarlar DUSER (ESKI davranis kilidi: probe ile
  *    dogrulandi; ESKI de KvpArrayIterator kursa da Enumerable parca
- *    icerigini 0,1,... reindex ile akitiyordu).
+ *    icerigini 0,1,... reindex ile akitiyordu). Motorun $preserveKeys
+ *    alanı internal kancadir; API yuzeyi (Enumerable::chunk) parca ici
+ *    anahtarlari HIC tasimaz — ESKI kilit bunu korur.
  *
  * KISAYOLLAR:
  *  - findCount: ceil(child / size) — sayim TAM BILINIR (bos akis -> 0).
@@ -38,18 +44,29 @@ final class ChunkIterator implements EnumerableChainInterface
 
     private readonly int $size;
 
+    private readonly bool $preserveKeys;
+
+    /** @var (callable(Enumerable<mixed>, int): mixed)|null */
+    private readonly mixed $keySelector;
+
     #endregion fields
 
     #region ctor
 
     /**
-     * @param iterable<array-key, mixed> $iterator
-     * @param int                        $size Her parcanin maksimum boyutu
+     * @param iterable<array-key, mixed>                         $iterator
+     * @param int                                                $size         Her parcanin maksimum boyutu
+     * @param bool                                               $preserveKeys Parca icindeki anahtarlari koru (internal kanca; API yuzeyi false)
+     * @param (callable(Enumerable<mixed>, int): mixed)|null     $keySelector  Parca anahtari ureteci
      *
      * @throws ArgumentOutOfRangeException $size 1'den kucukse
      */
-    public function __construct(iterable $iterator, int $size)
-    {
+    public function __construct(
+        iterable $iterator,
+        int $size,
+        bool $preserveKeys = false,
+        ?callable $keySelector = null
+    ) {
         if ($size < 1) {
             throw new ArgumentOutOfRangeException(
                 'Size must be at least 1.',
@@ -58,6 +75,8 @@ final class ChunkIterator implements EnumerableChainInterface
         }
         $this->setChildIterator($iterator);
         $this->size = $size;
+        $this->preserveKeys = $preserveKeys;
+        $this->keySelector = $keySelector;
     }
 
     #endregion ctor
@@ -102,14 +121,14 @@ final class ChunkIterator implements EnumerableChainInterface
         foreach ($this->childIterable as $k => $v) {
             $buffer[] = [$k, $v];
             if (count($buffer) === $this->size) {
-                yield $index => $this->emit($buffer);
+                yield from $this->emit($buffer, $index);
                 $buffer = [];
                 $index++;
             }
         }
 
         if ($buffer !== []) {
-            yield $index => $this->emit($buffer);
+            yield from $this->emit($buffer, $index);
         }
     }
 
@@ -118,25 +137,54 @@ final class ChunkIterator implements EnumerableChainInterface
     #region utils
 
     /**
-     * Tamponlanmis parcayi yeniden-tuketilebilir bir Enumerable olarak verir.
+     * Tamponlanmis parcayi [anahtar => Enumerable] seklinde verir.
+     *
+     * Tek elemanli `yield` yerine `yield from`: anahtar uretimi keySelector'a
+     * bagli; iki dal (var/yok) tek yerde toplanir. keySelector YOKSA ESKI
+     * parite: parca indeksi (0,1,2,...).
+     *
+     * @param list<array{0: array-key, 1: mixed}> $chunk
+     * @param int                                 $index
+     *
+     * @return Traversable<mixed, Enumerable<mixed>>
+     */
+    private function emit(array $chunk, int $index): Traversable
+    {        $enumerable = new Enumerable($this->createChunkIterator($chunk));
+        $fn = $this->keySelector;
+
+        if ($fn === null) {
+            yield $index => $enumerable;
+
+            return;
+        }
+
+        yield $fn($enumerable, $index) => $enumerable;
+    }
+
+    /**
+     * Parca icerigini akitan closure uretir.
      *
      * Closure dondurulur (generator DEGIL): Enumerable kaynagi her
      * getIterator()'da yeniden cagirmali ki parca yeniden-tuketilebilir olsun.
-     * ESKI parite: parca ici anahtarlar duser (0,1,... reindex).
+     * ESKI parite: parca ici anahtarlar duser (0,1,... reindex); API yuzeyi
+     * $preserveKeys'i hic true vermez (internal kanca).
      *
      * @param list<array{0: array-key, 1: mixed}> $chunk
-     *
-     * @return Enumerable<mixed>
      */
-    private function emit(array $chunk): Enumerable
+    private function createChunkIterator(array $chunk): Closure
     {
-        return new Enumerable(
-            static function () use ($chunk): Traversable {
-                foreach ($chunk as $item) {
-                    yield $item[1];
+        $preserve = $this->preserveKeys;
+
+        return static function () use ($chunk, $preserve): Traversable {
+            foreach ($chunk as $item) {
+                if ($preserve) {
+                    yield $item[0] => $item[1];
+
+                    continue;
                 }
+                yield $item[1];
             }
-        );
+        };
     }
 
     #endregion utils

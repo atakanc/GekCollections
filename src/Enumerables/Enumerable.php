@@ -24,13 +24,14 @@ use Gek\Collections\Enumerables\Iterators\ExceptByIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptIterator;
 use Gek\Collections\Enumerables\Iterators\GroupedIterator;
 use Gek\Collections\Enumerables\Iterators\GroupJoinIterator;
+use Gek\Collections\Enumerables\Iterators\InjectIterator;
 use Gek\Collections\Enumerables\Iterators\IntersectByIterator;
 use Gek\Collections\Enumerables\Iterators\IntersectIterator;
 use Gek\Collections\Enumerables\Iterators\JoinIterator;
-use Gek\Collections\Enumerables\Iterators\KvpArrayIterator;
-use Gek\Collections\Enumerables\Iterators\NormalizeKeysIterator;
-use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
+use Gek\Collections\Enumerables\Iterators\KeyedInjectIterator;
+use Gek\Collections\Enumerables\Iterators\NormalizeKeysIterator;use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
 use Gek\Collections\Enumerables\Iterators\OrderedIterator;
+use Gek\Collections\Enumerables\Iterators\PeekIterator;
 use Gek\Collections\Enumerables\Iterators\RangeIterator;
 use Gek\Collections\Enumerables\Iterators\RepeatIterator;
 use Gek\Collections\Enumerables\Iterators\ReverseIterator;
@@ -125,6 +126,8 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /** derive() kurali: bos kaynak 1 ogeye cikirilir (defaultIfEmpty). */
     private const COUNT_DEFAULT_IF_EMPTY = 'defaultIfEmpty';
 
+    /** derive() kurali: kaynak sayim + 1 (append/prepend/appendKeyed/prependKeyed). */
+    private const COUNT_PLUS_ONE = 'plusOne';
     #endregion fields
 
     #region ctor
@@ -170,13 +173,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      *   devralir : cast, ordered, reverse, select, sort
      *   duzeltir : skip/skipLast -> max(0, c - n) ; take/takeLast -> min(n, c)
      *              defaultIfEmpty -> c == 0 ? 1 : c
+     *              append/prepend/appendKeyed/prependKeyed -> c + 1
      *   gecersiz : where, distinct(By), except(By), intersect(By), union(By),
      *              groupBy, join, groupJoin, selectMany, skipWhile, takeWhile,
-     *              zip, chunk, ofType, append, concat, limit, normalizeKeys, cache
+     *              zip, chunk, ofType, concat, limit, normalizeKeys, cache
      *
      * @template TDerived
      * @param \Closure(Iterator):Iterator<array-key, TDerived> $wrap
-     * @param 'none'|'inherit'|'defaultIfEmpty'|array{0:'skip'|'take',1:int} $countRule
+     * @param 'none'|'inherit'|'defaultIfEmpty'|'plusOne'|array{0:'skip'|'take',1:int} $countRule
      * @return self<TDerived>
      */
     protected function derive(\Closure $wrap, string|array $countRule = self::COUNT_NONE): self
@@ -192,7 +196,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * derive() icin sayim fabrikasi kurar. Kaynak sayilamiyorsa (null)
      * her kural null dondurur — sayim O(n)e duser, sonuc yanlis olmaz.
      *
-     * @param 'none'|'inherit'|'defaultIfEmpty'|array{0:'skip'|'take',1:int} $countRule
+     * @param 'none'|'inherit'|'defaultIfEmpty'|'plusOne'|array{0:'skip'|'take',1:int} $countRule
      * @return \Closure():int|null
      */
     private function deriveCount(string|array $countRule): ?\Closure
@@ -213,8 +217,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
                 return $c === 0 ? 1 : $c;
             };
         }
-        [$op, $n] = $countRule;
-        if ($n < 0) {
+        if ($countRule === self::COUNT_PLUS_ONE) {
+            return static fn(): int => $inner() + 1;
+        }
+        [$op, $n] = $countRule;        if ($n < 0) {
             // Eski tryCountCalculate: negatif atlamada sayim BELIRSIZ.
             return null;
         }
@@ -451,24 +457,49 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Dizinin sonuna bir değer ekler.
+     * Dizinin sonuna bir deger ekler.
      *
-     * @param mixed $item Eklenecek değer
-     * @param mixed|null $key Eklenecek değerin anahtarı
+     * F.27-G2b imza daralmasi (DECISIONS 2.28 madde 1): ESKI `$key`
+     * parametresi KALDIRILDI. Anahtarli ekleme → appendKeyed.
+     *
+     * KAE: anahtarlar DUSER, akis 0,1,2... yeniden indekslenir
+     * (InjectIterator). Anahtar korunumu gerekiyorsa appendKeyed.
+     *
+     * @param mixed $item Eklenecek deger
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function append(mixed $item, mixed $key = null): EnumerableInterface
+    public function append(mixed $item): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new ConcatIterator(
-                $it,
-                new ArrayIterator([$key ?? 0 => $item])
-            )
+            static fn(Iterator $it): Iterator => self::iteratorize(new InjectIterator($it, $item, atHead: false)),
+            self::COUNT_PLUS_ONE
         );
     }
 
     /**
+     * Dizinin sonuna ANAHTARLI bir deger ekler.
+     *
+     * F.27-G2b yeni yuzeyi. Cakisma politikasi YOKTUR: eklenen anahtar
+     * mevcut bir anahtarla cakissa akis IKI kaydi da tasir; tekillik
+     * gerekiyorsa terminalde cozulur. Motor streaming'dir, tamponlamaz.
+     *
+     * KAE: mevcut anahtarlar KORUNUR, bir tane eklenir (KeyedInjectIterator).
+     *
+     * @param mixed $key  Eklenecek degerin anahtari
+     * @param mixed $item Eklenecek deger
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function appendKeyed(mixed $key, mixed $item): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new KeyedInjectIterator($it, $key, $item, atHead: false)
+            ),
+            self::COUNT_PLUS_ONE
+        );
+    }    /**
      * Giriş dizisinin her öğesinde belirtilmişse bir dönüştürme işlevi çağırılarak elde edilen bir sayı değerleri dizisinin ortalamasını hesaplar .
      *
      * @param (callable(TValue, mixed, mixed): (int|float|null))|null $fn
@@ -525,22 +556,27 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
      *
-     * @param int $size Her parçanın maksimum boyutu.
+     * F.27-G2b imza genislemesi: parca anahtari ureteci ($keySelector)
+     * eklendi (DECISIONS 2.28 madde 1: keySelector dogal imzasinda
+     * ($chunk, $index) alir). Parca ici anahtarlar DUSER (her parca
+     * 0,1,... reindex; ESKI davranis kilidi).
+     *
+     * @param int                                                      $size        Her parçanın maksimum boyutu.
+     * @param (callable(EnumerableInterface<TValue>, int): mixed)|null $keySelector Parca anahtari ureteci; null -> parca indeksi (0,1,...).
      * @return EnumerableInterface<TValue> Giriş dizisinin boyut parçalarına bölünmüş öğelerini içeren bir iterable.
      * @throws ArgumentOutOfRangeException $size değeri 1^in altında olduğunda
      */
     #[\Override]
-    public function chunk(int $size): EnumerableInterface
+    public function chunk(int $size, ?callable $keySelector = null): EnumerableInterface
     {
         // Eager dogrulama paritesi: ChunkIterator ctor'u $size < 1 i
         // FIRLATIR. Fabrika tembel oldugundan kural, zincir kurulumunda
         // ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
         new ChunkIterator(new ArrayIterator([]), $size);
         return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new ChunkIterator($it, $size))
+            static fn(Iterator $it): Iterator => self::iteratorize(new ChunkIterator($it, $size, false, $keySelector))
         );
     }
-
 
     /**
      * İki diziyi birleştirir.
@@ -789,6 +825,25 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
+     * Akisi tuketir, her oge icin yan etki cagrir (terminal).
+     *
+     * F.27-G2b yeni yuzeyi. peek ile karistirmayin: peek tembel ve
+     * non-terminaldir (akis tuketilene kadar action calismaz, zincir
+     * devam eder); each cagri aninda akisin TAMAMINI tuketir ve HICBIR
+     * sey dondurmez. Callable 2-parametre sozlesmesi: ($value, $key)
+     * (DECISIONS 2.28 m1).
+     *
+     * @param (callable(TValue, mixed): void) $action
+     * @return void
+     */
+    #[\Override]
+    public function each(callable $action): void
+    {
+        foreach ($this as $k => $v) {
+            $action($v, $k);
+        }
+    }
+    /**
      *  boş bir IEnumerable döndürür.
      * @return EnumerableInterface<mixed>
      */
@@ -797,7 +852,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     {
         return new self(new EmptyIterator());
     }
-
     /**
      * Değerleri karşılaştırmak için belirtilen EqualityComparer öğesini kullanarak iki dizinin  küme farkını üretir.
      *
@@ -1397,27 +1451,72 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Dizinin başına bir değer ekler.
+     * Her oge icin yan etki calistirir; akisa dokunmaz (non-terminal).
      *
-     * @param mixed $item Kaynak dizinin başına eklenecek değer
-     * @param mixed|null $key Kaynak dizinin başına eklenecek değerin anahtarı
-     * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
+     * F.27-G2b yeni yuzeyi. Yan etki TEMBEL'dir: akis tuketilene kadar
+     * action hic calismaz; peek() cagrisi tek basina HICBIR sey yapmaz
+     * (LINQ deferred execution). Anahtarlar ve sayim kisa yolu korunur.
+     * each ile karistirmayin: each terminaldir, cagri aninda tuketir.
+     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
+     *
+     * @param (callable(TValue, mixed): void) $action
+     * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function prepend(mixed $item, mixed $key = null): EnumerableInterface
+    public function peek(callable $action): EnumerableInterface
     {
         return $this->derive(
-            static function (Iterator $it) use ($item, $key): Iterator {
-                $kvp = new KvpArrayIterator();
-                $kvp->addKeyValue($key ?? 0, $item);
-                return new ConcatIterator($kvp, $it);
-            }
+            static fn(Iterator $it): Iterator => self::iteratorize(new PeekIterator($it, $action(...))),
+            self::COUNT_INHERIT
         );
     }
 
     /**
-     * Belirli bir aralıkta bir tam sayı dizisi oluşturur.
+     * Dizinin başına bir deger ekler.
      *
+     * F.27-G2b imza daralmasi (DECISIONS 2.28 madde 1): ESKI `$key`
+     * parametresi KALDIRILDI. Anahtarli ekleme → prependKeyed.
+     *
+     * KAE: anahtarlar DUSER, akis 0,1,2... yeniden indekslenir
+     * (InjectIterator). Anahtar korunumu gerekiyorsa prependKeyed.
+     *
+     * @param mixed $item Kaynak dizinin başına eklenecek değer
+     * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
+     */
+    #[\Override]
+    public function prepend(mixed $item): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new InjectIterator($it, $item, atHead: true)),
+            self::COUNT_PLUS_ONE
+        );
+    }
+
+    /**
+     * Dizinin başına ANAHTARLI bir deger ekler.
+     *
+     * F.27-G2b yeni yuzeyi. Cakisma politikasi YOKTUR; tekillik
+     * gerekiyorsa terminalde cozulur. Bas-model enjekte edilen kaydi
+     * AKISTAN ONCE yayinladigi icin sonsuz akista da calisir.
+     *
+     * KAE: mevcut anahtarlar KORUNUR, bir tane eklenir (KeyedInjectIterator).
+     *
+     * @param mixed $key  Eklenecek degerin anahtari
+     * @param mixed $item Eklenecek deger
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function prependKeyed(mixed $key, mixed $item): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new KeyedInjectIterator($it, $key, $item, atHead: true)
+            ),
+            self::COUNT_PLUS_ONE
+        );
+    }
+    /**
+     * Belirli bir aralıkta bir tam sayı dizisi oluşturur.     *
      * @param int $start Dizideki ilk tamsayının değeri.
      * @param int $count Oluşturulacak sıralı tam sayıların sayısı.
      * @return EnumerableInterface<int> Bir dizi sıralı tamsayı içeren bir \Gek\Collections\Enumerables\Enumerable
@@ -1682,6 +1781,29 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
+     * Kosul DOGRU OLANA KADAR atlar; gectikten sonra bir daha atmaz
+     * (skipWhile'in negasyonu).
+     *
+     * F.27-G2b yeni yuzeyi: `skipUntil(fn) == skipWhile(not fn)`. Ayni
+     * SkipWhileIterator motoru negasyon sarmalayicisiyla kullanilir.
+     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
+     *
+     * @param (callable(TValue, mixed): bool) $whereFn
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function skipUntil(callable $whereFn): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new SkipWhileIterator(
+                    $it,
+                    static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
+                )
+            )
+        );
+    }
+    /**
      * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
      *
      * @param (callable(TValue, mixed, mixed): (int|float|\GMP))|null $selectorFn
@@ -1757,6 +1879,29 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         );
     }
 
+    /**
+     * Kosul DOGRU OLANA KADAR alir (takeWhile'in negasyonu).
+     *
+     * F.27-G2b yeni yuzeyi: `takeUntil(fn) == takeWhile(not fn)`. Ayni
+     * TakeWhileIterator motoru negasyon sarmalayicisiyla kullanilir; ayri
+     * motor gereksiz. Ilk-oge-esik semantigi takeWhile ile birebirdir.
+     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
+     *
+     * @param (callable(TValue, mixed): bool) $whereFn
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function takeUntil(callable $whereFn): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new TakeWhileIterator(
+                    $it,
+                    static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
+                )
+            )
+        );
+    }
     /**
      * Bir \Gek\Collections\Enumerables\Enumerable den bir dizi oluşturur.
      *

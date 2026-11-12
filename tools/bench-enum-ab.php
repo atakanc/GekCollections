@@ -170,6 +170,20 @@ $suits['flow'] = [
     'G2 takeLast(1000) -> toArray' => static function () use ($flowData): array {
         return Enumerable::wrap($flowData)->takeLast(1000)->toArray(false);
     },
+    // G2b: yeni yuzey (method_exists korumali — OLD worktree'de YOK).
+    'G2b takeUntil -> toArray' => static function () use ($flowData): mixed {
+        if (!method_exists(Enumerable::class, 'takeUntil')) {
+            return -1; // ESKI'de yok (runner YOK semantigi)
+        }
+        return Enumerable::wrap($flowData)
+            ->takeUntil(static fn(int $x): bool => $x >= 90000)
+            ->toArray(false);
+    },    'G2b append(9) -> toArray' => static function () use ($flowData): array {
+        return Enumerable::wrap($flowData)->append(9)->toArray(false);
+    },
+    'G2b chunk(100) -> count' => static function () use ($flowData): int {
+        return Enumerable::wrap($flowData)->chunk(100)->count();
+    },
     'NATIVE array_filter 50%' => static function () use ($flowData): array {
         return array_filter($flowData, static fn(int $x): bool => ($x & 1) === 0);
     },

@@ -258,16 +258,24 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 
 | Category | Operators |
 |---|---|
-| Filtering | `where`, `ofType(string\|callable)`, `skip`, `skipLast`, `skipWhile`, `take`, `takeLast`, `takeWhile`, `limit($skip, $take)` |
-| Projection | `select`, `selectMany`, `cast(callable\|string)`, `append`, `prepend`, `concat`, `concatAll`, `defaultIfEmpty`, `reverse`, `chunk` |
-| Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc`, `thenBy`, `thenByDescending` (on `OrderedEnumerable`) |
+| Filtering | `where`, `ofType(string\|callable)`, `skip`, `skipLast`, `skipWhile`, `skipUntil`, `take`, `takeLast`, `takeWhile`, `takeUntil`, `limit($skip, $take)` |
+| Projection | `select`, `selectMany`, `cast(callable\|string)`, `append`, `appendKeyed`, `prepend`, `prependKeyed`, `concat`, `concatAll`, `defaultIfEmpty`, `reverse`, `chunk($size, ?keySelector)` |
+| Side effects | `peek(fn)` (lazy, chainable), `each(fn)` (terminal) || Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc`, `thenBy`, `thenByDescending` (on `OrderedEnumerable`) |
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
 | Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
 
-`sequenceEqual` compares by value in access order (LINQ semantics). Pass
-`compareKeys: true` to also compare keys positionally — useful for dictionary
+**Keyed injection contract (F.27-G2b).** `append`/`prepend` drop keys —
+the whole stream is re-indexed `0,1,2…` (one rule for the whole stream;
+the injected value is not special-cased). To keep keys and add one keyed
+entry, use `appendKeyed($key, $value)` / `prependKeyed($key, $value)` —
+no conflict policy: a colliding key yields two records in the stream,
+uniqueness is a terminal decision (`toDictionary(onConflict: …)`).
+`chunk($size, $keySelector)` names each chunk by `keySelector($chunk, $index)`
+(chunk *inner* keys always drop). `peek($fn)` is lazy and chainable (the
+action runs during consumption); `each($fn)` is terminal (consumes now).
+`sequenceEqual` compares by value in access order (LINQ semantics). Pass`compareKeys: true` to also compare keys positionally — useful for dictionary
 and associative sequences; keys are measured with the same comparer as values
 (default `false`).
 

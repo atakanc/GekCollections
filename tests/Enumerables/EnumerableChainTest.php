@@ -4,12 +4,16 @@ namespace Gek\Collections\Tests\Enumerables;
 
 use ArrayIterator;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Iterators\ChunkIterator;
 use Gek\Collections\Enumerables\Iterators\DefaultIfEmptyIterator;
 use Gek\Collections\Enumerables\Iterators\EnumerableChainTrait;
 use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
+use Gek\Collections\Enumerables\Iterators\InjectIterator;
 use Gek\Collections\Enumerables\Iterators\LimitIterator;
+use Gek\Collections\Enumerables\Iterators\KeyedInjectIterator;
 use Gek\Collections\Enumerables\Iterators\ReverseIterator;
+use Gek\Collections\Enumerables\Iterators\PeekIterator;
 use Gek\Collections\Enumerables\Iterators\SelectIterator;
 use Gek\Collections\Enumerables\Iterators\SkipIterator;
 use Gek\Collections\Enumerables\Iterators\SkipLastIterator;
@@ -684,6 +688,274 @@ class EnumerableChainTest extends TestCase
     }
 
 
+
+    #region G2b yeni yuzey + imza gocu (takeUntil/skipUntil/peek/each/append*/prepend*/chunk keySelector)
+
+    // --- takeUntil / skipUntil (negasyon sarmalayicilari) ---
+
+    public function testTakeUntilStopsWhenPredicateTrue(): void
+    {
+        $r = Enumerable::wrap([1, 2, 3, 4])->takeUntil(static fn(int $v): bool => $v >= 3);
+        $this->assertSame([1, 2], $r->toArray());
+    }
+
+    public function testSkipUntilSkipsWhilePredicateFalse(): void
+    {
+        $r = Enumerable::wrap([1, 2, 3, 4])->skipUntil(static fn(int $v): bool => $v >= 3);
+        $this->assertSame([3, 4], $r->toArray());
+    }
+
+    public function testTakeUntilKeepsKeys(): void
+    {
+        $r = Enumerable::wrap(['a' => 1, 'b' => 2, 'c' => 3])
+            ->takeUntil(static fn(int $v): bool => $v >= 3);
+        $this->assertSame(['a' => 1, 'b' => 2], $r->toArray(true));
+    }
+
+    public function testTakeUntilCallableReceivesExactlyTwoArguments(): void
+    {
+        $arity = null;
+        Enumerable::wrap([1, 2])->takeUntil(static function (...$args) use (&$arity): bool {
+            $arity = count($args);
+
+            return false;
+        })->toArray();
+        $this->assertSame(2, $arity, 'takeUntil predicate 2 arguman (DECISIONS 2.28 m1)');
+    }
+
+    public function testSkipUntilCallableReceivesExactlyTwoArguments(): void
+    {
+        $arity = null;
+        Enumerable::wrap([1, 2])->skipUntil(static function (...$args) use (&$arity): bool {
+            $arity = count($args);
+
+            return true;
+        })->toArray();
+        $this->assertSame(2, $arity, 'skipUntil predicate 2 arguman (DECISIONS 2.28 m1)');
+    }
+
+    public function testTakeUntilSkipUntilFindCountIsNull(): void
+    {
+        // Kosullu kesme: sayim notr (takeWhile/skipWhile paritesi).
+        $e = Enumerable::wrap([1, 2, 3]);
+        $c = 0;
+        $this->assertFalse($e->takeUntil(static fn(): bool => false)->tryGetNonEnumeratedCount($c));
+        $this->assertFalse($e->skipUntil(static fn(): bool => true)->tryGetNonEnumeratedCount($c));
+    }
+
+    // --- peek (tembel, non-terminal) ---
+
+    public function testPeekIsLazyAndNonTerminal(): void
+    {
+        $log = [];
+        $peeped = Enumerable::wrap([1, 2, 3])->peek(static function (int $v) use (&$log): void {
+            $log[] = $v;
+        });
+        $this->assertSame([], $log, 'peek() cagrisi tek basina action calistirmaz (tembel)');
+        $this->assertSame([1, 2, 3], $peeped->toArray());
+        $this->assertSame([1, 2, 3], $log, 'action tuketim sirasinda calisir');
+    }
+
+    public function testPeekKeepsKeysAndInheritsCount(): void
+    {
+        $e = Enumerable::wrap(['x' => 1, 'y' => 2])->peek(static function (): void {});        $this->assertSame(['x' => 1, 'y' => 2], $e->toArray(true));
+        $c = 0;
+        $this->assertTrue($e->tryGetNonEnumeratedCount($c));
+        $this->assertSame(2, $c);
+    }
+
+    public function testPeekCallableReceivesExactlyTwoArguments(): void
+    {
+        $arity = null;
+        Enumerable::wrap([1, 2])->peek(static function (...$args) use (&$arity): void {
+            $arity = count($args);
+        })->toArray();
+        $this->assertSame(2, $arity);
+    }
+
+    public function testPeekIteratorFindCountInheritsAndReversedNull(): void
+    {
+        $it = new PeekIterator([1, 2, 3], static function (): void {});
+        $this->assertSame(3, $it->findCount());
+        $this->assertNull($it->reversed(), 'peek yon-bagimlidir (yan etki sirasi)');
+    }
+
+    // --- each (terminal) ---
+
+    public function testEachIsTerminalAndRunsImmediately(): void
+    {
+        $log = [];
+        Enumerable::wrap([1, 2, 3])->each(static function (int $v, mixed $k) use (&$log): void {
+            $log[] = [$v, $k];
+        });
+        $this->assertSame([[1, 0], [2, 1], [3, 2]], $log, 'each cagri aninda akisin tamamini tuketir');
+    }
+
+    public function testEachCallableReceivesExactlyTwoArguments(): void
+    {
+        $arity = null;
+        Enumerable::wrap([1])->each(static function (...$args) use (&$arity): void {
+            $arity = count($args);
+        });
+        $this->assertSame(2, $arity);
+    }
+
+    // --- append / prepend (imza daralmasi: KAE duser, reindex) ---
+
+    public function testAppendReindexesKeys(): void
+    {
+        // F.27-G2b imza daralmasinin KAE sonucu: anahtarlar duser, 0,1,2 reindex.
+        $e = Enumerable::wrap(['a' => 1, 'b' => 2]);
+        $this->assertSame([0 => 1, 1 => 2, 2 => 9], $e->append(9)->toArray(true));
+    }
+
+    public function testPrependReindexesKeys(): void
+    {
+        $e = Enumerable::wrap(['a' => 1, 'b' => 2]);
+        $this->assertSame([0 => 0, 1 => 1, 2 => 2], $e->prepend(0)->toArray(true));
+    }
+
+    public function testAppendPrependFindCountPlusOne(): void
+    {
+        $e = Enumerable::wrap([1, 2, 3]);
+        foreach (['append', 'prepend'] as $m) {
+            $c = 0;
+            $this->assertTrue($e->{$m}(9)->tryGetNonEnumeratedCount($c), "{$m} sayim devreder");
+            $this->assertSame(4, $c, "{$m} sayim +1");
+        }
+        foreach (['appendKeyed', 'prependKeyed'] as $m) {
+            $c = 0;
+            $this->assertTrue($e->{$m}('k', 9)->tryGetNonEnumeratedCount($c), "{$m} sayim devreder");
+            $this->assertSame(4, $c, "{$m} sayim +1");
+        }
+    }
+
+    public function testInjectIteratorFindCountAndReversed(): void
+    {
+        $it = new InjectIterator([1, 2, 3], 9, atHead: false);
+        $this->assertSame(4, $it->findCount());
+        $this->assertNull($it->reversed(), 'append yon-bagimlidir (basa/sona ekleme farkli)');
+    }
+
+    // --- appendKeyed / prependKeyed (KAE korur, cakisma iki kayit) ---
+
+    public function testAppendKeyedPreservesKeys(): void
+    {
+        $e = Enumerable::wrap(['a' => 1, 'b' => 2]);
+        $this->assertSame(['a' => 1, 'b' => 2, 'z' => 9], $e->appendKeyed('z', 9)->toArray(true));
+    }
+
+    public function testPrependKeyedPreservesKeys(): void
+    {
+        $e = Enumerable::wrap(['a' => 1, 'b' => 2]);
+        $this->assertSame(['z' => 0, 'a' => 1, 'b' => 2], $e->prependKeyed('z', 0)->toArray(true));
+    }
+
+    public function testAppendKeyedConflictKeepsBothRecords(): void
+    {
+        // Cakisma politikasi YOK: eklenen anahtar mevcutla carissa IKI kayit.
+        // iterator_to_array duplicate anahtari ezer; akis foreach ile sayilir.
+        $seen = [];
+        foreach (Enumerable::wrap(['a' => 1, 'b' => 2])->appendKeyed('a', 9) as $k => $v) {
+            $seen[] = [$k, $v];
+        }
+        $this->assertSame([['a', 1], ['b', 2], ['a', 9]], $seen);
+    }
+
+    public function testKeyedInjectIteratorFindCountAndReversed(): void
+    {
+        $it = new KeyedInjectIterator([1, 2, 3], 'z', 9, atHead: false);
+        $this->assertSame(4, $it->findCount());
+        $this->assertNull($it->reversed());
+    }
+
+    public function testPrependKeyedHeadEmitsBeforeChild(): void
+    {
+        // Bas-model: ilk kayit akis tuketilmeden once yayinlanir (lazy child).
+        $lazy = (static function (): \Generator {
+            yield 1;
+            yield 2;
+        })();
+        $it  = new KeyedInjectIterator($lazy, 'z', 0, atHead: true);
+        $first = null;
+        foreach ($it as $k => $v) {
+            $first = [$k, $v];
+            break;
+        }
+        $this->assertSame(['z', 0], $first, 'bas-model ilk kaydi akistan once verir');
+    }
+
+    // --- chunk keySelector (imza genislemesi) ---
+
+    public function testChunkKeySelectorSetsChunkKeys(): void
+    {
+        $c = Enumerable::wrap(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4])
+            ->chunk(2, static fn($chunk, int $i): string => 'p' . $i);
+        $keys = [];
+        foreach ($c as $k => $part) {
+            $keys[] = $k;
+        }
+        $this->assertSame(['p0', 'p1'], $keys);
+    }
+
+    public function testChunkKeySelectorKeepsInnerReindex(): void
+    {
+        // Parca ici anahtarlar DUSER (ESKI kilit), keySelector olsa bile.
+        $c = Enumerable::wrap(['a' => 1, 'b' => 2, 'c' => 3])
+            ->chunk(2, static fn($chunk, int $i): string => 'p' . $i);
+        $parts = [];
+        foreach ($c as $part) {
+            $parts[] = $part->toArray(true);
+        }
+        $this->assertSame([[0 => 1, 1 => 2], [0 => 3]], $parts);
+    }
+
+    public function testChunkWithoutKeySelectorKeepsIndexKeys(): void
+    {
+        // ESKI parite: keySelector YOK -> parca indeksi 0,1,2.
+        $keys = [];
+        foreach (Enumerable::wrap([1, 2, 3, 4])->chunk(2) as $k => $part) {
+            $keys[] = $k;
+        }
+        $this->assertSame([0, 1], $keys);
+    }
+
+    public function testChunkKeySelectorFindCountStillCeil(): void
+    {
+        // Motor seviyesi: keySelector findCount'u etkilemez (ceil paritesi).
+        $it = new ChunkIterator([1, 2, 3, 4, 5], 2, false, static fn($c, int $i): int => $i);
+        $this->assertSame(3, $it->findCount());
+    }
+
+    // --- imza kilidleri (reflection; yon degisimi pozitif kontrolu) ---
+
+    public function testAppendPrependSignatureNarrowed(): void
+    {
+        // F.27-G2b: append/prepend tek parametre ($key kaldirildi).
+        $this->assertSame(1, (new ReflectionMethod(Enumerable::class, 'append'))->getNumberOfParameters());
+        $this->assertSame(1, (new ReflectionMethod(Enumerable::class, 'prepend'))->getNumberOfParameters());
+    }
+
+    public function testChunkSignatureWidened(): void
+    {
+        $this->assertSame(2, (new ReflectionMethod(Enumerable::class, 'chunk'))->getNumberOfParameters());
+    }
+
+    public function testG2bNewSurfaceExistsOnInterfaceAndClass(): void
+    {
+        foreach (['appendKeyed', 'prependKeyed', 'takeUntil', 'skipUntil', 'peek', 'each'] as $m) {
+            $this->assertTrue(
+                (new ReflectionMethod(EnumerableInterface::class, $m))->isPublic(),
+                "arayuzde {$m} olmali"
+            );
+            $this->assertTrue(
+                (new ReflectionMethod(Enumerable::class, $m))->isPublic(),
+                "sinifta {$m} olmali"
+            );
+        }
+    }
+
+    #endregion G2b yeni yuzey + imza gocu
 
     #endregion G2 dilimleme + yan etki motorlari (findCount parite + akis)
 
