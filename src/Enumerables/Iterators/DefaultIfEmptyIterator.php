@@ -1,145 +1,87 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
-use OuterIterator;
-use Iterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * Bos akisa tek bir varsayilan deger enjekte eden sarici
+ * (Enumerable::defaultIfEmpty motoru).
+ *
+ * F.27-G2: ESKI OuterIterator + `defIndex` durum makinesi yerine zincir
+ * sozlesmesi + IteratorAggregate. Generator modeli, bosluk kontrolunu akis
+ * sirasinda `$isEmpty` yereliyle yapar; ayri durum alanina gerek kalmaz.
+ *
+ * KISAYOLLAR:
+ *  - findCount: child sayilabilirse (cnt > 0 ? cnt : 1); degilse null.
+ *  - reversed : override YOK (null). Motor YON-BAGIMLIDIR.
+ *
+ * @implements EnumerableChainInterface<array-key, mixed>
  */
-class DefaultIfEmptyIterator implements OuterIterator
+final class DefaultIfEmptyIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
+    private readonly mixed $defaultValue;
 
-    /**
-     * @var mixed
-     */
-    protected mixed $defaultValue;
-
-    /**
-     * @var mixed|null
-     */
-    protected mixed $defaultKey = null;
-
-    /**
-     * @var int|null
-     */
-    protected ?int $defIndex = null;
-
-
+    private readonly mixed $defaultKey;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $iterator
-     * @param TValue $defaultValue
-     * @param TKey|null $defaultKey
+     * @param iterable<array-key, mixed> $iterator
+     * @param mixed                      $defaultValue
+     * @param mixed|null                 $defaultKey
      */
-    public function __construct(Iterator $iterator, mixed $defaultValue, mixed $defaultKey = null)
+    public function __construct(iterable $iterator, mixed $defaultValue, mixed $defaultKey = null)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->defaultValue = $defaultValue;
         $this->defaultKey = $defaultKey ?? 0;
     }
 
     #endregion ctor
 
-    #region OuterIterator
+    #region chain
 
     /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
+     * Sayim kisa yolu: child sayilabilirse (cnt > 0 ? cnt : 1).
      */
     #[\Override]
-    public function current(): mixed
+    public function findCount(): ?int
     {
-        if($this->defIndex !== null){
-            return $this->defaultValue;
-        }
-        return $this->iterator->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        if($this->defIndex !== null){
-             $this->defIndex++;
-        }else{
-            $this->iterator->next();
+        $cnt = $this->inheritCount();
+        if ($cnt === null) {
+            return null;
         }
 
+        return $cnt > 0 ? $cnt : 1;
     }
 
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
+    #endregion chain
+
+    #region IteratorAggregate
+
     #[\Override]
-    public function key(): mixed
+    public function getIterator(): Traversable
     {
-        if($this->defIndex !== null){
-            return $this->defaultKey ?? $this->defIndex;
+        $isEmpty = true;
+        foreach ($this->childIterable as $k => $v) {
+            $isEmpty = false;
+            yield $k => $v;
         }
-        return $this->iterator->key();
-    }
 
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        if($this->defIndex !== null){
-            return $this->defIndex === 0;
-        }
-        return $this->iterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->iterator->rewind();
-        $this->defIndex = null;
-        if(!$this->iterator->valid()){
-            $this->defIndex = 0;
+        if ($isEmpty) {
+            yield $this->defaultKey => $this->defaultValue;
         }
     }
 
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return \Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?\Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
+    #endregion IteratorAggregate
 }

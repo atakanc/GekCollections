@@ -152,6 +152,24 @@ $suits['flow'] = [
     'select -> count (terminal)' => static function () use ($flowData): int {
         return Enumerable::wrap($flowData)->select(static fn(int $x): int => $x * 2)->count();
     },
+    'G2 take(1000) -> toArray' => static function () use ($flowData): array {
+        return Enumerable::wrap($flowData)->take(1000)->toArray(false);
+    },
+    'G2 skip(99000) -> toArray' => static function () use ($flowData): array {
+        return Enumerable::wrap($flowData)->skip(99000)->toArray(false);
+    },
+    'G2 where -> take(5000) -> toArray' => static function () use ($flowData): array {
+        return Enumerable::wrap($flowData)
+            ->where(static fn(int $x): bool => ($x & 1) === 0)
+            ->take(5000)
+            ->toArray(false);
+    },
+    'G2 limit(1000, 5000) -> toArray' => static function () use ($flowData): array {
+        return Enumerable::wrap($flowData)->limit(1000, 5000)->toArray(false);
+    },
+    'G2 takeLast(1000) -> toArray' => static function () use ($flowData): array {
+        return Enumerable::wrap($flowData)->takeLast(1000)->toArray(false);
+    },
     'NATIVE array_filter 50%' => static function () use ($flowData): array {
         return array_filter($flowData, static fn(int $x): bool => ($x & 1) === 0);
     },

@@ -1,37 +1,48 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Iterator;
-use OuterIterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * Bastan N oge alan tembel sarici (Enumerable::take motoru).
+ *
+ * F.27-G2: ESKI OuterIterator tabanli hali yerine zincir sozlesmesi
+ * (EnumerableChainInterface) + IteratorAggregate. Ctor `iterable` kabul
+ * eder; zincir dugumleri (WhereIterator gibi IteratorAggregate'ler) child
+ * olabilir. `$index` sayaci artik alan degil generator yereli: iki ayri
+ * getIterator() cagrisi birbirinin durumunu bozmaz.
+ *
+ * KISAYOLLAR:
+ *  - findCount: min(child, count), count <= 0 ise 0 — sayim TAM BILINIR.
+ *  - reversed : override YOK (varsayilan null). Motor YON-BAGIMLIDIR: ters
+ *    akista take'in karsiligi takeLast'tir; child'i ters cevmek ayni sonucu
+ *    vermez.
+ *
+ * @implements EnumerableChainInterface<array-key, mixed>
  */
-class TakeIterator implements OuterIterator
+final class TakeIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
+
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
-
-    protected int $count;
-
-    protected int $index = 0;
+    /** Alinacak oge sayisi. 0 veya negatif ise bos akis uretilir. */
+    private readonly int $count;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $iterator
-     * @param int $count
+     * @param iterable<array-key, mixed> $iterator
      */
-    public function __construct(Iterator $iterator, int $count)
+    public function __construct(iterable $iterator, int $count)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->count = $count;
     }
 
@@ -40,85 +51,53 @@ class TakeIterator implements OuterIterator
     #region methods
 
     /**
-     * @return int
+     * Talep edilen oge sayisini dondurur (gozlemlenebilirlik icin).
      */
-    public function getTakeCount():int{
+    public function getTakeCount(): int
+    {
         return $this->count;
     }
 
     #endregion methods
 
-    #region OuterIterator
+    #region chain
 
     /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
+     * Sayim kisa yolu: min(child, count), negatif count icin 0.
+     *
+     * Child sayilamiyorsa null doner (notr cevap -> tuketici tam gezer).
      */
     #[\Override]
-    public function current(): mixed
+    public function findCount(): ?int
     {
-        return $this->iterator->current();
+        if ($this->count <= 0) {
+            return 0;
+        }
+        $cnt = $this->inheritCount();
+
+        return $cnt === null ? null : min($cnt, $this->count);
     }
 
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
+    #endregion chain
+
+    #region IteratorAggregate
+
     #[\Override]
-    public function next(): void
+    public function getIterator(): Traversable
     {
-        $this->iterator->next();
-        $this->index++;
+        if ($this->count <= 0) {
+            return;
+        }
+
+        $taken = 0;
+        foreach ($this->childIterable as $k => $v) {
+            if ($taken >= $this->count) {
+                return;
+            }
+            $taken++;
+            yield $k => $v;
+        }
     }
 
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->iterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->index < $this->count && $this->iterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->iterator->rewind();
-        $this->index = 0;
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
+    #endregion IteratorAggregate
 }

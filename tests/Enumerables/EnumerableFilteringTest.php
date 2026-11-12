@@ -72,7 +72,21 @@ class EnumerableFilteringTest extends TestCase
     {
         $src = [1, 2, 3, 1];
         $this->assertSame([1, 2], Enumerable::wrap($src)->takeWhile(fn($v) => $v < 3)->toArray());
-        $this->assertSame([1], Enumerable::wrap($src)->skipWhile(fn($v) => $v < 3)->toArray());
+        // F.27-G2 HATA DUZELTMESI (DECISIONS 2.28 madde 1): ESKI SkipWhileIterator
+        // predicate'e elemanin DEGERINI gondermiyordu (key + valid() gidiyordu),
+        // bu yuzden skipWhile dogru calisamiyordu; eski kilit ([1]) o bozuk
+        // davranisi yanlislikla yesile mis. Yeni sozlesme ($value, $key):
+        // [1,2,3,1] -> v<3 ilk iki elemanda true, 3'te false -> 3'ten sonrasini
+        // verir -> [3, 1]. Kural: kilit tersine cevrildi + pozitif kontrol.
+        $this->assertSame([3, 1], Enumerable::wrap($src)->skipWhile(fn($v) => $v < 3)->toArray());
+        // Pozitif kontrol 1: ilk ogede kosul false ise hicbir sey atlanmaz.
+        $this->assertSame([1, 2, 3, 1], Enumerable::wrap($src)->skipWhile(fn($v) => $v > 5)->toArray());
+        // Pozitif kontrol 2: anahtarlar korunur (toArray string key'i listeler;
+        // anahtar korumasini iterator duzeyinde dogruluyoruz).
+        $this->assertSame(
+            ['b' => 2, 'c' => 3],
+            iterator_to_array(Enumerable::wrap(['a' => 1, 'b' => 2, 'c' => 3])->skipWhile(fn($v) => $v < 2), true)
+        );
     }
 
     public function testLimit(): void

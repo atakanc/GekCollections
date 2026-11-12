@@ -1,122 +1,68 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Iterator;
-use OuterIterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * Kosul false olana kadar oge alan tembel sarici (Enumerable::takeWhile motoru).
+ *
+ * F.27-G2: ESKI OuterIterator tabanli hali yerine zincir sozlesmesi +
+ * IteratorAggregate. ESKI `valid()` govdesi predicate'i `($current, $key,
+ * $iterator)` ile cagirmisti; yeni sozlesme (DECISIONS 2.28 madde 1)
+ * `($value, $key)` iki parametredir.
+ *
+ * ILK OGE KOSULU: predicate ilk elemanda false verirse akis HIC baslamaz
+ * (.NET TakeWhile ile ayni). Kosul bir kez false oldugunda akis durur.
+ *
+ * KISAYOLLAR:
+ *  - findCount: override YOK (null). Eleme yaptigi icin sayim bilinemez.
+ *  - reversed : override YOK (null). Motor YON-BAGIMLIDIR.
+ *
+ * @implements EnumerableChainInterface<array-key, mixed>
  */
-class TakeWhileIterator implements OuterIterator
+final class TakeWhileIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
-
-    /** @var callable */
-    protected $whereFn;
-
-    protected bool $check = false;
+    /** @var (callable(mixed, mixed): bool) */
+    private readonly mixed $predicate;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $iterator
-     * @param callable $whereFn
+     * @param iterable<array-key, mixed>         $iterator
+     * @param (callable(mixed, mixed): bool)     $predicate
      */
-    public function __construct(Iterator $iterator, callable $whereFn)
+    public function __construct(iterable $iterator, callable $predicate)
     {
-        $this->iterator = $iterator;
-        $this->whereFn = $whereFn;
+        $this->setChildIterator($iterator);
+        $this->predicate = $predicate;
     }
 
     #endregion ctor
 
-    #region OuterIterator
+    #region IteratorAggregate
 
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     */
     #[\Override]
-    public function current(): mixed
+    public function getIterator(): Traversable
     {
-        return $this->iterator->current();
-    }
+        $fn = $this->predicate;
 
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->iterator->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->iterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-
-        if($this->check && $this->iterator->valid()){
-            $whereFn = $this->whereFn;
-            if($whereFn($this->iterator->current(),$this->iterator->key(),$this->iterator)){
-                return true;
+        foreach ($this->childIterable as $k => $v) {
+            if (!$fn($v, $k)) {
+                return;
             }
-            $this->check = false;
+            yield $k => $v;
         }
-        return false;
     }
 
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->iterator->rewind();
-        $this->check = true;
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
+    #endregion IteratorAggregate
 }

@@ -606,7 +606,7 @@ devre). Sayim kisayolu
     /**
      * Belirtilen koşul doğru olduğu sürece bir dizideki öğeleri atlar ve ardından kalan öğeleri döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): bool) $whereFn
+     * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
      */
     public function skipWhile(callable $whereFn): EnumerableInterface;
@@ -638,7 +638,7 @@ devre). Sayim kisayolu
     /**
      * Belirtilen koşul doğru olduğu sürece bir diziden öğeler döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): bool) $whereFn
+     * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
      */
     public function takeWhile(callable $whereFn): EnumerableInterface;

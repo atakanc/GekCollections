@@ -1,154 +1,143 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
-use Gek\Collections\Utils\KeyValuePair;
-use Iterator;
-use OuterIterator;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, mixed>
+ * Ogeleri $size boyutunda parcalara ayiran sarici (Enumerable::chunk motoru).
  *
- * Not: Her chunk bir `Enumerable` nesnesi; deger tipi runtime'da belirlenir.
+ * F.27-G2: ESKI OuterIterator + rewind-icinde-generator kurulumu yerine
+ * zincir sozlesmesi + IteratorAggregate. Her parca bir `Enumerable`
+ * nesnesidir; deger tipi runtime'da belirlenir, bu yuzden deger tarafi
+ * `mixed` olarak bildirilir.
+ *
+ * KEY STRATEJISI (ESKI parite — chunk key URETIR):
+ *  - parca anahtari: parca indeksi (0,1,2,...).
+ *  - parca ICINDEKI anahtarlar DUSER (ESKI davranis kilidi: probe ile
+ *    dogrulandi; ESKI de KvpArrayIterator kursa da Enumerable parca
+ *    icerigini 0,1,... reindex ile akitiyordu).
+ *
+ * KISAYOLLAR:
+ *  - findCount: ceil(child / size) — sayim TAM BILINIR (bos akis -> 0).
+ *  - reversed : override YOK (null). Motor YON-BAGIMLIDIR: parcalara ayirma
+ *    siraya baglidir; ters akis farkli parcalar uretir.
+ *
+ * @implements EnumerableChainInterface<array-key, Enumerable<mixed>>
  */
-class ChunkIterator implements OuterIterator
+final class ChunkIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
-
-    /**
-     * @var Iterator|null
-     */
-    protected ?Iterator $tempIterator = null;
-
-    /**
-     * @var int
-     */
-    protected int $size;
+    private readonly int $size;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $iterator
-     * @param int $size Her parçanın maksimum boyutu
-     * @throws ArgumentOutOfRangeException $size 1'den küçükse
+     * @param iterable<array-key, mixed> $iterator
+     * @param int                        $size Her parcanin maksimum boyutu
+     *
+     * @throws ArgumentOutOfRangeException $size 1'den kucukse
      */
-    public function __construct(Iterator $iterator, int $size)
+    public function __construct(iterable $iterator, int $size)
     {
         if ($size < 1) {
-            // Enumerable::chunk() docblock'u bunu vaat ediyordu ama validasyon
-            // hiç uygulanmamıştı; size<=0 sessizce "her parça 1 öğe" üretirdi.
             throw new ArgumentOutOfRangeException(
-                 'Size must be at least 1.',
+                'Size must be at least 1.',
                 argumentName: 'size'
             );
         }
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->size = $size;
     }
 
     #endregion ctor
 
-    #region OuterIterator
+    #region chain
 
     /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
+     * Sayim kisa yolu: ceil(child / size).
+     *
+     * `intdiv` + kalan kontrolu kullanilir: `ceil()` float dondurur ve
+     * `?int` donus tipinde implicit ceirim deprecation'i uretirir.
      */
     #[\Override]
-    public function current(): mixed
+    public function findCount(): ?int
     {
-        return $this->tempIterator?->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->tempIterator?->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->tempIterator?->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return (bool)$this->tempIterator?->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->tempIterator = null;
-        $itFn =  function(Iterator $iterable, int $size){
-        if ($iterable->valid()) {
-
-            do {
-                /** @var list<KeyValuePair<TKey, TValue>> $arr */
-                $arr = array();
-                $arr[] = new KeyValuePair($iterable->key(), $iterable->current());
-                $i = 1;
-
-
-                $iterable->next();
-                for (; $i < $size && $iterable->valid(); $i++) {
-                    $arr[] = new KeyValuePair($iterable->key(), $iterable->current());
-                    $iterable->next();
-                }
-
-                yield new Enumerable(new KvpArrayIterator($arr));
-
-            } while ($i >= $size && $iterable->valid());
+        $cnt = $this->inheritCount();
+        if ($cnt === null) {
+            return null;
         }
-    };
-        $this->iterator->rewind();
-        $this->tempIterator = $itFn($this->iterator,$this->size);
 
+        // Bos akis 0 parca uretir (null DEGIL).
+        if ($cnt === 0) {
+            return 0;
+        }
+
+        $full = intdiv($cnt, $this->size);
+
+        return ($cnt % $this->size === 0) ? $full : $full + 1;
     }
+
+    #endregion chain
+
+    #region IteratorAggregate
+
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        /** @var list<array{0: array-key, 1: mixed}> $buffer */
+        $buffer = [];
+        $index = 0;
+
+        foreach ($this->childIterable as $k => $v) {
+            $buffer[] = [$k, $v];
+            if (count($buffer) === $this->size) {
+                yield $index => $this->emit($buffer);
+                $buffer = [];
+                $index++;
+            }
+        }
+
+        if ($buffer !== []) {
+            yield $index => $this->emit($buffer);
+        }
+    }
+
+    #endregion IteratorAggregate
+
+    #region utils
 
     /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return \Iterator|null The inner iterator for the current entry.
+     * Tamponlanmis parcayi yeniden-tuketilebilir bir Enumerable olarak verir.
+     *
+     * Closure dondurulur (generator DEGIL): Enumerable kaynagi her
+     * getIterator()'da yeniden cagirmali ki parca yeniden-tuketilebilir olsun.
+     * ESKI parite: parca ici anahtarlar duser (0,1,... reindex).
+     *
+     * @param list<array{0: array-key, 1: mixed}> $chunk
+     *
+     * @return Enumerable<mixed>
      */
-    #[\Override]
-    public function getInnerIterator(): ?\Iterator
+    private function emit(array $chunk): Enumerable
     {
-        return $this->iterator;
+        return new Enumerable(
+            static function () use ($chunk): Traversable {
+                foreach ($chunk as $item) {
+                    yield $item[1];
+                }
+            }
+        );
     }
 
-    #endregion OuterIterator
+    #endregion utils
 }

@@ -1,41 +1,47 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Iterator;
-use OuterIterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * Sondan N oge atlayan sarici (Enumerable::skipLast motoru).
+ *
+ * F.27-G2: ESKI hali `OuterIterator` idi ve `rewind()` icinde Countable
+ * olmayan kaynagin TAMAMINI `KvpArrayIterator`'e tamponluyordu. Yeni model
+ * N-oge GECIKMELI kuyruk kullanir: bellek O(N), sonsuz akista calisir.
+ *
+ * ALGORITMA (N-oge gecikmeli kuyruk): her yeni eleman geldiginde kuyruktan
+ * cikan (N adim onceki) eleman yield edilir. Akis M elemanda biterse son N
+ * eleman hic yield edilmemis olur — yani tam olarak "son N atilir".
+ *
+ * KISAYOLLAR:
+ *  - findCount: max(child - count, 0) — sayim TAM BILINIR.
+ *  - reversed : override YOK (null). Motor YON-BAGIMLIDIR.
+ *
+ * @implements EnumerableChainInterface<array-key, mixed>
  */
-class SkipLastIterator implements OuterIterator
+final class SkipLastIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
+
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
-
-    protected int $count;
-
-    protected ?Iterator $tempIterator = null;
-
-    protected int $limitCount = 0;
-
-    protected int $index = 0;
+    private readonly int $count;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $iterator
-     * @param int $count
+     * @param iterable<array-key, mixed> $iterator
      */
-    public function __construct(Iterator $iterator, int $count)
+    public function __construct(iterable $iterator, int $count)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->count = $count;
     }
 
@@ -43,100 +49,58 @@ class SkipLastIterator implements OuterIterator
 
     #region methods
 
-    /**
-     * @return int
-     */
-    public function getSkipCount():int{
+    public function getSkipCount(): int
+    {
         return $this->count;
     }
 
     #endregion methods
 
-    #region OuterIterator
+    #region chain
 
     /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
+     * Sayim kisa yolu: max(child - count, 0).
      */
     #[\Override]
-    public function current(): mixed
+    public function findCount(): ?int
     {
-        return $this->tempIterator->current();
+        if ($this->count <= 0) {
+            return $this->inheritCount();
+        }
+        $cnt = $this->inheritCount();
+
+        return $cnt === null ? null : max($cnt - $this->count, 0);
     }
 
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->tempIterator->next();
-        $this->index++;
-    }
+    #endregion chain
 
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->tempIterator->key();
-    }
+    #region IteratorAggregate
 
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
     #[\Override]
-    public function valid(): bool
+    public function getIterator(): Traversable
     {
-        return $this->tempIterator->valid() && $this->index < $this->limitCount;
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->tempIterator = null;
-        $this->limitCount = 0;
-        $this->index = 0;
-        $this->iterator->rewind();
-        if($this->iterator instanceof \Countable){
-            $this->tempIterator = $this->iterator;
-            $this->limitCount = $this->iterator->count() - $this->count;
-        }else{
-            $this->tempIterator = new KvpArrayIterator();
-            while ($this->iterator->valid()){
-                $this->tempIterator->addKeyValue($this->iterator->key(),$this->iterator->current());
-                $this->iterator->next();
-            }
-            $this->limitCount = $this->tempIterator->count() - $this->count;
+        // skipLast(0) hicbir sey atmaz; ayni sirayla gecir.
+        if ($this->count <= 0) {
+            yield from $this->childIterable;
+            return;
         }
 
+        /** @var array<int, array{0: array-key, 1: mixed}> $buffer */
+        $buffer = [];
+        $written = 0;
+
+        foreach ($this->childIterable as $k => $v) {
+            $slot = $written % $this->count;
+            if ($written >= $this->count) {
+                // Kuyruktan cikan N-adim-onceki eleman artik guvende: atilmaz.
+                yield $buffer[$slot][0] => $buffer[$slot][1];
+            }
+            $buffer[$slot] = [$k, $v];
+            $written++;
+        }
+        // Akis bitti: buffer'daki (en son en fazla N) eleman hic yield
+        // edilmedi, yani atilmis oldu.
     }
 
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
+    #endregion IteratorAggregate
 }

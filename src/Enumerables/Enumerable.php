@@ -68,10 +68,10 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\Iterators\StreamIterator;
 use Gek\Collections\Iterators\StringIterator;
+use Gek\Collections\Enumerables\Iterators\LimitIterator;
 use Iterator;
 use IteratorAggregate;
 use JsonSerializable;
-use LimitIterator;
 use Traversable;
 
 /**
@@ -537,7 +537,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         // ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
         new ChunkIterator(new ArrayIterator([]), $size);
         return $this->derive(
-            static fn(Iterator $it): Iterator => new ChunkIterator($it, $size)
+            static fn(Iterator $it): Iterator => self::iteratorize(new ChunkIterator($it, $size))
         );
     }
 
@@ -639,7 +639,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function defaultIfEmpty(mixed $default, mixed $defaultKey = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new DefaultIfEmptyIterator($it, $default, $defaultKey),
+            static fn(Iterator $it): Iterator => self::iteratorize(new DefaultIfEmptyIterator($it, $default, $defaultKey)),
             self::COUNT_DEFAULT_IF_EMPTY
         );
     }
@@ -1647,7 +1647,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function skip(int $count): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new SkipIterator($it, $count),
+            static fn(Iterator $it): Iterator => self::iteratorize(new SkipIterator($it, $count)),
             ['skip', $count]
         );
     }
@@ -1662,7 +1662,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function skipLast(int $count): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new SkipLastIterator($it, $count),
+            static fn(Iterator $it): Iterator => self::iteratorize(new SkipLastIterator($it, $count)),
             ['skip', $count]
         );
     }
@@ -1670,14 +1670,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Belirtilen koşul doğru olduğu sürece bir dizideki öğeleri atlar ve ardından kalan öğeleri döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): bool) $whereFn
+     * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function skipWhile(callable $whereFn): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new SkipWhileIterator($it, $whereFn)
+            static fn(Iterator $it): Iterator => self::iteratorize(new SkipWhileIterator($it, $whereFn))
         );
     }
 
@@ -1723,7 +1723,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function take(int $count): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new TakeIterator($it, $count),
+            static fn(Iterator $it): Iterator => self::iteratorize(new TakeIterator($it, $count)),
             ['take', $count]
         );
     }
@@ -1738,7 +1738,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function takeLast(int $count): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new TakeLastIterator($it, $count),
+            static fn(Iterator $it): Iterator => self::iteratorize(new TakeLastIterator($it, $count)),
             ['take', $count]
         );
     }
@@ -1746,14 +1746,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Belirtilen koşul doğru olduğu sürece bir diziden öğeler döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): bool) $whereFn
+     * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function takeWhile(callable $whereFn): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new TakeWhileIterator($it, $whereFn)
+            static fn(Iterator $it): Iterator => self::iteratorize(new TakeWhileIterator($it, $whereFn))
         );
     }
 
@@ -1984,7 +1984,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function limit(int $skip, int $take = -1): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new LimitIterator($it, $skip, $take)
+            static fn(Iterator $it): Iterator => self::iteratorize(new LimitIterator($it, $skip, $take))
         );
     }
 

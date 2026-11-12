@@ -4,11 +4,21 @@ namespace Gek\Collections\Tests\Enumerables;
 
 use ArrayIterator;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\Iterators\ChunkIterator;
+use Gek\Collections\Enumerables\Iterators\DefaultIfEmptyIterator;
 use Gek\Collections\Enumerables\Iterators\EnumerableChainTrait;
 use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
+use Gek\Collections\Enumerables\Iterators\LimitIterator;
 use Gek\Collections\Enumerables\Iterators\ReverseIterator;
 use Gek\Collections\Enumerables\Iterators\SelectIterator;
+use Gek\Collections\Enumerables\Iterators\SkipIterator;
+use Gek\Collections\Enumerables\Iterators\SkipLastIterator;
+use Gek\Collections\Enumerables\Iterators\SkipWhileIterator;
+use Gek\Collections\Enumerables\Iterators\TakeIterator;
+use Gek\Collections\Enumerables\Iterators\TakeLastIterator;
+use Gek\Collections\Enumerables\Iterators\TakeWhileIterator;
 use Gek\Collections\Enumerables\Iterators\WhereIterator;
+use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use PHPUnit\Framework\TestCase;
@@ -412,4 +422,269 @@ class EnumerableChainTest extends TestCase
     }
 
     #endregion EnumerableChainTrait sozlesme metotlari (sozlesme tablosu)
+
+    #region G2 dilimleme + yan etki motorlari (findCount parite + akis)
+
+    public function testTakeIteratorFindCountParity(): void
+    {
+        // ESKI deriveCount ['take', n] paritesi: min(n, child); n<=0 -> 0.
+        $this->assertSame(2, (new TakeIterator([1, 2, 3], 2))->findCount());
+        $this->assertSame(3, (new TakeIterator([1, 2, 3], 10))->findCount());
+        $this->assertSame(0, (new TakeIterator([1, 2, 3], 0))->findCount());
+        $this->assertSame(0, (new TakeIterator([1, 2, 3], -1))->findCount());
+        // Child sayilamiyorsa notr null (ESKI: _countFn null -> null).
+        $gen = (static function () {
+            yield 1;
+        })();
+        $this->assertNull((new TakeIterator($gen, 2))->findCount());
+    }
+
+    public function testSkipIteratorFindCountParity(): void
+    {
+        // ESKI deriveCount ['skip', n] paritesi: max(child - n, 0); n<0 -> belirsiz.
+        $this->assertSame(1, (new SkipIterator([1, 2, 3], 2))->findCount());
+        $this->assertSame(0, (new SkipIterator([1, 2, 3], 10))->findCount());
+        $this->assertSame(3, (new SkipIterator([1, 2, 3], 0))->findCount());
+        // Motor, ESKI deriveCount'un muhafazakar null'undan DAHA iyi bilir:
+        // skip(-1) = skip(0) oldugu icin sayim tam ve 3'tur. (Kopru fazinda
+        // Enumerable seviyesi henuz ESKI _countFn'i kullanir; bu kirilma
+        // degil, motor seviyesinin kesinlesme adimidir — G6'da tek kaynak.)
+        $this->assertSame(3, (new SkipIterator([1, 2, 3], -1))->findCount());
+    }
+
+    public function testTakeLastSkipLastFindCountParity(): void
+    {
+        $this->assertSame(2, (new TakeLastIterator([1, 2, 3], 2))->findCount());
+        $this->assertSame(3, (new TakeLastIterator([1, 2, 3], 10))->findCount());
+        $this->assertSame(0, (new TakeLastIterator([1, 2, 3], 0))->findCount());
+        $this->assertSame(1, (new SkipLastIterator([1, 2, 3], 2))->findCount());
+        $this->assertSame(0, (new SkipLastIterator([1, 2, 3], 10))->findCount());
+        $this->assertSame(3, (new SkipLastIterator([1, 2, 3], 0))->findCount());
+    }
+
+    public function testPredicateSlicingFindCountIsNull(): void
+    {
+        // takeWhile/skipWhile eleme yapar: sayim bilinemez (ESKI COUNT_NONE).
+        $this->assertNull((new TakeWhileIterator([1, 2, 3], static fn($v) => true))->findCount());
+        $this->assertNull((new SkipWhileIterator([1, 2, 3], static fn($v) => false))->findCount());
+    }
+
+    public function testLimitIteratorFindCountFullRange(): void
+    {
+        // limit, skip->take zincirinden FARKLI olarak sayimi TAM bilir.
+        $this->assertSame(2, (new LimitIterator([1, 2, 3, 4, 5], 1, 2))->findCount());
+        $this->assertSame(4, (new LimitIterator([1, 2, 3, 4, 5], 1))->findCount());
+        $this->assertSame(0, (new LimitIterator([1, 2, 3, 4, 5], 10))->findCount());
+        $this->assertSame(0, (new LimitIterator([1, 2, 3, 4, 5], 0, 0))->findCount());
+    }
+
+    public function testChunkIteratorFindCountCeil(): void
+    {
+        // chunk -> ceil(child / size); bos akis 0 (null DEGIL).
+        $this->assertSame(2, (new ChunkIterator([1, 2, 3, 4], 2))->findCount());
+        $this->assertSame(3, (new ChunkIterator([1, 2, 3, 4, 5], 2))->findCount());
+        $this->assertSame(0, (new ChunkIterator([], 2))->findCount());
+    }
+
+    public function testDefaultIfEmptyIteratorFindCount(): void
+    {
+        $this->assertSame(3, (new DefaultIfEmptyIterator([1, 2, 3], 0))->findCount());
+        $this->assertSame(1, (new DefaultIfEmptyIterator([], 99))->findCount());
+    }
+
+    public function testSlicingMotorsAreDirectionDependentNeutralReversed(): void
+    {
+        // G2 motorlari YON-BAGIMLIDIR: reversed() varsayilan null'da kalmali
+        // (take'in tersi takeLast'tur; child'i ters cevirmek ayni sonucu vermez).
+        $this->assertNull((new TakeIterator([1, 2, 3], 2))->reversed());
+        $this->assertNull((new TakeLastIterator([1, 2, 3], 2))->reversed());
+        $this->assertNull((new SkipIterator([1, 2, 3], 1))->reversed());
+        $this->assertNull((new SkipLastIterator([1, 2, 3], 1))->reversed());
+        $this->assertNull((new LimitIterator([1, 2, 3], 1, 1))->reversed());
+        $this->assertNull((new ChunkIterator([1, 2, 3], 1))->reversed());
+    }
+
+    public function testSlicingMotorsPreserveKeys(): void
+    {
+        // Key stratejisi: kesme operatorleri key KORUR.
+        $src = ['a' => 1, 'b' => 2, 'c' => 3];
+        $this->assertSame(['a' => 1, 'b' => 2], iterator_to_array(new TakeIterator($src, 2), true));
+        $this->assertSame(['b' => 2, 'c' => 3], iterator_to_array(new SkipIterator($src, 1), true));
+        $this->assertSame(['b' => 2, 'c' => 3], iterator_to_array(new TakeLastIterator($src, 2), true));
+        $this->assertSame(['a' => 1, 'b' => 2], iterator_to_array(new SkipLastIterator($src, 1), true));
+        $this->assertSame(['b' => 2], iterator_to_array(new LimitIterator($src, 1, 1), true));
+    }
+
+    public function testChunkMotorEmitsReindexableChunks(): void
+    {
+        // chunk key URETIR (parca indeksi); parca ici anahtarlar duser (ESKI parite).
+        $it = new ChunkIterator(['a' => 1, 'b' => 2, 'c' => 3], 2);
+        $chunks = iterator_to_array($it, true);
+        $this->assertSame([0, 1], array_keys($chunks));
+        $this->assertSame([1, 2], iterator_to_array($chunks[0], false));
+        $this->assertSame([3], iterator_to_array($chunks[1], false));
+        // Parca yeniden-tuketilebilir (Closure-factory deseni).
+        $this->assertSame([1, 2], iterator_to_array($chunks[0], false));
+    }
+
+    public function testChunkMotorRejectsInvalidSize(): void
+    {
+        $this->expectException(ArgumentOutOfRangeException::class);
+        new ChunkIterator([1, 2], 0);
+    }
+
+    public function testDefaultIfEmptyMotorInjectsOnlyOnEmpty(): void
+    {
+        $this->assertSame(['x' => 99], iterator_to_array(new DefaultIfEmptyIterator([], 99, 'x'), true));
+        $this->assertSame([1, 2], iterator_to_array(new DefaultIfEmptyIterator([1, 2], 99), false));
+        // Yeniden-tuketilebilirlik: bos child 2x tuketilde ayni default'u verir.
+        $it = new DefaultIfEmptyIterator([], 99);
+        $this->assertSame([99], iterator_to_array($it, false));
+        $this->assertSame([99], iterator_to_array($it, false));
+    }
+
+    public function testEnumerableSkipTakeCountShortcutThroughNewMotors(): void
+    {
+        // Uctan uca: ESKI _countFn devri + YENI motorlar (derive henuz koprude).
+        $count = 0;
+        $this->assertTrue(Enumerable::range(0, 10)->skip(3)->take(4)->tryGetNonEnumeratedCount($count));
+        $this->assertSame(4, $count);
+        $this->assertTrue(Enumerable::range(0, 10)->take(4)->skip(3)->tryGetNonEnumeratedCount($count));
+        $this->assertSame(1, $count);
+    }
+
+    public function testSlicingMotorsRetraversableWithArrayChild(): void
+
+    {
+
+        // Generator motorlari dizi child ile yeniden-tuketilebilir (durum alanindan
+
+        // bagimsizlik — ESKI OuterIterator $index sayaci bug'inin kalici kilidi).
+
+        foreach ([
+
+            new TakeIterator([1, 2, 3], 2),
+
+            new TakeLastIterator([1, 2, 3], 2),
+
+            new SkipIterator([1, 2, 3], 1),
+
+            new SkipLastIterator([1, 2, 3], 1),
+
+            new LimitIterator([1, 2, 3], 1, 1),
+
+        ] as $it) {
+
+            $first = iterator_to_array($it, false);
+
+            $second = iterator_to_array($it, false);
+
+            $this->assertSame($first, $second, $it::class . ' yeniden-tuketilebilir olmali');
+
+        }
+
+    }
+
+
+
+    public function testTakeLastSeekableFastPathMatchesRingBuffer(): void
+
+    {
+
+        // G2a B4 kapisi: child SeekableIterator+Countable ise seek hizli yolu
+
+        // ring-buffer ile AYNI sonucu vermeli (kaydirma + sinir durumlar).
+
+        // ArrayObject iterable ama SeekableIterator DEGIL -> ring-buffer yolu.
+
+        $src = ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5];
+
+        foreach ([1, 2, 4, 5, 6, 0, -1] as $n) {
+
+            $seekable = new TakeLastIterator(new ArrayIterator($src), $n);
+
+            $ring = new TakeLastIterator(new \ArrayObject($src), $n);
+
+            $this->assertSame(
+
+                iterator_to_array($ring, true),
+
+                iterator_to_array($seekable, true),
+
+                'seek yolu ring-buffer ile ayni olmali (n=' . $n . ')'
+
+            );
+
+        }
+
+    }
+
+
+
+    public function testTakeLastSeekableFastPathActuallySeeks(): void
+
+    {
+
+        // Pozitif kontrol 1: seekable child'de seek CAGRILMALI (hizli yol olmusu).
+
+        $src = range(1, 5);
+
+        $probe = new class ($src) extends ArrayIterator {
+
+            public int $seekCalls = 0;
+
+
+
+            public function seek($offset): void
+
+            {
+
+                $this->seekCalls++;
+
+                parent::seek($offset);
+
+            }
+
+        };
+
+        $it = new TakeLastIterator($probe, 2);
+
+        $this->assertSame([3 => 4, 4 => 5], iterator_to_array($it, true));
+
+        $this->assertSame(1, $probe->seekCalls, 'n<total iken seek hizli yolu devreye girmeli');
+
+
+
+        // Pozitif kontrol 2: n >= total ise seek GEREKMEZ (bastan akit).
+
+        $probe2 = new class ($src) extends ArrayIterator {
+
+            public int $seekCalls = 0;
+
+
+
+            public function seek($offset): void
+
+            {
+
+                $this->seekCalls++;
+
+                parent::seek($offset);
+
+            }
+
+        };
+
+        $it2 = new TakeLastIterator($probe2, 10);
+
+        $this->assertSame($src, iterator_to_array($it2, false));
+
+        $this->assertSame(0, $probe2->seekCalls, 'n>=total iken seek cagrilmamali');
+
+    }
+
+
+
+    #endregion G2 dilimleme + yan etki motorlari (findCount parite + akis)
+
 }

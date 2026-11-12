@@ -1,42 +1,58 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
 use Countable;
-use Gek\Collections\Iterators\ReversedCopyInterface;
-use EmptyIterator;
-use Iterator;
-use OuterIterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use SeekableIterator;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * Sondan N oge alan sarici (Enumerable::takeLast motoru).
+ *
+ * F.27-G2: ESKI OuterIterator + rewind-icinde-tamponlama + ayri
+ * createTempIterator()/yieldFromCurrent() katmanlarindan olusan model yerine
+ * generator tabanli zincir dugumu. Eski modelde bug'lar birikmisti (off-by-one
+ * hikayeleri dahil); generator modeli ayni isi tek bir ring-buffer dongusuyle
+ * yapar.
+ *
+ * IKI YOL (A/B ile olculdu, 12.11 — G2a B4 kapisi):
+ *  1. SEEKABLE HIZLI YOLU — child ayni anda SeekableIterator + Countable ise
+ *     (dizi kaynakli ArrayIterator, ESKI'nin hizli yoluyla ayni onkosul)
+ *     seek(total - n) dogrudan dilim basina atlar: O(n) gezinti YOK. Bu yol
+ *     olmadan ham dizide takeLast(1000) 0,85 -> 6,17 ms gerilemis, ESKI'nin
+ *     Countable+Seekable kisa yolu kaybedilmisti (bench G2 satiri).
+ *  2. RING BUFFER — genel yol: sabit boyutlu diziye yazilir, akis bitince en
+ *     eski kaydin bir sonrakinden okunur; bellek O(count), sonsuz akista
+ *     calisir. Zincir kaynaklarinda (where/select ciktisi generator) ESKI'ye
+ *     karsi USTUN olculdu: where->takeLast 14,75 -> 9,71 ms.
+ *
+ * KISAYOLLAR:
+ *  - findCount: min(child, count), count <= 0 ise 0 — sayim TAM BILINIR.
+ *  - reversed : override YOK (null). Motor YON-BAGIMLIDIR.
+ *
+ * @implements EnumerableChainInterface<array-key, mixed>
  */
-class TakeLastIterator implements OuterIterator
+final class TakeLastIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
-
-    protected int $count;
-
-    protected ?Iterator $temoIterator = null;
+    private readonly int $count;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $iterator
-     * @param int $count
+     * @param iterable<array-key, mixed> $iterator
      */
-    public function __construct(Iterator $iterator, int $count)
+    public function __construct(iterable $iterator, int $count)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->count = $count;
     }
 
@@ -44,175 +60,90 @@ class TakeLastIterator implements OuterIterator
 
     #region methods
 
-    /**
-     * @return int
-     */
-    public function getTakeCount():int{
+    public function getTakeCount(): int
+    {
         return $this->count;
     }
 
     #endregion methods
 
-    #region utils
+    #region chain
 
     /**
-     * Kaynağın son $this->count öğesini döndüren bir Iterator üretir.
-     *
-     * ÖNEMLİ: Bu metod yield İÇERMEZ. Eskiden hem `yield` hem de `return
-     * $iterator` içeriyordu; PHP'de gövdesinde yield bulunan bir metot her
-     * durumda Generator döndürür, icten yapılan `return` değeri dışarı akmaz.
-     * Bu yüzden "kaynak zaten kısa" ve "Countable ama pos<=0" dalları foreach
-     * için BOŞ görünüyordu (örn. takeLast(5) of [1,2,3] -> [] üretirdi).
-     * Tüm " Iterator dondur" dalları artık gerçek Iterator döndürüyor,
-     * akis gereken yerler ayri generator metoduna (yieldFromCurrent) taşındı.
-     *
-     * @return Iterator
+     * Sayim kisa yolu: min(child, count), negatif count icin 0.
      */
-    protected function createTempIterator():Iterator{
-        if($this->count <= 0){
-            return new EmptyIterator();
+    #[\Override]
+    public function findCount(): ?int
+    {
+        if ($this->count <= 0) {
+            return 0;
+        }
+        $cnt = $this->inheritCount();
+
+        return $cnt === null ? null : min($cnt, $this->count);
+    }
+
+    #endregion chain
+
+    #region IteratorAggregate
+
+    /**
+     * Son $count ogeyi ORJINAL SIRADA verir (sinif notu: iki yol).
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        if ($this->count <= 0) {
+            return;
         }
 
-        if($this->iterator instanceof Countable){
-            // Alinmasi gereken ilk index: count - take (0'in altina inmez).
-            $pos = $this->iterator->count() - $this->count;
-            if($pos <= 0){
-                // Tum kaynak alinacak; ayni iterator'i oldugu gibi dondur.
-                return $this->iterator;
-            }
-            if($this->iterator instanceof SeekableIterator){
-                // seek() mutlak konuma gidir; onceki halde seek($pos - 1)
-                // bir fazla (off-by-one) ogelik dilim uretiyordu.
-                $this->iterator->seek($pos);
-                return $this->yieldFromCurrent();
-            }
-        }
+        $child = $this->childIterable;
 
-        if($this->iterator instanceof ReversedCopyInterface){
-            $bufer = new KvpArrayIterator();
-
-            $reversed = $this->iterator->reversedCopy();
-            $i = 0;
-            foreach ($reversed as $k => $v){
-                if($i >= $this->count){
-                    break;
+        // --- Yol 1: seekable hizli yolu (ESKI Countable+Seekable kisa yolu) ---
+        // foreach YASAK bu daldan sonra: seek konumu foreach'in rewind'iyla
+        // sifirlanirdi; dolayisiyla while-valid deseni kullanilir.
+        if ($child instanceof SeekableIterator && $child instanceof Countable) {
+            $total = $child->count();
+            if ($total === 0) {
+                return;
+            }
+            $pos = $total - $this->count;
+            if ($pos > 0) {
+                $child->seek($pos);
+                while ($child->valid()) {
+                    yield $child->key() => $child->current();
+                    $child->next();
                 }
-                $bufer->addKeyValue($k,$v);
-                $i++;
+                return;
             }
-            return $bufer->reversedCopy();
+            // pos <= 0: tum kaynak alinacak, bastan akıt (foreach rewind eder).
         }
 
-        // F.22 E-2 (madde 62 motor-kardesti dersi): `foreach` KALDIRILDI.
-        // rewind() bu noktada `$this->iterator`'i zaten rewind etti; generator
-        // kaynagi bos ise o rewind onu KAPATTI — `foreach` ikinci bir rewind
-        // denemesiyle "Cannot traverse an already closed generator" firlatiyordu
-        // (latent bug: E-1 `5cc086d` Dict/HS'yi generator yaptigindan beri bos
-        // Dict/HS -> takeLast -> toArray ayni hatayi veriyordu; E-2 ArrayList'i
-        // generator yapinca gorunur oldu). Mevcut konumdan tukeren while-
-        // valid-next deseni (yieldFromCurrent ile ayni kalip) rewind'i tekrar
-        // denemez; bos kaynak EmptyIterator'a duser.
-        $bufer = new KvpArrayIterator();
-        while ($this->iterator->valid()){
-            $bufer->addKeyValue($this->iterator->key(), $this->iterator->current());
-            $this->iterator->next();
-        }
-        if($bufer->count() === 0){
-            return new EmptyIterator();
-        }
-        // onceki halde "- 1" oldugu icin bir fazla ogelik dilim aliniyordu
-        // (takeLast(2) of [1,2,3,4] -> [2,3,4] donduruyordu).
-        $pos = max(0, $bufer->count() - $this->count);
-        $bufer->seek($pos);
-        return $bufer;
+        // --- Yol 2: ring buffer (genel yol, O(count) bellek) ---
+        /** @var array<int, array{0: array-key, 1: mixed}> $buffer */
+        $buffer = [];
+        $written = 0;
 
-    }
+        foreach ($child as $k => $v) {
+            $slot = $written % $this->count;
+            $buffer[$slot] = [$k, $v];
+            $written++;
+        }
 
-    /**
-     * O anki konumdan itibaren iç iterator'ü sonuna kadar akıtır.
-     * createTempIterator()'dan ayrı bir generator olmalı ki dışarı Iterator
-     * olarak akmayabilsin.
-     *
-     * @return Iterator
-     */
-    protected function yieldFromCurrent():Iterator{
-        while ($this->iterator->valid()){
-            yield $this->iterator->key() => $this->iterator->current();
-            $this->iterator->next();
+        if ($written === 0) {
+            return;
+        }
+
+        // Dolduysa en eski kayit $written % count slotundadir; oradan basla.
+        // Dolmadiysa 0'dan basla ve yalniz $written kadar oku.
+        $filled = min($written, $this->count);
+        $start = $written >= $this->count ? $written % $this->count : 0;
+
+        for ($i = 0; $i < $filled; $i++) {
+            $slot = ($start + $i) % $this->count;
+            yield $buffer[$slot][0] => $buffer[$slot][1];
         }
     }
 
-    #endregion utils
-
-    #region OuterIterator
-
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return  mixed Can return any type.
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->temoIterator?->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->temoIterator?->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->temoIterator?->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return (bool) $this->temoIterator?->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->iterator->rewind();
-        $this->temoIterator = $this->createTempIterator();
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
+    #endregion IteratorAggregate
 }
