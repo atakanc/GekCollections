@@ -1,37 +1,58 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\Iterators\ReversedCopyInterface;
 use Iterator;
-use OuterIterator;
+use IteratorAggregate;
+use IteratorIterator;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * Bir akisi ters sirada gezdiren zincir dugumu (reverse motoru).
+ *
+ * F.27-G1: ESKI OuterIterator tabanli hali yerine zincir sozlesmesi
+ * (EnumerableChainInterface) + IteratorAggregate. Ctor artik `iterable`
+ * kabul eder (ESKI'de yalniz `Iterator`); boylece zincir dugumleri
+ * (WhereIterator/SelectIterator gibi IteratorAggregate'ler) child olabilir.
+ *
+ * TEK-TUKETIM SEMANTIGI (ESKI'den BIREBIR korundu, F.23 D-b + probe
+ * g1_probe_eski_rev): tampon dalindaki `foreach` DEGIL, acik rewind +
+ * while-valid kullanilir. Iki kanitli sebep:
+ *
+ * 1. Bos generator: `rewind()` metodu bos (kapali) generator'da TEKRAR
+ *    tekrarlanabilir; ama `foreach` kapali generator'da "Cannot traverse
+ *    an already closed generator" firlatir. ESKI davranis kilidi
+ *    IteratorUnitTest::testReverseIteratorEmptyGeneratorRewindable — bos
+ *    kaynak 2x tuketilebilmelidir. foreach deseni bu kilidi KIRARDI
+ *    (Deneme kopyasinda kiriyordu; kopya eski testlerle kosmadigi icin
+ *    gorunmedi — G0 dersi).
+ * 2. Dolu (tuketilmis) generator: acik rewind ayni durumda kütüphanenin
+ *    tek-tuketim semantigina uygun Throwable atar
+ *    (testReverseIteratorGeneratorSourceSingleConsumption) — sessiz bos
+ *    akis DEGIL.
+ *
+ * Kopya dali (ReversedCopyInterface) desen disi KALIR: reversedCopy()
+ * kaynagi hic tuketmez, her cagrida taze bagimsiz akis uretir — kaynak
+ * rewind'i gerekmez (ve gereksiz yere tuketirdi).
+ *
+ * @implements EnumerableChainInterface<array-key, mixed>
  */
-class ReverseIterator implements OuterIterator
+class ReverseIterator implements EnumerableChainInterface
 {
-
-    #region fields
-
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
-
-    protected ?Iterator $tempIterator = null;
-
-    #endregion fields
+    use EnumerableChainTrait;
 
     #region ctor
 
     /**
-     * ReverseIterator constructor.
-     * @param Iterator<TKey, TValue> $iterator
+     * @param iterable<array-key, mixed> $iterator Kaynak akis.
      */
-    public function __construct(Iterator $iterator)
+    public function __construct(iterable $iterator)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
     }
 
     #endregion ctor
@@ -39,118 +60,78 @@ class ReverseIterator implements OuterIterator
     #region utils
 
     /**
-     * F.23 D-b (madde 62 kardes-motor taramasi): tampon dalindaki `foreach`
-     * KALDIRILDI, yerine acik rewind + while-valid geldi (Union/TakeLast
-     * kalibi). Iki sebep:
+     * Child'i tamponlayip ters sirada yield eder (acik rewind deseni —
+     * sinif notuna bakiniz).
      *
-     * 1. `foreach` govde icerisinde GIZLI bir rewind denemesiydi. Kaynak
-     *    generator bir kez tuketildiyse bu rewind "Cannot traverse an
-     *    already closed generator" firlatiyordu (kesif R1/R2: motor ornegi
-     *    2x rewind). Acik rewind ayni durumda kütüphanenin tek-tuketim
-     *    semantigina uygun `Throwable` atar (Stack
-     *    testGeneratorSingleConsumption emsali) — sessiz bos akas DEGIL.
-     * 2. Desen birligi: UnionIterator/UnionByIterator/TakeLastIterator/
-     *    SkipLastIterator hepsi kaynagi acik rewind + while-valid ile
-     *    tuketir; ReverseIterator desenin tek sapmasiydi.
+     * IteratorAggregate child her tuketimde getIterator() ile TAZE
+     * uretir (zincir yeniden-tuketilebilir); duz Iterator/generator child
+     * ise tek-tuketim semantisine tabidir.
      *
-     * Kopya dali (ReversedCopyInterface) desen disi KALIR: reversedCopy()
-     * kaynagi hic tuketmez, her cagrida taze bagimsiz akas uretir — kaynak
-     * rewind'i gerekmez (ve gereksiz yere tuketirdi).
-     *
-     * @return Iterator<TKey, TValue>
+     * @return Traversable<array-key, mixed>
      */
-    protected function createTempIterator():Iterator{
-        if($this->iterator instanceof ReversedCopyInterface){
-            return $this->iterator->reversedCopy();
+    protected function reverseBuffered(): Traversable
+    {
+        $child = $this->childIterable;
+        if ($child === null) {
+            return;
         }
-        $this->iterator->rewind();
-        $itr = new KvpArrayIterator();
-        while ($this->iterator->valid()){
-            $itr->addKeyValue($this->iterator->key(), $this->iterator->current());
-            $this->iterator->next();
+        $it = $child instanceof IteratorAggregate
+            ? $child->getIterator()
+            : $child;
+        // getIterator()'in vaat tipi Traversable; Iterator degilse sar.
+        if (!$it instanceof Iterator) {
+            $it = new IteratorIterator($it);
         }
-        return $itr->reversedCopy();
+        // ACIK rewind: bos generator'da tekrarlanabilir, tuketilmis dolu
+        // generator'da Throwable (sinif notu madde 1-2).
+        $it->rewind();
+        $temp = [];
+        while ($it->valid()) {
+            $temp[] = [$it->key(), $it->current()];
+            $it->next();
+        }
+        for ($i = count($temp) - 1; $i >= 0; $i--) {
+            yield $temp[$i][0] => $temp[$i][1];
+        }
     }
 
     #endregion utils
 
-    #region OuterIterator
+    #region IteratorAggregate
+
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        $child = $this->childIterable;
+        if ($child instanceof ReversedCopyInterface) {
+            return $child->reversedCopy();
+        }
+        return $this->reverseBuffered();
+    }
+
+    #endregion IteratorAggregate
+
+    #region chain
 
     /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
+     * Sayi kaybetmeyen motor: child'in sayimini devralir.
      */
     #[\Override]
-    public function current(): mixed
+    public function findCount(): ?int
     {
-        return $this->tempIterator->current();
+        return $this->inheritCount();
     }
 
     /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
+     * Cift ters = kimlik. Terslenmis bir akisin tersi, normal yonun
+     * akisidir; bu yuzden kendi child'imizi (sarmalanmis kaynak) dondurur
+     * ve zincirden kendimizi duseriz. Yan etki yoktur.
      */
     #[\Override]
-    public function next(): void
+    public function reversed(): ?iterable
     {
-        $this->tempIterator->next();
+        return $this->childIterable;
     }
 
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->tempIterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->tempIterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->tempIterator = null;
-        $this->tempIterator = $this->createTempIterator();
-        // F.21-2 bug duzeltmesi (KORUNDU): uretilen gecici iterator'a rewind
-        // CAGRILMIYORDI. `reversedCopy()` daima generator dondurur
-        // (KvpArrayIterator::createReversed); rewind ilk turemeye esdegerdir
-        // ve cagrilmazsa akis bos donerdi. (F.23 D-b notu: F.21-2 donemindeki
-        // "sinif-iterator" dali LinkedListIterator ile birlikte kalkti;
-        // buradaki rewind artik yalniz generator tamponu icin ZORUNLU.)
-        $this->tempIterator->rewind();
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
+    #endregion chain
 }

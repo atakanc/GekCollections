@@ -1,139 +1,89 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Closure;
-use Iterator;
-use OuterIterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Traversable;
 
 /**
- * @template TKey
- * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * Bir yarginin her ogesini yeni bir degere donusturur (select motoru).
+ *
+ * SOZLESME (DECISIONS 2.28): yargini YALNIZCA ($value, $key) alir; ESKI
+ * motorun 3. arguman olarak gecirdigi parent/akis ve 2. secici olarak
+ * keySelectorFn kaldirilmistir (kullanim olcumu: 0). Anahtarlar aynen
+ * korunur.
+ *
+ * findCount: sayi korunur (her ogeden birebir bir ogre) -> child'dan
+ * devralinir (COUNT_INHERIT karsiligi).
+ *
+ * @implements EnumerableChainInterface<array-key, mixed>
  */
-class SelectIterator implements OuterIterator
+class SelectIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
     #region field
 
-    /** @var Iterator<TKey, mixed> */
-    protected Iterator $iterator;
-
-    /**
-     * @var callable
-     */
-    protected  $selectFn;
-
-    /** @var callable|null  */
-    protected $keySelectorFn = null;
+    /** @var callable */
+    protected $selectFn;
 
     #endregion field
 
     #region ctor
 
     /**
-     * SelectIterator constructor.
-     * @param Iterator<TKey, mixed> $iterator
-     * @param callable $selectFn
-     * @param callable|null $keySelectorFn
+     * @param iterable<array-key, mixed> $iterator Kaynak akis.
+     * @param callable                   $selectFn ($value, $key) -> mixed.
      */
-    public function __construct(Iterator $iterator, callable $selectFn, ?callable $keySelectorFn = null)
+    public function __construct(iterable $iterator, callable $selectFn)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->selectFn = $selectFn;
-        $this->keySelectorFn = $keySelectorFn;
     }
 
     #endregion ctor
 
-    #region OuterIterator
+    #region IteratorAggregate
 
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     * @since 5.0.0
-     */
     #[\Override]
-    public function current():mixed
+    public function getIterator(): Traversable
     {
         $selectFn = $this->selectFn;
-        return $selectFn(
-            $this->iterator->current(),
-            $this->iterator->key(),
-            $this->iterator
-        );
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function next():void
-    {
-        $this->iterator->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed scalar on success, or null on failure.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function key():mixed
-    {
-        if($this->keySelectorFn === null){
-            return $this->iterator->key();
+        $child = $this->childIterable;
+        if ($child === null) {
+            return;
         }
-        $keySelectorFn = $this->keySelectorFn;
-        return $keySelectorFn(
-            $this->iterator->current(),
-            $this->iterator->key(),
-            $this->iterator
-        );
+        foreach ($child as $k => $v) {
+            yield $k => $selectFn($v, $k);
+        }
+    }
 
+    #endregion IteratorAggregate
+
+    #region chain
+
+    /**
+     * Sayi kaybetmeyen motor: child'in sayimini devralir.
+     */
+    #[\Override]
+    public function findCount(): ?int
+    {
+        return $this->inheritCount();
     }
 
     /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     * @since 5.0.0
+     * Ters akis: child'in tersini alan bir KOPYA dondurur; mevcut nesne
+     * DEGISTIRMEZ. Motor yon-bagimsiz oldugu icin (her girdi bagimsiz
+     * islenir) child'i ters cevmek ayni sonucu ters sirada verir. Kopya
+     * deseni, ayna motoru paylasan diger zincirlerin bozulmasini onler.
      */
     #[\Override]
-    public function valid():bool
+    public function reversed(): ?iterable
     {
-        return $this->iterator->valid();
+        return $this->reversedViaClone();
     }
 
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function rewind():void
-    {
-        $this->iterator->rewind();
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
+    #endregion chain
 }

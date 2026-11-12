@@ -45,6 +45,7 @@ use Gek\Collections\Enumerables\Iterators\TakeLastIterator;
 use Gek\Collections\Enumerables\Iterators\TakeWhileIterator;
 use Gek\Collections\Enumerables\Iterators\UnionByIterator;
 use Gek\Collections\Enumerables\Iterators\UnionIterator;
+use Gek\Collections\Enumerables\Iterators\WhereIterator;
 use Gek\Collections\Enumerables\Iterators\ZipIterator;
 use Gek\Collections\EqualityComparer;
 use Gek\Collections\HashSet;
@@ -1094,7 +1095,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen maksimum değeri döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
+     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; select tek-akis
+     * callable sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
+     *
+     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
      * @return int|float Dizideki maksimum değer.
      */
@@ -1181,7 +1185,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen minumum değeri döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
+     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; select tek-akis
+     * callable sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
+     *
+     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
      * @return int|float Dizideki minimum değer.
      */
@@ -1441,13 +1448,16 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Bir dizideki öğelerin sırasını tersine çevirir.
      *
+     * F.27-G1: motor YENI zincir dugumu (chain ReverseIterator); sayim
+     * devri COUNT_INHERIT olarak ESKI ile ayni.
+     *
      * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
      */
     #[\Override]
     public function reverse(): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new ReverseIterator($it),
+            static fn(Iterator $it): Iterator => self::iteratorize(new ReverseIterator($it)),
             self::COUNT_INHERIT
         );
     }
@@ -1455,16 +1465,20 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Dizinin her bir öğesini yeni bir forma yansıtır.
      *
+     * F.27-G1 (DECISIONS 2.28): secici YALNIZCA ($value, $key) alir; ESKI
+     * 3. arguman (akis) ve 2. secici (keySelectorFn) kaldirildi (kullanim
+     * olcumu 0). Motor YENI zincir dugumu (chain SelectIterator); sayim
+     * devri COUNT_INHERIT olarak ESKI ile ayni.
+     *
      * @template TSelected
-     * @param (callable(TValue, mixed, mixed): TSelected) $selectorFn
-     * @param (callable(TValue, mixed, mixed): array-key)|null $keySelectorFn
+     * @param (callable(TValue, mixed): TSelected) $selectorFn
      * @return EnumerableInterface<TSelected>
      */
     #[\Override]
-    public function select(callable $selectorFn, ?callable $keySelectorFn = null): EnumerableInterface
+    public function select(callable $selectorFn): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new SelectIterator($it, $selectorFn, $keySelectorFn),
+            static fn(Iterator $it): Iterator => self::iteratorize(new SelectIterator($it, $selectorFn)),
             self::COUNT_INHERIT
         );
     }
@@ -1601,12 +1615,16 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
                 $hasValue = true;
             }
         } else {
-            // where() arayuz sozlesmesi geregi EnumerableInterface dondurur;
-            // bu arayuz IteratorAggregate DEGIL, dolayisiyla dogrudan foreach
-            // edilemez. Enumerable::convertToIterator() hem somut Enumerable'i
-            // (ic Iterator'ini vererek) hem de diger iterable'lariIterator'a
-            // cevirir; runtime davranisi birebir ayni kalir.
-            foreach (self::convertToIterator($this->where($whereFn)) as $k => $v) {
+            // F.27-G1: where() artik tek-akis callable sozlesmesinde ($value,
+            // $key) ve predicate'i 3. arguman (parent) GECMEZ. singleOrNull ise
+            // G6 sozlesme gocune kadar ESKI 3-argimanli predicate semantigini
+            // korumak zorunda; bu yuzden where() uzerinden dolanmak yerine
+            // predicate'i dogrudan ($v, $k, $this) ile cagiran bir dongu
+            // kullanilir. Runtime davranisi ESKI ile birebir ayni kalir.
+            foreach ($this as $k => $v) {
+                if (!$whereFn($v, $k, $this)) {
+                    continue;
+                }
                 if ($hasValue) {
                     return null;
                 }
@@ -1914,14 +1932,19 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
      *
-     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * F.27-G1 (DECISIONS 2.28): yargini YALNIZCA ($value, $key) alir; ESKI
+     * 3. arguman (akis) kaldirildi (kullanim olcumu 0). Motor YENI zincir
+     * dugumu (chain WhereIterator); sayim COUNT_NONE (eleme sayiyi kaybeder)
+     * olarak ESKI ile ayni.
+     *
+     * @param (callable(TValue, mixed): bool) $fn
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function where(callable $fn): EnumerableInterface
     {
-       return $this->derive(
-            static fn(Iterator $it): Iterator => new \CallbackFilterIterator($it, $fn)
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new WhereIterator($it, $fn))
         );
     }
 

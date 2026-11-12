@@ -359,7 +359,10 @@ interface EnumerableInterface extends Countable
     /**
      * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen maksimum değeri döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
+     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; tek-akis callable
+     * sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
+     *
+     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
      * @return int|float Dizideki maksimum değer.
      */
@@ -379,7 +382,10 @@ interface EnumerableInterface extends Countable
     /**
      * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen minumum değeri döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
+     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; tek-akis callable
+     * sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
+     *
+     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
      * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
      * @return int|float Dizideki minimum değer.
      */
@@ -503,12 +509,15 @@ interface EnumerableInterface extends Countable
     /**
      * Dizinin her bir öğesini yeni bir forma yansıtır.
      *
+     * F.27-G1 (DECISIONS 2.28): seçici YALNIZCA ($value, $key) alır; ESKI
+     * 3. argüman (akış/parent) ve 2. seçici (keySelectorFn) kaldırıldı
+     * (kullanım ölçümü 0). Anahtarlar aynen korunur.
+     *
      * @template TSelected
-     * @param (callable(TValue, mixed, mixed): TSelected) $selectorFn
-     * @param (callable(TValue, mixed, mixed): array-key)|null $keySelectorFn
+     * @param (callable(TValue, mixed): TSelected) $selectorFn
      * @return EnumerableInterface<TSelected>
      */
-    public function select(callable $selectorFn, ?callable $keySelectorFn = null): EnumerableInterface;
+    public function select(callable $selectorFn): EnumerableInterface;
 
     /**
      * Bir dizinin her öğesini bir IEnumerable<T> olarak yansıtır , elde edilen dizileri tek bir dizi halinde düzleştirir ve buradaki her öğe üzerinde bir sonuç seçici işlevi çağırır.
@@ -728,7 +737,10 @@ devre). Sayim kisayolu
     /**
      * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
      *
-     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * F.27-G1 (DECISIONS 2.28): yargıç YALNIZCA ($value, $key) alır; ESKI
+     * 3. argüman (akış/parent) kaldırıldı (kullanım ölçümü 0).
+     *
+     * @param (callable(TValue, mixed): bool) $fn
      * @return EnumerableInterface<TValue>
      */
     public function where(callable $fn): EnumerableInterface;
