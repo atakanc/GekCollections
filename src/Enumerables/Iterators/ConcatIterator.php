@@ -1,9 +1,11 @@
 <?php
-/** @noinspection PhpDocMissingThrowsInspection */
 
+declare(strict_types=1);
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Iterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Traversable;
+
 
 /**
  * Cok kaynakli zincirleme iterator — SPL `AppendIterator` yerine geicer
@@ -29,118 +31,59 @@ use Iterator;
  *
  * @template TKey
  * @template TValue
- * @implements Iterator<TKey, TValue>
+ * @implements EnumerableChainInterface<TKey, TValue>
  */
-final class ConcatIterator implements Iterator
+final class ConcatIterator implements EnumerableChainInterface
 {
-    /** @var list<Iterator<TKey, TValue>> */
+    use EnumerableChainTrait;
+    /** @var list<iterable<TKey, TValue>> */
     private array $iterators;
 
-    /** Sim ki aktif child'in indeksi. */
-    private int $pos = 0;
+    private bool $preserveKeys;
+
 
     /**
-     * Su an gezilen child; null = zincir bitti (henuz/bir daha gecerli
-     * child yok).
+     * @param array<iterable<TKey, TValue>> $iterators
      */
-    private ?Iterator $active = null;
-
-    /**
-     * @param Iterator<TKey, TValue> ...$iterators
-     */
-    public function __construct(Iterator ...$iterators)
+    public function __construct(array $iterators,bool $preserveKeys = false)
     {
         $this->iterators = $iterators;
+        $this->preserveKeys = $preserveKeys;
+        $this->setChildIterator($iterators[0] ?? null);
     }
 
-    /**
-     * Rewind the Iterator to the first element.
-     * @link https://www.php.net/manual/en/iterator.rewind.php
-     * @return void
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->pos = 0;
-        $this->active = null;
-        $this->seekToValid();
-    }
 
-    /**
-     * Checks if current position is valid.
-     * @link https://www.php.net/manual/en/iterator.valid.php
-     */
-    #[\Override]
-    public function valid(): bool
+    public function findCount(): ?int
     {
-        return $this->active !== null;
-    }
-
-    /**
-     * Return the current element.
-     * @link https://www.php.net/manual/en/iterator.current.php
-     * @return TValue|null
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->active?->current();
-    }
-
-    /**
-     * Return the key of the current element.
-     * @link https://www.php.net/manual/en/iterator.key.php
-     * @return TKey|null
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->active?->key();
-    }
-
-    /**
-     * Move forward to next element.
-     * @link https://www.php.net/manual/en/iterator.next.php
-     * @return void
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $it = $this->active;
-        if ($it === null) {
-            return;
-        }
-        $it->next();
-        if ($it->valid()) {
-            return;
-        }
-        $this->active = null;
-        $this->pos++;
-        $this->seekToValid();
-    }
-
-    /**
-     * $pos'tan itibaren ilk gecerli child'i bulup aktif yapar.
-     *
-     * Guvenlik sozlesmesi: her child en fazla bir kez rewind edilir;
-     * rewind sonrasi yalnizca valid() sorgulanir — kapali generator'da
-     * valid() false dondurur (current()/next()/rewind() ise atar, onlara
-     * ancak valid() true ise gecilir).
-     *
-     * @return void
-     */
-    private function seekToValid(): void
-    {
-        $n = count($this->iterators);
-        while ($this->pos < $n) {
-            $it = $this->iterators[$this->pos];
-            $it->rewind();
-            if ($it->valid()) {
-                $this->active = $it;
-                return;
+        $count = 0;
+        foreach ($this->iterators  as $iterator) {
+            if (!is_countable($iterator)){
+                return null;
             }
-            $this->pos++;
+            $count += count($iterator);
         }
-        $this->active = null;
+        return $count;
     }
+
+    
+
+    public function getIterator(): Traversable
+    {
+        if ($this->preserveKeys){
+            foreach ($this->iterators as $iterator) {
+                foreach ($iterator as $k => $v) {
+                    yield $k => $v;
+                }
+            }
+        }else{
+            foreach ($this->iterators as $iterator) {
+                foreach ($iterator as $itemv) {
+                    yield $itemv;
+                }
+            }
+        }
+    }
+
 }
+
+

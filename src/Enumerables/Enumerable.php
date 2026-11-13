@@ -13,6 +13,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
+use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\Enumerables\Iterators\CachedIterator;
 use Gek\Collections\Enumerables\Iterators\CastIterator;
 use Gek\Collections\Enumerables\Iterators\ChunkIterator;
@@ -22,6 +23,8 @@ use Gek\Collections\Enumerables\Iterators\DistinctByIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptByIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptIterator;
+use Gek\Collections\Enumerables\Iterators\KeyFilterIterator;
+use Gek\Collections\Enumerables\Iterators\MergeIterator;
 use Gek\Collections\Enumerables\Iterators\GroupedIterator;
 use Gek\Collections\Enumerables\Iterators\GroupJoinIterator;
 use Gek\Collections\Enumerables\Iterators\InjectIterator;
@@ -220,13 +223,87 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         if ($countRule === self::COUNT_PLUS_ONE) {
             return static fn(): int => $inner() + 1;
         }
-        [$op, $n] = $countRule;        if ($n < 0) {
+        [$op, $n] = $countRule;
+        if ($n < 0) {
             // Eski tryCountCalculate: negatif atlamada sayim BELIRSIZ.
             return null;
         }
         return $op === 'skip'
             ? static fn(): int => max(0, $inner() - $n)
             : static fn(): int => min($n, $inner());
+    }
+
+    /**
+     * derive()nin HAM sayim fabrikasi alan varyanti (F.27-G4).
+     *
+     * Cok kaynakli motorlarin (concat/concatAll/zip) sayim kurali, tek
+     * kaynakli COUNT_* sabitleriyle ifade edilemez: kaynak sayilabilirlikleri
+     * KOMBINE edilmelidir (toplam / en kisa). Kural, cagiran taraf
+     * sumCount()/minCount() ile kurar; burasi yalnizca fabrikayi tasir.
+     *
+     * @template TDerived
+     * @param \Closure(Iterator):Iterator<array-key, TDerived> $wrap
+     * @param \Closure():int|null $countFn
+     * @return self<TDerived>
+     */
+    protected function deriveWithCount(\Closure $wrap, ?\Closure $countFn): self
+    {
+        $inner = $this->_factory;
+        return new self(
+            static fn(): \Iterator => $wrap($inner()),
+            $countFn
+        );
+    }
+
+    /**
+     * Sayim fabrikalarini TOPLAR (F.27-G4 concat/concatAll; karar 7).
+     *
+     * ConcatIterator::findCount paritesi: kaynaklarin TAMAMI sayilabilirse
+     * toplam, biri sayilamiyorsa null (notr cevap — tuketici tam sayar,
+     * sonuc yine dogru).
+     *
+     * @param array<int, \Closure():int|null> $counts
+     * @return \Closure():int|null
+     */
+    private static function sumCount(array $counts): ?\Closure
+    {
+        foreach ($counts as $c) {
+            if ($c === null) {
+                return null;
+            }
+        }
+        return static function () use ($counts): int {
+            $sum = 0;
+            foreach ($counts as $c) {
+                $sum += $c();
+            }
+            return $sum;
+        };
+    }
+
+    /**
+     * Sayim fabrikalarinin EN KISASI (F.27-G4 zip; karar 7).
+     *
+     * ZipIterator::findCount paritesi: kaynaklarin TAMAMI sayilabilirse
+     * min(boyutlar), biri sayilamiyorsa null.
+     *
+     * @param array<int, \Closure():int|null> $counts
+     * @return \Closure():int|null
+     */
+    private static function minCount(array $counts): ?\Closure
+    {
+        foreach ($counts as $c) {
+            if ($c === null) {
+                return null;
+            }
+        }
+        return static function () use ($counts): int {
+            $sizes = [];
+            foreach ($counts as $c) {
+                $sizes[] = $c();
+            }
+            return min($sizes);
+        };
     }
 
     #endregion derive
@@ -579,7 +656,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * İki diziyi birleştirir.
+     * Iki akisi uca uca ekler; anahtarlar DUSER, TEKILLIK YOKTUR
+     * (F.27-G4 sozlesme gocui: ESKI anahtar-koruma birakildi, akis
+     * 0,1,2... yeniden indekslenir; anahtarli birlesme isteyen merge
+     * kullanir). Sayim kisa yolu (karar 7): iki kaynak da sayilabilirse
+     * TOPLAM.
      *
      * @param iterable<TValue> $second
      * @return EnumerableInterface<TValue>
@@ -587,11 +668,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function concat(iterable $second): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => new ConcatIterator(
-                $it,
-                self::factoryOf($second)()
-            )
+        $secondFactory = self::factoryOf($second);
+        return $this->deriveWithCount(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new ConcatIterator([$it, $secondFactory()])
+            ),
+            self::sumCount([$this->_countFn, self::countFactoryOf($second)])
         );
     }
 
@@ -604,14 +686,48 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function concatAll(iterable ...$others): EnumerableInterface
     {
-        return $this->derive(
-            static function (Iterator $it) use ($others): Iterator {
+        $factories = array_map(static fn(iterable $o): \Closure => self::factoryOf($o), $others);
+        $counts = [$this->_countFn];
+        foreach ($others as $other) {
+            $counts[] = self::countFactoryOf($other);
+        }
+        return $this->deriveWithCount(
+            static function (Iterator $it) use ($factories): Iterator {
                 $parts = [$it];
-                foreach ($others as $other) {
-                    $parts[] = self::factoryOf($other)();
+                foreach ($factories as $f) {
+                    $parts[] = $f();
                 }
-                return new ConcatIterator(...$parts);
-            }
+                return self::iteratorize(new ConcatIterator($parts));
+            },
+            self::sumCount($counts)
+        );
+    }
+
+    /**
+     * ANAHTAR-KORUYAN birlesme; cakisma politikalidir (F.27-G4 yeni yuzey).
+     *
+     * concat/union'dan farki: anahtar korunur ve cakisma KeyConflict ile
+     * cozulur. Tam-buffering yapar (politikanin anlamli olmasi icin mevcut
+     * anahtarlar gorulmelidir); karsiliginda findCount sayiyi KESIN bilir.
+     * Sayim fabrikasi KURULMAZ (karar 7): tam-buffering sayimi cift-is
+     * uretiririrdi, sayim O(n)'e duser (sonuc yine dogru).
+     *
+     * @param iterable<TValue>                   $other
+     * @param EqualityComparerInterface|null     $equalityComparer callable KABUL ETMEZ
+     * @param KeyConflict                        $onConflict
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function merge(
+        iterable $other,
+        ?EqualityComparerInterface $equalityComparer = null,
+        KeyConflict $onConflict = KeyConflict::Throw
+    ): EnumerableInterface {
+        $otherFactory = self::factoryOf($other);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new MergeIterator($it, $otherFactory(), $equalityComparer, $onConflict)
+            )
         );
     }
 
@@ -690,7 +806,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new DistinctIterator($it, $equalityComparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new DistinctIterator($it, $equalityComparer))
         );
     }
 
@@ -706,7 +822,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new DistinctByIterator($it, $keySelectorFn, $equalityComparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new DistinctByIterator($it, $keySelectorFn, $equalityComparer))
         );
     }
 
@@ -863,7 +979,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new ExceptIterator($it, self::factoryOf($second)(), $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new ExceptIterator($it, self::factoryOf($second)(), $comparer))
         );
     }
 
@@ -880,7 +996,56 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new ExceptByIterator($it, self::factoryOf($second)(), $selectorFn, $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new ExceptByIterator($it, self::factoryOf($second)(), $selectorFn, $comparer))
+        );
+    }
+
+    /**
+     * Yalnizca verilen anahtarlara sahip ogeleri tutar (F.27-G4 yeni yuzey;
+     * anahtarlar KORUNUR).
+     *
+     * Motor iki yollu (KeyFilterIterator): equalityComparer null ve tum
+     * anahtarlar int|string ise native hash tablosu (isset O(1)); aksi
+     * halde HashSet (object/float anahtar, ozel esitlik). Anahtar kumesi
+     * kurulumda TAMAMPONLANIR — generator girdisinde tek-tuketim korumasi.
+     *
+     * @param iterable<mixed>                $keys
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function only(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
+    {
+        // G4 goc notu: anahtar kumesi ZIRINCIK KURULUMUNDA tamponlanir.
+        // Fabrika modeli her tuketimde yeni motor kurar; ham generator
+        // ikinci tuketimde bitmis olurdu (KeyFilterIterator docblock'unun
+        // "kume kurulumda tamponlanir" sozlesmesi zincir seviyesinde
+        // gerceklestirildi — anahtar kumesi kuctur, tamponlama bedava).
+        $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new KeyFilterIterator($it, $keyList, $equalityComparer, KeyFilterIterator::MODE_ONLY)
+            )
+        );
+    }
+
+    /**
+     * Verilen anahtarlara sahip ogeleri DISLER (F.27-G4 yeni yuzey;
+     * anahtarlar KORUNUR). only'nun negasyonu — ayni motor, MODE_EXCEPT.
+     *
+     * @param iterable<mixed>                $keys
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function exceptKey(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
+    {
+        // Tamponlama gerekcesi only() ile ayni (bkz. only goc notu).
+        $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new KeyFilterIterator($it, $keyList, $equalityComparer, KeyFilterIterator::MODE_EXCEPT)
+            )
         );
     }
 
@@ -1038,7 +1203,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new IntersectIterator($it, self::factoryOf($second)(), $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new IntersectIterator($it, self::factoryOf($second)(), $comparer))
         );
     }
 
@@ -1056,7 +1221,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     {
 
         return $this->derive(
-            static fn(Iterator $it): Iterator => new IntersectByIterator($it, self::factoryOf($second)(), $keySelector, $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new IntersectByIterator($it, self::factoryOf($second)(), $keySelector, $comparer))
         );
     }
 
@@ -2057,7 +2222,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new UnionIterator($it, self::factoryOf($second)(), $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new UnionIterator($it, self::factoryOf($second)(), $comparer))
         );
     }
 
@@ -2066,7 +2231,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      *
      * @template TKey
      * @param iterable<mixed> $second
-     * @param (callable(mixed, mixed, mixed): TKey) $keySelector
+     * @param (callable(TValue, mixed): TKey) $keySelector F.27-G4 (DECISIONS 2.28 m1): tek-akis callable YALNIZCA ($value, $key) alir.
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
@@ -2074,7 +2239,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function unionBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new UnionByIterator($it, self::factoryOf($second)(), $keySelector, $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(new UnionByIterator($it, self::factoryOf($second)(), $keySelector, $comparer))
         );
     }
 
@@ -2114,13 +2279,20 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         // Fabrika modeli: ikinci/ucuncu kaynaklar da her tuketimde
         // TAZE uretilir (disarida bir kez uretip paylasmak generator
         // kaynakli zincirleri ikinci tuketimde bitirirdi).
-        return $this->derive(
-            static fn(Iterator $it): Iterator => new ZipIterator(
+        $secondFactory = self::factoryOf($second);
+        $thirdFactory = $third !== null ? self::factoryOf($third) : null;
+        $counts = [$this->_countFn, self::countFactoryOf($second)];
+        if ($third !== null) {
+            $counts[] = self::countFactoryOf($third);
+        }
+        return $this->deriveWithCount(
+            static fn(Iterator $it): Iterator => self::iteratorize(new ZipIterator(
                 $it,
-                self::factoryOf($second)(),
-                $third !== null ? self::factoryOf($third)() : null,
+                $secondFactory(),
+                $thirdFactory !== null ? $thirdFactory() : null,
                 $resultSelector
-            )
+            )),
+            self::minCount($counts)
         );
     }
 

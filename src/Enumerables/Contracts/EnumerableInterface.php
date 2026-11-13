@@ -9,6 +9,7 @@ use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\HashSet;
 use Gek\Collections\CollectionType;
 use Gek\Collections\Contracts\CollectionInterface;
@@ -149,6 +150,24 @@ interface EnumerableInterface extends Countable
     public function concatAll(iterable ...$others):EnumerableInterface;
 
     /**
+     * ANAHTAR-KORUYAN birlesme; cakisma politikalidir (F.27-G4 yeni yuzey).
+     *
+     * concat/union'dan farki: anahtar korunur ve anahtar cakismasi
+     * KeyConflict ile cozulur. Tam-buffering yapar; karsiliginda findCount
+     * sayiyi KESIN bilir.
+     *
+     * @param iterable<TValue>               $other
+     * @param EqualityComparerInterface|null $equalityComparer callable KABUL ETMEZ
+     * @param KeyConflict                    $onConflict
+     * @return EnumerableInterface<TValue>
+     */
+    public function merge(
+        iterable $other,
+        ?EqualityComparerInterface $equalityComparer = null,
+        KeyConflict $onConflict = KeyConflict::Throw
+    ): EnumerableInterface;
+
+    /**
      * Belirtilen bir EqualityComparer kullanarak bir dizinin belirtilen bir öğe içerip içermediğini belirler .
      *
      * @param mixed $value bulunacak değer.
@@ -261,6 +280,26 @@ interface EnumerableInterface extends Countable
      * @return EnumerableInterface<TValue>
      */
     public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Yalnizca verilen anahtarlara sahip ogeleri tutar (F.27-G4 yeni yuzey;
+     * anahtarlar KORUNUR).
+     *
+     * @param iterable<mixed>                $keys
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function only(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
+
+    /**
+     * Verilen anahtarlara sahip ogeleri DISLER (F.27-G4 yeni yuzey;
+     * anahtarlar KORUNUR). only'nun negasyonu.
+     *
+     * @param iterable<mixed>                $keys
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TValue>
+     */
+    public function exceptKey(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
 
     /**
      * Belirli bir koşulu karşılayan bir dizideki ilk öğeyi döndürür. Koşul verilmezse ilk öğeyi döndürür.
@@ -818,9 +857,14 @@ devre). Sayim kisayolu
     /**
      * Belirtilen bir  seçici işlevine göre iki dizinin küme birleşimini üretir.
      *
+     * F.27-G4 (DECISIONS 2.28 m1): keySelector YALNIZCA ($value, $key) alır;
+     * ikinci akış da selector'dan geçer (motor sozlesmesi — SetTrait
+     * docblock'unun uclu genellemesinden farkli olarak unionBy'da ikinci
+     * akışa DA selector uygulanır, .NET UnionBy paritesi).
+     *
      * @template TKey
      * @param iterable<mixed> $second
-     * @param (callable(mixed, mixed, mixed): TKey) $keySelector
+     * @param (callable(TValue, mixed): TKey) $keySelector
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */

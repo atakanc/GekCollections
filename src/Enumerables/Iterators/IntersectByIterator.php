@@ -1,32 +1,48 @@
 <?php
 
+declare(strict_types=1);
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\Enumerables\Contracts\SecondIteratorInterface;
-use Gek\Collections\EqualityComparer;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\HashSet;
-use Iterator;
-use OuterIterator;
+use Traversable;
 
 /**
+ * Iki akisin KESISIMI: her iki akista da bulunan degerler (secilen anahtar
+ * bakimindan), SONUC BENZERSIZ.
+ *
+ * KALIP (.NET System.Linq.IntersectByIterator ile BIREBIR ayni):
+ *   set = new HashSet(second); foreach (first) if (set.Remove(sel(x))) yield x;
+ * `remove()` tek cagrida hem uyelik kontrolu hem eslesme tuketimi yapar;
+ * ayri yayin-seti GEREKMEZ.
+ *
+ * DIKKAT (API sekli): ikinci akis karsilastirilacak ANAHTARLARIN kendisini
+ * tasir; selector yalnizca BIRINCI akisa uygulanir. .NET IntersectBy ile
+ * ayni. Yanlis kullanim: intersectBy($src, $degerler, $sel) — ikinci akis
+ * $sel'in urettigi anahtarlarla ayni tipte olmali.
+ *
+ * selector cagrisi ($value, $key) sozlesmesindedir.
+ *
+ * DURUM TASIMAZ: HashSet getIterator() GOVDESINDE kurulur; her gezinti
+ * ikinci akistan sifirdan set insa eder.
+ *
+ * ANAHTARLAR: birinci akistan, ilk gorulen korunur.
+ *
  * @template TKey
  * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * @implements EnumerableChainInterface<TKey, TValue>
  */
-class IntersectByIterator implements OuterIterator, SecondIteratorInterface
+final class IntersectByIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
     #region field
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
+    /** @var iterable<TKey, TValue> */
+    protected iterable $secondIterator;
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $secondIterator;
 
-    /** @var HashSet<mixed> */
-    protected HashSet $hashSet;
+    protected ?EqualityComparerInterface $comparer;
 
 
     /** @var callable */
@@ -37,120 +53,39 @@ class IntersectByIterator implements OuterIterator, SecondIteratorInterface
     #region ctor
     /**
      * IntersectIterator constructor.
-     * @param Iterator<TKey, TValue> $iterator
-     * @param Iterator<TKey, TValue> $second
+     * @param iterable<TKey, TValue> $iterator
+     * @param iterable<TKey, TValue> $second
+     * @param callable $keySelector
      * @param EqualityComparerInterface|null $comparer
      */
-    public function __construct(Iterator $iterator, Iterator $second, callable $keySelector, ?EqualityComparerInterface $comparer = null)
+    public function __construct(iterable $iterator, iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->secondIterator = $second;
         $this->keySelector = $keySelector;
-        $this->hashSet = new HashSet(comparer: $comparer);
+        $this->comparer = $comparer;
     }
 
     #endregion ctor
 
-    #region Iterator
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function current():mixed
+    public function getIterator(): Traversable
     {
-        return $this->iterator->current();
-    }
+        // .NET IntersectByIterator kalibi: TEK HashSet + remove().
+        // remove() tek cagrida iki isi gorur: "bu anahtarla henuz tuketilmemis
+        // bir eslesme var mi?" + "eslesmeyi tuket". Ayri yayin-seti gerekmez.
+        $members = new HashSet($this->secondIterator, $this->comparer);
 
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function next():void
-    {
-        $this->iterator->next();
-
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed scalar on success, or null on failure.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function key():mixed
-    {
-        return $this->iterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function valid():bool
-    {
-
-        $keySelector = $this->keySelector;
-        while ($this->iterator->valid()){
-            if($this->hashSet->contains($keySelector($this->iterator->current(),$this->iterator->key(),$this->iterator))){
-                return true;
+        foreach ($this->childIterable as $k => $v) {
+            if ($members->remove(($this->keySelector)($v, $k))) {
+                yield $k => $v;
             }
-            $this->iterator->next();
-        }
-        return false;
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function rewind():void
-    {
-        $this->iterator->rewind();
-        $this->hashSet->clear();
-
-        foreach ($this->secondIterator as $item){
-            $this->hashSet->addSet($item);
         }
     }
-    #endregion Iterator
 
-    #region OuterIterator
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
+    public function findCount(): ?int
     {
-        return $this->iterator;
+        return null;
     }
 
-    #endregion OuterIterator
-
-    #region SecondIteratorInterface
-
-    #[\Override]
-    public function getSecondIterator(): ?Iterator
-    {
-        return $this->secondIterator;
-    }
-
-    #endregion SecondIteratorInterface
-
+    
 }

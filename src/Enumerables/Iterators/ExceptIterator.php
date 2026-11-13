@@ -1,35 +1,47 @@
 <?php
 
+declare(strict_types=1);
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\Enumerables\Contracts\SecondIteratorInterface;
-use Gek\Collections\EqualityComparer;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\HashSet;
-use Iterator;
-use OuterIterator;
+use Traversable;
 
 /**
+ * Birinci akista olup IKINCI akista OLMAYAN degerler, SONUC BENZERSIZ.
+ *
+ * KALIP (.NET System.Linq.ExceptIterator ile BIREBIR ayni):
+ *   set = new HashSet(second); foreach (first) if (set.Add(x)) yield x;
+ * `addSet()` tek cagrida iki isi gorur: "ikinci akista var mi?" ve
+ * "birinci akistaki tekrarlari ele". Ayri bir yayin-seti GEREKMEZ.
+ *
+ * SEMANTIK: kume farki, coklu-kat (multiset) farki DEGIL. Yani `except`
+ * "ikinci akistan birer kez cikar"maz; "ikinci akista hic bulunmamali"
+ * der. [1,2,2,2,3].except([2,2]) -> [1,3] (2 tamamen gider). Bu .NET'in
+ * davranisidir; olcuyle dogrulanmistir.
+ *
+ * DURUM TASIMAZ: HashSet getIterator() GOVDESINDE kurulur, disarinda degil.
+ * Her gezinti kendi setini sifirdan insa eder, dolayisiyla ayni motor
+ * ornegi iki kez okundugunda ayni sonucu verir.
+ *
+ * ANAHTARLAR: birinci akistan, ilk gorulen korunur.
+ *
  * @template TKey
  * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * @implements EnumerableChainInterface<TKey, TValue>
  */
-class ExceptIterator implements OuterIterator, SecondIteratorInterface
+final class ExceptIterator implements EnumerableChainInterface
 {
+use EnumerableChainTrait;
 
-    #region fields
+#region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
-
-    /** @var Iterator<TKey, TValue> */
-    protected  Iterator $exceptedIterator;
+    /** @var iterable<TKey, TValue> */
+    protected iterable $exceptedIterator;
 
 
-    /** @var HashSet<TValue> */
-    protected HashSet $hashSet;
-
+    protected ?EqualityComparerInterface $equalityComparer;
 
 
     #endregion fields
@@ -37,123 +49,33 @@ class ExceptIterator implements OuterIterator, SecondIteratorInterface
     #region ctor
     /**
      * ExceptIterator constructor.
-     * @param Iterator<TKey, TValue> $iterator
-     * @param Iterator<TKey, TValue> $exceptedIterator
-     * @param EqualityComparerInterface|\Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer
+     * @param iterable<TKey, TValue> $iterator
+     * @param iterable<TKey, TValue> $exceptedIterator
+     * @param EqualityComparerInterface|null $equalityComparer
      */
-    public function __construct(Iterator $iterator, Iterator $exceptedIterator,EqualityComparerInterface|null $equalityComparer = null)
+    public function __construct(iterable $iterator, iterable $exceptedIterator, EqualityComparerInterface|null $equalityComparer = null)
     {
-        $this->iterator = $iterator;
+        $this->setChildIterator($iterator);
         $this->exceptedIterator = $exceptedIterator;
+$this->equalityComparer = $equalityComparer;
 
-        $this->hashSet = new HashSet(comparer: $equalityComparer);
     }
 
     #endregion ctor
 
-    #region Iterator
 
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function current():mixed
+    public function getIterator(): Traversable
     {
-        return  $this->iterator->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function next():void
-    {
-        $this->iterator->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed scalar on success, or null on failure.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function key():mixed
-    {
-        return $this->iterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function valid():bool
-    {
-        while ($this->iterator->valid()){
-
-            if($this->hashSet->addSet($this->iterator->current())){
-                return true;
+        $hashSet = new HashSet($this->exceptedIterator,$this->equalityComparer);
+        foreach ($this->childIterable as $k => $v) {
+            if ($hashSet->addSet($v)){
+                yield $k => $v;
             }
-            $this->iterator->next();
-        }
-        return false;
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     * @since 5.0.0
-     */
-    #[\Override]
-    public function rewind():void
-    {
-
-        $this->iterator->rewind();
-        $this->exceptedIterator->rewind();
-        $this->hashSet->clear();
-
-        foreach ($this->exceptedIterator as $itm){
-            $this->hashSet->addSet($itm);
         }
     }
 
-    #endregion Iterator
-
-
-    #region OuterIterator
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
+    public function findCount(): ?int
     {
-        return $this->iterator;
+        return null;
     }
-
-    #endregion OuterIterator
-
-    #region SecondIteratorInterface
-
-    #[\Override]
-    public function getSecondIterator(): ?Iterator
-    {
-        return $this->exceptedIterator;
-    }
-
-    #endregion SecondIteratorInterface
-
 }

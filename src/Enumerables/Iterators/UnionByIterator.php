@@ -1,177 +1,111 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\Enumerables\Contracts\SecondIteratorInterface;
-use Gek\Collections\EqualityComparer;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\HashSet;
-use Iterator;
-use OuterIterator;
+use Traversable;
 
 /**
+ * KUME BIRLESIMI (selector'lu): iki akis, keySelector'in urettigi ANAHTAR
+ * bakimindan tekillir; SONUC BENZERSIZ.
+ *
+ * UnionIterator'in selector'lu hali. Karsilastirma degerin kendisine degil,
+ * keySelector'in urettigi anahtara gore yapilir; tekillik de bu anahtar
+ * uzerinden uygulanir. Birinci akis ONCELIKLIDIR.
+ *
+ * selector cagrisi ($value, $key) sozlesmesindedir.
+ *
+ * YON-BAGIMLIDIR: `reversed()` override EDILMEZ (varsayilan null) — bkz.
+ * UnionIterator sinif notu.
+ *
+ * DURUM TASIMAZ: HashSet getIterator() GOVDESINDE kurulur; motor ornegi
+ * birden fazla kez okunabilir.
+ *
  * @template TKey
  * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * @implements EnumerableChainInterface<TKey, TValue>
  */
-class UnionByIterator  implements OuterIterator, SecondIteratorInterface
+final class UnionByIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
-    #region field
+    #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
+    /** @var iterable<TKey, TValue> */
+    protected iterable $second;
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $second;
-
-
-
-    /** @var HashSet<mixed> */
-    protected HashSet $hashSet;
-
-    protected ?Iterator $tempIterator = null;
-
-    /** @var callable */
+    /** @var callable(TValue, TKey): mixed */
     protected $keySelector;
 
-    #endregion field
+    protected ?EqualityComparerInterface $equalityComparer;
+
+    #endregion fields
 
     #region ctor
+
     /**
-     * UnionIterator constructor.
-     * @param Iterator<TKey, TValue> $iterator
-     * @param Iterator<TKey, TValue> $second
-     * @param callable $keySelector
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|EqualityComparer|null $comparer
+     * @param iterable<TKey, TValue> $first  Birinci (oncelikli) akis.
+     * @param iterable<TKey, TValue> $second Ikinci akis.
+     * @param callable(TValue, TKey): mixed $keySelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     *        callable KABUL ETMEZ: hash uretimi de gerekir (HashSet).
      */
-    public function __construct(Iterator $iterator, Iterator $second,callable $keySelector, EqualityComparerInterface|EqualityComparer|null $comparer = null)
-    {
-        $this->iterator = $iterator;
+    public function __construct(
+        iterable $first,
+        iterable $second,
+        callable $keySelector,
+        ?EqualityComparerInterface $equalityComparer = null
+    ) {
+        $this->setChildIterator($first);
         $this->second = $second;
-        $this->hashSet = new HashSet(comparer: $comparer);
         $this->keySelector = $keySelector;
+        $this->equalityComparer = $equalityComparer;
     }
 
     #endregion ctor
 
-    #region utils
-
+    #region chain
 
     /**
-     * F.23 D-b (madde 62 kardes-motor taramasi, E-2 P10 borcu): `foreach`
-     * KALDIRILDI — UnionIterator ile birebir ayni tuzak ve birebir ayni
-     * kalip (while-valid; TakeLast `5abc4eb` emsali). rewind() her iki
-     * kaynagi zaten rewind ettigi icin `foreach` IKINCI rewind denemesiydi;
-     * bos generator kaynak "Cannot traverse an already closed generator"
-     * firlatiyordu (kesif Q1–Q5: bos Dictionary/HashSet/ArrayList ->
-     * unionBy -> toArray).
+     * Sayim KISAYOLU YOKTUR (bkz. UnionIterator::findCount).
      *
-     * @return Iterator<TKey, TValue>
+     * @return null daima null
      */
-    protected function createUnionIterator():Iterator{
+    #[\Override]
+    public function findCount(): ?int
+    {
+        return null;
+    }
+
+    #endregion chain
+
+    #region iteration
+
+    /**
+     * @return Traversable<TKey, TValue>
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
         $keySelector = $this->keySelector;
-        $this->hashSet->clear();
-        while ($this->iterator->valid()){
-            $k = $this->iterator->key();
-            $v = $this->iterator->current();
-            if($this->hashSet->addSet($keySelector($v,$k,$this->iterator))){
+        $seen = new HashSet(null, $this->equalityComparer);
+
+        foreach ($this->childIterable as $k => $v) {
+            if ($seen->addSet($keySelector($v, $k))) {
                 yield $k => $v;
             }
-            $this->iterator->next();
         }
-        while ($this->second->valid()){
-            $k = $this->second->key();
-            $v = $this->second->current();
-            if($this->hashSet->addSet($keySelector($v,$k,$this->second))){
+
+        foreach ($this->second as $k => $v) {
+            if ($seen->addSet($keySelector($v, $k))) {
                 yield $k => $v;
             }
-            $this->second->next();
         }
     }
 
-    #endregion utils
-
-    #region OuterIterator
-
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->tempIterator->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->tempIterator->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->tempIterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->tempIterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->iterator->rewind();
-        $this->second->rewind();
-        $this->tempIterator = $this->createUnionIterator();
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-    #endregion OuterIterator
-
-    #region SecondIteratorInterface
-    #[\Override]
-    public function getSecondIterator(): ?Iterator
-    {
-        return $this->second;
-    }
-
-    #endregion SecondIteratorInterface
-
+    #endregion iteration
 }

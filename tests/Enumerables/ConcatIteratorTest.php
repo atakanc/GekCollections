@@ -10,7 +10,7 @@ use Gek\Collections\OrderedSet;
 use PHPUnit\Framework\TestCase;
 
 /**
- * F.21-6b — ConcatIterator (SPL AppendIterator yerine geicer, madde 60).
+ * F.21-6b / F.27-G4 — ConcatIterator (SPL AppendIterator yerine geicer, madde 60).
  *
  * Temel varlik nedeni: SPL AppendIterator, append ettigi BOŞ generator'i
  * rewind aninda tuketip kapatir ve "Cannot traverse an already closed
@@ -18,6 +18,13 @@ use PHPUnit\Framework\TestCase;
  * f21_os_appenditerator.php V1/V4). Faz C ile koleksiyon uretecileri
  * generator govdeye gectigi icin "bos koleksiyon = bos generator" demek;
  * zincirler bos kaynakla kirilamaz.
+ *
+ * F.27-G4 (karar 1): motor YENI zincir modeline gecti (IteratorAggregate +
+ * generator, EnumerableChainTrait). Sozlesme gocui: anahtarlar VARSAYILAN
+ * OLARAK DUSER (0,1,2... reindex; ESKI AppendIterator paritesi olan
+ * anahtar-koruma birakildi — anahtarli birlesme isteyen merge kullanir).
+ * Anahtar koruma yalnizca preserveKeys=true ile; o dalda cakisan anahtarlari
+ * PHP dizi semantigiyle son yazan kazanir.
  */
 final class ConcatIteratorTest extends TestCase
 {
@@ -38,19 +45,14 @@ final class ConcatIteratorTest extends TestCase
     public function testEmptyGeneratorFirstDoesNotThrow(): void
     {
         // Bug #60961'in tam karsiligi: AppendIterator'da fatal olurdu.
-        $it = new ConcatIterator($this->gen([]), new ArrayIterator([1, 2]));
+        // Yeni motor tek gecisli foreach — kapali/empty generator dogru atlanir.
+        $it = new ConcatIterator([$this->gen([]), new ArrayIterator([1, 2])]);
         $this->assertSame([1, 2], iterator_to_array($it, false));
     }
 
     public function testAllChildrenEmpty(): void
     {
-        $it = new ConcatIterator($this->gen([]), new ArrayIterator([]), $this->gen([]));
-        $it->rewind();
-        $this->assertFalse($it->valid());
-        $this->assertNull($it->current());
-        $this->assertNull($it->key());
-        $it->next(); // gecerli degilken next no-op olmali
-        $this->assertFalse($it->valid());
+        $it = new ConcatIterator([$this->gen([]), new ArrayIterator([]), $this->gen([])]);
         $this->assertSame([], iterator_to_array($it, false));
     }
 
@@ -63,78 +65,111 @@ final class ConcatIteratorTest extends TestCase
             'aralikli'    => [$this->gen([]), $this->gen([1]), $this->gen([]), $this->gen([2]), $this->gen([])],
         ];
         foreach ($cases as $name => $children) {
-            $it = new ConcatIterator(...$children);
+            $it = new ConcatIterator($children);
             $this->assertSame([1, 2], iterator_to_array($it, false), $name);
         }
     }
 
     public function testConsecutiveRoundsReturnSameResult(): void
     {
-        // ConcatIterator TEK KULLANIMLIKTIR (child'lari rewind eder; child
-        // generator ise tukendigi icin ikinci tur bos doner) — ama zincir
-        // FABRIKA icinde her tuketimde yeniden kurulur (Enumerable::derive).
-        // Bu test sinifin kendi sozlesmesini kilitler: ilk tur tam, ikinci
-        // tur child'lara bagli (ArrayIterator child'larda rewind calisir).
-        $it = new ConcatIterator(new ArrayIterator([1, 2]), new ArrayIterator([3]));
+        // DURUM TASIMAZ: her getIterator() cagrisi kaynaklari bastan sarar.
+        // Rewind edilebilir (ArrayIterator) child'larla iki tur esit; generator
+        // child'lar kaynak siniri geregi ikinci tur bos kalir (UnionIterator
+        // K3 kilidiyle ayni kalip).
+        $it = new ConcatIterator([new ArrayIterator([1, 2]), new ArrayIterator([3])]);
         $this->assertSame([1, 2, 3], iterator_to_array($it, false));
         $this->assertSame([1, 2, 3], iterator_to_array($it, false), 'rewind edilebilir child ile ikinci tur');
     }
 
-    public function testKeysArePreservedPerChild(): void
+    public function testKeysAreDroppedByDefault(): void
     {
-        // AppendIterator paritesi: her child kendi anahtarlariyla gelir.
-        $it = new ConcatIterator(
+        // F.27-G4 karar 1 (ESKI kilit tersine cevrildi): varsayilan akis
+        // 0,1,2... yeniden indekslenir; ESKI AppendIterator paritesi olan
+        // anahtar-koruma KALKTI.
+        $it = new ConcatIterator([
             $this->keysGen(['a' => 1, 'b' => 2]),
-            $this->keysGen(['c' => 3])
-        );
+            $this->keysGen(['c' => 3]),
+        ]);
+        $this->assertSame([0 => 1, 1 => 2, 2 => 3], iterator_to_array($it));
+    }
+
+    public function testPreserveKeysTrueKeepsChildKeys(): void
+    {
+        // Pozitif kontrol: preserveKeys=true dali anahtar-korumayi surdurur
+        // (motorun iki yolu da canli; varsayilanin yanlislikla donmemesi).
+        $it = new ConcatIterator([
+            $this->keysGen(['a' => 1, 'b' => 2]),
+            $this->keysGen(['c' => 3]),
+        ], preserveKeys: true);
         $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], iterator_to_array($it));
     }
 
-    public function testCollidingKeysLastWins(): void
+    public function testCollidingKeysLastWinsOnlyInPreserveMode(): void
     {
-        // AppendIterator paritesi: ayni anahtar → son yazan kazanir.
-        $it = new ConcatIterator(
+        // Varsayilan: cakisma YOK (reindex — iki kayit da tasınır; ESKI kilit
+        // ['k'=>'son'] ezilmesiydi, yon degisti).
+        $it = new ConcatIterator([
             new ArrayIterator(['k' => 'ilk']),
-            new ArrayIterator(['k' => 'son'])
-        );
-        $this->assertSame(['k' => 'son'], iterator_to_array($it));
+            new ArrayIterator(['k' => 'son']),
+        ]);
+        $this->assertSame([0 => 'ilk', 1 => 'son'], iterator_to_array($it));
+
+        // preserveKeys=true: PHP dizi semantigi — son yazan kazanir.
+        $it2 = new ConcatIterator([
+            new ArrayIterator(['k' => 'ilk']),
+            new ArrayIterator(['k' => 'son']),
+        ], preserveKeys: true);
+        $this->assertSame(['k' => 'son'], iterator_to_array($it2));
     }
 
-    public function testManualIterationProtocol(): void
+    public function testForeachProtocol(): void
     {
-        $it = new ConcatIterator($this->gen([1, 2]), $this->gen([]), $this->gen([3]));
+        // Motor artik IteratorAggregate (generator govde) — manuel
+        // rewind/valid protokolunun yerini foreach aldi.
+        $it = new ConcatIterator([$this->gen([1, 2]), $this->gen([]), $this->gen([3])]);
         $seen = [];
-        for ($it->rewind(); $it->valid(); $it->next()) {
-            $seen[] = $it->key() . '=' . $it->current();
+        foreach ($it as $k => $v) {
+            $seen[] = $k . '=' . $v;
         }
-        // AppendIterator paritesi: her child kendi anahtar sayaciyla gelir —
-        // ucuncu child'in ilk (ve tek) elemaninin anahtari 0'dir.
-        $this->assertSame(['0=1', '1=2', '0=3'], $seen);
+        // Varsayilan reindex: tum akis tek sayaclar 0,1,2 (ESKI: child basi
+        // sifirlanan ['0=1','1=2','0=3']).
+        $this->assertSame(['0=1', '1=2', '2=3'], $seen);
     }
 
     public function testNestedConcatIterator(): void
     {
-        $inner = new ConcatIterator($this->gen([]), $this->gen([2]));
-        $outer = new ConcatIterator($this->gen([1]), $inner, $this->gen([3]));
+        $inner = new ConcatIterator([$this->gen([]), $this->gen([2])]);
+        $outer = new ConcatIterator([$this->gen([1]), $inner, $this->gen([3])]);
         $this->assertSame([1, 2, 3], iterator_to_array($outer, false));
     }
 
     public function testNoArguments(): void
     {
-        $it = new ConcatIterator();
-        $it->rewind();
-        $this->assertFalse($it->valid());
+        $it = new ConcatIterator([]);
+        $this->assertSame([], iterator_to_array($it, false));
     }
 
     public function testTraversableChildTypes(): void
     {
-        // AppendIterator paritesi: imza Iterator ister (IteratorAggregate
-        // DEGIL — fabrika modeli onu zaten Iterator'a cevirir).
-        $it = new ConcatIterator(
+        // Child'lar her iterable'i kabul eder (Iterator | IteratorAggregate |
+        // dizi) — fabrika modeli zaten Iterator uretir ama motor ayrica
+        // IteratorAggregate'yi de gezer.
+        $it = new ConcatIterator([
             new ArrayIterator([1, 2]),
-            $this->gen([3])
-        );
+            $this->gen([3]),
+        ]);
         $this->assertSame([1, 2, 3], iterator_to_array($it, false));
+    }
+
+    public function testFindCountSumShortcut(): void
+    {
+        // Karar 7 paritesi: tum kaynaklar sayilabilirse TOPLAM, biri
+        // sayilamiyorsa null (notr cevap).
+        $allCountable = new ConcatIterator([new ArrayIterator([1, 2]), new ArrayIterator([3])]);
+        $this->assertSame(3, $allCountable->findCount());
+
+        $withGenerator = new ConcatIterator([new ArrayIterator([1]), $this->gen([2])]);
+        $this->assertNull($withGenerator->findCount());
     }
 
     public function testEmptyOrderedSetGeneratorChainEndToEnd(): void

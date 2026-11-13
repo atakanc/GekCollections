@@ -1,48 +1,76 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
-use Gek\Collections\Enumerables\Contracts\SecondIteratorInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Iterator;
-use OuterIterator;
+use IteratorAggregate;
+use IteratorIterator;
+use Traversable;
 
 /**
+ * Karsilikli ogeleri ESLER: birinci akisin n. elemani ile ikinci (ve
+ * ucuncu) akisin n. elemani tek kayitta toplanir.
+ *
+ * SOZLESME:
+ *  - En KISA akis durdurur; uzun akisin fazlasi yok sayilir.
+ *  - Anahtarlar DUSER, sifirdan yeniden indekslenir (0,1,2...).
+ *  - resultSelector YOKSA eleman `[a, b]` (veya `[a, b, c])` dizisidir.
+ *  - resultSelector VARSA onun sonucu; imzası akis sayisina gore
+ *    `($a, $b)` ya da `($a, $b, $c)`. Bu, kutuphanedeki tek-akis callable
+ *    kuralinin BILINCLI istisnasidir: zip tek akis degil, karsilikli
+ *    esleme oldugundan "deger" kavrami coklu.
+ *
+ * AKISLAR ARASI BAGIMLILIK YOKTUR: her eleman kendi konumundaki karsiligiyla
+ * eslesir; bu yuzden `findCount` = en kisa akisin boyutu (ikisi de
+ * sayilabiliyorsa).
+ *
+ * YON-BAGIMLIDIR: reversed() override EDILMEZ (varsayilan null). Iki-akisli
+ * motor kurali: ikinci akisi da ters cevremeden child'i ters cevmek YANLIS
+ * es uretir (birinci akisin son elemani ikinci akisin ilk elemanina esler).
+ *
+ * DURUM TASIMAZ: her getIterator() cagrisinda akislar sifirdan sarilir;
+ * motor ornegi birden fazla kez okunabilir (kaynaklarin kendisi tekrar
+ * gezilebilir oldugu surece).
+ *
  * @template TKey
  * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * @implements EnumerableChainInterface<TKey, mixed>
  */
-class ZipIterator implements OuterIterator, SecondIteratorInterface
+final class ZipIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $iterator;
+    /** @var iterable<mixed, mixed> */
+    protected iterable $second;
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $second;
+    /** @var iterable<mixed, mixed>|null */
+    protected ?iterable $third;
 
-    /** @var Iterator<TKey, TValue>|null */
-    protected ?Iterator $third = null;
-
-    /** @var callable|null  */
-    protected $resultSelector = null;
-
-    protected ?Iterator $zipIterator = null;
+    /** @var (callable(mixed, mixed, mixed): mixed)|null */
+    protected $resultSelector;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $iterator
-     * @param Iterator<TKey, TValue> $second
-     * @param Iterator<TKey, TValue>|null $third
-     * @param callable|null $resultSelector
+     * @param iterable<mixed, mixed>       $first          Birinci akis.
+     * @param iterable<mixed, mixed>       $second         Ikinci akis.
+     * @param iterable<mixed, mixed>|null  $third          Ucuncu akis (ops.).
+     * @param (callable(mixed, mixed, mixed): mixed)|null  $resultSelector
      */
-    public function __construct(Iterator $iterator, Iterator $second, ?Iterator $third, ?callable $resultSelector)
-    {
-        $this->iterator = $iterator;
+    public function __construct(
+        iterable $first,
+        iterable $second,
+        ?iterable $third = null,
+        ?callable $resultSelector = null
+    ) {
+        $this->setChildIterator($first);
         $this->second = $second;
         $this->third = $third;
         $this->resultSelector = $resultSelector;
@@ -50,163 +78,126 @@ class ZipIterator implements OuterIterator, SecondIteratorInterface
 
     #endregion ctor
 
+    #region chain
+
+    /**
+     * Sayim KISAYOLU: zip'in boyutu en kisa akisin boyutudur.
+     *
+     * Uc akis da sayilabilirse tamsayi doner; biri sayilamiyorsa null
+     * (notr cevap — tuketici tam sayar, sonuc yine DOGRU).
+     *
+     * @return int|null
+     */
+    #[\Override]
+    public function findCount(): ?int
+    {
+        $sources = [$this->childIterable, $this->second];
+        if ($this->third !== null) {
+            $sources[] = $this->third;
+        }
+
+        $sizes = [];
+        foreach ($sources as $source) {
+            if (!is_countable($source)) {
+                return null;
+            }
+            $sizes[] = count($source);
+        }
+
+        return min($sizes);
+    }
+
+    #endregion chain
+
+    #region iteration
+
+    /**
+     * @return Traversable<int, mixed>
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        $a = self::toIterator($this->childIterable);
+        $b = self::toIterator($this->second);
+
+        if ($this->third === null) {
+            yield from $this->pair($a, $b);
+            return;
+        }
+
+        yield from $this->triple($a, $b, self::toIterator($this->third));
+    }
+
+    #endregion iteration
+
     #region utils
 
-    protected function twoIterator():Iterator{
-        $this->iterator->rewind();
-        $this->second->rewind();
+    /**
+     * @param Iterator<mixed, mixed> $a
+     * @param Iterator<mixed, mixed> $b
+     * @return Traversable<int, mixed>
+     */
+    private function pair(Iterator $a, Iterator $b): Traversable
+    {
+        $selector = $this->resultSelector;
         $index = 0;
-        while ($this->iterator->valid() && $this->second->valid()){
-            yield $index => [$this->iterator->current(),$this->second->current()];
-            $this->iterator->next();
-            $this->second->next();
-            $index++;
+
+        for ($a->rewind(), $b->rewind(); $a->valid() && $b->valid(); $a->next(), $b->next()) {
+            yield $index++ => $selector === null
+                ? [$a->current(), $b->current()]
+                : $selector($a->current(), $b->current(), null);
         }
     }
 
-    protected function twoWithResultIterator():Iterator{
-        $resultSelector = $this->resultSelector;
-        $this->iterator->rewind();
-        $this->second->rewind();
+    /**
+     * @param Iterator<mixed, mixed> $a
+     * @param Iterator<mixed, mixed> $b
+     * @param Iterator<mixed, mixed> $c
+     * @return Traversable<int, mixed>
+     */
+    private function triple(Iterator $a, Iterator $b, Iterator $c): Traversable
+    {
+        $selector = $this->resultSelector;
         $index = 0;
-        while ($this->iterator->valid() && $this->second->valid()){
-            yield $index => $resultSelector($this->iterator->current(),$this->second->current());
-            $this->iterator->next();
-            $this->second->next();
-            $index++;
+
+        for (
+            $a->rewind(), $b->rewind(), $c->rewind();
+            $a->valid() && $b->valid() && $c->valid();
+            $a->next(), $b->next(), $c->next()
+        ) {
+            yield $index++ => $selector === null
+                ? [$a->current(), $b->current(), $c->current()]
+                : $selector($a->current(), $b->current(), $c->current());
         }
     }
 
-    protected function threeIterator():Iterator{
-        $this->iterator->rewind();
-        $this->second->rewind();
-        $this->third->rewind();
-        $index = 0;
-        while ($this->iterator->valid() && $this->second->valid() && $this->third->valid() ){
-            yield $index => [$this->iterator->current(),$this->second->current(),$this->third->current()];
-            $this->iterator->next();
-            $this->second->next();
-            $this->third->next();
-            $index++;
+    /**
+     * Herhangi bir girdiyi Iterator'a cevirir.
+     *
+     * getIterator() GOVDESINDEN cagrilir; boylece her gezinti akislari
+     * bastan sarar. Eski OuterIterator hali rewind()'i disarida yapiyordu,
+     * bu da bos generator kaynakta "already closed generator" hatasi
+     * uretebiliyordu.
+     *
+     * @param iterable<array-key, mixed> $source
+     * @return Iterator<array-key, mixed>
+     */
+    /** @param iterable<array-key, mixed> $source */
+    /**
+     * @param iterable<array-key, mixed> $source
+     */
+    private static function toIterator(iterable $source): Iterator
+    {
+        if ($source instanceof Iterator) {
+            return $source;
         }
-    }
+        if ($source instanceof IteratorAggregate) {
+            return new IteratorIterator($source);
+        }
 
-    protected function threeWithResultIterator():Iterator{
-        $resultSelector = $this->resultSelector;
-        $this->iterator->rewind();
-        $this->second->rewind();
-        $this->third->rewind();
-        $index = 0;
-        while ($this->iterator->valid() && $this->second->valid() && $this->third->valid() ){
-            yield $index => $resultSelector($this->iterator->current(),$this->second->current(), $this->third->current());
-            $this->iterator->next();
-            $this->second->next();
-            $this->third->next();
-            $index++;
-        }
-    }
-
-    protected function createZipIterator():Iterator{
-        if($this->third !== null){
-            return $this->resultSelector !== null ?
-                $this->threeWithResultIterator():
-                $this->threeIterator();
-        }
-        return $this->resultSelector !== null ?
-            $this->twoWithResultIterator():
-            $this->twoIterator();
+        /** @var array<mixed, mixed> $source */
+        return new \ArrayIterator($source);
     }
 
     #endregion utils
-
-    #region methods
-
-    public function getThirdIterator(): ?Iterator
-    {
-        return $this->third;
-    }
-
-    #endregion methods
-
-    #region OuterIterator
-
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->zipIterator->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->zipIterator->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return int|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): ?int
-    {
-        return $this->zipIterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->zipIterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->zipIterator = $this->createZipIterator();
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
-
-    #region SecondIteratorInterface
-
-    #[\Override]
-    public function getSecondIterator(): ?Iterator
-    {
-        return $this->second;
-    }
-
-    #endregion SecondIteratorInterface
-
 }

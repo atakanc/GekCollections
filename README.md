@@ -262,10 +262,24 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Projection | `select`, `selectMany`, `cast(callable\|string)`, `append`, `appendKeyed`, `prepend`, `prependKeyed`, `concat`, `concatAll`, `defaultIfEmpty`, `reverse`, `chunk($size, ?keySelector)` |
 | Side effects | `peek(fn)` (lazy, chainable), `each(fn)` (terminal) |
 | Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc` (F.27-G3: `sort*` ailesi `order*` alias'laridir), `thenBy`, `thenByDescending` (on `OrderedEnumerable`), `shuffle` |
-| Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy` |
+| Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy`, `merge($other, ?eq, KeyConflict)`, `only($keys)`, `exceptKey($keys)` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
 | Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
+
+**Set/merge key contract (F.27-G4).** `concat`/`concatAll` drop keys —
+the whole stream is re-indexed `0,1,2…` (same rule as `append`/`prepend`;
+`merge` is the key-preserving join). Set operators (`union`/`intersect`/
+`except` + `*By`) keep keys (first-seen wins) and produce **unique**
+results (.NET semantics: `intersect` consumes matches via `remove()`, so
+repeats in *both* streams dedup). In `*By` variants the second stream
+carries the raw keys to compare — the selector applies to the first
+stream only (`.NET ExceptBy`/`IntersectBy` parity; `unionBy` is the
+documented exception: it selects both streams). `merge($other, ?eq,
+KeyConflict)` keeps keys and resolves collisions by policy — default
+`KeyConflict::Throw` (no silent data loss); insertion order is preserved
+and a conflicting entry keeps its first-seen position. `only($keys)` /
+`exceptKey($keys)` filter by key (keys preserved; direction-independent).
 
 **Keyed injection contract (F.27-G2b).** `append`/`prepend` drop keys —
 the whole stream is re-indexed `0,1,2…` (one rule for the whole stream;

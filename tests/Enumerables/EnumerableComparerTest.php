@@ -209,10 +209,22 @@ final class EnumerableComparerTest extends TestCase
 
     public function testIntersectUsesPerCallEqualityComparer(): void
     {
+        // F.27-G4 sozlesme gocui (karar 2): .NET IntersectIterator kalibi
+        // (TEK HashSet + remove) — birinci akistaki tekrarlar da tekillir.
+        // ESKI kilit ['a','A'] idi (tekillik yok, iki oge de gecerdi); yeni
+        // motor 'a' eslesmesini remove() ile tuketir, 'A' bos sete dusmez.
         $result = Enumerable::wrap(['a', 'A', 'b'])
             ->intersect(['A'], self::ciEqualityComparer())
             ->toArray();
-        $this->assertSame(['a', 'A'], array_values($result));
+        $this->assertSame(['a'], array_values($result));
+
+        // Pozitif kontrol: ci esitligi gercekten calisiyor (strict olsaydi
+        // 'a' da elenir, sonuc bos olurdu) + ikinci akis tekrari sonucu
+        // buyutmuyor (set kurulumda tekillir).
+        $this->assertSame(
+            ['a'],
+            array_values(Enumerable::wrap(['a', 'A', 'b'])->intersect(['A', 'A', 'A'], self::ciEqualityComparer())->toArray())
+        );
     }
 
     public function testUnionUsesPerCallEqualityComparer(): void

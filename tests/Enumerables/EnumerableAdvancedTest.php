@@ -759,11 +759,26 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testExceptBy(): void
     {
+        // F.27-G4 sozlesme gocui (karar 3): ikinci akis karsilastirilacak
+        // ANAHTARLARIN KENDISINI tasir; selector yalnizca birinci akisa
+        // uygulanir (.NET ExceptBy paritesi). ESKI kilit ['World','Hi'] idi
+        // (ikinci akisa da selector uygulanirdi) — yon degisti, tersine
+        // cevrildi + pozitif kontrol asagida.
         $result = Enumerable::wrap(['Hello', 'World', 'Hi'])
             ->exceptBy(['HELLO'], fn($s) => strtolower($s))
             ->toArray();
 
-        $this->assertSame(['World', 'Hi'], $result);
+        $this->assertSame(['Hello', 'World', 'Hi'], $result);
+
+        // Pozitif kontrol: ikinci akis selector'un urettigi anahtari HAM
+        // tasirsa eleme gerceklesir (selector bos mu, semantik mi ayrimi).
+        $this->assertSame(
+            ['World', 'Hi'],
+            Enumerable::wrap(['Hello', 'World', 'Hi'])
+                ->exceptBy(['hello'], fn($s) => strtolower($s))
+                ->toArray(),
+            'ikinci akis ham anahtarla eslesirse oge elenir'
+        );
     }
 
     public function testIntersectBy(): void
