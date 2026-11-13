@@ -4,6 +4,7 @@ namespace Gek\Collections\Enumerables\Iterators;
 
 use Exception;
 use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\GroupingInterface;
 use Gek\Collections\Enumerables\Contracts\LookupInterface;
 use Gek\Collections\Enumerables\Enumerable;
@@ -14,14 +15,44 @@ use SplFixedArray;
 use Traversable;
 
 /**
+ * `groupBy`/`toLookup` sonucu: anahtar -> Grouping (eleman akisi) sozlugu.
+ *
+ * (F.27-G5a goc: SplFixedArray hash kovalari + F.5c 63-bit maske KORUNDU;
+ * `emptyStream` paylasilan bos akis EKLENDI (KC karari); `applyResultSelector`
+ * OLU oldugu icin SILINDI — GroupedIterator artik kendi groupPairs'ini
+ * kullaniyor, ders 68. `CreateForJoin` yalnizca ESKI join motorlarinin
+ * (Join/GroupJoinIterator) tüketicisidir; G5b join gocu ile birlikte
+ * ele alinacak, simdilik aynen kalir.)
+ *
  * @template TKey
  * @template TValue
  * @implements LookupInterface<TKey, TValue>
- * @implements IteratorAggregate<TKey, Grouping<TKey, TValue>>
+ * @implements IteratorAggregate<int, Grouping<TKey, TValue>>
  */
-class Lookup implements LookupInterface, IteratorAggregate
+final class Lookup implements LookupInterface, IteratorAggregate
 {
     #region fields
+
+    /**
+     * Eslesmeyen anahtarlar icin PAYLASILAN bos akis (bkz. offsetGet).
+     *
+     * NEDEN PAYLASILIR (F.27-G5a, KC karari):
+     *  - `Enumerable` DURUMSUZDIR (madde 2.3): olculdu, zincir operatorleri
+     *    paylasilan ornegi DEGISTIRMIYOR; herhangi bir operator yeni nesne
+     *    uretiyor, kaynak ornek aynen kaliyor.
+     *  - groupJoin gibi "her dis oge icin bir grup sor" desenlerinde bos akis
+     *    dis akis kadar cok tahsis ediliyor: 200k eslesmeyen outer = 200k
+     *    `Enumerable::Empty()` tahsisi. Paylasim bu isi O(1)'e indirir.
+     *
+     * KIMLIK SOZLESMESI (bilincli degisiklik):
+     * Paylasimdan once `lk['YOK'] === lk['YOK']` false idiyse simdi true.
+     * "Eslenmeyen anahtar taze akis dondurur" diye bir garanti YOKTU ve
+     * simdi de TANIMLANMIYOR; buradaki tek garanti bos akistir. ArrayAccess
+     * sozlesmesi de kimlik vaat etmez.
+     *
+     * @var EnumerableInterface<mixed>|null
+     */
+    private static ?EnumerableInterface $emptyStream = null;
 
     protected EqualityComparerInterface $comparer;
 
@@ -51,7 +82,13 @@ class Lookup implements LookupInterface, IteratorAggregate
     #region methods
 
     /**
-     * @return \Generator<TKey, Grouping<TKey, TValue>, mixed, void>
+     * Gruplari EKLEME SIRASIYLA, ANAHTARSIZ yayar (PHP 0,1,2... sayaci).
+     *
+     * ANAHTAR: `yield $g` anahtarsiz oldugu icin PHP sayac uretir; grup
+     * anahtari DEGIL (grup anahtari lazimsa `$g->getKey()`). ESKI docblock
+     * `Generator<TKey,...>` diyordu — YANLIS idi, olcuyle duzeltildi.
+     *
+     * @return \Generator<int, Grouping<TKey, TValue>, mixed, void>
      */
     public function iteratorFn(): Traversable
     {
@@ -60,21 +97,6 @@ class Lookup implements LookupInterface, IteratorAggregate
             do {
                 $g = $g->getNext();
                 yield $g;
-            } while ($g != $this->lastGrouping);
-        }
-    }
-
-    /**
-     * @return \Generator<TKey, mixed, mixed, void>
-     */
-    public function applyResultSelector(callable $resultSelector): Traversable
-    {
-        $g = $this->lastGrouping;
-        if ($g != null) {
-            do {
-                $g = $g->getNext();
-
-                yield $resultSelector($g->getKey(), $g);
             } while ($g != $this->lastGrouping);
         }
     }
@@ -167,9 +189,10 @@ class Lookup implements LookupInterface, IteratorAggregate
      * Offset to retrieve
      * @link https://php.net/manual/en/arrayaccess.offsetget.php
      * @param mixed $offset <p>
-     * The offset to retrieve.
+     * The offset to check for.
      * </p>
-     * @return Grouping<TKey, TValue>|\Gek\Collections\Enumerables\Contracts\EnumerableInterface<mixed>
+     * @return Grouping<TKey, TValue>|EnumerableInterface<mixed>
+     * Eslesen grup; eslesme yoksa PAYLASILAN bos akis (bkz. $emptyStream).
      */
     #[\Override]
     public function offsetGet(mixed $offset): mixed
@@ -178,14 +201,16 @@ class Lookup implements LookupInterface, IteratorAggregate
         if($g !== null){
             return $g;
         }
-        return Enumerable::Empty();
+        // Eslesme yok: PAYLASILAN bos akis (sozlesme ve olcumler icin
+        // $emptyStream alanina bakin).
+        return self::$emptyStream ??= Enumerable::Empty();
     }
 
     /**
      * Offset to set
      * @link https://php.net/manual/en/arrayaccess.offsetset.php
      * @param mixed $offset <p>
-     * The offset to assign the value to.
+     * The offset to assign the value.
      * </p>
      * @param \Gek\Collections\Enumerables\Contracts\GroupingInterface<TKey, TValue> $value <p>
      * The value to set.
@@ -237,14 +262,10 @@ class Lookup implements LookupInterface, IteratorAggregate
     #region IteratorAggregate
 
     /**
-     * Retrieve an external iterator
-     * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
-     * @return Traversable An instance of an object implementing <b>Iterator</b> or
-     * <b>Traversable</b>
+     * Gruplari EKLEME SIRASIYLA yayar (anahtarsiz — bkz. iteratorFn).
+     *
+     * @return \Generator<int, Grouping<TKey, TValue>, mixed, void>
      * @throws Exception on failure.
-     */
-    /**
-     * @return \Generator<TKey, Grouping<TKey, TValue>, mixed, void>
      */
     #[\Override]
     public function getIterator(): Traversable
@@ -257,15 +278,28 @@ class Lookup implements LookupInterface, IteratorAggregate
     #region Statics
 
     /**
+     * Kaynagi gruplayarak Lookup uretir (sicak yol fabrikasi).
+     *
+     * $elementSelector NULL ISE OGE'NIN KENDISI gruba eklenir. Bu dal motorun
+     * kendisinde cozulur; cagiranin `fn($i) => $i` kimlik sarmalayicisi
+     * gectirmesi gerekmez (F.27-G5a: ESKI GroupedIterator sarmalayicisi kalkti).
+     *
+     * CALLABLE IMZASI (DECISIONS 2.28 m1): keySelector/elementSelector
+     * yalnizca ($value, $key) alir; ESKI 3. parametre (akis) kaldirildi.
+     *
      * @template SValue
+     * @template SKey
+     * @template SElement
      * @param iterable<SValue> $source
-     * @return self<mixed, SValue>
+     * @param (callable(SValue, mixed): SKey) $keySelector
+     * @param (callable(SValue, mixed): SElement)|null $elementSelector
+     * @return ($elementSelector is null ? self<SKey, SValue> : self<SKey, SElement>)
      */
-    public static function Create(iterable $source,callable $keySelector,callable $elementSelector,?EqualityComparerInterface $comparer):self{
+    public static function Create(iterable $source,callable $keySelector,?callable $elementSelector = null,?EqualityComparerInterface $comparer = null):self{
         $lookup = new self($comparer);
         foreach ($source as $k => $item){
-            $lookup->getGrouping($keySelector($item,$k,$source),true)
-                ->add($elementSelector($item,$k,$source));
+            $lookup->getGrouping($keySelector($item,$k),true)
+                ->add($elementSelector === null ? $item : $elementSelector($item,$k));
         }
         return $lookup;
     }

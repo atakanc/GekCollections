@@ -333,17 +333,55 @@ interface EnumerableInterface extends Countable
      */
     public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed;
     /**
-     * Bir dizinin öğelerini belirtilen bir tuş seçici işlevine göre gruplandırır ve her gruptan ve anahtarından bir sonuç değeri oluşturur. Anahtar değerler, belirtilen bir karşılaştırıcı kullanılarak karşılaştırılır ve her grubun öğeleri, belirtilen bir işlev kullanılarak tahmin edilir.
+     * keySelector'a gore gruplar (grup anahtari akis anahtari olur).
+     *
+     * F.27-G5a sozlesme gocui (DECISIONS 2.28 m1 + KE karari):
+     *  - keySelector/elementSelector YALNIZCA ($value, $key) alir.
+     *  - $elementSelector null ise OGE'NIN KENDISI gruba eklenir.
+     *  - resultSelector ($key, $grouping) alir; akisin ANAHTARI her durumda
+     *    GRUP ANAHTARIDIR (sayac degil) — `toArray(true)` grup anahtarini
+     *    korur. Gruplar ilk-gorunme (insertion) sirasiyla verilir.
      *
      * @template TKey
      * @template TElement
-     * @param (callable(TValue, mixed, mixed): TKey) $keySelector
-     * @param (callable(TValue, mixed, mixed): TElement)|null $elementSelector
-     * @param (callable(TKey, iterable<TElement>): mixed)|null $resultSelector
+     * @param (callable(TValue, mixed): TKey) $keySelector
+     * @param (callable(TValue, mixed): TElement)|null $elementSelector
+     * @param (callable(TKey, GroupingInterface<TKey, TElement>): mixed)|null $resultSelector
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<GroupingInterface<TKey, TElement>>
      */
     public function groupBy(callable $keySelector, ?callable $elementSelector = null, ?callable $resultSelector = null, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
+
+    /**
+     * Anahtar basina (key, count) ciftleri uretir (key uretir).
+     *
+     * F.27-G5a yeni yuzeyi: groupBy + resultSelector kompozisyonudur (ayri
+     * motor yok). Akis anahtari GRUP ANAHTARIDIR; `toArray(true)` ile
+     * ['tek'=>2,'cift'=>2] elde edilir.
+     *
+     * @template TKey
+     * @param (callable(TValue, mixed): TKey) $keySelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<KeyValuePair<TKey, int>>
+     */
+    public function countBy(callable $keySelector, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
+
+    /**
+     * Anahtar basina biriktirme yapar (key uretir).
+     *
+     * F.27-G5a yeni yuzeyi: groupBy + resultSelector kompozisyonu.
+     * accumulator her grup icin $seed'den baslar; ucuncu parametre olarak
+     * GRUP ANAHTARI alir (elemanin akis anahtari degil).
+     *
+     * @template TKey
+     * @template TAccumulate
+     * @param (callable(TValue, mixed): TKey) $keySelector
+     * @param TAccumulate $seed Grup basina baslangic degeri.
+     * @param (callable(TAccumulate, TValue, mixed): TAccumulate) $accumulator
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<KeyValuePair<TKey, TAccumulate>>
+     */
+    public function aggregateBy(callable $keySelector, mixed $seed, callable $accumulator, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
 
 
     /**

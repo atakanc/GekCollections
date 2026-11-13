@@ -343,6 +343,27 @@ $suits['set'] = [
         [$t, $f] = Enumerable::wrap($base)->partition(static fn(int $x): bool => ($x & 1) === 0);
         return count($t->toArray(false)) + count($f->toArray(false));
     },
+    // G5a: yeni yuzey (method_exists korumali — OLD worktree'de YOK).
+    'G5a countBy (100 grup)' => static function () use ($recs): int {
+        if (!method_exists(Enumerable::class, 'countBy')) {
+            return -1; // ESKI'de yok (runner YOK semantigi)
+        }
+        return Enumerable::wrap($recs)
+            ->countBy(static fn(array $r): int => $r[0])
+            ->count();
+    },
+    'G5a aggregateBy (100 grup)' => static function () use ($recs): int {
+        if (!method_exists(Enumerable::class, 'aggregateBy')) {
+            return -1; // ESKI'de yok
+        }
+        return Enumerable::wrap($recs)
+            ->aggregateBy(
+                static fn(array $r): int => $r[0],
+                0,
+                static fn(int $acc, array $r): int => $acc + $r[1]
+            )
+            ->count();
+    },
     'NATIVE array_unique (10k/50k)' => static function () use ($dup): array {
         return array_unique($dup);
     },

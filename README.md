@@ -263,7 +263,7 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Side effects | `peek(fn)` (lazy, chainable), `each(fn)` (terminal) |
 | Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc` (F.27-G3: `sort*` ailesi `order*` alias'laridir), `thenBy`, `thenByDescending` (on `OrderedEnumerable`), `shuffle` |
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy`, `merge($other, ?eq, KeyConflict)`, `only($keys)`, `exceptKey($keys)` |
-| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
+| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
 | Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
 
@@ -280,6 +280,18 @@ KeyConflict)` keeps keys and resolves collisions by policy — default
 `KeyConflict::Throw` (no silent data loss); insertion order is preserved
 and a conflicting entry keeps its first-seen position. `only($keys)` /
 `exceptKey($keys)` filter by key (keys preserved; direction-independent).
+
+**Grouping contract (F.27-G5a).** `groupBy` yields one `Grouping` per group,
+keyed by the group key, in first-seen (insertion) order; groups are
+`Countable` + `IteratorAggregate` + `ArrayAccess<int, TValue>` (int offsets
+only — `isset($g[null])` is `false`, unlike the pre-G5a loose check). The
+`resultSelector($key, $grouping)` stream keeps the **group key** as its
+stream key (`toArray(true)` no longer loses it — the old counter-key was a
+bug). `elementSelector: null` adds the element itself. `countBy` /
+`aggregateBy` compose `groupBy` + `resultSelector` (no second engine) and
+emit `KeyValuePair<groupKey, …>`; the accumulator's third parameter is the
+**group key**, not the element's stream key. Lookup misses (`$lookup[$k]`)
+return a shared empty stream (identity-stable; `Enumerable` is stateless).
 
 **Keyed injection contract (F.27-G2b).** `append`/`prepend` drop keys —
 the whole stream is re-indexed `0,1,2…` (one rule for the whole stream;

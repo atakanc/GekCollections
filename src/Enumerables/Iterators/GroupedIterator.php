@@ -1,60 +1,88 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Iterator;
-use OuterIterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Traversable;
 
 /**
+ * `groupBy` motoru: kaynagi grup anahtarina gore gruplar. (F.27-G5a goc.)
+ *
+ * TAM-BUFFERING OPERATOR: grup sayisini (ve her grubun uyelerini) bilmek
+ * icin kaynagin tamamini gormek gerekir. Bu yuzden getIterator() her
+ * cagrida Lookup::Create ile sifirdan gruplar; Lookup nesnesi alan olarak
+ * SAKLANMAZ. Alan olarak saklansaydi motor durum tasirdi: ayni ornek iki
+ * kez gezildiginde ikinci gezinti bos doner, ic ice iki gezinti birbirini
+ * bozardi. (ESKI motor bu hatayi tasiyordu: rewind'da tempIterator kurulumu
+ * + OuterIterator sahte-uygulamasi — F.26-F1 yan kaydi burada kapandi.)
+ *
+ * KAE YERLESI: akisin ANAHTARI grup anahtari, DEGERI `Grouping` nesnesi
+ * (resultSelector verilirse onun ciktilari). Gruplar ilk-gorunme
+ * (insertion) sirasiyla verilir.
+ *
+ * resultSelector sozlesmesi (F.27-G5a, KE karari): ($key, $grouping) alir;
+ * akis ANAHTARI her durumda GRUP ANAHTARIDIR — ESKI motor resultSelector
+ * yolunda applyResultSelector kullaniyor, anahtarsiz yield yuzunden PHP
+ * sayac anahtari uretiyor ve `toArray(true)` grup anahtarini KAYBEDIYORDU.
+ * Gerekce ayrintisi asagidaki groupPairs notunda.
+ *
+ * elementSelector NULL ISE OGE'NIN KENDISI gruba eklenir. Bu sozlesme
+ * motor tarafinda tasinir; Lookup::Create ayni dali destekler, bu yuzden
+ * buradan `null` oldugu gibi gecirilir (cagiranin kimlik callable
+ * uydurmasina gerek yok — ESKI `fn($i) => $i` sarmalayicisi kalkti).
+ *
+ * findCount varsayilan null'da kalir (trait): grup sayisi ancak tam
+ * gezintide bilinir, child'in sayisiyla ilgisi yoktur. reversed override
+ * EDILMEZ (yon-bagimli motorlar listesi — bkz. EnumerableChainTrait):
+ * gruplari tersine cevirmek, her grubun ici ve ilk-gorunme sirasi
+ * bakimindan ayni sonucu vermez.
+ *
  * @template TKey
  * @template TValue
- * @implements OuterIterator<TKey, mixed>
+ * @implements EnumerableChainInterface<TKey, mixed>
  *
- * Not: Her eleman bir `Grouping` nesnesi; deger tipi runtime'da belirlenir.
+ * Not: Her eleman bir `Grouping` nesnesi (veya resultSelector ciktilari);
+ * deger tipi runtime'da belirlenir, bu yuzden daraltilamaz.
  */
-class GroupedIterator implements OuterIterator
+final class GroupedIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
+
     #region fields
 
-    /** @var Iterator<TKey, TValue> */
-    protected Iterator $source;
-
-    /**
-     * @var callable
-     */
+    /** @var (callable(TValue, mixed): mixed) */
     protected $keySelector;
 
-    /**
-     * @var callable
-     */
+    /** @var (callable(TValue, mixed): mixed)|null */
     protected $elementSelector;
 
-    /**
-     * @var EqualityComparerInterface|null
-     */
     protected EqualityComparerInterface|null $comparer = null;
 
-    /** @var callable|null */
+    /** @var (callable(mixed, Grouping<TKey, TValue>): mixed)|null */
     protected $resultSelector;
-
-    /** @var Iterator|null  */
-    protected ?Iterator $tempIterator = null;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, TValue> $source
-     * @param callable $keySelector
-     * @param callable $elementSelector
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $comparer
-     * @param callable|null $resultSelector
+     * @param iterable<TKey, TValue> $source
+     * @param (callable(TValue, mixed): mixed) $keySelector
+     * @param (callable(TValue, mixed): mixed)|null $elementSelector null ise oge'nin kendisi
+     * @param EqualityComparerInterface|null $comparer
+     * @param (callable(mixed, Grouping<TKey, TValue>): mixed)|null $resultSelector
      */
-    public function __construct(Iterator $source, callable $keySelector, callable $elementSelector, EqualityComparerInterface|null $comparer = null, ?callable $resultSelector = null)
-    {
-        $this->source = $source;
+    public function __construct(
+        iterable $source,
+        callable $keySelector,
+        ?callable $elementSelector = null,
+        EqualityComparerInterface|null $comparer = null,
+        ?callable $resultSelector = null
+    ) {
+        $this->setChildIterator($source);
         $this->keySelector = $keySelector;
         $this->elementSelector = $elementSelector;
         $this->comparer = $comparer;
@@ -63,94 +91,57 @@ class GroupedIterator implements OuterIterator
 
     #endregion ctor
 
-    #region utils
+    #region iteration
 
-    protected function createTempIterator(): Iterator{
-        $lookup = Lookup::Create($this->source,$this->keySelector,$this->elementSelector,$this->comparer);
-        if($this->resultSelector === null){
-            $fn = function (Lookup $l){
-              foreach ($l as $itm){
-                  yield $itm->getKey() => $itm;
-              }
-            };
-            return $fn($lookup);
+    /**
+     * @return Traversable<array-key, mixed> grup anahtari => Grouping (veya resultSelector ciktilari)
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        $lookup = Lookup::Create(
+            $this->childIterable,
+            $this->keySelector,
+            $this->elementSelector,
+            $this->comparer
+        );
+
+        return $this->groupPairs($lookup);
+    }
+
+    /**
+     * Gruplari [grup anahtari => Grouping | resultSelector ciktilari] olarak yayar.
+     *
+     * Govdede `return` ile `yield` karismaz; bu yuzden uretici govde ayri
+     * bir metotta (FlattenIterator/Enumerable kalibi).
+     *
+     * KAE NEDEN BURADA, Lookup::applyResultSelector ILE DEGIL:
+     * applyResultSelector ANAHTARSIZ yield eder, dolayisiyla PHP sayac
+     * anahtari uretir. O yol kullanilsaydi countBy/aggregateBy sonucunda
+     * akis anahtari 0,1,2... olur ve `toArray(true)` grup anahtarini
+     * KAYBEDERDI (F.27-G5a KE karari: ESKI kusur birakildi).
+     *
+     * resultSelector grup anahtarini da Grouping'i de alir; anahtari buradan
+     * gecirmek, selector'un `$grouping->getKey()` cagirmasina gerek
+     * birakmadigi icin ayni zamanda daha ucuz.
+     *
+     * @param Lookup<TKey, mixed> $lookup
+     *
+     * @return Traversable<TKey, mixed>
+     *
+     * DEGER `TValue` DEGIL `mixed`: resultSelector VARSA onun sonucu, YOKSA
+     * Grouping'in KENDISI verilir (asagidaki uclemli dal). Govde iki farkli
+     * tip uretiyor, bu yuzden deger tipi daraltilamaz.
+     */
+    private function groupPairs(Lookup $lookup): Traversable
+    {
+        $resultSelector = $this->resultSelector;
+
+        foreach ($lookup as $grouping) {
+            $key = $grouping->getKey();
+            yield $key => ($resultSelector === null ? $grouping : $resultSelector($key, $grouping));
         }
-        return $lookup->applyResultSelector($this->resultSelector);
     }
 
-    #endregion utils
-
-    #region OuterIterator
-
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->tempIterator->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->tempIterator->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-
-        return $this->tempIterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->tempIterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->tempIterator = null;
-        $this->tempIterator = $this->createTempIterator();
-
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->source;
-    }
-    #endregion OuterIterator
-
+    #endregion iteration
 }

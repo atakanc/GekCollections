@@ -16,7 +16,13 @@ use IteratorAggregate;
 use Traversable;
 
 /**
- * @internal
+ * `groupBy` sonucunda tek bir grup. (F.27-G5a goc: final + ArrayAccess
+ * tip sikilastirmasi; zengin API — count(fn)/any/first/last/OrNull ailesi/
+ * tryGetNonEnumeratedCount — KORUNDU, kopyanin dar modeline inilmedi.)
+ *
+ * Kurulumdan sonra salt-okunurdur (Lookup yalnizca kurulus sirasinda add
+ * eder); bu yuzden snapshot/canli-iterasyon tartismasi burada anlamsizdir.
+ *
  * @template TKey
  * @template TValue
  * @implements GroupingInterface<TKey, TValue>
@@ -24,7 +30,7 @@ use Traversable;
  * @implements IteratorAggregate<int, TValue>
  * @implements ArrayAccess<int, TValue>
  */
-class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, IteratorAggregate, ArrayAccess
+final class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, IteratorAggregate, ArrayAccess
 {
     #region fields
 
@@ -90,13 +96,12 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
     #region IteratorAggregate
 
     /**
-     * Grubun ogelerini erisim sirasiyla uretir.
+     * Grubun ogelerini erisim sirasiyla, ANAHTARSIZ uretir (PHP 0,1,2...).
      *
      * Madde 4.12: generator govde koleksiyonun icinde yasir; her tuketim
-     * taze uretec (Iterator yerine IteratorAggregate — madde 4.1). Grouping
-     * olusturmadan sonra salt-okunurdur (Lookup yalnizca kurulus sirasinda
-     * add eder), bu yuzden snapshot/canli-iterasyon tartismasi burada
-     * anlamsizdir.
+     * taze uretec (Iterator yerine IteratorAggregate — madde 4.1). Grup
+     * anahtari akista TASINMAZ; lazimsa getKey(). Bu, Lookup'un
+     * getIterator kalibiyla bilincli olarak aynidir.
      *
      * @return Traversable<int, TValue>
      */
@@ -143,7 +148,7 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
 
 
     /**
-     * Belirli bir koşulu karşılayan bir dizideki ilk öğeyi döndürür. Koşul verilmezse ilk öğeyi döndürür.
+     * Belirli bir koşulu karşılayan bir dizinin ilk öğeyi döndürür. Koşul verilmezse ilk öğeyi döndürür.
      *
      * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
      * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
@@ -293,34 +298,37 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
 
 
     /**
-     * Whether a offset exists
-     * @link https://php.net/manual/en/arrayaccess.offsetexists.php
-     * @param mixed $offset <p>
-     * An offset to check for.
-     * </p>
-     * @return bool true on success or false on failure.
-     * </p>
-     * <p>
-     * The return value will be casted to boolean if non-boolean was returned.
+     * Verilen indis grupta var mi?
+     *
+     * F.27-G5a tip sikilastirmasi (kopya kalibi): yalnizca INT ve
+     * [0, count) gecerlidir. Tip kontrolu ZORUNLU: PHP'de `null < 2` true
+     * oldugundan, guard olmadan isset($g[null]) YANLISH true donerdi
+     * (ESKI probe E5/E6/E7: null/'0'/0.5 offsetleri true uretiyordu).
      */
     #[\Override]
     public function offsetExists(mixed $offset): bool
     {
-        return $offset < count($this->elements) && $offset >= 0;
+        return is_int($offset) && $offset < count($this->elements) && $offset >= 0;
     }
 
     /**
-     * Offset to retrieve
-     * @link https://php.net/manual/en/arrayaccess.offsetget.php
-     * @param mixed $offset <p>
-     * The offset to retrieve.
-     * </p>
-     * @return mixed Can return all value types.
+     * Indisten deger okur.
+     *
+     * F.27-G5a tip sikilastirmasi: int olmayan her offset de aralik
+     * disidir (ESKI'de '0' loose karsilastirmadan gecip elements['0']a
+     * ulasiyordu; artik AttributeError yerine tutarli sekilde
+     * ArgumentOutOfRangeException).
+     *
+     * @param mixed $offset int indis
+     * @return mixed
+     *
+     * @throws ArgumentOutOfRangeException int olmayan ya da [0, count)
+     *         araligi disindaki her offset icin.
      */
     #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
-        if($offset < 0 || $offset >= count($this->elements)){
+        if(!is_int($offset) || $offset < 0 || $offset >= count($this->elements)){
             throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
         return $this->elements[$offset];
@@ -329,12 +337,10 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
     /**
      * Offset to set
      * @link https://php.net/manual/en/arrayaccess.offsetset.php
-     * @param int $offset <p>
-     * The offset to assign the value to.
-     * </p>
-     * @param mixed $value <p>
+     * @param int $offset
+     * The offset to assign the value.
+     * @param mixed $value
      * The value to set.
-     * </p>
      * @return void
      */
     #[\Override]
@@ -346,9 +352,8 @@ class Grouping implements GroupingInterface, AsEnumerableInterface, Countable, I
     /**
      * Offset to unset
      * @link https://php.net/manual/en/arrayaccess.offsetunset.php
-     * @param int $offset <p>
+     * @param int $offset
      * The offset to unset.
-     * </p>
      * @return void
      */
     #[\Override]
