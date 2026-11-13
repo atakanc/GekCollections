@@ -3,27 +3,35 @@
 namespace Gek\Collections\Tests\Enumerables;
 
 use ArrayIterator;
-use Gek\Collections\Comparer;
 use Gek\Collections\Enumerables\Iterators\CachedIterator;
 use Gek\Collections\Enumerables\Iterators\ChunkIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctIterator;
 use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
+use Gek\Collections\Enumerables\Iterators\OrderedIterator;
 use Gek\Collections\Enumerables\Iterators\ReverseIterator;
-use Gek\Collections\Enumerables\Iterators\SortIterator;
+use Gek\Collections\Enumerables\Iterators\ShuffleIterator;
 use Gek\Collections\Enumerables\Iterators\TakeLastIterator;
 use Gek\Collections\Enumerables\Iterators\UnionByIterator;
 use Gek\Collections\Enumerables\Iterators\UnionIterator;
 use Gek\Collections\Enumerables\Iterators\SkipLastIterator;
-use Gek\Collections\Enumerables\Iterators\IterableSorter;
-use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException as GekInvalidArgument;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Iterator birim testleri: SortIterator, ChunkIterator, DistinctIterator,
- * OfTypeIterator, ReverseIterator, TakeLastIterator, SkipLastIterator,
- * IterableSorter.
+ * Iterator birim testleri: OrderedIterator (F.27-G3 YENI siralama motoru),
+ * ShuffleIterator, ChunkIterator, DistinctIterator, OfTypeIterator,
+ * ReverseIterator, TakeLastIterator, SkipLastIterator.
+ *
+ * F.27-G3 test gocunden not: ESKI SortIterator (asort/ksort + array_reverse)
+ * ve IterableSorter (ozel quickSort + SplFixedArray + KeyValuePair) KALKTI;
+ * kilitleri SİLINMEDI — YENI OrderedIterator motoruna göçürüldü. Iki
+ * yon degisikliği bilincli (kullanici karari 13.11, DECISIONS 2.28):
+ *  1) sortDesc tie davranisi: ESKI array_reverse tie grubunu da cevirmisti;
+ *     YENI stabil (tie giris sirasi her yonde korunur) — kilit tersine
+ *     cevrildi + pozitif kontrol asagida.
+ *  2) Varsayilan comparer: ESKI Comparer::Default() (culture-aware) yerine
+ *     Comparer::invariant() — deterministik sira.
  */
 class IteratorUnitTest extends TestCase
 {
@@ -46,60 +54,141 @@ class IteratorUnitTest extends TestCase
         yield 3;
     }
 
-    // ---- SortIterator ----------------------------------------------------
+    // ---- OrderedIterator (F.27-G3 YENI siralama motoru) -------------------
+    // ESKI SortIterator kilitleri buraya göçtü (kilit SILINMEZ kurali).
 
-    public function testSortIteratorAscending(): void
+    public function testOrderedIteratorAscending(): void
     {
-        $it = new SortIterator($this->ai([3, 1, 2]));
+        $it = new OrderedIterator($this->ai([3, 1, 2]), null, null, false);
         $result = iterator_to_array($it, false);
         $this->assertSame([1, 2, 3], $result);
     }
 
-    public function testSortIteratorDescending(): void
+    public function testOrderedIteratorDescending(): void
     {
-        $it = new SortIterator($this->ai([1, 3, 2]), null, true);
+        $it = new OrderedIterator($this->ai([1, 3, 2]), null, null, true);
         $result = iterator_to_array($it, false);
         $this->assertSame([3, 2, 1], $result);
     }
 
-    public function testSortIteratorWithCompareFn(): void
+    public function testOrderedIteratorWithCompareFn(): void
     {
-        $it = new SortIterator($this->ai(['bbb', 'a', 'cc']), fn($a, $b) => strlen($a) <=> strlen($b));
+        // ESKI uasort compareFn semantigi: callable (deger, deger) alir;
+        // YENI motor Comparer::normalize ile CallableComparer'a sarar.
+        $it = new OrderedIterator(
+            $this->ai(['bbb', 'a', 'cc']),
+            null,
+            static fn($a, $b): int => strlen($a) <=> strlen($b),
+            false
+        );
         $result = iterator_to_array($it, false);
         $this->assertSame(['a', 'cc', 'bbb'], $result);
     }
 
-    public function testSortIteratorKeySort(): void
+    public function testOrderedIteratorKeySort(): void
     {
-        $it = new SortIterator($this->ai(['c' => 3, 'a' => 1, 'b' => 2]), null, false, true);
+        // ESKI SortIterator keySort modu (ksort) -> orderByKey motor karsiligi:
+        // selector anahtari dondurur.
+        $it = new OrderedIterator(
+            $this->ai(['c' => 3, 'a' => 1, 'b' => 2]),
+            static fn($v, $k) => $k,
+            null,
+            false
+        );
         $result = iterator_to_array($it, true);
         $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $result);
     }
 
-    public function testSortIteratorKeySortDesc(): void
+    public function testOrderedIteratorKeySortDesc(): void
     {
-        $it = new SortIterator($this->ai(['a' => 1, 'b' => 2, 'c' => 3]), null, true, true);
+        $it = new OrderedIterator(
+            $this->ai(['a' => 1, 'b' => 2, 'c' => 3]),
+            static fn($v, $k) => $k,
+            null,
+            true
+        );
         $result = iterator_to_array($it, true);
         $this->assertSame(['c' => 3, 'b' => 2, 'a' => 1], $result);
     }
 
-    public function testSortIteratorEmpty(): void
+    public function testOrderedIteratorEmpty(): void
     {
-        $it = new SortIterator($this->ai([]));
+        $it = new OrderedIterator($this->ai([]), null, null, false);
         $this->assertSame([], iterator_to_array($it, false));
     }
 
-    public function testSortIteratorSingle(): void
+    public function testOrderedIteratorSingle(): void
     {
-        $it = new SortIterator($this->ai([42]));
+        $it = new OrderedIterator($this->ai([42]), null, null, false);
         $this->assertSame([42], iterator_to_array($it, false));
     }
 
-    public function testSortIteratorPreservesKeys(): void
+    public function testOrderedIteratorPreservesKeys(): void
     {
-        $it = new SortIterator($this->ai(['x' => 3, 'y' => 1, 'z' => 2]));
+        $it = new OrderedIterator($this->ai(['x' => 3, 'y' => 1, 'z' => 2]), null, null, false);
         $result = iterator_to_array($it, true);
         $this->assertSame(['y' => 1, 'z' => 2, 'x' => 3], $result);
+    }
+
+    public function testOrderedIteratorStableTieAscending(): void
+    {
+        // Stabilite sozlesmesi: tie-break $i1-$i2 total order; giris sirasi
+        // korunur. ESKI kapidan bagimsizlik kilidi.
+        $it = new OrderedIterator(
+            $this->ai(['a' => 1, 'b' => 1, 'c' => 1, 'd' => 0]),
+            null,
+            null,
+            false
+        );
+        $this->assertSame(
+            ['d' => 0, 'a' => 1, 'b' => 1, 'c' => 1],
+            iterator_to_array($it, true)
+        );
+    }
+
+    public function testOrderedIteratorStableTieDescendingReversedLock(): void
+    {
+        // YON DEGISTI (kilit tersine cevrildi + pozitif kontrol): ESKI
+        // SortIterator desc'te array_reverse kullaniyordu ve tie grubunu da
+        // cevirmisti (['c'=>1,'b'=>1,'a'=>1,'d'=>0]). YENI motor stabil:
+        // tie giris sirasi her yonde korunur (probe kaydi
+        // workspace/g3_eski_baseline.json vs g3_yeni.json, "sortDesc() tie").
+        $it = new OrderedIterator(
+            $this->ai(['a' => 1, 'b' => 1, 'c' => 1, 'd' => 0]),
+            null,
+            null,
+            true
+        );
+        $result = iterator_to_array($it, true);
+        // Pozitif kontrol 1: azalan deger sirasi.
+        $this->assertSame(['a' => 1, 'b' => 1, 'c' => 1, 'd' => 0], $result);
+        // Pozitif kontrol 2: tie grubu (a,b,c) giris sirasiyla geldi —
+        // array_reverse davranisi ([c,b,a]) URETILMEDI.
+        $this->assertSame(['a', 'b', 'c'], array_slice(array_keys($result), 0, 3));
+    }
+
+    public function testOrderedIteratorFindCountInherits(): void
+    {
+        // Sayim kisa yolu: siralama sayimi korur.
+        $it = new OrderedIterator([3, 1, 2], null, null, false);
+        $this->assertSame(3, $it->findCount());
+    }
+
+    public function testOrderedIteratorReversedIsNull(): void
+    {
+        // Yon-bagimli motor: ters akis kisayolu YOK (varsayilan null).
+        $it = new OrderedIterator([3, 1, 2], null, null, false);
+        $this->assertNull($it->reversed());
+    }
+
+    public function testOrderedIteratorDefaultComparerIsInvariant(): void
+    {
+        // KARAR (kullanici onayi 13.11): varsayilan fallback Comparer::Default()
+        // (culture-aware, platform-bagimli) yerine Comparer::invariant().
+        // Turkce kolasyon ornegi tr_TR'de ayisiyordu (probe 1): invariant
+        // sirasi 0x69 ('i') ile baslar; culture sirasi 'ı' (U+0131) ile.
+        $it = new OrderedIterator(['i', 'ı'], null, null, false);
+        $this->assertSame(['i', 'ı'], iterator_to_array($it, false));
     }
 
     // ---- ChunkIterator ---------------------------------------------------
@@ -588,101 +677,145 @@ class IteratorUnitTest extends TestCase
         $this->expectException(\Throwable::class);
         $it->reCache();
     }    // ---- IterableSorter --------------------------------------------------
+    // F.27-G3: ESKI IterableSorter (ozel quickSort + SplFixedArray +
+    // KeyValuePair) KALKTI; motor ici map indeksi assert'leri YENI
+    // OrderedIterator'da disa kapali — kilitler DAVRANIS seviyesine
+    // göçtü (kilit SILINMEZ kurali; ayni girdi, ayni sirali cikti).
 
-    public function testIterableSorterBasic(): void
+    public function testOrderedIteratorSortsValuesAscending(): void
     {
-        $elements = [
-            new KeyValuePair(0, 30),
-            new KeyValuePair(1, 10),
-            new KeyValuePair(2, 20),
-        ];
-
-        $sorter = new IterableSorter(null, Comparer::Default(), false, null);
-        $map = $sorter->sort($elements, 3);
-
-        // Sıralı değerler: 10(idx1), 20(idx2), 30(idx0)
-        $this->assertSame([1, 2, 0], $map->toArray());
+        // ESKI testIterableSorterBasic karsiligi: [30,10,20] -> [10,20,30].
+        $it = new OrderedIterator($this->ai([30, 10, 20]), null, null, false);
+        $this->assertSame([10, 20, 30], iterator_to_array($it, false));
     }
 
-    public function testIterableSorterDescending(): void
+    public function testOrderedIteratorSortsValuesDescending(): void
     {
-        $elements = [
-            new KeyValuePair(0, 10),
-            new KeyValuePair(1, 30),
-            new KeyValuePair(2, 20),
-        ];
-
-        $sorter = new IterableSorter(null, Comparer::Default(), true, null);
-        $map = $sorter->sort($elements, 3);
-
-        // Azalan: 30(idx1), 20(idx2), 10(idx0)
-        $this->assertSame([1, 2, 0], $map->toArray());
+        // ESKI testIterableSorterDescending karsiligi: [10,30,20] -> [30,20,10].
+        $it = new OrderedIterator($this->ai([10, 30, 20]), null, null, true);
+        $this->assertSame([30, 20, 10], iterator_to_array($it, false));
     }
 
-    public function testIterableSorterWithKeySelector(): void
+    public function testOrderedIteratorWithKeySelector(): void
     {
+        // ESKI testIterableSorterWithKeySelector karsiligi: name selector,
+        // alfabetik Alice, Bob, Charlie.
         $elements = [
-            new KeyValuePair(0, ['name' => 'Charlie']),
-            new KeyValuePair(1, ['name' => 'Alice']),
-            new KeyValuePair(2, ['name' => 'Bob']),
+            ['name' => 'Charlie'],
+            ['name' => 'Alice'],
+            ['name' => 'Bob'],
         ];
+        $it = new OrderedIterator($elements, static fn(array $v): string => $v['name'], null, false);
+        $out = iterator_to_array($it, false);
+        $this->assertSame(['Alice', 'Bob', 'Charlie'], array_column($out, 'name'));
+    }
 
-        $sorter = new IterableSorter(
-            fn($v) => $v['name'],
-            Comparer::Default(),
-            false,
-            null
+    public function testOrderedIteratorMultiLevel(): void
+    {
+        // ESKI testIterableSorterMultiLevel karsiligi: birincil dept (artan),
+        // ikincil name (artan) -> HR:Ayse, HR:Mehmet, IT:Ali, IT:Zara.
+        // Zincir: base(dept) -> createOrderedIterator(name).
+        $elements = [
+            ['dept' => 'IT', 'name' => 'Zara'],
+            ['dept' => 'IT', 'name' => 'Ali'],
+            ['dept' => 'HR', 'name' => 'Mehmet'],
+            ['dept' => 'HR', 'name' => 'Ayse'],
+        ];
+        $base = new OrderedIterator($elements, static fn(array $v): string => $v['dept'], null, false);
+        $two = $base->createOrderedIterator(static fn(array $v): string => $v['name'], null, false);
+        $out = iterator_to_array($two, false);
+        $this->assertSame(
+            [['dept' => 'HR', 'name' => 'Ayse'], ['dept' => 'HR', 'name' => 'Mehmet'],
+             ['dept' => 'IT', 'name' => 'Ali'], ['dept' => 'IT', 'name' => 'Zara']],
+            $out
         );
-        $map = $sorter->sort($elements, 3);
-
-        // Alfabetik: Alice(idx1), Bob(idx2), Charlie(idx0)
-        $this->assertSame([1, 2, 0], $map->toArray());
     }
 
-    public function testIterableSorterMultiLevel(): void
+    public function testOrderedIteratorMultiLevelMixedDirections(): void
     {
+        // ESKI compareKeys yon semantigi: descending YALNIZ kendi katmanina
+        // uygulanir; esitlikte sonraki katmana gecilir. dept artan + name
+        // azalan -> HR:Mehmet, HR:Ayse, IT:Zara, IT:Ali.
         $elements = [
-            new KeyValuePair(0, ['dept' => 'IT', 'name' => 'Zara']),
-            new KeyValuePair(1, ['dept' => 'IT', 'name' => 'Ali']),
-            new KeyValuePair(2, ['dept' => 'HR', 'name' => 'Mehmet']),
-            new KeyValuePair(3, ['dept' => 'HR', 'name' => 'Ayşe']),
+            ['dept' => 'IT', 'name' => 'Zara'],
+            ['dept' => 'IT', 'name' => 'Ali'],
+            ['dept' => 'HR', 'name' => 'Mehmet'],
+            ['dept' => 'HR', 'name' => 'Ayse'],
         ];
-
-        // Birincil: dept (artan), İkincil: name (artan)
-        $second = new IterableSorter(fn($v) => $v['name'], Comparer::Default(), false, null);
-        $first = new IterableSorter(fn($v) => $v['dept'], Comparer::Default(), false, $second);
-
-        $map = $first->sort($elements, 4);
-
-        // HR:Ayşe(3), HR:Mehmet(2), IT:Ali(1), IT:Zara(0)
-        $this->assertSame([3, 2, 1, 0], $map->toArray());
+        $base = new OrderedIterator($elements, static fn(array $v): string => $v['dept'], null, false);
+        $two = $base->createOrderedIterator(static fn(array $v): string => $v['name'], null, true);
+        $out = iterator_to_array($two, false);
+        $this->assertSame(
+            [['dept' => 'HR', 'name' => 'Mehmet'], ['dept' => 'HR', 'name' => 'Ayse'],
+             ['dept' => 'IT', 'name' => 'Zara'], ['dept' => 'IT', 'name' => 'Ali']],
+            $out
+        );
     }
 
-    public function testIterableSorterEmpty(): void
+    // ---- IterableSorter göçü (F.27-G3) -----------------------------------
+    // ESKI IterableSorter kilitleri yukaridaki OrderedIterator bolumunde
+    // davranis seviyesine göctü (testOrderedIteratorEmpty/Single dahil);
+    // burada yinelenen test TANIMLANMAZ (redeclare fatal).
+    // ---- ShuffleIterator (F.27-G3 yeni yuzey) -----------------------------
+    public function testShuffleIteratorPreservesPairs(): void
     {
-        $sorter = new IterableSorter(null, Comparer::Default(), false, null);
-        $map = $sorter->sort([], 0);
-        $this->assertSame(0, $map->count());
+        // Karistirma deger-anahtar ciftlerini BIRLIKTE tasir (KAE kilidi).
+        $src = ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5];
+        $it = new ShuffleIterator($src);
+        $out = iterator_to_array($it, true);
+        // Icerik ayni (anahtar => deger ciftleri), sira rastgele.
+        $expected = $src;
+        ksort($expected);
+        $actual = $out;
+        ksort($actual);
+        // Sira rastgele, icerik (anahtar=>deger ciftleri) birebir korunur.
+        $this->assertSame($expected, $actual);
     }
 
-    public function testIterableSorterSingle(): void
+    public function testShuffleIteratorEmpty(): void
     {
-        $elements = [new KeyValuePair(0, 42)];
-        $sorter = new IterableSorter(null, Comparer::Default(), false, null);
-        $map = $sorter->sort($elements, 1);
-        $this->assertSame([0], $map->toArray());
+        $it = new ShuffleIterator([]);
+        $this->assertSame([], iterator_to_array($it, true));
+    }
+
+    public function testShuffleIteratorFindCountInherits(): void
+    {
+        $it = new ShuffleIterator([1, 2, 3]);
+        $this->assertSame(3, $it->findCount());
+    }
+
+    public function testShuffleIteratorReversedIsNull(): void
+    {
+        // Yon-bagli motor: karistirilmis akisin tersi farkli rastgelelik.
+        $it = new ShuffleIterator([1, 2, 3]);
+        $this->assertNull($it->reversed());
+    }
+
+    public function testShuffleIteratorStatelessDoubleConsumption(): void
+    {
+        // DURUM TASIMAZ: ayni ornek iki kez okunabilir; her okuma TAZE
+        // tampon kurar (icerik sabit, sira rastgele). Sira-duyarsiz kilit:
+        // iki okumanin icerigi (anahtar=>deger) birebir ayni olmali.
+        $it = new ShuffleIterator(['a' => 1, 'b' => 2, 'c' => 3]);
+        $first = iterator_to_array($it, true);
+        $second = iterator_to_array($it, true);
+        ksort($first);
+        ksort($second);
+        $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $first);
+        $this->assertSame($first, $second);
     }
 
     // ---- Iterator rewind / reusability -----------------------------------
 
-    public function testSortIteratorRewindable(): void
+    public function testOrderedIteratorRewindable(): void
     {
-        $it = new SortIterator($this->ai([3, 1, 2]));
+        // ESKI testSortIteratorRewindable karsiligi: YENI OrderedIterator
+        // durum TASIMAZ; getIterator her cagrida kaynagi yeniden tamponlar.
+        $it = new OrderedIterator($this->ai([3, 1, 2]), null, null, false);
         $first = iterator_to_array($it, false);
         $second = iterator_to_array($it, false);
         $this->assertSame($first, $second);
     }
-
     public function testReverseIteratorRewindable(): void
     {
         $it = new ReverseIterator($this->ai([1, 2, 3]));

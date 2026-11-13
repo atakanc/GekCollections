@@ -16,7 +16,7 @@ interface OrderedEnumerableInterface extends EnumerableInterface
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir sıradaki öğelerin artan düzende sıralanmasını gerçekleştirir.
      *
-     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
@@ -26,7 +26,7 @@ interface OrderedEnumerableInterface extends EnumerableInterface
     /**
      * Belirli bir karşılaştırıcıyı kullanarak sıradaki öğelerin sırasını azalan düzende gerçekleştirir.
      *
-     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */

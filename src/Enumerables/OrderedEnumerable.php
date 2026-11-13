@@ -22,6 +22,11 @@ use Gek\Collections\Exceptions\InvalidOperationException;
  * bosluguna bakarak ayni kapiyi verir. Eski `thenBy`'in `_iterable`
  * uzerindeki yeniden-atama mutasyonu da aynen korunur (ayni nesne doner).
  *
+ * F.27-G3: buildFactory artik YENI OrderedIterator'i (IteratorAggregate +
+ * generator, usort tabanli) kurar ve `iteratorize` ile Iterator'a soyerek
+ * zincire verir. ESKI OuterIterator/quickSort motoru KALKTI; API ve
+ * spec-listesi modeli degismedi (Strangler kopru adimi, DECISIONS 2.29).
+ *
  * @template TValue
  *
  * @extends Enumerable<TValue>
@@ -93,7 +98,11 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
                     ? new OrderedIterator($it, $keySelector, $comparer, $descending)
                     : $ordered->createOrderedIterator($keySelector, $comparer, $descending);
             }
-            return $ordered ?? $it;
+            // F.27-G3: YENI OrderedIterator IteratorAggregate'dir (ESKI
+            // OuterIterator/Iterator degildi); zincir Iterator istediginden
+            // iteratorize ile soyulur. getIterator() govdesi generator oldugu
+            // icin her tuketimde taze siralama kurulur (durum tasinmaz).
+            return $ordered === null ? $it : self::iteratorize($ordered);
         };
     }
 
@@ -104,7 +113,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir sıradaki öğelerin artan düzende sıralanmasını gerçekleştirir.
      *
-     * @param (callable(TValue, mixed, static): mixed) $selectorFn
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|callable|null          $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
@@ -122,7 +131,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
     /**
      * Belirli bir karşılaştırıcıyı kullanarak sıradaki öğelerin sırasını azalan düzende gerçekleştirir.
      *
-     * @param (callable(TValue, mixed, static): mixed) $selectorFn
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|callable|null          $comparer
      * @return OrderedEnumerableInterface<TValue>
      */

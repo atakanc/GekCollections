@@ -37,10 +37,10 @@ use Gek\Collections\Enumerables\Iterators\RepeatIterator;
 use Gek\Collections\Enumerables\Iterators\ReverseIterator;
 use Gek\Collections\Enumerables\Iterators\SelectIterator;
 use Gek\Collections\Enumerables\Iterators\SelectManyIterator;
+use Gek\Collections\Enumerables\Iterators\ShuffleIterator;
 use Gek\Collections\Enumerables\Iterators\SkipIterator;
 use Gek\Collections\Enumerables\Iterators\SkipLastIterator;
 use Gek\Collections\Enumerables\Iterators\SkipWhileIterator;
-use Gek\Collections\Enumerables\Iterators\SortIterator;
 use Gek\Collections\Enumerables\Iterators\TakeIterator;
 use Gek\Collections\Enumerables\Iterators\TakeLastIterator;
 use Gek\Collections\Enumerables\Iterators\TakeWhileIterator;
@@ -319,15 +319,15 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Traversable'i taze Iterator'a cevirir.
      *
-     * SortIterator gibi IteratorAggregate halkalar fabrika zincirine
-     * Iterator olarak girmelidir (eski convertToIterator'in
-     * IteratorAggregate dali getIterator() sonucunu verirdi —
-     * davranis paritesi; SortIterator siralamayi getIterator()da
-     * yapar, yani siralama artik her tuketimde tazelenir).
+     * OrderedIterator/ShuffleIterator gibi IteratorAggregate halkalar fabrika
+     * zincirine Iterator olarak girmelidir (eski convertToIterator'in
+     * IteratorAggregate dali getIterator() sonucunu verirdi - davranis
+     * paritesi; bu motorlar siralama/karistirmayi getIterator()'da yapar,
+     * yani islem her tuketimde tazelenir).
      *
      * @param \Traversable<mixed, mixed> $t
      */
-    private static function iteratorize(\Traversable $t): Iterator
+    protected static function iteratorize(\Traversable $t): Iterator
     {
         // Traversable = Iterator | IteratorAggregate birlesimi; her
         // IteratorAggregate katmani getIterator() ile soyulur (runtime'da
@@ -1371,7 +1371,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
      *
-     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * F.27-G3 (DECISIONS 2.28 m1): seçici YALNIZCA ($value, $key) alır.
+     *
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
@@ -1388,7 +1390,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
      *
-     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * F.27-G3 (DECISIONS 2.28 m1): seçici YALNIZCA ($value, $key) alır.
+     *
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
@@ -2140,10 +2144,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function sort(?callable $compareFn = null): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G3: ESKI SortIterator (asort + array_reverse) KALKTI; sort*
+        // ailesi order* ALIAS'ina devreder (tek siralama motoru, key korur,
+        // stabil). DECISIONS 2.28 sozlesmesi.
+        return $this->order($compareFn);
     }
 
     /**
@@ -2153,10 +2157,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function sortDesc(?callable $compareFn = null): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn, true)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G3: orderDescending alias'i (bkz. sort). ESKI array_reverse
+        // tie-bozma davranisi KALKTI; artik stabil (tie yon uygulamaz).
+        return $this->orderDescending($compareFn);
     }
 
     /**
@@ -2166,10 +2169,8 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function sortKey(?callable $compareFn = null): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn, false, true)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G3: orderByKey alias'i (bkz. sort).
+        return $this->orderByKey($compareFn);
     }
 
     /**
@@ -2179,8 +2180,24 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface
     {
+        // F.27-G3: orderByKeyDescending alias'i (bkz. sort).
+        return $this->orderByKeyDescending($compareFn);
+    }
+
+    /**
+     * Ogeleri rastgele sirada yayar (key korunur). Siralama zincirini DUSER.
+     *
+     * F.27-G3 yeni yuzeyi. Motor ShuffleIterator (tamponlar, karistirir);
+     * sayim kisa yolu korunur, reversed override YOK (yon-bagli). PHP'nin
+     * varsayilan PRNG'si; kriptografik degil.
+     *
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function shuffle(): EnumerableInterface
+    {
         return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SortIterator($it, $compareFn, true, true)),
+            static fn(Iterator $it): Iterator => self::iteratorize(new ShuffleIterator($it)),
             self::COUNT_INHERIT
         );
     }

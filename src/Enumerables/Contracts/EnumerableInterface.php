@@ -463,7 +463,7 @@ interface EnumerableInterface extends Countable
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
      *
-     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
@@ -472,7 +472,7 @@ interface EnumerableInterface extends Countable
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
      *
-     * @param (callable(TValue, mixed, mixed): mixed) $selectorFn
+     * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
      */
@@ -566,6 +566,16 @@ interface EnumerableInterface extends Countable
      * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
      */
     public function reverse(): EnumerableInterface;
+
+    /**
+     * Ogeleri rastgele sirada yayar (key korunur). Siralama zincirini DUSER.
+     *
+     * F.27-G3 yeni yuzeyi. Motor ShuffleIterator (tamponlar, karistirir);
+     * sayim kisa yolu korunur. PHP varsayilan PRNG; kriptografik degil.
+     *
+     * @return EnumerableInterface<TValue>
+     */
+    public function shuffle(): EnumerableInterface;
 
     /**
      * Dizinin her bir öğesini yeni bir forma yansıtır.
@@ -851,26 +861,38 @@ devre). Sayim kisayolu
 
 
     /**
+     * order() alias'i (karsilastirma callable'i ile artan).
+     *
+     * F.27-G3: ESKI SortIterator (asort + array_reverse) KALKTI; sort*
+     * ailesi order* ALIAS'ina devreder (tek siralama motoru, key korur,
+     * stabil). DECISIONS 2.28 sozlesmesi.
+     *
      * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return Enumerable<TValue>
+     * @return EnumerableInterface<TValue>
      */
     public function sort(?callable $compareFn = null): EnumerableInterface;
 
     /**
+     * orderDescending() alias'i (bkz. sort).
+     *
      * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return Enumerable<TValue>
+     * @return EnumerableInterface<TValue>
      */
     public function sortDesc(?callable $compareFn = null): EnumerableInterface;
 
     /**
+     * orderByKey() alias'i (bkz. sort).
+     *
      * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return Enumerable<TValue>
+     * @return EnumerableInterface<TValue>
      */
     public function sortKey(?callable $compareFn = null): EnumerableInterface;
 
     /**
+     * orderByKeyDescending() alias'i (bkz. sort).
+     *
      * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return Enumerable<TValue>
+     * @return EnumerableInterface<TValue>
      */
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface;
 

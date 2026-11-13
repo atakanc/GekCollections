@@ -238,6 +238,18 @@ $suits['order'] = [
             ->thenBy(static fn(array $r): int => $r[1])
             ->toArray(false);
     },
+    // G3: yeni yuzey + B1 izleme (method_exists korumali - OLD'da shuffle YOK).
+    'G3 shuffle -> toArray' => static function () use ($orderData): mixed {
+        if (!method_exists(Enumerable::class, 'shuffle')) {
+            return -1; // ESKI'de yok (runner YOK semantigi)
+        }
+        return Enumerable::wrap($orderData)->shuffle()->toArray(false);
+    },
+    'G3 orderByDesc(a) cok tie [B1-tie]' => static function () use ($orderData): array {
+        return Enumerable::wrap($orderData)
+            ->orderByDescending(static fn(array $r): int => $r[0])
+            ->toArray(false);
+    },
     'NATIVE usort 1-key' => static function () use ($orderData): array {
         $d = $orderData;
         usort($d, static fn(array $x, array $y): int => $x[2] <=> $y[2]);
