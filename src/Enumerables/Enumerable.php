@@ -24,16 +24,18 @@ use Gek\Collections\Enumerables\Iterators\DistinctByIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptByIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptIterator;
-use Gek\Collections\Enumerables\Iterators\KeyFilterIterator;
-use Gek\Collections\Enumerables\Iterators\MergeIterator;
+use Gek\Collections\Enumerables\Iterators\KeyFilterIterator;use Gek\Collections\Enumerables\Iterators\MergeIterator;
 use Gek\Collections\Enumerables\Iterators\GroupedIterator;
 use Gek\Collections\Enumerables\Iterators\Grouping;
 use Gek\Collections\Enumerables\Iterators\GroupJoinIterator;
 use Gek\Collections\Enumerables\Iterators\InjectIterator;
 use Gek\Collections\Enumerables\Iterators\IntersectByIterator;
 use Gek\Collections\Enumerables\Iterators\IntersectIterator;
+use Gek\Collections\Enumerables\Iterators\FullJoinIterator;
 use Gek\Collections\Enumerables\Iterators\JoinIterator;
 use Gek\Collections\Enumerables\Iterators\KeyedInjectIterator;
+use Gek\Collections\Enumerables\Iterators\LeftJoinIterator;
+use Gek\Collections\Enumerables\Iterators\RightJoinIterator;
 use Gek\Collections\Enumerables\Iterators\NormalizeKeysIterator;use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
 use Gek\Collections\Enumerables\Iterators\OrderedIterator;
 use Gek\Collections\Enumerables\Iterators\PeekIterator;
@@ -1257,12 +1259,17 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Anahtar eşitliğe dayalı olarak iki dizinin öğelerini ilişkilendirir ve sonuçları gruplandırır. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
      *
+     * F.27-G5b (DECISIONS 2.28 m1): seciciler YALNIZCA ($value, $key) alir;
+     * resultSelector ($outer, $grupAkisi). KAE: key DUSER. Her dis oge BIR
+     * KEZ uretilir (cardinal carpim YOK); eslesmeyende resultSelector'a BOS
+     * akis gecer. Motor durum tasimaz (her tuketimde taze Lookup).
+     *
      * @template TKey
      * @template TInner
      * @template TResult
      * @param iterable<TInner> $inner
-     * @param (callable(TValue, mixed, mixed): TKey) $outerKeySelector
-     * @param (callable(TInner, mixed, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
      * @param (callable(TValue, iterable<TInner>): TResult) $resultSelector
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TResult>
@@ -1270,8 +1277,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
+        // Fabrika modeli: ic kaynak her tuketimde TAZE uretilir (dışarıda bir
+        // kez üretip paylaşmak generator kaynaklı zincirleri ikinci turda
+        // bitirirdi — G4 concat/zip kalıbı).
+        $innerFactory = self::factoryOf($inner);
         return $this->derive(
-            static fn(Iterator $it): Iterator => new GroupJoinIterator($it, self::factoryOf($inner)(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new GroupJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
+            )
         );
     }
 
@@ -1311,12 +1324,16 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Eşleşen anahtarlara dayalı olarak iki dizinin öğelerini ilişkilendirir. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
      *
+     * F.27-G5b (DECISIONS 2.28 m1): seciciler YALNIZCA ($value, $key) alir;
+     * resultSelector ($outer, $inner). KAE: key DUSER. Eslesmeyen dis oge
+     * hicbir sey uretmez. Motor durum tasimaz (her tuketimde taze Lookup).
+     *
      * @template TKey
      * @template TInner
      * @template TResult
      * @param iterable<TInner> $inner
-     * @param (callable(TValue, mixed, mixed): TKey) $outerKeySelector
-     * @param (callable(TInner, mixed, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
      * @param (callable(TValue, TInner): TResult) $resultSelector
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TResult>
@@ -1324,8 +1341,116 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
+        // Fabrika modeli: ic kaynak her tuketimde TAZE uretilir (G4 concat/zip
+        // kalibi — disarida bir kez uretip paylasmak generator kaynakli
+        // zincirleri ikinci turda bitirirdi).
+        $innerFactory = self::factoryOf($inner);
         return $this->derive(
-            static fn(Iterator $it): Iterator => new JoinIterator($it, self::factoryOf($inner)(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new JoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
+            )
+        );
+    }
+
+    /**
+     * Sol join; eslesmeyen dis ogede inner tarafi null; keyler DUSER.
+     *
+     * F.27-G5b yeni yuzeyi. Eslesme varsa cardinal carpim uygulanir (ic oge
+     * basina bir satir); eslesme yoksa TEK satir `resultSelector($outer,
+     * null)` uretilir. Sira tamamen outer'in giris sirasidir.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, TInner|null): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TResult>
+     */
+    #[\Override]
+    public function leftJoin(
+        iterable $inner,
+        callable $outerKeySelector,
+        callable $innerKeySelector,
+        callable $resultSelector,
+        ?EqualityComparerInterface $equalityComparer = null
+    ): EnumerableInterface {
+        $innerFactory = self::factoryOf($inner);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new LeftJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
+            )
+        );
+    }
+
+    /**
+     * Sag join; leftJoin'in rol takasli hali; eslesmeyen ic ogede outer
+     * tarafi null; keyler DUSER.
+     *
+     * F.27-G5b yeni yuzeyi. ROL TAKASI: burada INNER gezilir, OUTER lookup'a
+     * yuklenir. resultSelector'un parametre anlamlari DEGISMEZ (outer yine
+     * birinci parametre), bu yuzden rightJoin, leftJoin'in argumanlarini ters
+     * vererek elde EDILEMEZ. Sira inner'in giris sirasidir.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue|null, TInner): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TResult>
+     */
+    #[\Override]
+    public function rightJoin(
+        iterable $inner,
+        callable $outerKeySelector,
+        callable $innerKeySelector,
+        callable $resultSelector,
+        ?EqualityComparerInterface $equalityComparer = null
+    ): EnumerableInterface {
+        $innerFactory = self::factoryOf($inner);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new RightJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
+            )
+        );
+    }
+
+    /**
+     * Tam join; her iki tarafta eslesmeyenler null ile korunur; keyler DUSER.
+     *
+     * F.27-G5b yeni yuzeyi. Iki gecis: once outer probe edilir (eslesenler
+     * cardinal carpim, eslesmeyenler `($outer, null)`), sonra HIC eslesmemis
+     * inner gruplari `(null, $inner)` olarak eklenir. Sira: once tum outer
+     * satirlari, sonra eslesmemis inner satirlari.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue|null, TInner|null): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TResult>
+     */
+    #[\Override]
+    public function fullJoin(
+        iterable $inner,
+        callable $outerKeySelector,
+        callable $innerKeySelector,
+        callable $resultSelector,
+        ?EqualityComparerInterface $equalityComparer = null
+    ): EnumerableInterface {
+        $innerFactory = self::factoryOf($inner);
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new FullJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
+            )
         );
     }
 

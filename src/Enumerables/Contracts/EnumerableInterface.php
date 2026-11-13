@@ -385,20 +385,26 @@ interface EnumerableInterface extends Countable
 
 
     /**
-     * Anahtar eşitliğe dayalı olarak iki dizinin öğelerini ilişkilendirir ve sonuçları gruplandırır. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
+     * Her dis oge icin BIR KEZ calisir; resultSelector'a eslesen inner'larin
+     * grubunu verir (eslesmeyende bos grup); keyler DUSER.
+     *
+     * F.27-G5b sozlesme gocui (DECISIONS 2.28 m1): seciciler YALNIZCA
+     * ($value, $key) alir. resultSelector'un ikinci parametresi bir AKISTIR,
+     * tek deger degil: eslesme yoksa bos akis, varsa o anahtarin ogeleri.
+     * groupJoin cardinal carpim URETMEZ — dis akisla birebir ayni uzunlukta
+     * sonuc verir.
      *
      * @template TKey
      * @template TInner
      * @template TResult
      * @param iterable<TInner> $inner
-     * @param (callable(TValue, mixed, mixed): TKey) $outerKeySelector
-     * @param (callable(TInner, mixed, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
      * @param (callable(TValue, iterable<TInner>): TResult) $resultSelector
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TResult>
      */
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
-
     /**
      * Değerleri karşılaştırmak için belirtilen EqualityComparer kullanarak iki dizinin küme kesişimini üretir .
      *
@@ -420,20 +426,86 @@ interface EnumerableInterface extends Countable
     public function intersectBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
 
     /**
-     * Eşleşen anahtarlara dayalı olarak iki dizinin öğelerini ilişkilendirir. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
+     * Eslesen anahtarlara gore iki akisi iliskilendirir (inner join).
+     * Eslesmeyen dis oge hicbir sey uretmez; keyler DUSER.
+     *
+     * F.27-G5b sozlesme gocui (DECISIONS 2.28 m1): seciciler YALNIZCA
+     * ($value, $key) alir; resultSelector ($outer, $inner). NULL anahtar
+     * eslesme icin HICBIR ZAMAN kullanilmaz (.NET paritesi). Sira: outer'in
+     * giris sirasi; eslesen her ic oge icin bir satir (cardinal carpim).
      *
      * @template TKey
      * @template TInner
      * @template TResult
      * @param iterable<TInner> $inner
-     * @param (callable(TValue, mixed, mixed): TKey) $outerKeySelector
-     * @param (callable(TInner, mixed, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
      * @param (callable(TValue, TInner): TResult) $resultSelector
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TResult>
      */
     public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
 
+    /**
+     * Sol join; eslesmeyen dis ogede inner tarafi null; keyler DUSER.
+     *
+     * F.27-G5b yeni yuzeyi. Eslesme varsa cardinal carpim uygulanir (ic oge
+     * basina bir satir); eslesme yoksa TEK satir `resultSelector($outer,
+     * null)` uretilir. Sira outer'in giris sirasidir.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue, TInner|null): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TResult>
+     */
+    public function leftJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
+
+    /**
+     * Sag join; leftJoin'in rol takasli hali; eslesmeyen ic ogede outer
+     * tarafi null; keyler DUSER.
+     *
+     * F.27-G5b yeni yuzeyi. ROL TAKASI: burada INNER gezilir, OUTER
+     * lookup'a yuklenir. resultSelector'un parametre anlamlari DEGISMEZ
+     * (outer yine birinci parametre), bu yuzden rightJoin, leftJoin'in
+     * argumanlarini ters vererek elde EDILEMEZ. Sira inner'in giris
+     * sirasidir.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue|null, TInner): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TResult>
+     */
+    public function rightJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
+
+    /**
+     * Tam join; her iki tarafta eslesmeyenler null ile korunur; keyler DUSER.
+     *
+     * F.27-G5b yeni yuzeyi. Iki gecis: once outer probe edilir (eslesenler
+     * cardinal carpim, eslesmeyenler `($outer, null)`), sonra HIC eslesmemis
+     * inner gruplari `(null, $inner)` olarak eklenir. Sira: once tum outer
+     * satirlari, sonra eslesmemis inner satirlari.
+     *
+     * @template TKey
+     * @template TInner
+     * @template TResult
+     * @param iterable<TInner> $inner
+     * @param (callable(TValue, mixed): TKey) $outerKeySelector
+     * @param (callable(TInner, mixed): TKey) $innerKeySelector
+     * @param (callable(TValue|null, TInner|null): TResult) $resultSelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return EnumerableInterface<TResult>
+     */
+    public function fullJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
     /**
      * Belirli bir koşulu karşılayan bir dizinin son öğesini döndürür.
      *

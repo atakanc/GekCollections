@@ -364,6 +364,32 @@ $suits['set'] = [
             )
             ->count();
     },
+    'G5b leftJoin (20k x 5k)' => static function () use ($outer, $inner): int {
+        if (!method_exists(Enumerable::class, 'leftJoin')) {
+            return -1; // ESKI'de yok
+        }
+        return Enumerable::wrap($outer)
+            ->leftJoin(
+                $inner,
+                static fn(array $o): int => $o[0],
+                static fn(array $i): int => $i[0],
+                static fn(?array $o, ?array $i): int => ($o[1] ?? 0) + ($i[1] ?? 0)
+            )
+            ->count();
+    },
+    'G5b fullJoin (20k x 5k)' => static function () use ($outer, $inner): int {
+        if (!method_exists(Enumerable::class, 'fullJoin')) {
+            return -1; // ESKI'de yok
+        }
+        return Enumerable::wrap($outer)
+            ->fullJoin(
+                $inner,
+                static fn(array $o): int => $o[0],
+                static fn(array $i): int => $i[0],
+                static fn(?array $o, ?array $i): int => ($o[1] ?? 0) + ($i[1] ?? 0)
+            )
+            ->count();
+    },
     'NATIVE array_unique (10k/50k)' => static function () use ($dup): array {
         return array_unique($dup);
     },

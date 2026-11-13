@@ -1,59 +1,83 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
 use Gek\Collections\Contracts\EqualityComparerInterface;
-use Gek\Collections\Enumerables\Contracts\SecondIteratorInterface;
-use Iterator;
-use OuterIterator;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Traversable;
 
 /**
+ * Inner join motoru: eslesen anahtarlara gore iki akisi iliskilendirir.
+ * (F.27-G5b goc: ESKI OuterIterator + SecondIteratorInterface + rewind-durum
+ * modeli birakildi; artik zincir dugumu, durum tasimaz.)
+ *
+ * MIMARI: build/probe hash-join. Inner kaynak hash kovalarina yuklenir
+ * (build, Lookup::CreateForJoin), outer kaynak streaming gezilir (probe).
+ *
+ * KAE: key DUSER. Sonuc satiri iki kaynagin anahtarini tasiyamaz; ihtiyac
+ * olan alanlar resultSelector'da DEGER olarak uretilir.
+ *
+ * NULL ANAHTAR: eslesme icin HICBIR ZAMAN kullanilmaz (.NET ile ayni) —
+ * CreateForJoin null anahtarli ic ogeleri lookup'a hic almaz, null anahtarli
+ * dis oge ise hicbir grupla eslesmez.
+ *
+ * SIRA: tamamen outer'in giris sirasi; eslesen her ic oge icin bir satir
+ * (cardinal carpim).
+ *
+ * SAYIM: findCount varsayilan null'da kalir (trait) — cardinal carpim
+ * sayiyi ongorulemez. REVERSED: override YOK (join YON-BAGIMLIDIR; child'i
+ * ters cevmek ayni satirlari uretmez).
+ *
+ * CALLABLE IMZASI (DECISIONS 2.28 m1): outerKeySelector/innerKeySelector
+ * yalnizca ($value, $key); resultSelector ($outer, $inner).
+ *
  * @template TKey
  * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ * @implements EnumerableChainInterface<TKey, mixed>
  */
-class JoinIterator implements OuterIterator, SecondIteratorInterface
+final class JoinIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
 
     #region fields
 
-    /** @var Iterator<TKey, mixed> */
-    protected Iterator $outer;
+    /** @var iterable<mixed, mixed> */
+    protected iterable $inner;
 
-    /** @var Iterator<TKey, mixed> */
-    protected Iterator $inner;
-
-    /** @var callable */
+    /** @var (callable(mixed, mixed): mixed) */
     protected $outerKeySelector;
 
-    /** @var callable */
+    /** @var (callable(mixed, mixed): mixed) */
     protected $innerKeySelector;
 
-    /** @var callable */
+    /** @var (callable(mixed, mixed): mixed) */
     protected $resultSelector;
 
-    /** @var EqualityComparerInterface|null  */
     protected EqualityComparerInterface|null $comparer;
-
-    /** @var Iterator|null  */
-    protected ?Iterator $tempIterator = null;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, mixed> $outer
-     * @param Iterator<TKey, mixed> $inner
-     * @param callable $outerKeySelector
-     * @param callable $innerKeySelector
-     * @param callable $resultSelector
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $comparer
+     * @param iterable<mixed, mixed> $outer
+     * @param iterable<mixed, mixed> $inner
+     * @param (callable(mixed, mixed): mixed) $outerKeySelector
+     * @param (callable(mixed, mixed): mixed) $innerKeySelector
+     * @param (callable(mixed, mixed): mixed) $resultSelector
+     * @param EqualityComparerInterface|null $comparer
      */
-    public function __construct(Iterator $outer, Iterator $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, EqualityComparerInterface|null $comparer)
-    {
-        $this->outer = $outer;
+    public function __construct(
+        iterable $outer,
+        iterable $inner,
+        callable $outerKeySelector,
+        callable $innerKeySelector,
+        callable $resultSelector,
+        EqualityComparerInterface|null $comparer
+    ) {
+        $this->setChildIterator($outer);
         $this->inner = $inner;
         $this->outerKeySelector = $outerKeySelector;
         $this->innerKeySelector = $innerKeySelector;
@@ -63,126 +87,29 @@ class JoinIterator implements OuterIterator, SecondIteratorInterface
 
     #endregion ctor
 
-    #region utils
+    #region iteration
 
-    public function createTempIterator(): Iterator{
+    /**
+     * @return Traversable<array-key, mixed>
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
         $lookup = Lookup::CreateForJoin($this->inner, $this->innerKeySelector, $this->comparer);
         $resultSelector = $this->resultSelector;
         $outerKeySelector = $this->outerKeySelector;
-        foreach ($this->outer as $oKey => $oItem){
-            $g = $lookup->getGrouping($outerKeySelector($oItem,$oKey,$this->outer),false);
-            if($g !== null){
-                foreach ($g as $elem){
-                    yield $resultSelector($oItem,$elem);
-                }
+
+        foreach ($this->childIterable as $oKey => $oItem) {
+            $g = $lookup->getGrouping($outerKeySelector($oItem, $oKey), false);
+            if ($g === null) {
+                // Eslesmeyen dis oge hicbir sey uretmez (inner join).
+                continue;
+            }
+            foreach ($g as $elem) {
+                yield $resultSelector($oItem, $elem);
             }
         }
     }
 
-    #endregion utils
-
-    #region Methods
-
-    /**
-     * @return Iterator<TKey, mixed>
-     */
-    public function getInner(): Traversable{
-        return $this->inner;
-    }
-
-    /**
-     * @return Iterator<TKey, mixed>
-     */
-    public function getOuter(): Traversable{
-        return $this->outer;
-    }
-
-    #endregion Methods
-
-    #region Iterator
-
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->tempIterator->current();
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->tempIterator->next();
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->tempIterator->key();
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->tempIterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->tempIterator = null;
-        $this->tempIterator = $this->createTempIterator();
-    }
-
-    #endregion Iterator
-
-    #region OuterIterator
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?Iterator
-    {
-        return $this->outer;
-    }
-
-    #endregion OuterIterator
-
-    #region SecondIteratorInterface
-
-    #[\Override]
-    public function getSecondIterator(): ?Iterator
-    {
-        return $this->inner;
-    }
-
-    #endregion SecondIteratorInterface
-
+    #endregion iteration
 }

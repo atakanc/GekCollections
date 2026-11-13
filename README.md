@@ -263,7 +263,7 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Side effects | `peek(fn)` (lazy, chainable), `each(fn)` (terminal) |
 | Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc` (F.27-G3: `sort*` ailesi `order*` alias'laridir), `thenBy`, `thenByDescending` (on `OrderedEnumerable`), `shuffle` |
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy`, `merge($other, ?eq, KeyConflict)`, `only($keys)`, `exceptKey($keys)` |
-| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
+| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `leftJoin`, `rightJoin`, `fullJoin`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
 | Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
 
@@ -292,6 +292,20 @@ bug). `elementSelector: null` adds the element itself. `countBy` /
 emit `KeyValuePair<groupKey, …>`; the accumulator's third parameter is the
 **group key**, not the element's stream key. Lookup misses (`$lookup[$k]`)
 return a shared empty stream (identity-stable; `Enumerable` is stateless).
+
+**Join contract (F.27-G5b).** All five joins (`join`/`groupJoin`/
+`leftJoin`/`rightJoin`/`fullJoin`) drop keys -- the result stream is
+re-indexed `0,1,2…`. `join` emits one row per matching pair (cartesian on
+multi-match); an unmatched outer element produces nothing. `groupJoin`
+keeps every outer element and hands the inner side as a (possibly empty)
+grouping. `leftJoin` keeps unmatched outer elements with a `null` inner
+fill; `rightJoin` keeps unmatched inner elements with a `null` outer
+fill; `fullJoin` keeps both sides -- emission order: matches (in outer
+order), then unmatched outer, then unmatched inner. Selectors take
+exactly `($value, $key)` (2.28 m1); `resultSelector($outer, $inner)`
+receives `null` on the filled side. Engines are stateless (fresh Lookup
+per consumption); the old `SecondIteratorInterface` was deleted with this
+migration (zero consumers -- proof in changelog).
 
 **Keyed injection contract (F.27-G2b).** `append`/`prepend` drop keys —
 the whole stream is re-indexed `0,1,2…` (one rule for the whole stream;

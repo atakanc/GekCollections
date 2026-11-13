@@ -20,9 +20,9 @@ use Traversable;
  * (F.27-G5a goc: SplFixedArray hash kovalari + F.5c 63-bit maske KORUNDU;
  * `emptyStream` paylasilan bos akis EKLENDI (KC karari); `applyResultSelector`
  * OLU oldugu icin SILINDI — GroupedIterator artik kendi groupPairs'ini
- * kullaniyor, ders 68. `CreateForJoin` yalnizca ESKI join motorlarinin
- * (Join/GroupJoinIterator) tüketicisidir; G5b join gocu ile birlikte
- * ele alinacak, simdilik aynen kalir.)
+ * kullaniyor, ders 68. `CreateForJoin` G5b'de devreye girdi: tuketicileri
+ * YENI zincir join motorlari (Join/GroupJoin/Left/Right/FullJoinIterator);
+ * null anahtarli ic ogeler kavrama ALINMAZ (.NET paritesi, probe G1-G3).)
  *
  * @template TKey
  * @template TValue
@@ -305,14 +305,22 @@ final class Lookup implements LookupInterface, IteratorAggregate
     }
 
     /**
+     * Join build tarafi: kaynagi gruplar, NULL anahtarli ogeleri lookup'a
+     * HIC ALMAZ (join eslesmesi null anahtarla HIC yapilmaz — .NET paritesi;
+     * fullJoin bu dalin disidir, bkz. FullJoinIterator sinif notu).
+     *
+     * CALLABLE IMZASI (DECISIONS 2.28 m1, F.27-G5b KB devri): keySelector
+     * yalnizca ($value, $key) alir; ESKI 3. parametre (akis) kaldirildi.
+     *
      * @template SValue
      * @param iterable<SValue> $source
+     * @param (callable(SValue, mixed): mixed) $keySelector
      * @return self<mixed, SValue>
      */
     public static function CreateForJoin(iterable $source, callable $keySelector, ?EqualityComparerInterface $comparer ):self{
         $lookup = new self($comparer);
         foreach ($source as $k => $item){
-            $key = $keySelector($item,$k,$source);
+            $key = $keySelector($item,$k);
             if($key !== null){
                 $lookup->getGrouping($key,true)->add($item);
             }
