@@ -259,13 +259,14 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Category | Operators |
 |---|---|
 | Filtering | `where`, `ofType(string\|callable)`, `skip`, `skipLast`, `skipWhile`, `skipUntil`, `take`, `takeLast`, `takeWhile`, `takeUntil`, `limit($skip, $take)` |
-| Projection | `select`, `selectMany`, `cast(callable\|string)`, `append`, `appendKeyed`, `prepend`, `prependKeyed`, `concat`, `concatAll`, `defaultIfEmpty`, `reverse`, `chunk($size, ?keySelector)` |
+| Projection | `select`, `selectMany`, `cast(string, coerce)`, `append`, `appendKeyed`, `prepend`, `prependKeyed`, `concat`, `concatAll`, `defaultIfEmpty`, `reverse`, `chunk($size, ?keySelector)` |
 | Side effects | `peek(fn)` (lazy, chainable), `each(fn)` (terminal) |
 | Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc` (F.27-G3: `sort*` ailesi `order*` alias'laridir), `thenBy`, `thenByDescending` (on `OrderedEnumerable`), `shuffle` |
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy`, `merge($other, ?eq, KeyConflict)`, `only($keys)`, `exceptKey($keys)` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?comparer)`, `minBy/maxBy($selector, ?comparer)`, `min/maxSelectedValue($selector, ?comparer)`, `*OrDefault` variants, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `leftJoin`, `rightJoin`, `fullJoin`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt($index)`, `elementByKey($key)`, `get($key, $default)`, `*OrDefault` variants, `*Entry` / `*EntryOrDefault` variants (return `[$key, $value]`) |
 | Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
+| Keyed projection (F.27-G6b) | `withKeys($fn)`, `mapWithKeys($fn)`, `flip()`, `entries()`, `values()`, `keys()`, `combine($keys)`, `containsKey($key)`, `has($key)` (alias) |
 
 **Set/merge key contract (F.27-G4).** `concat`/`concatAll` drop keys —
 the whole stream is re-indexed `0,1,2…` (same rule as `append`/`prepend`;
@@ -306,6 +307,8 @@ exactly `($value, $key)` (2.28 m1); `resultSelector($outer, $inner)`
 receives `null` on the filled side. Engines are stateless (fresh Lookup
 per consumption); the old `SecondIteratorInterface` was deleted with this
 migration (zero consumers -- proof in changelog).
+
+**Keyed projection contract (F.27-G6b).** `withKeys($fn)` re-keys values (value untouched, `$fn($value, $key)`); `mapWithKeys($fn)` emits one entry per element and SKIPS `null` returns (Laravel rule; a `[k,v]`-shaped 2-element array is a pair, any other return is `InvalidArgumentException`); `flip()` swaps key/value (no collision policy in the stream — uniqueness is a terminal decision, see G4 `appendKeyed`); `entries()` yields `[$key, $value]` tuples under sequential keys; `values()` re-indexes `0,1,2…`; `keys()` yields the keys as values (O(1) count via `array_keys` when the source is a PHP array); `combine($keys)` pairs the stream's VALUES with the given keys and stops at the shorter side (count = `min` when both sides are known). `containsKey` uses the `===`-based `ReferenceEqualityComparer` (identity key lookup — matches `Dictionary`'s default); `has()` is its alias. `cast(string, coerce: false)` is a STRICT type check (no coercion, no silent data loss — the old silent `(int)'x' === 0` behavior was removed); `coerce: true` opts into conversion. Both accept the full type-expression grammar (`"int|float"`, `"?int"`, class/interface names) shared with `ofType` via `TypeExpressionParser`; the callable target was removed from `cast` (use `select`). `normalizeKeys($preserveOldKeys)` keeps its name: `false` ≡ `values()`, `true` ≡ `entries()` (yields `[$key,$value]` tuples — the old `KeyValuePair` output followed the G6a Entry decision).
 
 **Keyed injection contract (F.27-G2b).** `append`/`prepend` drop keys —
 the whole stream is re-indexed `0,1,2…` (one rule for the whole stream;

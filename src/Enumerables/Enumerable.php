@@ -24,7 +24,14 @@ use Gek\Collections\Enumerables\Iterators\DistinctByIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptByIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptIterator;
-use Gek\Collections\Enumerables\Iterators\KeyFilterIterator;use Gek\Collections\Enumerables\Iterators\MergeIterator;
+use Gek\Collections\Enumerables\Iterators\CombineIterator;
+use Gek\Collections\Enumerables\Iterators\EntriesIterator;
+use Gek\Collections\Enumerables\Iterators\FlipIterator;
+use Gek\Collections\Enumerables\Iterators\KeyFilterIterator;
+use Gek\Collections\Enumerables\Iterators\MapWithKeysIterator;
+use Gek\Collections\Enumerables\Iterators\MergeIterator;
+use Gek\Collections\Enumerables\Iterators\OnlyValuesOrKeysIterator;
+use Gek\Collections\Enumerables\Iterators\WithKeysIterator;
 use Gek\Collections\Enumerables\Iterators\GroupedIterator;
 use Gek\Collections\Enumerables\Iterators\Grouping;
 use Gek\Collections\Enumerables\Iterators\GroupJoinIterator;
@@ -36,7 +43,7 @@ use Gek\Collections\Enumerables\Iterators\JoinIterator;
 use Gek\Collections\Enumerables\Iterators\KeyedInjectIterator;
 use Gek\Collections\Enumerables\Iterators\LeftJoinIterator;
 use Gek\Collections\Enumerables\Iterators\RightJoinIterator;
-use Gek\Collections\Enumerables\Iterators\NormalizeKeysIterator;use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
+use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
 use Gek\Collections\Enumerables\Iterators\OrderedIterator;
 use Gek\Collections\Enumerables\Iterators\PeekIterator;
 use Gek\Collections\Enumerables\Iterators\RangeIterator;
@@ -177,13 +184,15 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * yapmaz (F.21-5 keşif kaniti), kurulum O(1)'dir.
      *
      * SAYIM DEVRİ HARITASI (eski tryCountCalculate zincirinin karsiligi):
-     *   devralir : cast, ordered, reverse, select, sort
+     *   devralir : cast, ordered, reverse, select, sort,
+     *              flip/entries/values/keys/withKeys/normalizeKeys (F.27-G6b)
      *   duzeltir : skip/skipLast -> max(0, c - n) ; take/takeLast -> min(n, c)
      *              defaultIfEmpty -> c == 0 ? 1 : c
      *              append/prepend/appendKeyed/prependKeyed -> c + 1
      *   gecersiz : where, distinct(By), except(By), intersect(By), union(By),
      *              groupBy, join, groupJoin, selectMany, skipWhile, takeWhile,
-     *              zip, chunk, ofType, concat, limit, normalizeKeys, cache
+     *              chunk, ofType, concat, limit, cache, mapWithKeys (null-atlama)
+     *   iki-akisli: zip/combine -> minCount (deriveWithCount, karar 7)
      *
      * @template TDerived
      * @param \Closure(Iterator):Iterator<array-key, TDerived> $wrap
@@ -568,21 +577,29 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     *  Öğeleri belirtilen türe dönüştürür.
+     * Ogeleri hedef tipe zorlar (key korunur).
      *
-     * @template TCast
-     * @param class-string<TCast>|callable(mixed): TCast $type Tür adı veya dönüşüm işlevi.
-     * @return EnumerableInterface<TCast>
+     * F.27-G6b sozlesme gocu (kullanici karari 14.11 — kopya modeli,
+     * secenek 2): varsayilan STRICT kontrol; coerce=true ile donusum.
+     * ESKI callable hedef + sessiz coerce (intval/strval) KALKTI; ozel
+     * donusumun evi select. Hedef, TypeExpressionParser grameri (strict:
+     * "int|float", "?int", "Countable&object"; coerce: yalin tip).
+     *
+     * @param string $type Hedef tip veya tip ifadesi.
+     * @param bool   $coerce true = donustur, false = kontrol et.
+     * @return EnumerableInterface<mixed>
+     * @throws InvalidArgumentException hedef gecersizse, strict modda uyusuz
+     *         degerde veya coerce modda tanimsiz hedefte
      */
     #[\Override]
-    public function cast(callable|string $type): EnumerableInterface
+    public function cast(string $type, bool $coerce = false): EnumerableInterface
     {
-
-        // Eager dogrulama paritesi: CastIterator ctor'u gecersiz tip
-        // adinda InvalidArgumentException atar (zamanlama degismesin).
-        new CastIterator(new ArrayIterator([]), $type);
+        // Eager dogrulama paritesi (ESKI): ctor gecersiz hedefte atar;
+        // fabrika tembel oldugu icin kural zincir kurulumunda ayni kaynaktan
+        // (ctor) azalir — hata zamanlamasi ESKI ile ayni.
+        new CastIterator([], $type, $coerce);
         return $this->derive(
-            static fn(Iterator $it): Iterator => new CastIterator($it, $type),
+            static fn(Iterator $it): Iterator => self::iteratorize(new CastIterator($it, $type, $coerce)),
             self::COUNT_INHERIT
         );
     }
@@ -1450,8 +1467,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function ofType(string|callable $typeName): EnumerableInterface
     {
+        // F.27-G6b: parser OfTypeIterator icinden TypeExpressionParser'a
+        // tasindi (cast strict modu ayni grameri kullanir). Gecersiz ifade
+        // hata zamani ESKI parite: motor fabrika icinde kurulur, yani ilk
+        // tuketimde atar (tembel).
         return $this->derive(
-            static fn(Iterator $it): Iterator => new OfTypeIterator($it, $typeName)
+            static fn(Iterator $it): Iterator => self::iteratorize(new OfTypeIterator($it, $typeName))
         );
     }
 
@@ -2287,14 +2308,190 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * @param bool $preverseOldKeys
+     * Anahtarlari sequential int'e cevirir.
+     *
+     * F.27-G6b gocu (kullanici onayi 14.11): ESKI NormalizeKeysIterator
+     * KALKTI; govde `values()`/`entries()` kompozisyonudur. Sayim kisa yolu
+     * artik korunur (ESKI COUNT_NONE bilincli kirildi — values/entries
+     * sayi korur). preserveOldKeys=true eski KeyValuePair uretimini KALKTI,
+     * G6a Entry tuple'ina gecti (madde 2.28 m2).
+     *
+     * @param bool $preserveOldKeys
+     * @return ($preserveOldKeys is true ? EnumerableInterface<array{0: mixed, 1: TValue}> : EnumerableInterface<TValue>)
+     */
+    #[\Override]
+    public function normalizeKeys(bool $preserveOldKeys = false): EnumerableInterface
+    {
+        return $preserveOldKeys ? $this->entries() : $this->values();
+    }
+
+    /**
+     * Anahtar var mi? (terminal). containsItem'in anahtar-karsiti.
+     *
+     * F.27-G6b yeni yuzeyi. Lineer tarama; ayni anahtardan birden coksa
+     * ilk karsilasma yeterlidir.
+     *
+     * @param mixed                          $key
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return bool
+     */
+    #[\Override]
+    public function containsKey(mixed $key, ?EqualityComparerInterface $equalityComparer = null): bool
+    {
+        $ec = $equalityComparer ?? EqualityComparer::Default();
+        foreach ($this as $k => $v) {
+            if ($ec->equalsObjects($key, $k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * containsKey alias'i (kullanici karari 14.11: containsKey ana, has alias).
+     *
+     * F.27-G6b yeni yuzeyi.
+     *
+     * @param mixed                          $key
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return bool
+     */
+    #[\Override]
+    public function has(mixed $key, ?EqualityComparerInterface $equalityComparer = null): bool
+    {
+        return $this->containsKey($key, $equalityComparer);
+    }
+
+    /**
+     * Anahtar ve degeri yer degistirir (key uretir).
+     *
+     * F.27-G6b yeni yuzeyi. CAKISMA POLITIKASI YOKTUR (bilincli): akis
+     * cakisan anahtarlari OLDUGU GIBI tasir; tekillik terminalde cozulur.
+     *
+     * @return EnumerableInterface<mixed>
+     */
+    #[\Override]
+    public function flip(): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new FlipIterator($it)),
+            self::COUNT_INHERIT
+        );
+    }
+
+    /**
+     * Her ogeyi [key, value] tuple'ina cevirir; anahtarlar sequential.
+     *
+     * F.27-G6b yeni yuzeyi. G6a Entry sozlesmesiyle hizali: tuple
+     * `[$key, $value]` DIZISIDIR (KeyValuePair DEGIL).
+     *
+     * @return EnumerableInterface<array{0: mixed, 1: TValue}>
+     */
+    #[\Override]
+    public function entries(): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new EntriesIterator($it)),
+            self::COUNT_INHERIT
+        );
+    }
+
+    /**
+     * Anahtarlari dusurur, degerleri sequential akisa indirger.
+     *
+     * F.27-G6b yeni yuzeyi.
+     *
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function normalizeKeys(bool $preverseOldKeys = false): EnumerableInterface
+    public function values(): EnumerableInterface
     {
         return $this->derive(
-            static fn(Iterator $it): Iterator => new NormalizeKeysIterator($it, $preverseOldKeys)
+            static fn(Iterator $it): Iterator => self::iteratorize(new OnlyValuesOrKeysIterator($it)),
+            self::COUNT_INHERIT
+        );
+    }
+
+    /**
+     * Yalnizca anahtarlardan olusan akis uretir (degerler duser).
+     *
+     * F.27-G6b yeni yuzeyi. Eski anahtar object bile olsa artik DEGER
+     * konumundadir — her tip tasinabilir.
+     *
+     * @return EnumerableInterface<mixed>
+     */
+    #[\Override]
+    public function keys(): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new OnlyValuesOrKeysIterator($it, true)),
+            self::COUNT_INHERIT
+        );
+    }
+
+    /**
+     * Mevcut anahtarlari keyFn ile degistirir (key uretir).
+     *
+     * F.27-G6b yeni yuzeyi. keyFn ($value, $index) alir — SIRALAMA INDEKSI,
+     * eski anahtar degil (withKeys semantiginin zorunlu sonucu; reversed
+     * kisayolu bu yuzden YON-BAGIMLIDIR ve devredilmez).
+     *
+     * @template TNewKey
+     * @param callable(TValue, int): TNewKey $keyFn
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function withKeys(callable $keyFn): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new WithKeysIterator($it, $keyFn)),
+            self::COUNT_INHERIT
+        );
+    }
+
+    /**
+     * Her ogeyi hem yeni anahtar hem yeni deger ureterek esler (key+value
+     * uretir). fn null dondururse oge ATLANIR (Laravel semantigi).
+     *
+     * F.27-G6b yeni yuzeyi. Sayim devralinamaz (null-atlama eleme yapar).
+     *
+     * @template TNewKey
+     * @template TNew
+     * @param callable(TValue, mixed): (array{0: TNewKey, 1: TNew}|null) $fn
+     * @return EnumerableInterface<TNew>
+     * @throws InvalidArgumentException fn dizi-degil veya 2-elemanli dizi
+     *         degilse (null hariç)
+     */
+    #[\Override]
+    public function mapWithKeys(callable $fn): EnumerableInterface
+    {
+        return $this->derive(
+            static fn(Iterator $it): Iterator => self::iteratorize(new MapWithKeysIterator($it, $fn))
+        );
+    }
+
+    /**
+     * Bu akisin degerlerini baska bir anahtar akisiyla esler (key uretir).
+     *
+     * F.27-G6b yeni yuzeyi. ESLEME: bu akisin DEGERI -> cikarinin degeri;
+     * ikinci akisin DEGERI -> cikarinin ANAHTARI (ikinci akisin anahtarlari
+     * okunmaz). EN KISA akis durdurur (array_combine'in esit-uzunluk
+     * sartindan bilincli sapma). Iki-akisli motor kalibi (zip/G5b): anahtar
+     * kaynagi her tuketimde taze factory'den gelir; sayim kisa yolu
+     * min(uzunluklar).
+     *
+     * @param iterable<mixed> $keys Anahtar kaynagi (degerleri anahtar olur).
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function combine(iterable $keys): EnumerableInterface
+    {
+        $keysFactory = self::factoryOf($keys);
+        return $this->deriveWithCount(
+            static fn(Iterator $it): Iterator => self::iteratorize(
+                new CombineIterator($it, $keysFactory())
+            ),
+            self::minCount([$this->_countFn, self::countFactoryOf($keys)])
         );
     }
 

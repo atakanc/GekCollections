@@ -23,6 +23,7 @@ use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use IteratorAggregate;
 
@@ -115,13 +116,31 @@ interface EnumerableInterface extends Countable
     public function average(?callable $fn = null): float;
 
     /**
-     *  Öğeleri belirtilen türe dönüştürür.
+     * Ogeleri hedef tipe zorlar (key korunur). F.27-G6b sozlesme gocu
+     * (kullanici karari 14.11 — kopya modeli, secenek 2): varsayilan STRICT
+     * kontrol; coerce=true ile donusum. ESKI callable hedef + sessiz coerce
+     * (intval/strval) kaldirildi.
      *
-     * @template TCast
-     * @param class-string<TCast>|callable(mixed): TCast $type Tür adı veya dönüşüm işlevi.
-     * @return EnumerableInterface<TCast>
+     * strict (coerce=false): "deger zaten hedef tipe uyuyor mu?" KONTROLUDUR,
+     * donusum YAPMAZ; uyusuzlukta InvalidArgumentException, uyanda deger
+     * OLDUGU GIBI gecer. Hedef, TypeExpressionParser grameri: skaler anahtar
+     * kelimeler + class/interface/enum adlari; "|" birlesim, "&" kesim,
+     * "( )" gruplama, "?" nullable ("?int" = "null|int").
+     *
+     * coerce (coerce=true): PHP cast / new ile DONUSUM. Hedef tek yalin tip
+     * olmali (int/float/string/bool/array/object veya concrete class-string);
+     * bilesik ifade ve tanimsiz hedefler (mixed/null/iterable/callable/
+     * resource/true/false/interface/enum) reddedilir.
+     *
+     * Ozel donusum ihtiyaci select ile karsilanir (callable hedef KALKTI).
+     *
+     * @param string $type Hedef tip veya tip ifadesi.
+     * @param bool   $coerce true = donustur, false = kontrol et.
+     * @return EnumerableInterface<mixed>
+     * @throws InvalidArgumentException hedef gecersizse, strict modda uyusuz
+     *         degerde veya coerce modda donusumu tanimsiz hedefte
      */
-    public function cast(string|callable $type): EnumerableInterface;
+    public function cast(string $type, bool $coerce = false): EnumerableInterface;
 
     /**
      * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
@@ -1252,10 +1271,126 @@ devre). Sayim kisayolu
     public function toGroupedDictionary(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): Dictionary;
 
     /**
-     * @param bool $preverseOldKeys
+     * Anahtarlari sequential int'e cevirir. F.27-G6b gocu: ESKI
+     * NormalizeKeysIterator KALKTI; govde `values()`/`entries()`
+     * kompozisyonudur (kullici onayi 14.11).
+     *
+     *  - preserveOldKeys=false -> anahtarlar DUSER, ogeler aynen kalir
+     *    (values); sayim kisa yolu korunur (ESKI COUNT_NONE bilincli kirildi).
+     *  - preserveOldKeys=true  -> eski anahtar degerin icine [key,value]
+     *    tuple olarak tasinir (entries; G6a Entry sozlesmesi — ESKI
+     *    KeyValuePair uretimi KALKTI, madde 2.28 m2).
+     *
+     * DONUS TIPI KOSULLUDUR: `true` dalinda oge artik TValue DEGIL
+     * `array{0: mixed, 1: TValue}` tuplidir.
+     *
+     * @param bool $preserveOldKeys
+     * @return ($preserveOldKeys is true ? EnumerableInterface<array{0: mixed, 1: TValue}> : EnumerableInterface<TValue>)
+     */
+    public function normalizeKeys(bool $preserveOldKeys = false): EnumerableInterface;
+
+    #region keying (F.27-G6b yeni yuzeyler)
+
+    /**
+     * Anahtar var mi? (terminal). containsItem'in anahtar-karsiti.
+     * Ayni anahtardan birden coksa ilk karsilasma yeterlidir (lineer tarama).
+     *
+     * F.27-G6b yeni yuzeyi.
+     *
+     * @param mixed                          $key
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return bool
+     */
+    public function containsKey(mixed $key, ?EqualityComparerInterface $equalityComparer = null): bool;
+
+    /**
+     * containsKey alias'i (kullici karari 14.11: containsKey ana, has alias).
+     *
+     * F.27-G6b yeni yuzeyi.
+     *
+     * @param mixed                          $key
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return bool
+     */
+    public function has(mixed $key, ?EqualityComparerInterface $equalityComparer = null): bool;
+
+    /**
+     * Anahtar ve degeri yer degistirir (key uretir). F.27-G6b yeni yuzeyi.
+     *
+     * CAKISMA POLITIKASI YOKTUR (bilincli): ayni degerden birden cok varsa
+     * akis cakisan anahtarlari OLDUGU GIBI tasir; tekillik terminalde
+     * cozulur (toArray(preserveKeys: true) / toDictionary KeyConflict).
+     *
+     * @return EnumerableInterface<mixed>
+     */
+    public function flip(): EnumerableInterface;
+
+    /**
+     * Her ogeyi [key, value] tuple'ina cevirir; anahtarlar sequential
+     * (key+value uretir). F.27-G6b yeni yuzeyi.
+     *
+     * @return EnumerableInterface<array{0: mixed, 1: TValue}>
+     */
+    public function entries(): EnumerableInterface;
+
+    /**
+     * Anahtarlari dusurur, degerleri sequential akisa indirger.
+     * F.27-G6b yeni yuzeyi.
+     *
      * @return EnumerableInterface<TValue>
      */
-    public function normalizeKeys(bool $preverseOldKeys = false):EnumerableInterface;
+    public function values(): EnumerableInterface;
+
+    /**
+     * Yalnizca anahtarlardan olusan akis uretir (degerler duser; anahtar
+     * object bile olsa artik deger konumundadir). F.27-G6b yeni yuzeyi.
+     *
+     * @return EnumerableInterface<mixed>
+     */
+    public function keys(): EnumerableInterface;
+
+    /**
+     * Mevcut anahtarlari keyFn ile degistirir (key uretir).
+     * F.27-G6b yeni yuzeyi.
+     *
+     * keyFn ($value, $index) alir — SIRALAMA INDEKSI, eski anahtar degil.
+     *
+     * @template TNewKey
+     * @param callable(TValue, int): TNewKey $keyFn
+     * @return EnumerableInterface<TValue>
+     */
+    public function withKeys(callable $keyFn): EnumerableInterface;
+
+    /**
+     * Her ogeyi hem yeni anahtar hem yeni deger ureterek esler (key+value
+     * uretir). fn null dondururse oge ATLANIR (Laravel semantigi).
+     * F.27-G6b yeni yuzeyi.
+     *
+     * @template TNewKey
+     * @template TNew
+     * @param callable(TValue, mixed): (array{0: TNewKey, 1: TNew}|null) $fn
+     * @return EnumerableInterface<TNew>
+     * @throws InvalidArgumentException fn dizi-degil veya 2-elemanli dizi
+     *         degilse (null hariç)
+     */
+    public function mapWithKeys(callable $fn): EnumerableInterface;
+
+    /**
+     * Bu akisin degerlerini baska bir anahtar akisiyla esler (key uretir).
+     * F.27-G6b yeni yuzeyi.
+     *
+     * ESLEME: bu akisin DEGERI -> cikarinin degeri; ikinci akisin DEGERI ->
+     * cikarinin ANAHTARI (ikinci akisin anahtarlari okunmaz). Akislar
+     * paralel ilerler, EN KISA akis durdurur (array_combine'in esit-uzunluk
+     * sartindan bilincli sapma). Iki kaynak da sayilabilirsa sayim kisa
+     * yolu min(uzunluklar).
+     *
+     * @param iterable<mixed> $keys Anahtar kaynagi (degerleri anahtar olur).
+     * @return EnumerableInterface<TValue>
+     */
+    public function combine(iterable $keys): EnumerableInterface;
+
+    #endregion keying
 
     /**
      * @param bool $executeIterator

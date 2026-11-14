@@ -9,6 +9,7 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Enumerables\Iterators\Grouping;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Utils\KeyValuePair;
 use PHPUnit\Framework\TestCase;
@@ -443,30 +444,137 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame(42, Enumerable::wrap([42])->singleOrDefault(99));
     }
 
-    // ---- cast ------------------------------------------------------------
+    // ---- cast (F.27-G6b sozlesme gocu: strict varsayilan + coerce bayragi) --
+    // ESKI kilitler (sessiz intval/strval/floatval coerce + callable hedef)
+    // YON DEGISTIRDI (kullanici karari 14.11 — secenek 2, kopya modeli);
+    // kilitler SILINMEDI, tersine cevrildi + pozitif kontrol eklendi (ders 76).
 
     public function testCastToInt(): void
     {
-        $result = Enumerable::wrap(['1', '2', '3'])->cast('int')->toArray();
-        $this->assertSame([1, 2, 3], $result);
+        // YON DEGISTI: varsayilan STRICT — '1' string'i int degil, atar
+        // (ESKI sessiz intval(['1','2','3'])->[1,2,3] kaldirildi).
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap(['1', '2', '3'])->cast('int')->toArray();
+    }
+
+    public function testCastToIntCoerce(): void
+    {
+        // Pozitif kontrol: coerce=true ESKI donusum semantiginin yerini alir.
+        $this->assertSame(
+            [1, 2, 3],
+            Enumerable::wrap(['1', '2', '3'])->cast('int', coerce: true)->toArray()
+        );
     }
 
     public function testCastToString(): void
     {
-        $result = Enumerable::wrap([1, 2, 3])->cast('string')->toArray();
-        $this->assertSame(['1', '2', '3'], $result);
+        // YON DEGISTI: strict modda int -> string uyusmaz, atar.
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap([1, 2, 3])->cast('string')->toArray();
+    }
+
+    public function testCastToStringCoerce(): void
+    {
+        $this->assertSame(
+            ['1', '2', '3'],
+            Enumerable::wrap([1, 2, 3])->cast('string', coerce: true)->toArray()
+        );
     }
 
     public function testCastToFloat(): void
     {
-        $result = Enumerable::wrap([1, 2, 3])->cast('float')->toArray();
-        $this->assertSame([1.0, 2.0, 3.0], $result);
+        // YON DEGISTI: strict modda int -> float uyusmaz, atar.
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap([1, 2, 3])->cast('float')->toArray();
+    }
+
+    public function testCastToFloatCoerce(): void
+    {
+        $this->assertSame(
+            [1.0, 2.0, 3.0],
+            Enumerable::wrap([1, 2, 3])->cast('float', coerce: true)->toArray()
+        );
     }
 
     public function testCastWithCallable(): void
     {
-        $result = Enumerable::wrap([1, 2, 3])->cast(fn($v) => $v * 10)->toArray();
-        $this->assertSame([10, 20, 30], $result);
+        // YON DEGISTI (madde 2.28 yuzey daralmas1): callable hedef KALKTI
+        // (imza string) — TypeError. Ozel donusumun evi select (asagida).
+        $this->expectException(\TypeError::class);
+        Enumerable::wrap([1, 2, 3])->cast(fn($v) => $v * 10);
+    }
+
+    public function testCastSelectIsTheTransformationHome(): void
+    {
+        // Pozitif kontrol: callable cast'in kullanim amaci select ile aynen
+        // karsilaniyor (yuzey kalkti, yetenek kalkmadi).
+        $this->assertSame(
+            [10, 20, 30],
+            Enumerable::wrap([1, 2, 3])->select(fn($v) => $v * 10)->toArray()
+        );
+    }
+
+    public function testCastStrictPassesMatchingValuesUnchanged(): void
+    {
+        // strict uyum: deger OLDUGU GIBI gecer, donusum YOK (kimlik).
+        $obj = new \stdClass();
+        $result = Enumerable::wrap([1, 2])->cast('int')->toArray();
+        $this->assertSame([1, 2], $result);
+        $objResult = Enumerable::wrap([$obj])->cast('object')->toArray();
+        $this->assertSame([$obj], $objResult, 'strict ayni nesneyi kopyalamaz/cevirmez');
+    }
+
+    public function testCastStrictTypeExpression(): void
+    {
+        // strict hedef TypeExpressionParser grameri: bilesik ifade serbest.
+        // DIKKAT: strict ELEMEZ, kontrol eder — uyusuz deger akista olursa
+        // atar (ofType'dan fark1; eleme istenirse ofType).
+        $this->assertSame(
+            [1, 2.5],
+            Enumerable::wrap([1, 2.5])->cast('int|float')->toArray()
+        );
+        $this->assertSame(
+            [1, null],
+            Enumerable::wrap([1, null])->cast('?int')->toArray()
+        );
+    }
+
+    public function testCastStrictCompoundRejectsMismatchedValue(): void
+    {
+        // Pozitif kontrol: bilesik ifade de ELEMEZ — uyusuz degerde atar.
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap([1, 'a'])->cast('int|float')->toArray();
+    }
+
+    public function testCastCoerceRejectsCompoundExpression(): void
+    {
+        // coerce hedefi yalin tip ister; bilesik ifade reddedilir (eager).
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap([1])->cast('int|float', coerce: true);
+    }
+
+    public function testCastCoerceClassConstructs(): void
+    {
+        // coerce + concrete class: new $type($v) (ESKI class dal1 paritesi).
+        $result = Enumerable::wrap(['2020-01-01'])
+            ->cast(\DateTime::class, coerce: true)
+            ->toArray();
+        $this->assertInstanceOf(\DateTime::class, $result[0]);
+        $this->assertSame('2020-01-01', $result[0]->format('Y-m-d'));
+    }
+
+    public function testCastCoerceRejectsInterface(): void
+    {
+        // interface/enum `new` ile uretilemez — tanimsiz hedef (eager).
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap([1])->cast(\Countable::class, coerce: true);
+    }
+
+    public function testCastInvalidTargetThrowsEager(): void
+    {
+        // Eager parite: gecersiz hedef tuketimden ONCE atar (ESKI zamanlama).
+        $this->expectException(InvalidArgumentException::class);
+        Enumerable::wrap([1])->cast('YokBoyleBirTip');
     }
 
     // ---- order / orderBy / thenBy ----------------------------------------
@@ -603,7 +711,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame(2, $d->count());
     }
 
-    // ---- normalizeKeys ---------------------------------------------------
+    // ---- normalizeKeys (F.27-G6b: values/entries kompozisyonu) -----------
 
     public function testNormalizeKeys(): void
     {
@@ -612,6 +720,37 @@ class EnumerableAdvancedTest extends TestCase
             ->toArray();
 
         $this->assertSame([0 => 1, 1 => 2, 2 => 3], $result);
+    }
+
+    /**
+     * F.27-G6b: preserveOldKeys=true ESKI KeyValuePair uretimini KALKTI,
+     * G6a Entry tuple'ina gecti (madde 2.28 m2). ESKI kilit KeyValuePair
+     * alanlarini okuyordu; yon degisti, tersine cevrildi + pozitif kontrol.
+     */
+    public function testNormalizeKeysPreserveOldKeysYieldsEntryTuple(): void
+    {
+        $result = Enumerable::wrap(['a' => 1, 'b' => 2])
+            ->normalizeKeys(true)
+            ->toArray();
+
+        $this->assertSame([['a', 1], ['b', 2]], $result);
+        // Pozitif kontrol: KeyValuePair DEGIL, dizi.
+        $this->assertIsArray($result[0]);
+        $this->assertNotInstanceOf(KeyValuePair::class, $result[0]);
+    }
+
+    /**
+     * F.27-G6b iyilestirmesi: sayim kisa yolu artik korunur (ESKI
+     * COUNT_NONE bilincli kirildi — values/entries sayi korur).
+     */
+    public function testNormalizeKeysCountShortcutPreserved(): void
+    {
+        $count = 0;
+        $this->assertTrue(
+            Enumerable::wrap(['a' => 1, 'b' => 2])->normalizeKeys()->tryGetNonEnumeratedCount($count),
+            'normalizeKeys sayim kisa yolunu korumali (G6b).'
+        );
+        $this->assertSame(2, $count);
     }
 
     // ---- cache -----------------------------------------------------------

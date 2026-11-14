@@ -1,149 +1,200 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
+use Gek\Collections\Enumerables\TypeExpressionParser;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Iterator;
-use OuterIterator;
+use Traversable;
 
 /**
+ * Her ogeyi hedef tipe zorlar (key korunur).
+ *
+ * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi). ESKI
+ * OuterIterator tabanli CastIterator (intval/strval coerce semantigi +
+ * callable hedef) KALKTI; sozlesme kopya modeliyle degisti (kullanici
+ * karari 14.11 — secenek 2):
+ *  - varsayilan STRICT: kontrol, donusum YOK;
+ *  - coerce=true: PHP cast / new ile donusum;
+ *  - hedef YALNIZ string (callable hedef kalkti — ozel donusumun evi select).
+ *
+ * IKI MOD:
+ *  - strict (coerce=false): "deger zaten hedef tipe uyuyor mu?" KONTROLUDUR,
+ *    donusum YAPMAZ; uyusuzlukta atar, uyanda deger OLDUGU GIBI gecer.
+ *    Hedef, TypeExpressionParser'in kabul ettigi her tip ifadesi olabilir
+ *    (bilesik: "int|float", "?int", "Countable&object").
+ *  - coerce (coerce=true): PHP cast / new ile DONUSUM yapilir. Hedef tek bir
+ *    yalin tip olmali; bilesik ifade ve donusumu tanimsiz hedefler (mixed,
+ *    null, iterable, callable, resource, true, false, interface, enum)
+ *    reddedilir.
+ *
+ * Hedef tip YALNIZCA string'dir; callable hedef desteklenmez. Gerekce: strict
+ * mod bir "hedef tipe uyum kontrolu"dur ve hedef tip callable'da tanimsizdir;
+ * ozel donusum ihtiyaci select ile karsilanir.
+ *
  * @template TKey
  * @template TValue
- * @implements OuterIterator<TKey, TValue>
+ *
+ * @implements EnumerableChainInterface<TKey, mixed>
  */
-class CastIterator implements OuterIterator
+final class CastIterator implements EnumerableChainInterface
 {
+    use EnumerableChainTrait;
+
     #region fields
 
-    /** @var Iterator<TKey, mixed> */
-    protected Iterator $iterator;
+    protected string $typeName;
 
-    protected ?string $typeName = null;
+    protected bool $coerce;
 
     /**
-     * @var callable
+     * strict modda uyum kontrolu (bool dondurur), coerce modda donusum
+     * (donusen degeri verir). Tek alan, tek dallanma: mod ctor'da secilir.
+     *
+     * @var \Closure(mixed): mixed
      */
-    protected $castFn;
+    protected \Closure $castFn;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param Iterator<TKey, mixed> $iterator
-     * @param string|callable $typeName
+     * @param iterable<TKey, TValue> $iterator
+     * @param string $type hedef tip veya tip ifadesi
+     * @param bool $coerce true = donustur, false = kontrol et
+     * @throws InvalidArgumentException hedef gecersizse veya coerce modda
+     *         donusumu tanimsizse
      */
-    public function __construct(Iterator $iterator, string|callable $typeName)
+    public function __construct(iterable $iterator, string $type, bool $coerce = false)
     {
-        $this->iterator = $iterator;
-        if (!is_callable($typeName)) {
-            $this->typeName = $typeName;
-            switch ($typeName) {
-                case "int":
-                case "integer":
-                    $this->castFn = "intval";
-                    break;
-                case "float":
-                case "double":
-                    $this->castFn = "floatval";
-                    break;
-                case "string":
-                    $this->castFn = "strval";
-                    break;
-                case "bool":
-                case "boolean":
-                    $this->castFn = "boolval";
-                    break;
-                case "object":
-                    $this->castFn = fn($t) => (object)$t;
-                    break;
-                case "array":
-                    $this->castFn = fn($t) => (array)$t;
-                    break;
-                default:
-                    if(class_exists($typeName)){
-                        $this->castFn = fn($t) => new $typeName($t);
-                    }else{
-                        throw new InvalidArgumentException(sprintf('Invalid type name: %s.', $typeName), argumentName: 'typeName');
-                    }
-                    break;
-            }
-        }else{
-            $this->castFn = $typeName;
-        }
+        $this->setChildIterator($iterator);
+        $this->typeName = $type;
+        $this->coerce = $coerce;
+
+        // strict: kontrol closure'i. coerce: donusum closure'i.
+        $this->castFn = $coerce
+            ? $this->buildCoercion($type)
+            : TypeExpressionParser::compile($type);
     }
 
     #endregion ctor
 
-    #region OuterIterator
+    #region coercion tablosu
 
     /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return mixed Can return any type.
+     * coerce modu icin yalin tip donusum closure'i uretir.
+     *
+     * @throws InvalidArgumentException bilesik ifade veya tanimsiz hedefte
      */
-    #[\Override]
-    public function current(): mixed
+    private function buildCoercion(string $type): \Closure
     {
-        $castFn = $this->castFn;
-        return $castFn($this->iterator->current());
+        // Bilesik ifade bir hedef tip degil, bir KUMEDIR: "int|float"a
+        // zorlanacagi belirsizdir. strict modda anlamli, coerce modda degil.
+        if (str_contains($type, '|') || str_contains($type, '&')
+            || str_contains($type, '(') || str_contains($type, '?')) {
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Cannot coerce to compound type expression "%s"; coercion requires a single target type.',
+                    $type
+                ),
+                argumentName: 'type'
+            );
+        }
+
+        return match (strtolower($type)) {
+            'int', 'integer' => static fn (mixed $v): int => (int) $v,
+            'float', 'double' => static fn (mixed $v): float => (float) $v,
+            'string' => static fn (mixed $v): string => (string) $v,
+            'bool', 'boolean' => static fn (mixed $v): bool => (bool) $v,
+            'object' => static fn (mixed $v): object => (object) $v,
+            'array' => static fn (mixed $v): array => (array) $v,
+            default => $this->buildClassCoercion($type),
+        };
     }
 
     /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
+     * Sadece concrete class'a `new` ile donusum yapilabilir. interface/enum
+     * uretilemez; mixed/null/iterable/callable/resource/true/false da
+     * donusumu tanimsiz hedeflerdir.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function buildClassCoercion(string $type): \Closure
+    {
+        // ONEMLI: class_exists() enum'lar icin de TRUE dondurur. Enum'dan
+        // `new` ile uretilemez (constructor'i korumalidir), bu yuzden enum
+        // ayrica reddedilmelidir; aksi halde hata yapi kurulurken degil, ilk
+        // degerde TypeError olarak patlar.
+        if (!class_exists($type) || enum_exists($type)) {
+            throw new InvalidArgumentException(
+                sprintf('Cannot coerce values to "%s": not a coercible target type.', $type),
+                argumentName: 'type'
+            );
+        }
+        return static fn (mixed $v): object => new $type($v);
+    }
+
+    #endregion coercion tablosu
+
+    #region iteration
+
+    /**
+     * @return Traversable<TKey, mixed>
      */
     #[\Override]
-    public function next(): void
+    public function getIterator(): Traversable
     {
-        $this->iterator->next();
+        $fn = $this->castFn;
+
+        if (!$this->coerce) {
+            // strict: kontrol et, DONUSTURME, oldugu gibi gecir.
+            $type = $this->typeName;
+            foreach ($this->childIterable as $k => $v) {
+                if (!$fn($v)) {
+                    throw new InvalidArgumentException(
+                        sprintf('Cannot cast value of type "%s" to "%s".', get_debug_type($v), $type),
+                        argumentName: 'source'
+                    );
+                }
+                yield $k => $v;
+            }
+            return;
+        }
+
+        foreach ($this->childIterable as $k => $v) {
+            yield $k => $fn($v);
+        }
+    }
+
+    #endregion iteration
+
+    #region chain
+
+    /**
+     * Cast sayimi KORUR: her girdi tam olarak bir cikar (strict modda
+     * uyusuzluk zaten atar, akisi kisaltmaz).
+     */
+    #[\Override]
+    public function findCount(): ?int
+    {
+        return $this->inheritCount();
     }
 
     /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return mixed|null TKey on success, or null on failure.
+     * Ters akis: child'in tersini alan bir KOPYA dondurur; mevcut nesne
+     * DEGISTIRMEZ. Motor yon-bagimsiz oldugu icin (her girdi bagimsiz islenir,
+     * eleme siraya bagli degil) child'i ters cevmek ayni sonucu ters sirada
+     * verir. Kopya deseni, ayna motoru paylasan diger zincirlerin
+     * bozulmasini onler.
      */
     #[\Override]
-    public function key(): mixed
+    public function reversed(): ?iterable
     {
-        return $this->iterator->key();
+        return $this->reversedViaClone();
     }
 
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->iterator->valid();
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->iterator->rewind();
-    }
-
-    /**
-     * Returns the inner iterator for the current entry.
-     * @link https://php.net/manual/en/outeriterator.getinneriterator.php
-     * @return \Iterator|null The inner iterator for the current entry.
-     */
-    #[\Override]
-    public function getInnerIterator(): ?\Iterator
-    {
-        return $this->iterator;
-    }
-
-    #endregion OuterIterator
+    #endregion chain
 }
