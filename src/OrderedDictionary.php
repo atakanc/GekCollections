@@ -10,6 +10,7 @@ use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\KeyValuePair;
@@ -269,7 +270,16 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * @return void
      * @throws InvalidArgumentException null key (K-3/D3) / (overwrite=false) duplicate (D2/K-7)
      */
-    protected function insert(mixed $key, mixed $value, bool $overwrite): void
+    /**
+     * Ekleme/guncellemenin TEK motoru (F.27-G6c: B2 tek-probe göcü,
+     * Dictionary kalibi — orada detayli B2 notu).
+     *
+     * @param KeyConflict $onConflict LastWins = ESKI `$overwrite=true`;
+     *        Throw = ESKI `$overwrite=false`; FirstWins = yeni yuzey.
+     * @return bool Kayit YENI EKLENDIYSE true; mevcut kayda politikayla
+     *         dokunulduysa false.
+     */
+    protected function insert(mixed $key, mixed $value, KeyConflict $onConflict): bool
     {
         if ($key === null) {
             throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
@@ -284,41 +294,26 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
             $this->_slotValues[$slotKey] = $value;
             $this->_index[$hash] = $slotKey;
             $this->_count++;
-            return;
+            return true;
         }
         if (!$slot instanceof ChainSentinel) {
             if ($comparer->equalsObjects($this->_slotKeys[$slot], $key)) {
-                if ($overwrite) {
-                    // K-4: deger YERINDE guncellenir — sira/boyut degismez
-                    // (snapshot gezinti deger degisiminden zaten etkilenmez — 4.10).
-                    $this->_slotValues[$slot] = $value;
-                    return;
-                }
-                throw new InvalidArgumentException(
-                    'An item with the same key has already been added.',
-                    argumentName: 'key'
-                );
+                return $this->applyConflict($onConflict, $slot, $value);
             }
-            // Cakisma: tekil anahtar zincire tasinir (eski slot once — sira).
+            // Cakisma DEGIL (farkli anahtar, ayni hash): tekil anahtar zincire
+            // tasinir (eski slot once — sira).
             $slotKey = $this->_nextSlot++;
             $this->_slotKeys[$slotKey] = $key;
             $this->_slotValues[$slotKey] = $value;
             $this->_index[$hash] = ChainSentinel::get();
             $this->_chains[$hash] = [$slot, $slotKey];
             $this->_count++;
-            return;
+            return true;
         }
         // ZINCIR yolu (nadirdir; crc64-cifti 100k'da 0 cakisma olcumu).
         foreach ($this->_chains[$hash] as $existing) {
             if ($comparer->equalsObjects($this->_slotKeys[$existing], $key)) {
-                if ($overwrite) {
-                    $this->_slotValues[$existing] = $value;
-                    return;
-                }
-                throw new InvalidArgumentException(
-                    'An item with the same key has already been added.',
-                    argumentName: 'key'
-                );
+                return $this->applyConflict($onConflict, $existing, $value);
             }
         }
         $slotKey = $this->_nextSlot++;
@@ -326,6 +321,29 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         $this->_slotValues[$slotKey] = $value;
         $this->_chains[$hash][] = $slotKey;
         $this->_count++;
+        return true;
+    }
+
+    /**
+     * `insert`'in cakisma dali: politika UYGULANIR, ek sorgu YAPILMAZ.
+     *
+     * @return bool Kayda dokunuldugu icin daima false (yeni kayit yok).
+     */
+    private function applyConflict(KeyConflict $onConflict, int $slotKey, mixed $value): bool
+    {
+        if ($onConflict === KeyConflict::FirstWins) {
+            return false;
+        }
+        if ($onConflict === KeyConflict::Throw) {
+            throw new InvalidArgumentException(
+                'An item with the same key has already been added.',
+                argumentName: 'key'
+            );
+        }
+        // LastWins: deger YERINDE guncellenir — sira/boyut degismez (K-4;
+        // snapshot gezinti deger degisiminden zaten etkilenmez — 4.10).
+        $this->_slotValues[$slotKey] = $value;
+        return false;
     }
 
     /**
@@ -935,7 +953,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        $this->insert($offset, $value, true);
+        $this->insert($offset, $value, KeyConflict::LastWins);
     }
 
     /**
@@ -959,11 +977,14 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function addKeyValue(mixed $key, mixed $value): void
     {
-        $this->insert($key, $value, false);
+        $this->insert($key, $value, KeyConflict::Throw);
     }
 
     /**
      * try/catch YOK (Dictionary deseni): null key -> false; mevcut key -> false.
+     *
+     * F.27-G6c (B2): ESKI `containsKey()` + `insert()` ikilisi ayni anahtar
+     * icin hash'i IKI kez hesapliyordu; artik tek probe (Dictionary kalibi).
      *
      * @param mixed $key
      * @param mixed $value
@@ -975,11 +996,27 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         if ($key === null) {
             return false;
         }
-        if ($this->containsKey($key)) {
-            return false;
-        }
-        $this->insert($key, $value, false);
-        return true;
+        return $this->insert($key, $value, KeyConflict::FirstWins);
+    }
+
+    /**
+     * Anahtar-deger ciftini cakisma politikasiyla ekler (F.27-G6c, B2).
+     *
+     * TEK-PROBE sozlesmesi (Dictionary kalibi): hash bir kez hesaplanir;
+     * cakisma politikasi o tek probe'un dallanmasidir.
+     *
+     * @param mixed $key
+     * @param mixed $value
+     * @param KeyConflict $onConflict Throw: cakismada InvalidArgumentException;
+     *        FirstWins: mevcut deger kalir; LastWins: deger yerinde guncellenir.
+     * @return bool Kayit YENI eklendiyse true; mevcut kayda politikayla
+     *         dokunulduysa false.
+     * @throws InvalidArgumentException null key (K-3/D3) / Throw + cakisma.
+     */
+    #[\Override]
+    public function addKeyValueWithConflict(mixed $key, mixed $value, KeyConflict $onConflict = KeyConflict::Throw): bool
+    {
+        return $this->insert($key, $value, $onConflict);
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Gek\Collections\Contracts;
 
 use ArrayAccess;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\Utils\KeyValuePair;
 
 /**
@@ -40,6 +41,24 @@ interface DictionaryInterface extends CollectionInterface, ArrayAccess
      * @return bool
      */
     public function tryAddKeyValue(mixed $key, mixed $value): bool;
+
+    /**
+     * Anahtar-deger ciftini cakisma politikasiyla ekler (F.27-G6c, B2).
+     *
+     * TEK-PROBE sozlesmesi: hash/arama bir kez yapilir; cakisma politikasi
+     * (KeyConflict) o tek probe'un dallanmasidir — "dene, olmazsa politikaya
+     * sor" deseti YOKTUR. `tryAddKeyValue` bu metodun FirstWins karsiligidir.
+     *
+     * @param TKey   $key
+     * @param TValue $value
+     * @param KeyConflict $onConflict Throw: cakismada InvalidArgumentException;
+     *        FirstWins: mevcut deger kalir; LastWins: deger yerinde guncellenir.
+     * @return bool Kayit YENI eklendiyse true; mevcut kayda politikayla
+     *         dokunulduysa false.
+     * @throws \Gek\Collections\Exceptions\InvalidArgumentException null key /
+     *         Throw + cakisma.
+     */
+    public function addKeyValueWithConflict(mixed $key, mixed $value, KeyConflict $onConflict = KeyConflict::Throw): bool;
 
     /**
      * Anahtarin sozlukte var olup olmadigini kontrol eder.

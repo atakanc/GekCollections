@@ -265,7 +265,7 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy`, `merge($other, ?eq, KeyConflict)`, `only($keys)`, `exceptKey($keys)` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?comparer)`, `minBy/maxBy($selector, ?comparer)`, `min/maxSelectedValue($selector, ?comparer)`, `*OrDefault` variants, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `leftJoin`, `rightJoin`, `fullJoin`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt($index)`, `elementByKey($key)`, `get($key, $default)`, `*OrDefault` variants, `*Entry` / `*EntryOrDefault` variants (return `[$key, $value]`) |
-| Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
+| Conversion (terminals) | `toArray($preserveKeys, KeyConflict)`, `toDictionary($keyFn, $elFn, ?eq, KeyConflict)`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
 | Keyed projection (F.27-G6b) | `withKeys($fn)`, `mapWithKeys($fn)`, `flip()`, `entries()`, `values()`, `keys()`, `combine($keys)`, `containsKey($key)`, `has($key)` (alias) |
 
 **Set/merge key contract (F.27-G4).** `concat`/`concatAll` drop keys —
@@ -294,6 +294,18 @@ emit `KeyValuePair<groupKey, …>`; the accumulator's third parameter is the
 **group key**, not the element's stream key. Lookup misses (`$lookup[$k]`)
 return a shared empty stream (identity-stable; `Enumerable` is stateless).
 
+
+**Terminal key contract (F.27-G6c).** `toArray($preserveKeys: true, $onConflict)`
+resolves duplicate keys by policy — default `KeyConflict::Throw` (the old silent
+last-wins was data loss; `LastWins` is its explicit spelling). Keys that PHP
+arrays cannot carry (object/float/null) throw `InvalidOperationException` with a
+redirect to `toDictionary()`/`toHashSet()` — never a silent coercion.
+`toDictionary($keyFn, $elFn, ?eq, $onConflict)` applies the same policy through
+the dictionary's single-probe insert (`addKeyValueWithConflict` — the B2 fix:
+no "try, then ask the policy" double hashing); a null key always throws
+`InvalidArgumentException` regardless of policy. `toGroupedArray`/
+`toGroupedDictionary` accumulate — collisions are expected there, so they carry
+no policy. All terminal selectors take exactly `($value, $key)` (2.28 m1).
 **Join contract (F.27-G5b).** All five joins (`join`/`groupJoin`/
 `leftJoin`/`rightJoin`/`fullJoin`) drop keys -- the result stream is
 re-indexed `0,1,2…`. `join` emits one row per matching pair (cartesian on

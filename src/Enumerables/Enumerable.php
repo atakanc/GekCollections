@@ -725,7 +725,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $fn
+     * @param (callable(TValue, mixed): bool)|null $fn
      * @return int
      */
     #[\Override]
@@ -733,8 +733,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     {
         if ($fn !== null) {
             $count = 0;
-            foreach ($this as $k => $v) {
-                if ($fn($v, $k, $this)) {
+            // 2.28 m1: predicate YALNIZCA ($value, $key) alir.
+            foreach (($this->_factory)() as $k => $v) {
+                if ($fn($v, $k)) {
                     $count++;
                 }
             }
@@ -1862,7 +1863,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
      *
-     * @param (callable(TValue, mixed, mixed): (int|float|\GMP))|null $selectorFn
+     * @param (callable(TValue, mixed): (int|float|\GMP))|null $selectorFn
      * @return int|float|\GMP
      */
     #[\Override]
@@ -1885,8 +1886,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             }
             return $sum;
         }
-        foreach ($this as $k => $v) {
-            $sum += $selectorFn($v, $k, $this);
+        foreach (($this->_factory)() as $k => $v) {
+            // 2.28 m1: selector YALNIZCA ($value, $key) alir.
+            $sum += $selectorFn($v, $k);
         }
         return $sum;
     }
@@ -1966,9 +1968,44 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * @throws \TypeError
      */
     #[\Override]
-    public function toArray(bool $preserveKeys = false): array
+    public function toArray(bool $preserveKeys = false, KeyConflict $onConflict = KeyConflict::Throw): array
     {
-        return iterator_to_array(($this->_factory)(), $preserveKeys);
+        if (!$preserveKeys) {
+            return iterator_to_array(($this->_factory)(), false);
+        }
+        // F.27-G6c sozlesme gocui: ESKI `iterator_to_array(..., true)` duplicate
+        // anahtari SESSIZ yutuyordu (PHP native son-kazanc). Sessiz veri kaybi
+        // yasak (2.5/2.7 emsali) — cakisma artik $onConflict politikasiyla
+        // cozulur, varsayilan THROW.
+        $result = [];
+        foreach (($this->_factory)() as $key => $value) {
+            // PHP dizi anahtari yalniz int|string tasir. Gecersiz tipte
+            // (object/float/null/bool) PHP'nin ham hatasi/koersiyonu beklenmez;
+            // yonlendirme mesajli InvalidOperationException atar (uc politikada
+            // AYNI mesaj — kopya sozlesmesi). Float koersiyonu da buraya duser:
+            // sessiz float->int veri kaybi yerine fail-fast.
+            if (!is_int($key) && !is_string($key)) {
+                throw new InvalidOperationException(
+                    'toArray(true) requires int|string keys; got ' . get_debug_type($key)
+                    . '. Use toDictionary() or toHashSet() for arbitrary keys.'
+                );
+            }
+            // array_key_exists: null-degerli anahtar "yok" sayilmaz (4.4 emsali).
+            if (array_key_exists($key, $result)) {
+                if ($onConflict === KeyConflict::Throw) {
+                    throw new InvalidOperationException(
+                        'An item with the key ' . (is_int($key) ? (string) $key : "'{$key}'")
+                        . ' already exists. Choose a KeyConflict policy to resolve the conflict.'
+                    );
+                }
+                if ($onConflict === KeyConflict::FirstWins) {
+                    continue;
+                }
+                // LastWins: ESKI sessiz son-kazanc davranisinin acik hali.
+            }
+            $result[$key] = $value;
+        }
+        return $result;
     }
 
     /**
@@ -1976,24 +2013,26 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      *
      * @template TKey
      * @template TValue2
-     * @param (callable(TValue, mixed, mixed): TKey)|null $keySelector
-     * @param (callable(TValue, mixed, mixed): TValue2)|null $elementSelector
+     * @param (callable(TValue, mixed): TKey)|null $keySelector
+     * @param (callable(TValue, mixed): TValue2)|null $elementSelector
      * @param EqualityComparerInterface|null $comparer
      * @return Dictionary<TKey, TValue2>
      * @throws InvalidOperationException
      */
     #[\Override]
-    public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): Dictionary
+    public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null, KeyConflict $onConflict = KeyConflict::Throw): Dictionary
     {
-        $d = new Dictionary(comparer:$comparer);
-        foreach ($this as $k => $v){
-            $key = $keySelector !== null ?
-                $keySelector($v,$k,$this):
-                $k;
-            $value = $elementSelector !== null ?
-                $elementSelector($v,$k,$this):
-                $v;
-            $d->addKeyValue($key,$value);
+        $d = new Dictionary(comparer: $comparer);
+        foreach (($this->_factory)() as $k => $v) {
+            // 2.28 m1: selector YALNIZCA ($value, $key) alir; ESKI 3. arguman
+            // ($this/akis) kaldirildi.
+            $key = $keySelector !== null ? $keySelector($v, $k) : $k;
+            $value = $elementSelector !== null ? $elementSelector($v, $k) : $v;
+            // NULL ANAHTAR: addKeyValueWithConflict D3 ile HER ZAMAN atar
+            // ("Key must not be null.") — politikadan bagimsiz (kopyanin
+            // "Duplicate key" yanlis mesaji alinmadi, kullanici karari 14.11).
+            // B2: TEK-PROBE ekleme — "dene, olmazsa politikaya sor" deseti yok.
+            $d->addKeyValueWithConflict($key, $value, $onConflict);
         }
         return $d;
     }
@@ -2264,21 +2303,22 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * @template TKey of array-key
      * @template TItem
-     * @param (callable(TValue, mixed, mixed): TKey) $groupKeySelectorFn
-     * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
+     * @param (callable(TValue, mixed): TKey) $groupKeySelectorFn
+     * @param (callable(TValue, mixed): TItem)|null $itemSelectorFn
      * @return array<TKey, list<TItem|TValue>>
      */
     #[\Override]
     public function toGroupedArray(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): array
     {
         $res = [];
-        foreach ($this as $k => $v) {
-            $gKey = $groupKeySelectorFn($v, $k, $this);
+        foreach (($this->_factory)() as $k => $v) {
+            // 2.28 m1: selector'lar YALNIZCA ($value, $key) alir.
+            $gKey = $groupKeySelectorFn($v, $k);
             if (!array_key_exists($gKey, $res)) {
                 $res[$gKey] = [];
             }
             $res[$gKey][] = $itemSelectorFn !== null ?
-                $itemSelectorFn($v, $k, $this) :
+                $itemSelectorFn($v, $k) :
                 $v;
         }
         return $res;
@@ -2287,21 +2327,30 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * @template TKey
      * @template TItem
-     * @param (callable(TValue, mixed, mixed): TKey) $groupKeySelectorFn
-     * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
+     * @param (callable(TValue, mixed): TKey) $groupKeySelectorFn
+     * @param (callable(TValue, mixed): TItem)|null $itemSelectorFn
      * @return Dictionary<TKey, ArrayList<TItem|TValue>>
      */
     #[\Override]
     public function toGroupedDictionary(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): Dictionary
     {
         $res = new Dictionary();
-        foreach ($this as $k => $v) {
-            $gKey = $groupKeySelectorFn($v, $k, $this);
-            if (!$res->containsKey($gKey)) {
-                $res->addKeyValue($gKey, new ArrayList());
+        foreach (($this->_factory)() as $k => $v) {
+            // 2.28 m1: selector'lar YALNIZCA ($value, $key) alir.
+            $gKey = $groupKeySelectorFn($v, $k);
+            // CAKISMA POLITIKASI YOKTUR: ayni anahtara biriktirme beklenen
+            // davranistir. B2: tryGetValue TEK probe — grup VARSA (pratikte
+            // cogunluk) tek hash odenir; YOKSA liste kurulur ve eklenir.
+            // (ESKI desette containsKey + addKeyValue + offsetGet = 3 hash;
+            //  A/B'de FirstWins-her-zaman varyanti da olculdu: `new ArrayList`
+            //  her ogede tahsis edildigi icin 45,8→53,6 ms GERILEME — bu
+            //  kalip o tuzaqa dusmez: tahsis yalniz yeni grupta.)
+            if (!$res->tryGetValue($gKey, $list)) {
+                $list = new ArrayList();
+                $res->addKeyValue($gKey, $list);
             }
-            $res[$gKey]->add($itemSelectorFn !== null ?
-                $itemSelectorFn($v, $k, $this) :
+            $list->add($itemSelectorFn !== null ?
+                $itemSelectorFn($v, $k) :
                 $v);
         }
         return $res;

@@ -199,9 +199,13 @@ interface EnumerableInterface extends Countable
     public function containsItem(mixed $value, EqualityComparerInterface|callable|null $comparer = null): bool;
 
     /**
-     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
+     * Belirtilen dizideki kac ogenin bir kosulu karsiladigini gosteren bir
+     * sayi dondurur.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $fn
+     * F.27-G6c (2.28 m1): predicate YALNIZCA ($value, $key) alir; ESKI
+     * 3. arguman ($this/akis) kaldirildi.
+     *
+     * @param (callable(TValue, mixed): bool)|null $fn
      * @return int
      */
     public function count(?callable $fn = null): int;
@@ -1047,7 +1051,10 @@ devre). Sayim kisayolu
     /**
      * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
      *
-     * @param (callable(TValue, mixed, mixed): (int|float|\GMP))|null $selectorFn
+     * F.27-G6c (2.28 m1): selector YALNIZCA ($value, $key) alir; ESKI
+     * 3. arguman ($this/akis) kaldirildi.
+     *
+     * @param (callable(TValue, mixed): (int|float|\GMP))|null $selectorFn
      * @return int|float|\GMP
      */
     public function sum(?callable $selectorFn = null): int|float|\GMP;
@@ -1089,26 +1096,72 @@ devre). Sayim kisayolu
     public function takeUntil(callable $whereFn): EnumerableInterface;
 
     /**
-     * Bir Enumerable den bir dizi oluşturur.
+     * Bir Enumerable'dan bir dizi olusturur (terminal).
      *
-     * @param bool $preserveKeys
+     * F.27-G6c sozlesme gocui (kopya ConversionTrait hizasi, kullanici
+     * karari 14.11): ESKI `toArray(true)` duplicate anahtari SESSIZ
+     * yutuyordu (PHP native son-kazanc — probe TA1/TA2). Sessiz veri
+     * kaybi yasak (2.5/2.7 emsali); cakisma artik $onConflict politikasiyla
+     * cozulur ve varsayilan THROW'dur.
+     *
+     * UC KAPI:
+     *  1. preserveKeys=false -> anahtarlar duser (sequential); cakisma
+     *     imkansiz, $onConflict anlamsiz.
+     *  2. preserveKeys=true, cakisma yok -> anahtarlar korunur.
+     *  3. preserveKeys=true + duplicate anahtar -> $onConflict:
+     *     Throw (varsayilan) / FirstWins (ilk deger kalir) /
+     *     LastWins (son deger kalir — ESKI sessiz davranisin acik hali).
+     *
+     * PHP SINIRI (anahtar tipi): PHP dizi anahtari yalniz int|string tasir.
+     * Gecersiz anahtar tipinde (object/float/null/bool) PHP'nin ham hatasi
+     * beklenmez; InvalidOperationException yonlendirme mesajyla atar —
+     * uc politikada da AYNI mesaj (kopya sozlesmesi).
+     *
+     * @param bool        $preserveKeys false ise anahtarlar sequential'a doner.
+     * @param KeyConflict $onConflict   anahtar cakismasinda politika.
      * @return array<array-key, TValue>
+     * @throws InvalidOperationException Throw politikasinda cakisma veya
+     *         gecersiz anahtar tipi (object/float/null/bool).
      * @throws \TypeError
      */
-    public function toArray(bool $preserveKeys = false): array;
+    public function toArray(bool $preserveKeys = false, KeyConflict $onConflict = KeyConflict::Throw): array;
 
     /**
-     * Belirli bir anahtar seçici işlevine, bir karşılaştırıcıya ve bir öğe seçici işlevine göre bir Enumerable öğesinden bir Dictionary oluşturur .
+     * Belirli bir anahtar secici islevine, bir karsilastiriciya ve bir oge
+     * secici islevine gore Enumerable'dan Dictionary olusturur (terminal).
+     *
+     * F.27-G6c sozlesme gocui (kopya ConversionTrait hizasi):
+     *  - CALLABLE IMZASI (2.28 m1): selector'lar YALNIZCA ($value, $key)
+     *    alir; ESKI 3. arguman ($this/akis) kaldirildi.
+     *  - CAKISMA: $onConflict politikasi (varsayilan Throw). ESKI'de
+     *    cakisma Dictionary::addKeyValue'nin InvalidArgumentException'ina
+     *    siziyordu; artik politikadir (2.28 m3).
+     *  - ANAHTAR TIPI: hedef Dictionary kendi hash motorunu kullanir;
+     *    object/float gibi PHP dizisinin tasimayacagi anahtarlar TASINIR.
+     *  - NULL ANAHTAR: HER ZAMAN InvalidArgumentException("Key must not be
+     *    null.") — politikalardan bagimsiz, D3 sozlesmesi (kopyanin
+     *    "Duplicate key" yanlis mesaji alinmadi, kullanici karari 14.11).
+     *  - CAKISMA ISTISNASI: hedef koleksiyonun KENDI ekleme sozlesmesi —
+     *    Dictionary D2 = InvalidArgumentException. ESKI'de de cakisma
+     *    Dictionary::addKeyValue'nin InvalidArgumentException'ina sizyordu;
+     *    tip DEGISMEDI, yalnizca Throw disindaki politikalar yeni yuzeydir
+     *    (kopyanin InvalidOperationException'i bilincli alinmadi — hedef
+     *    tipin D2 kilidiyle birebir parite, sifir kirilma).
+     *  - B2 (performans): ekleme TEK-PROBE `addKeyValueWithConflict`
+     *    uzerinden yapilir; "dene, olmazsa politikaya sor" cift-hash
+     *    deseti YOKTUR.
      *
      * @template TKey
      * @template TValue2
-     * @param (callable(TValue, mixed, mixed): TKey)|null $keySelector
-     * @param (callable(TValue, mixed, mixed): TValue2)|null $elementSelector
+     * @param (callable(TValue, mixed): TKey)|null $keySelector null ise AKIS ANAHTARI kullanilir.
+     * @param (callable(TValue, mixed): TValue2)|null $elementSelector null ise OGE'NIN KENDISI.
      * @param EqualityComparerInterface|null $comparer
+     * @param KeyConflict $onConflict cakisma politikasi.
      * @return DictionaryInterface<TKey, TValue2>
-     * @throws InvalidOperationException
+     * @throws InvalidArgumentException null anahtar (D3) veya Throw
+     *         politikasinda anahtar cakismasi (D2).
      */
-    public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null): DictionaryInterface;
+    public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null, KeyConflict $onConflict = KeyConflict::Throw): DictionaryInterface;
 
     /**
      * Akistan degerleri koruyan bir liste uretir (anahtarlar DUSER).
@@ -1253,19 +1306,32 @@ devre). Sayim kisayolu
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface;
 
     /**
+     * Anahtar basina oge listeleri olan bir PHP dizisi uretir (terminal).
+     *
+     * F.27-G6c (2.28 m1): selector'lar YALNIZCA ($value, $key) alir.
+     * GRUP ANAHTARI PHP DIZI ANAHTARI OLMALIDIR (int|string); selector
+     * object/float uretirirse PHP kendi hatasini verir — on-yapili kontrol
+     * BILINCLI YOK (kopya hizasi: dogru hedef zaten toGroupedDictionary).
+     *
      * @template TKey of array-key
      * @template TItem
-     * @param (callable(TValue, mixed, mixed): TKey) $groupKeySelectorFn
-     * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
+     * @param (callable(TValue, mixed): TKey) $groupKeySelectorFn
+     * @param (callable(TValue, mixed): TItem)|null $itemSelectorFn
      * @return array<TKey, list<TItem|TValue>>
      */
     public function toGroupedArray(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): array;
 
     /**
+     * Anahtar basina oge listeleri iceren Dictionary uretir (terminal).
+     *
+     * F.27-G6c (2.28 m1): selector'lar YALNIZCA ($value, $key) alir.
+     * CAKISMA POLITIKASI YOKTUR: ayni anahtara birden cok deger biriktirilir,
+     * "duplicate" beklenen davranistir (kopya sozlesmesi).
+     *
      * @template TKey
      * @template TItem
-     * @param (callable(TValue, mixed, mixed): TKey) $groupKeySelectorFn
-     * @param (callable(TValue, mixed, mixed): TItem)|null $itemSelectorFn
+     * @param (callable(TValue, mixed): TKey) $groupKeySelectorFn
+     * @param (callable(TValue, mixed): TItem)|null $itemSelectorFn
      * @return Dictionary<TKey, ArrayList<TItem|TValue>>
      */
     public function toGroupedDictionary(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): Dictionary;

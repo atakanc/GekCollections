@@ -10,6 +10,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
@@ -280,25 +281,39 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      * @return void
      * @throws InvalidArgumentException null key (K-7/D3) / (overwrite=false) duplicate (D2)
      */
-    protected function insert(mixed $key, mixed $value, bool $overwrite): void
+    /**
+     * Ekleme/guncellemenin TEK motoru (F.27-G6c: B2 tek-probe göcü,
+     * Dictionary kalibi — detayli B2 notu orada). findSlot zaten TEK probe
+     * (binary search); politika o tek aramanin dallanmasidir.
+     *
+     * @param KeyConflict $onConflict LastWins = ESKI `$overwrite=true`;
+     *        Throw = ESKI `$overwrite=false`; FirstWins = yeni yuzey.
+     * @return bool Kayit YENI EKLENDIYSE true; mevcut kayda politikayla
+     *         dokunulduysa false.
+     */
+    protected function insert(mixed $key, mixed $value, KeyConflict $onConflict): bool
     {
         if ($key === null) {
             throw new InvalidArgumentException('Key must not be null.', argumentName: 'key');
         }
         $slot = $this->findSlot($key);
         if ($slot >= 0) {
-            if ($overwrite) {
-                // Mevcut anahtarin degeri: sira/boyut degismez — snapshot'i
-                // etkilemez (madde 4.10; `_version` 4.10 revizyonuyla kalkti).
-                $this->_values[$slot] = $value;
-                return;
+            if ($onConflict === KeyConflict::FirstWins) {
+                return false;
             }
-            throw new InvalidArgumentException(
-                'An item with the same key has already been added.',
-                argumentName: 'key'
-            );
+            if ($onConflict === KeyConflict::Throw) {
+                throw new InvalidArgumentException(
+                    'An item with the same key has already been added.',
+                    argumentName: 'key'
+                );
+            }
+            // LastWins: mevcut anahtarin degeri: sira/boyut degismez —
+            // snapshot'i etkilemez (madde 4.10).
+            $this->_values[$slot] = $value;
+            return false;
         }
         $this->insertAt(-$slot - 1, $key, $value);
+        return true;
     }
 
     #endregion utils
@@ -728,7 +743,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        $this->insert($offset, $value, true);
+        $this->insert($offset, $value, KeyConflict::LastWins);
     }
 
     /**
@@ -750,11 +765,14 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function addKeyValue(mixed $key, mixed $value): void
     {
-        $this->insert($key, $value, false);
+        $this->insert($key, $value, KeyConflict::Throw);
     }
 
     /**
      * try/catch YOK (K2 deseni): null key -> false; mevcut key -> false.
+     *
+     * F.27-G6c (B2): ESKI `containsKey()` + `insert()` ikilisi ayni anahtar
+     * icin aramayi IKI kez yapardi; artik tek probe (Dictionary kalibi).
      *
      * @param mixed $key
      * @param mixed $value
@@ -766,11 +784,27 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
         if ($key === null) {
             return false;
         }
-        if ($this->containsKey($key)) {
-            return false;
-        }
-        $this->insert($key, $value, false);
-        return true;
+        return $this->insert($key, $value, KeyConflict::FirstWins);
+    }
+
+    /**
+     * Anahtar-deger ciftini cakisma politikasiyla ekler (F.27-G6c, B2).
+     *
+     * TEK-PROBE sozlesmesi (Dictionary kalibi): findSlot TEK arama; cakisma
+     * politikasi o aramanin dallanmasidir.
+     *
+     * @param mixed $key
+     * @param mixed $value
+     * @param KeyConflict $onConflict Throw: cakismada InvalidArgumentException;
+     *        FirstWins: mevcut deger kalir; LastWins: deger yerinde guncellenir.
+     * @return bool Kayit YENI eklendiyse true; mevcut kayda politikayla
+     *         dokunulduysa false.
+     * @throws InvalidArgumentException null key (K-7/D3) / Throw + cakisma.
+     */
+    #[\Override]
+    public function addKeyValueWithConflict(mixed $key, mixed $value, KeyConflict $onConflict = KeyConflict::Throw): bool
+    {
+        return $this->insert($key, $value, $onConflict);
     }
 
     /**
