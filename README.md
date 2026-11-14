@@ -306,6 +306,7 @@ no "try, then ask the policy" double hashing); a null key always throws
 `InvalidArgumentException` regardless of policy. `toGroupedArray`/
 `toGroupedDictionary` accumulate — collisions are expected there, so they carry
 no policy. All terminal selectors take exactly `($value, $key)` (2.28 m1).
+
 **Join contract (F.27-G5b).** All five joins (`join`/`groupJoin`/
 `leftJoin`/`rightJoin`/`fullJoin`) drop keys -- the result stream is
 re-indexed `0,1,2…`. `join` emits one row per matching pair (cartesian on
