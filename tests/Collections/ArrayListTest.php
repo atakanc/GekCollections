@@ -228,17 +228,12 @@ class ArrayListTest extends TestCase
     }
     public function testIndex(): void
     {
-        // B-8 rename (F.21-1e): elementAtOrNull -> index.
+        // F.27-G6a (K1): index'ten includeKey kalkti; liste anahtari = indis.
         $list = new ArrayList([10, 20, 30]);
         $this->assertSame(20, $list->index(1));
         $this->assertSame(10, $list->index(0));
         $this->assertSame(30, $list->index(2));
         $this->assertNull($list->index(99));
-
-        $kvp = $list->index(2, true);
-        $this->assertInstanceOf(KeyValuePair::class, $kvp);
-        $this->assertSame(2, $kvp->getKey());
-        $this->assertSame(30, $kvp->getValue());
     }
 
     public function testIndexOutOfRangeReturnsNull(): void
@@ -253,15 +248,11 @@ class ArrayListTest extends TestCase
 
     public function testIndexNullElementIsNotOutOfRange(): void
     {
-        // Sinir kontrolu indis uzerinden yapilir, `isset` DEGIL: null
-        // oge gecerli bir indekstedir ve NULL donmesi 'yok' ile karisamaz
-        // — KVP ayagi bunu ayirt eder (deger var, anahtar var).
+        // Sinir kontrolu indis uzerinden; null oge gecerli indekstedir.
         $list = new ArrayList([1, null, 3]);
         $this->assertNull($list->index(1));
-        $kvp = $list->index(1, true);
-        $this->assertInstanceOf(KeyValuePair::class, $kvp);
-        $this->assertSame(1, $kvp->getKey());
-        $this->assertNull($kvp->getValue());
+        // Pozitif kontrol: 0. indeks null DEGIL, 1 doner (null ile karismaz).
+        $this->assertSame(1, $list->index(0));
     }
 
     public function testIndexTracksMutations(): void
@@ -281,24 +272,22 @@ class ArrayListTest extends TestCase
             method_exists(ArrayList::class, 'elementAtOrNull'),
             'elementAtOrNull() ArrayList\'te kalmamali (B-8 rename).'
         );
-        // Enumerable ayni adi TASIMAYA DEVAM EDER (LINQ karsiligi).
-        $this->assertTrue(
+        // F.27-G6a (K1): Enumerable'den de kalkti (OrNull ailesi heryerden silindi).
+        $this->assertFalse(
             method_exists(Enumerable::class, 'elementAtOrNull'),
-            'Enumerable::elementAtOrNull() LINQ karsiligidir, korunur.'
+            'Enumerable::elementAtOrNull() F.27-G6a ile kalkti.'
         );
+        // Pozitif kontrol: Entry ailesi duruyor.
+        $this->assertTrue(method_exists(Enumerable::class, 'elementAtEntry'));
     }
 
     public function testFind(): void
     {
+        // F.27-G6a (K1): find'dan includeKey kalkti.
         $list = new ArrayList([1, 2, 3, 4]);
         $this->assertSame(1, $list->find());
         $this->assertSame(3, $list->find(fn($v) => $v > 2));
         $this->assertNull($list->find(fn($v) => $v > 100));
-
-        $kvp = $list->find(fn($v) => $v === 3, true);
-        $this->assertInstanceOf(KeyValuePair::class, $kvp);
-        $this->assertSame(2, $kvp->getKey());
-        $this->assertSame(3, $kvp->getValue());
     }
 
     public function testFindEmpty(): void

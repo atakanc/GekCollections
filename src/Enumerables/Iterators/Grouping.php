@@ -147,136 +147,45 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
 
 
 
-    /**
-     * Belirli bir koşulu karşılayan bir dizinin ilk öğeyi döndürür. Koşul verilmezse ilk öğeyi döndürür.
-     *
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|KeyValuePair Belirtilen koşul işlevindeki testi geçen dizideki ilk öğe.
-     * @throws InvalidOperationException Hiçbir öğe koşulu karşılamıyorsa ya da  dizi boşsa
-     */
-    public function first(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function first(?callable $whereFn = null): mixed
     {
-        if($whereFn === null && !empty($this->elements)){
-            if(!$includeKey){
+        if ($whereFn === null && !empty($this->elements)) {
+            return $this->elements[0];
+        }
+        return $this->asEnumerable()->first($whereFn);
+    }
+
+    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed
+    {
+        if ($whereFn === null) {
+            if (!empty($this->elements)) {
                 return $this->elements[0];
             }
-            return new KeyValuePair(0,$this->elements[0]);
+            return $defaultValue;
         }
-        return $this->asEnumerable()->first($whereFn,$includeKey);
+        return $this->asEnumerable()->firstOrDefault($defaultValue, $whereFn);
     }
 
-    /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
-     *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değerin anahtarı.
-     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
-     */
-    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
+
+    public function last(?callable $whereFn = null): mixed
     {
-        if($whereFn === null){
-            if(!empty($this->elements)){
-                if(!$includeKey){
-                    return $this->elements[0];
-                }
-                return new KeyValuePair(0,$this->elements[0]);
-            }else{
-                if(!$includeKey){
-                    return $defaultValue;
-                }
-                return new KeyValuePair($defaultKey,$defaultValue);
+        if ($whereFn === null && !empty($this->elements)) {
+            return $this->elements[count($this->elements) - 1];
+        }
+        return $this->asEnumerable()->last($whereFn);
+    }
+
+    public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed
+    {
+        if ($whereFn === null) {
+            if (!empty($this->elements)) {
+                return $this->elements[count($this->elements) - 1];
             }
-
+            return $defaultValue;
         }
-        return $this->asEnumerable()->firstOrDefault($defaultValue,$whereFn,$includeKey,$defaultKey);
+        return $this->asEnumerable()->lastOrDefault($defaultValue, $whereFn);
     }
 
-    /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa NULL döndürür.
-     *
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|KeyValuePair kaynak boşsa veya hiçbir öğe koşul tarafından belirtilen testi geçemezse NULL; aksi takdirde, koşul tarafından belirtilen testi geçen dizideki ilk öğe.
-     */
-    public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
-    {
-        if($whereFn === null){
-            if(!empty($this->elements)){
-                if(!$includeKey){
-                    return $this->elements[0];
-                }
-                return new KeyValuePair(0,$this->elements[0]);
-            }else{
-                return null;
-            }
-        }
-        return $this->asEnumerable()->firstOrNull($whereFn,$includeKey);
-    }
-
-    /**
-     * Belirli bir koşulu karşılayan bir dizinin son öğesini döndürür.
-     *
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|KeyValuePair Belirtilen yüklem işlevindeki testi geçen dizideki son öğe.
-     * @throws InvalidOperationException Hiçbir öğe koşulu karşılamadıüında ya da Kaynak dizisi boşsa.
-     */
-    public function last(?callable $whereFn = null, bool $includeKey = false): mixed
-    {
-        if($whereFn === null && !empty($this->elements)){
-            $lIndex = count($this->elements) - 1;
-            return $includeKey ? new KeyValuePair($lIndex,$this->elements[$lIndex]) : $this->elements[$lIndex];
-        }
-        return $this->asEnumerable()->last($whereFn,$includeKey);
-    }
-
-    /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
-     *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değer,m anahtarı.
-     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
-     */
-    public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
-    {
-
-        if($whereFn === null){
-            if(!empty($this->elements)){
-                $lIndex = count($this->elements) - 1;
-                return $includeKey ? new KeyValuePair($lIndex,$this->elements[$lIndex]) : $this->elements[$lIndex];
-            }else{
-                return $includeKey ? new KeyValuePair($defaultKey,$defaultValue) : $defaultValue;
-            }
-        }
-        return $this->asEnumerable()->lastOrDefault($defaultValue,$whereFn,$includeKey,$defaultKey);
-    }
-
-    /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa null döndürür.
-     *
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|\Gek\Collections\Utils\KeyValuePair|null dizi boşsa veya hiçbir öğe koşul işlevinde testi geçemezse null ; aksi takdirde, yüklem işlevindeki testi geçen son öğe.
-     */
-    public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
-    {
-        if($whereFn === null){
-            if(!empty($this->elements)){
-                $lIndex = count($this->elements) - 1;
-                return $includeKey ? new KeyValuePair($lIndex,$this->elements[$lIndex]) : $this->elements[$lIndex];
-            }else{
-                return null;
-            }
-        }
-        return $this->asEnumerable()->lastOrNull($whereFn,$includeKey);
-    }
 
     /**
      * Numaralandırmayı zorlamadan bir dizideki öğelerin sayısını belirlemeye çalışır.

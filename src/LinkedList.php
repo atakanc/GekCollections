@@ -288,7 +288,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * @param (callable(TValue, int, self<TValue>): bool)|null $fn
+     * @param (callable(TValue, mixed): bool)|null $fn
      */
     public function any(?callable $fn = null): bool
     {

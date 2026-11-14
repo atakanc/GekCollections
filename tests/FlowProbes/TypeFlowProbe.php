@@ -217,56 +217,44 @@ final class TypeFlowProbe
     }
 
     /**
-     * CONDITIONAL @return muhafizi (includeKey=false).
+     * CONDITIONAL @return muhafizi (F.27-G6a K1: Entry ailesi).
      *
-     * `firstOrNull()` cagrisinda `$includeKey` varsayilan false; PHPStan
-     * `($includeKey is true ? KVP : TValue)` kosullu donusunu `int` olarak
-     * cozmeli. Eger imza `TValue|KeyValuePair|null` union'una geri duserse
-     * `condMathFlow` `$v + 1` satirinda "Binary operation" hatasi patlar ve
-     * akis 2. yon assert'iyle kirilir.
+     * `firstEntry()` -> array{0: array-key, 1: TValue}. DEGER ayagi ($v[1])
+     * saf `int` olarak cozulmeli; int uzerinde ghost cagrisi hata uretir.
      */
     public function condNoKeyFlow(): void
     {
-        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrNull();
-        if ($v !== null) {
-            // @flow-expect ghostCondNoKey
-            $v->ghostCondNoKey();
-        }
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstEntry();
+        // @flow-expect ghostCondNoKey
+        $v[1]->ghostCondNoKey();
     }
 
     /**
-     * CONDITIONAL @return muhafizi (includeKey=true).
+     * CONDITIONAL @return muhafizi (F.27-G6a K1: Entry ailesi, anahtar ayagi).
      *
-     * `$includeKey=true` iken donus saf `KeyValuePair` olmali; degerine
-     * `getValue()` ile erisilir. ghost cagrisi `KeyValuePair` uzerinde
-     * yakalanmali.
+     * `firstEntry()` anahtar ayagi ($v[0]) `array-key`; uzerinde ghost hata
+     * verir. DEGER ayagi ($v[1]) saf int -> is_int gecer (2. yon assert).
      */
     public function condWithKeyFlow(): int
     {
-        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrNull(null, true);
-        if ($v === null) {
-            return 0;
-        }
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstEntry();
         // @flow-expect ghostCondWithKey
-        $v->ghostCondWithKey();
-
-        // `getValue()` KVP metodu — burasi hata VERMEMELI (2. yon assert
-        // beklenmeyen hatayi yakalar).
-        $inner = $v->getValue();
+        $v[0]->ghostCondWithKey();
+        $inner = $v[1];
 
         return is_int($inner) ? $inner : 0;
     }
 
     /**
-     * CONDITIONAL pozitif-akisa kanit: includeKey=false iken sonuc saf `int`;
-     * `$v + 1` TEMIZ olmali. Union'a donersen "Binary operation ... results in
-     * an error" hatasi burada patlar.
+     * CONDITIONAL pozitif-akis kaniti (F.27-G6a K1: Entry deger ayagi).
+     *
+     * `firstEntry()[1]` saf `int`; `$v[1] + 1` TEMIZ olmali.
      */
     public function condMathFlow(): int
     {
-        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrNull();
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstEntry();
 
-        return $v === null ? 0 : $v + 1;
+        return $v[1] + 1;
     }
 
     /**
@@ -295,12 +283,12 @@ final class TypeFlowProbe
     }
 
     /**
-     * OR-DEFAULT (F.4-2): includeKey=true iken donus `KeyValuePair` olmali
-     * (G4 conditionali + TDefault birlikte).
+     * OR-DEFAULT (F.27-G6a K1): includeKey kalkti; Entry-default varyanti.
+     * `firstEntryOrDefault` -> array; uzerinde ghost hata verir.
      */
     public function orDefaultKeyFlow(): void
     {
-        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstOrDefault(0, null, true);
+        $v = (new ArrayList([1, 2, 3]))->asEnumerable()->firstEntryOrDefault([0, 0]);
         // @flow-expect ghostOrDefaultKey
         $v->ghostOrDefaultKey();
     }

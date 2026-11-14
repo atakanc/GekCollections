@@ -131,39 +131,44 @@ class EnumerableConstructionTest extends TestCase
     public function testAverage(): void
     {
         $this->assertSame(4.0, Enumerable::wrap([2, 4, 6])->average());
-        $this->assertSame(0.0, Enumerable::wrap([])->average());
+        // F.27-G6a (K3): bos akista average artik ATAR (ESKI 0.0 kaldirildi).
+        $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
+        Enumerable::wrap([])->average();
     }
 
     public function testMinMax(): void
     {
         $this->assertSame(1, Enumerable::wrap([3, 1, 2])->min());
         $this->assertSame(3, Enumerable::wrap([3, 1, 2])->max());
-        // boş kümede nötr değer 0
-        $this->assertSame(0, Enumerable::wrap([])->min());
-        $this->assertSame(0, Enumerable::wrap([])->max());
+        // F.27-G6a (K3): bos akista min/max artik ATAR (ESKI 0 kaldirildi).
+        $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
+        Enumerable::wrap([])->min();
     }
 
     public function testMinMaxWithSelector(): void
     {
-        $this->assertSame(6, Enumerable::wrap([1, 2, 3])->max(fn($v) => $v * 2));
-        $this->assertSame(2, Enumerable::wrap([1, 2, 3])->min(fn($v) => $v * 2));
+        // F.27-G6a (K7): max/min selector kaybetti; kriterin degeri maxSelectedValue.
+        $this->assertSame(6, Enumerable::wrap([1, 2, 3])->maxSelectedValue(fn($v) => $v * 2));
+        $this->assertSame(2, Enumerable::wrap([1, 2, 3])->minSelectedValue(fn($v) => $v * 2));
     }
 
     public function testAggregate(): void
     {
-        $add = function (int &$r, int $i): void { $r += $i; };
+        // F.27-G6a (K4): accumulator DEGER dondurur (referans-mutasyon kalkti).
+        $add = fn(int $r, int $i): int => $r + $i;
 
         $this->assertSame(6, Enumerable::wrap([1, 2, 3])->aggregate($add, 0));
-        // start yoksa ilk öğe seed olur
+        // start yoksa ilk ogeler seed olur
         $this->assertSame(6, Enumerable::wrap([1, 2, 3])->aggregate($add));
-        // resultFn dönüşümü
+        // resultFn donusumu
         $this->assertSame(600, Enumerable::wrap([1, 2, 3])->aggregate($add, 0, fn($r) => $r * 100));
     }
 
     public function testAggregateOnEmptyThrows(): void
     {
-        $this->expectException(InvalidOperationException::class);
-        Enumerable::wrap([])->aggregate(function (int &$r, int $i): void { $r += $i; }, 0);
+        // F.27-G6a (K4b): seed YOKKEN bos akis atar; seed VARSA resultFn(seed) doner.
+        $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
+        Enumerable::wrap([])->aggregate(fn(int $r, int $i): int => $r + $i);
     }
 
     public function testCount(): void

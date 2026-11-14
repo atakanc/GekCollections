@@ -800,83 +800,46 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 
     #region overrides
 
-    /**
-     * Verilen İNDEKSTEKİ öğeyi döndürür; indeks aralık dışındaysa NULL.
-     *
-     * B-8 RENAME (F.21-1e, DECISIONS 2.22): eski adı `elementAtOrNull` idi.
-     * Ad iki yanlıştı: (a) `elementAt` LINQ'de SIRA temelli bir operatördür,
-     * bu metot ise O(1) rastgele erişimdir; (b) `OrNull` ailesi `key`
-     * parametresiyle sözlük erişimi reklam ediyordu — oysa ArrayList bir
-     * LISTEDİR ve `innerArray` list invariant'ı (0..n-1 deliksiz) taşır.
-     * Yeni ad, `offsetGet`/`removeAt`/`insert` ile aynı indisi konuşur.
-     *
-     * KAPSAM: Yalnız ArrayList. `Enumerable::elementAtOrNull` (ve arayüzü)
-     * LINQ karşılığıdır, DOKUNULMADI — 2.20 rename kapsamı kalıbı.
-     *
-     * @param int  $index      Öğenin indeksi (0 tabanlı).
-     * @param bool $includeKey true olursa sonuç, anahtarı da içeren bir
-     *                         KeyValuePair demeti olarak döndürülür.
-     * @return ($includeKey is true ? \Gek\Collections\Utils\KeyValuePair<int, TValue>|null : TValue|null)
-     */
-    public function index(int $index, bool $includeKey = false): mixed
+    public function index(int $index): mixed
     {
-        // B-8 (F.21-1e): sinir kontrolu list invariant'i uzerinden (0..n-1)
-        // — `array_key_exists` ile anahtar araması DEGIL; liste indis
-        // sorgusudur. Disindaki deger (negatif / tasma) NULL doner
-        // (*OrNull ailesi sozlesmesi, madde 4.5).
+        // F.27-G6a (K1): includeKey kaldirildi; anahtar isteyen cagiran
+        // dogrudan offsetGet/[$i] kullanir (liste anahtari = indis).
         if ($index < 0 || $index >= count($this->innerArray)) {
             return null;
         }
-
-        return $includeKey
-            ? new KeyValuePair($index, $this->innerArray[$index])
-            : $this->innerArray[$index];
+        return $this->innerArray[$index];
     }
 
-    /**
-     *  Kosul verilmisse dizinin bir kosulu karsilayan ilk ogesini, verilmemisse
-     *  dizinin ilk ogesini veya boyle bir oge bulunmazsa NULL dondurur.
-     *
-     *  .NET karsiligi: Find(Predicate<T>) (adlandirma karari 23.10 —
-     *  firstOrNull adindan FIND'a; yonetim: yalniz ArrayList, Enumerable
-     *  zincirindeki firstOrNull/lastOrNull LINQ karsilari olarak kalir).
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her ogeyi bir kosul icin test etme isi.
-     * @param bool $includeKey true olursa sonuc anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<int, TValue>|null : TValue|null) kaynak boşsa veya hiçbir öğe koşul tarafından belirtilen testi geçemezse NULL; aksi takdirde, koşul tarafından belirtilen testi geçen dizideki ilk öğe.
-     */
-    public function find(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function find(?callable $whereFn = null): mixed
     {
+        // F.27-G6a (K1): includeKey + firstOrNull delegasyonu kaldirildi
+        // (OrNull ailesi heryerden kalkti). Inline dongu; bos/eslesme yok -> null.
+        $arr = $this->innerArray;
         if ($whereFn === null) {
-            if (count($this->innerArray) > 0) {
-                return $includeKey ? new KeyValuePair(0, $this->innerArray[0]) : $this->innerArray[0];
-            }
-            return null;
+            return $arr[0] ?? null;
         }
-        return $this->asEnumerable()->firstOrNull($whereFn, $includeKey);
+        foreach ($arr as $k => $v) {
+            if ($whereFn($v, $k)) {
+                return $v;
+            }
+        }
+        return null;
     }
 
-    /**
-     * Bir kosulu karsilayan dizinin SON ogesini veya boyle bir oge bulunmazsa
-     * null dondurur.
-     *
-     * .NET karsiligi: FindLast(Predicate<T>) (adlandirma karari 23.10).
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her ogeyi bir kosul icin test etme isi.
-     * @param bool $includeKey true olursa sonuc anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<int, TValue>|null : TValue|null) dizi boşsa veya hiçbir öğe koşul işlevinde testi geçemezse null ; aksi takdirde, yüklem işlevinde testi geçen son öğe.
-     */
-    public function findLast(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function findLast(?callable $whereFn = null): mixed
     {
+        // F.27-G6a (K1): includeKey + lastOrNull delegasyonu kaldirildi.
+        $arr = $this->innerArray;
+        $n = count($arr);
         if ($whereFn === null) {
-            $count = count($this->innerArray);
-            if ($count > 0) {
-                $i = $count - 1;
-                return $includeKey ? new KeyValuePair($i, $this->innerArray[$i]) : $this->innerArray[$i];
-            }
-            return null;
+            return $n > 0 ? $arr[$n - 1] : null;
         }
-        return $this->asEnumerable()->lastOrNull($whereFn, $includeKey);
+        for ($i = $n - 1; $i >= 0; $i--) {
+            if ($whereFn($arr[$i], $i)) {
+                return $arr[$i];
+            }
+        }
+        return null;
     }
 
     /**

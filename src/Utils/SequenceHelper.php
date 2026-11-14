@@ -98,24 +98,35 @@ final class SequenceHelper
     public static function sameSequence(
         iterable $a,
         iterable $b,
-        ?EqualityComparerInterface $eq = null,
+        EqualityComparerInterface|callable|null $eq = null,
         bool $compareKeys = false,
         ?\Closure $countA = null,
         ?\Closure $countB = null
     ): bool {
-        $eqItem = $eq === null
-            ? static fn(
+        // F.27-G6a (K5, madde 2.11 REVİZYONU): $eq callable kabul eder;
+        // callable ise `($a, $b): bool` (lineer tarama; hash tasimaz).
+        if ($eq === null) {
+            $eqItem = static fn(
                 mixed $x,
                 mixed $y,
                 mixed $kx,
                 mixed $ky
-            ): bool => $x === $y && (!$compareKeys || $kx === $ky)
-            : static fn(
+            ): bool => $x === $y && (!$compareKeys || $kx === $ky);
+        } elseif ($eq instanceof EqualityComparerInterface) {
+            $eqItem = static fn(
                 mixed $x,
                 mixed $y,
                 mixed $kx,
                 mixed $ky
             ): bool => $eq->equalsObjects($x, $y) && (!$compareKeys || $eq->equalsObjects($kx, $ky));
+        } else {
+            $eqItem = static fn(
+                mixed $x,
+                mixed $y,
+                mixed $kx,
+                mixed $ky
+            ): bool => $eq($x, $y) && (!$compareKeys || $eq($kx, $ky));
+        }
 
         return self::walk($a, $b, $eqItem, $countA, $countB);
     }

@@ -26,7 +26,7 @@ use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use IteratorAggregate;
 
-/**
+    /**
  * LINQ sorgu motorunun akis sozlesmesi.
  *
  * Zincirleme operatörler (`where/select/orderBy/...`) yeni bir
@@ -41,31 +41,29 @@ interface EnumerableInterface extends Countable
 
     #region linq
 
-    /**
-     * Bir iterator üzerinde biriktirici işlevi uygular.
+/**
+     * Biriktirici islevi uygular (terminal).
      *
-     * NEDEN ARGSIZ `callable`? Bu metodun accumulator'u DEĞER dondurmaz;
-     * ilk parametreyi REFERANS alip mutate eder (`function (&$acc, $v) { $acc
-     * ^= $v; }` semasi). PHPStan generic callable tipleri referans + void
-     * dönüşünü doğru ifade edemez; generic bir imza mevcut (ve testlerdeki)
-     * referans-mutasyon kullanimlarini kirardi. Dönüş zaten `mixed` oldugundan
-     * generic tip akisina katkisi yok. Bu yüzden bilinçli olarak legacy
-     * `callable` birakildi. (Dipnot: 4-parametre bildirimi de yanlisti; iç
-     * çağırma 2 arg gonderir.)
+     * F.27-G6a sozlesme gocui (K4, DECISIONS 2.28 m1): accumulator DEGER
+     * dondurur - `($acc, $value, $key)` alir, yeni accumulator DEGERINI
+     * dondurur. ESKI referans-mutasyon (`&$acc`) kaldirildi (.NET paritesi).
+     * BOS AKIS (K4b): $start verilmisse bos akista resultFn($start) doner;
+     * $start YOKSA bos akis InvalidOperationException atar.
      *
-     * @param callable $fn Biriktirme işlevi; `($acc, $value)` alir, $acc'yi
-     *                     referansla mutate eder (değer dönüşü kullanılmaz).
-     * @param mixed|null $start İlk biriktirici değeri. Boş bırakılırsa ilk öğe kullanılır.
-     * @param callable|null $resultFn Son toplayıcı değerini sonuç değerine dönüştürme işlevi.
+     * @param (callable(mixed, TValue, mixed): mixed) $fn
+     * @param mixed|null $start Ilk biriktirici degeri.
+     * @param (callable(mixed): mixed)|null $resultFn Sonucu donusturme islevi.
      * @return mixed
-     * @throws InvalidOperationException dizi boşsa
+     * @throws InvalidOperationException dizi bos ve seed yoksa
      */
     public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed;
 
     /**
      * Bir dizinin tüm öğelerinin bir koşulu karşılayıp karşılamadığını belirler.
      *
-     * @param (callable(TValue, mixed, mixed): bool) $fn
+     * F.27-G6a (2.28 m1): yargic YALNIZCA ($value, $key) alir.
+     *
+     * @param (callable(TValue, mixed): bool) $fn
      * @return bool
      */
     public function all(callable $fn): bool;
@@ -73,7 +71,9 @@ interface EnumerableInterface extends Countable
     /**
      * Bir dizinin herhangi bir öğesinin bir koşulu karşılayıp karşılamadığını belirler.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $fn
+     * F.27-G6a (2.28 m1): yargic YALNIZCA ($value, $key) alir.
+     *
+     * @param (callable(TValue, mixed): bool)|null $fn
      * @return bool
      */
     public function any(?callable $fn = null): bool;
@@ -104,10 +104,13 @@ interface EnumerableInterface extends Countable
      */
     public function appendKeyed(mixed $key, mixed $item): EnumerableInterface;
     /**
-     * Giriş dizisinin her öğesinde belirtilmişse bir dönüştürme işlevi çağırılarak elde edilen bir sayı değerleri dizisinin ortalamasını hesaplar .
+     * Degerlerin aritmetik ortalamasi (terminal). null degerler hesaplamaya girmez.
      *
-     * @param (callable(TValue, mixed, mixed): (int|float|null))|null $fn
+     * F.27-G6a (K3): bos akis ARTIK ATAR (ESKI 0.0 kaldirildi).
+     *
+     * @param (callable(TValue, mixed): (int|float|null))|null $fn
      * @return float
+     * @throws InvalidOperationException bos akis
      */
     public function average(?callable $fn = null): float;
 
@@ -174,7 +177,7 @@ interface EnumerableInterface extends Countable
      * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
      * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
      */
-    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null):bool;
+    public function containsItem(mixed $value, EqualityComparerInterface|callable|null $comparer = null): bool;
 
     /**
      * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
@@ -211,36 +214,74 @@ interface EnumerableInterface extends Countable
      */
     public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
 
-    /**
-     * Bir dizide belirtilen anahtardaki öğeyi döndürür.
+/**
+     * SIRA INDEKSINDEKI oge (terminal; 0-tabanli). F.27-G6a (K2): SIRA konusur
+     * (ESKI anahtar semantigi kaldirildi); anahtar icin elementByKey.
      *
-     * @param mixed $key alınacak öğenin anahtarı
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws ArgumentOutOfRangeException anahtar, dizinin sınırları dışındasa
+     * @param int $index
+     * @return TValue
+     * @throws ArgumentOutOfRangeException indeks aralik disindaysa
      */
-    public function elementAt(mixed $key, bool $includeKey = false): mixed;
+    public function elementAt(int $index): mixed;
 
     /**
-     * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa verilen varsayılan ($default) değeri döndürür.
+     * SIRA INDEKSINDEKI ogeyi ANAHTARIYLA dondurur (terminal; K1 Entry).
      *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param mixed $key alınacak öğenin anahtarı
-     * @param TDefault $default öğe bulunamamsı durumunda döndürülecek varsayılan değer.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey öğe bulunamamsı durumunda döndürülecek varsayılan değerin anahtarı.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
+     * @param int $index
+     * @return array{0: array-key, 1: TValue}
+     * @throws ArgumentOutOfRangeException indeks aralik disindaysa
      */
-    public function elementAtOrDefault(mixed $key, mixed $default, bool $includeKey = false, mixed $defaultKey = null,): mixed;
+    public function elementAtEntry(int $index): array;
 
     /**
-     * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa NULL döndürür.
+     * ANAHTARDAKI oge (terminal). Ayni anahtardan birden coksa ILK bulunan.
      *
-     * @param mixed $key alınacak öğenin anahtarı
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     * @param mixed $key
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return TValue
+     * @throws ArgumentOutOfRangeException anahtar yoksa
      */
-    public function elementAtOrNull(mixed $key, bool $includeKey = false): mixed;
+    public function elementByKey(mixed $key, ?EqualityComparerInterface $equalityComparer = null): mixed;
+
+    /**
+     * elementByKeyOrDefault alias'i (default varsayilanli null).
+     *
+     * @param mixed $key
+     * @param mixed $default
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return mixed
+     */
+    public function get(mixed $key, mixed $default = null, ?EqualityComparerInterface $equalityComparer = null): mixed;
+
+/**
+     * SIRA INDEKSINDEKI oge veya varsayilan (terminal).
+     *
+     * @template TDefault
+     * @param int $index
+     * @param TDefault $default
+     * @return TValue|TDefault
+     */
+    public function elementAtOrDefault(int $index, mixed $default): mixed;
+
+    /**
+     * SIRA INDEKSINDEKI ogeyi anahtariyla veya varsayilanla dondurur (K1).
+     *
+     * @param int $index
+     * @param array{0: array-key, 1: mixed} $defaultEntry
+     * @return array{0: array-key, 1: mixed}
+     */
+    public function elementAtEntryOrDefault(int $index, array $defaultEntry): array;
+
+    /**
+     * ANAHTARDAKI oge veya varsayilan (terminal).
+     *
+     * @template TDefault
+     * @param mixed $key
+     * @param TDefault $default
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return TValue|TDefault
+     */
+    public function elementByKeyOrDefault(mixed $key, mixed $default, ?EqualityComparerInterface $equalityComparer = null): mixed;
 
     /**
      * Akisi tuketir, her oge icin yan etki cagrir (terminal).
@@ -301,37 +342,45 @@ interface EnumerableInterface extends Countable
      */
     public function exceptKey(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
 
-    /**
-     * Belirli bir koşulu karşılayan bir dizideki ilk öğeyi döndürür. Koşul verilmezse ilk öğeyi döndürür.
+/**
+     * Kosulu saglayan ilk oge (terminal). F.27-G6a (K1): includeKey kaldirildi;
+     * anahtar isteyen firstEntry.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws InvalidOperationException
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return TValue
+     * @throws InvalidOperationException bos veya eslesme yoksa
      */
-    public function first(?callable $whereFn = null, bool $includeKey = false): mixed;
+    public function first(?callable $whereFn = null): mixed;
 
     /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
+     * Kosulu saglayan ilk ogeyi ANAHTARIYLA dondurur (terminal; K1 Entry).
      *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değerin anahtarı.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return array{0: array-key, 1: TValue}
+     * @throws InvalidOperationException bos veya eslesme yoksa
      */
-    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed;
+    public function firstEntry(?callable $whereFn = null): array;
 
+/**
+     * Ilk oge veya varsayilan (terminal). default yalnizca "yok" halinde doner.
+     *
+     * @template TDefault
+     * @param TDefault $defaultValue
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return TValue|TDefault
+     */
+    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed;
 
     /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa NULL döndürür.
+     * Ilk ogeyi anahtariyla veya varsayilanla dondurur (terminal; K1).
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     * @param array{0: array-key, 1: mixed} $defaultEntry
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return array{0: array-key, 1: mixed}
      */
-    public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed;
+    public function firstEntryOrDefault(array $defaultEntry, ?callable $whereFn = null): array;
+
+
     /**
      * keySelector'a gore gruplar (grup anahtari akis anahtari olur).
      *
@@ -506,82 +555,208 @@ interface EnumerableInterface extends Countable
      * @return EnumerableInterface<TResult>
      */
     public function fullJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
-    /**
-     * Belirli bir koşulu karşılayan bir dizinin son öğesini döndürür.
+/**
+     * Kosulu saglayan son oge (terminal). F.27-G6a (K1): includeKey kaldirildi.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws InvalidOperationException
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return TValue
+     * @throws InvalidOperationException bos veya eslesme yoksa
      */
-    public function last(?callable $whereFn = null, bool $includeKey = false): mixed;
+    public function last(?callable $whereFn = null): mixed;
 
     /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
+     * Kosulu saglayan son ogeyi ANAHTARIYLA dondurur (terminal; K1 Entry).
      *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değer,m anahtarı.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return array{0: array-key, 1: TValue}
+     * @throws InvalidOperationException bos veya eslesme yoksa
      */
-    public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed;
+    public function lastEntry(?callable $whereFn = null): array;
+
+/**
+     * Son oge veya varsayilan (terminal).
+     *
+     * @template TDefault
+     * @param TDefault $defaultValue
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return TValue|TDefault
+     */
+    public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed;
 
     /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa null döndürür.
+     * Son ogeyi anahtariyla veya varsayilanla dondurur (terminal; K1).
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     * @param array{0: array-key, 1: mixed} $defaultEntry
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return array{0: array-key, 1: mixed}
      */
-    public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed;
+    public function lastEntryOrDefault(array $defaultEntry, ?callable $whereFn = null): array;
+
+/**
+     * Akistaki MAKSIMUM OGE (terminal). F.27-G6a (K3/K7): selector kaldirildi
+     * (maxSelectedValue'ye devretti); bos akis ARTIK ATAR (ESKI 0 kaldirildi).
+     *
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue
+     * @throws InvalidOperationException bos akis
+     */
+    public function max(ComparerInterface|callable|null $comparer = null): mixed;
 
     /**
-     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen maksimum değeri döndürür.
+     * MAKSIMUM OGE veya varsayilan (terminal). Bos akista default.
      *
-     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; tek-akis callable
-     * sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
-     *
-     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
-     * @return int|float Dizideki maksimum değer.
+     * @template TDefault
+     * @param TDefault $default
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue|TDefault
      */
-    public function max(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null): int|float;
+    public function maxOrDefault(mixed $default, ComparerInterface|callable|null $comparer = null): mixed;
 
     /**
-     * Belirtilen bir anahtar seçici işlevine ve anahtar karşılaştırıcıya göre genel bir sıradaki maksimum değeri döndürür.
+     * Kriterin MAKSIMUM DEGERI (terminal; K7 - ESKI max(selector) karsiligi).
+     *
+     * @param (callable(TValue, mixed): mixed) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return mixed
+     * @throws InvalidOperationException bos akis
+     */
+    public function maxSelectedValue(callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
+
+    /**
+     * Kriterin MAKSIMUM DEGERI veya varsayilan (terminal).
+     *
+     * @template TDefault
+     * @param TDefault $default
+     * @param (callable(TValue, mixed): mixed) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return mixed|TDefault
+     */
+    public function maxSelectedValueOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
+
+/**
+     * Kriteri MAKSIMUM olan OGE (terminal). F.27-G6a (K6): selector ZORUNLU.
      *
      * @template TKey
-     * @param (callable(TValue, mixed, mixed): TKey)|null $selectorFn
-     * @param ComparerInterface|(callable(TKey, TKey): int)|null $comparer
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     * @param (callable(TValue, mixed): TKey) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue
+     * @throws InvalidOperationException bos akis
      */
-    public function maxBy(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null, bool $includeKey = false): mixed;
+    public function maxBy(callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
 
     /**
-     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen minumum değeri döndürür.
+     * Kriteri MAKSIMUM olan OGE veya varsayilan (terminal).
      *
-     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; tek-akis callable
-     * sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
-     *
-     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
-     * @return int|float Dizideki minimum değer.
+     * @template TDefault
+     * @param TDefault $default
+     * @param (callable(TValue, mixed): mixed) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue|TDefault
      */
-    public function min(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null): int|float;
+    public function maxByOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
 
     /**
-     * Belirtilen bir anahtar seçici işlevine ve anahtar karşılaştırıcıya göre genel bir sıradaki minimum değeri döndürür.
+     * Kriteri MAKSIMUM olan OGEYI ANAHTARIYLA dondurur (terminal; K1 Entry).
+     *
+     * @param (callable(TValue, mixed): mixed)|null $selector null -> oge kendisi
+     * @param ComparerInterface|callable|null $comparer
+     * @return array{0: array-key, 1: mixed}
+     * @throws InvalidOperationException bos akis
+     */
+    public function maxByEntry(?callable $selector = null, ComparerInterface|callable|null $comparer = null): array;
+
+    /**
+     * Kriteri MAKSIMUM olan ogeyi anahtariyla/varsayilanla dondurur (K1).
+     *
+     * @param array{0: array-key, 1: mixed}|null $defaultEntry
+     * @param (callable(TValue, mixed): mixed)|null $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return array{0: array-key, 1: mixed}|null
+     */
+    public function maxByEntryOrDefault(?array $defaultEntry, ?callable $selector = null, ComparerInterface|callable|null $comparer = null): ?array;
+
+/**
+     * Akistaki MINIMUM OGE (terminal). F.27-G6a (K3/K7): selector kaldirildi;
+     * bos akis ARTIK ATAR.
+     *
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue
+     * @throws InvalidOperationException bos akis
+     */
+    public function min(ComparerInterface|callable|null $comparer = null): mixed;
+
+    /**
+     * MINIMUM OGE veya varsayilan (terminal). Bos akista default.
+     *
+     * @template TDefault
+     * @param TDefault $default
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue|TDefault
+     */
+    public function minOrDefault(mixed $default, ComparerInterface|callable|null $comparer = null): mixed;
+
+    /**
+     * Kriterin MINIMUM DEGERI (terminal; K7 - ESKI min(selector) karsiligi).
+     *
+     * @param (callable(TValue, mixed): mixed) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return mixed
+     * @throws InvalidOperationException bos akis
+     */
+    public function minSelectedValue(callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
+
+    /**
+     * Kriterin MINIMUM DEGERI veya varsayilan (terminal).
+     *
+     * @template TDefault
+     * @param TDefault $default
+     * @param (callable(TValue, mixed): mixed) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return mixed|TDefault
+     */
+    public function minSelectedValueOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
+
+/**
+     * Kriteri MINIMUM olan OGE (terminal). F.27-G6a (K6): selector ZORUNLU.
      *
      * @template TKey
-     * @param (callable(TValue, mixed, mixed): TKey)|null $selectorFn
-     * @param ComparerInterface|(callable(TKey, TKey): int)|null $comparer
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
+     * @param (callable(TValue, mixed): TKey) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue
+     * @throws InvalidOperationException bos akis
      */
-    public function minBy(?callable $selectorFn = null, ComparerInterface|callable|null $comparer = null, bool $includeKey = false): mixed;
+    public function minBy(callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
+
+    /**
+     * Kriteri MINIMUM olan OGE veya varsayilan (terminal).
+     *
+     * @template TDefault
+     * @param TDefault $default
+     * @param (callable(TValue, mixed): mixed) $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return TValue|TDefault
+     */
+    public function minByOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed;
+
+    /**
+     * Kriteri MINIMUM olan OGEYI ANAHTARIYLA dondurur (terminal; K1 Entry).
+     *
+     * @param (callable(TValue, mixed): mixed)|null $selector null -> oge kendisi
+     * @param ComparerInterface|callable|null $comparer
+     * @return array{0: array-key, 1: mixed}
+     * @throws InvalidOperationException bos akis
+     */
+    public function minByEntry(?callable $selector = null, ComparerInterface|callable|null $comparer = null): array;
+
+    /**
+     * Kriteri MINIMUM olan ogeyi anahtariyla/varsayilanla dondurur (K1).
+     *
+     * @param array{0: array-key, 1: mixed}|null $defaultEntry
+     * @param (callable(TValue, mixed): mixed)|null $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @return array{0: array-key, 1: mixed}|null
+     */
+    public function minByEntryOrDefault(?array $defaultEntry, ?callable $selector = null, ComparerInterface|callable|null $comparer = null): ?array;
 
     /**
      * Belirtilen bir türe göre bir Enumerable öğesinin öğelerini filtreler .
@@ -769,42 +944,50 @@ devre). Sayim kisayolu
      */
     public function sequenceEqual(
         iterable $second,
-        ?EqualityComparerInterface $equalityComparer = null,
+        EqualityComparerInterface|callable|null $equalityComparer = null,
         bool $compareKeys = false
     ): bool;
 
-    /**
-     * Dizinin belirtilen koşulu karşılayan tek öğesini döndürür ve bu türden birden fazla öğe varsa bir istisna atar.
+/**
+     * Kosulu saglayan TEK oge (terminal). Eslesme YOKSA ve birden FAZLA ise
+     * atar. F.27-G6a (K1): includeKey kaldirildi.
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws InvalidOperationException Hiçbir öğe koşulu karşılamazsa veya birden fazla eleman koşulu sağlarsa ya da kaynak dizisi boş.
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return TValue
+     * @throws InvalidOperationException eslesme yoksa veya birden fazlaysa
      */
-    public function single(?callable $whereFn = null, bool $includeKey = false): mixed;
+    public function single(?callable $whereFn = null): mixed;
 
     /**
-     * Belirli bir koşulu karşılayan bir dizinin tek öğesini veya böyle bir öğe yoksa belirtilen bir varsayılan değeri döndürür; birden fazla öğe koşulu karşılıyorsa bu yöntem bir istisna atar.
+     * Kosulu saglayan TEK ogeyi ANAHTARIYLA dondurur (terminal; K1 Entry).
      *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param mixed|null $defaultValueKeu Dizi boşsa döndürülecek varsayılan değerim anahtarı.. [sic: parametre adı tarihsel; BC kırılmadı]
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
-     * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return array{0: array-key, 1: TValue}
+     * @throws InvalidOperationException eslesme yoksa veya birden fazlaysa
      */
-    public function singleOrDefault(mixed $defaultValue, mixed $defaultValueKeu = null, ?callable $whereFn = null, bool $includeKey = false): mixed;
+    public function singleEntry(?callable $whereFn = null): array;
+
+/**
+     * TEK oge veya varsayilan (terminal). default YALNIZCA eslesme yoksa doner;
+     * birden fazla eslesme her zaman atar.
+     *
+     * @template TDefault
+     * @param TDefault $defaultValue
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return TValue|TDefault
+     * @throws InvalidOperationException birden fazla eslesme
+     */
+    public function singleOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed;
 
     /**
-     * Belirli bir koşulu karşılayan bir dizinin tek öğesini veya böyle bir öğe yoksa null döndürür; birden fazla öğe koşulu karşılıyorsa bu yöntem bir istisna atar.
+     * TEK ogeyi anahtariyla veya varsayilanla dondurur (terminal; K1).
      *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
-     * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
+     * @param array{0: array-key, 1: mixed} $defaultEntry
+     * @param (callable(TValue, mixed): bool)|null $whereFn
+     * @return array{0: array-key, 1: mixed}
+     * @throws InvalidOperationException birden fazla eslesme
      */
-    public function singleOrNull(?callable $whereFn = null, bool $includeKey = false): mixed;
+    public function singleEntryOrDefault(array $defaultEntry, ?callable $whereFn = null): array;
 
     /**
      * Bir dizideki belirli sayıda öğeyi atlar ve ardından kalan öğeleri döndürür.

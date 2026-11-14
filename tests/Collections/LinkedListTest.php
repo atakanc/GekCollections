@@ -526,19 +526,21 @@ class LinkedListTest extends TestCase
 
     public function testRemovedSurfaceLocks(): void
     {
-        // F.21-2 yuzey daraltmasi: Enumerable kisayollari kalkti, reverse →
+        // F.21-2 yuzey daraltmasi: Enumerable kisayollari kalkti, reverse ->
         // reversed (alias YOK, 2.20 kalibi).
         $ll = new LinkedList();
         // F.25-B: toArrayList de kalkti (terminal yuzey Enumerable'da).
         foreach (['firstOrNull', 'lastOrNull', 'sortKey', 'sortKeyDesc', 'reverse', 'toArrayList'] as $gone) {
             $this->assertFalse(
                 method_exists($ll, $gone),
-                "$gone kalkmali — Enumerable gecisi asEnumerable() ile sinirli."
+                "$gone kalkmali - Enumerable gecisi asEnumerable() ile sinirli."
             );
         }
         $this->assertTrue(method_exists($ll, 'reversed'));
-        // Enumerable karsilari duruyor (LINQ ailesi — dokunulmadi).
-        $this->assertTrue(method_exists($ll->asEnumerable(), 'firstOrNull'));
+        // F.27-G6a (K1): OrNull ailesi Enumerable'dan da kalkti.
+        $this->assertFalse(method_exists($ll->asEnumerable(), 'firstOrNull'));
+        // Pozitif kontrol: Entry ailesi duruyor.
+        $this->assertTrue(method_exists($ll->asEnumerable(), 'firstEntry'));
     }
 
     public function testIteratorSurfaceLocks(): void

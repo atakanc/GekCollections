@@ -263,8 +263,8 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Side effects | `peek(fn)` (lazy, chainable), `each(fn)` (terminal) |
 | Ordering | `order`, `orderBy`, `orderByDescending`, `orderDescending`, `orderByKey`, `orderByKeyDescending`, `sort`, `sortDesc`, `sortKey`, `sortKeyDesc` (F.27-G3: `sort*` ailesi `order*` alias'laridir), `thenBy`, `thenByDescending` (on `OrderedEnumerable`), `shuffle` |
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy`, `merge($other, ?eq, KeyConflict)`, `only($keys)`, `exceptKey($keys)` |
-| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?selector)`, `minBy/maxBy`, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `leftJoin`, `rightJoin`, `fullJoin`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
-| Elements | `first`, `last`, `single`, `elementAt`, `firstOrNull`, `lastOrNull`, `singleOrNull`, `elementAtOrNull`, `firstOrDefault`, `lastOrDefault`, `singleOrDefault`, `elementAtOrDefault` |
+| Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?comparer)`, `minBy/maxBy($selector, ?comparer)`, `min/maxSelectedValue($selector, ?comparer)`, `*OrDefault` variants, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `leftJoin`, `rightJoin`, `fullJoin`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
+| Elements | `first`, `last`, `single`, `elementAt($index)`, `elementByKey($key)`, `get($key, $default)`, `*OrDefault` variants, `*Entry` / `*EntryOrDefault` variants (return `[$key, $value]`) |
 | Conversion (terminals) | `toArray`, `toDictionary`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
 
 **Set/merge key contract (F.27-G4).** `concat`/`concatAll` drop keys —
@@ -320,10 +320,16 @@ action runs during consumption); `each($fn)` is terminal (consumes now).
 and associative sequences; keys are measured with the same comparer as values
 (default `false`).
 
-The `*OrDefault` / `*OrNull` family uses **conditional type flow**: with
-`includeKey: false` the return type is the element type (unioned with the
-default), and with `includeKey: true` it is `KeyValuePair` — verified by the
-flow-probe suite, not just by convention.
+The `*OrDefault` family uses **conditional type flow**: the `TDefault`
+template carries the default's value into the return type, so a same-typed
+default stays the element type (e.g. `firstOrDefault(0)` on `int` is `int`)
+while a foreign default widens to a union (`firstOrDefault('x')` is
+`int|string`). The `OrNull` family was removed in F.27-G6a: it conflated a
+null *element* with "not found". The Entry family (`firstEntry`, `lastEntry`,
+`singleEntry`, `elementAtEntry`, `maxByEntry`, `minByEntry`, `elementByKey`)
+returns `array{0:array-key,1:TValue}|null` — a present entry is always a
+2-element array, so a null element is never mistaken for absence. Verified by
+the flow-probe suite, not just by convention.
 
 ## Performance / Complexity
 
@@ -800,11 +806,16 @@ and made "which comparer is in effect right now?" a runtime question. Removing
 those five parameters deleted that whole bug class and shrank the public surface
 by four types' worth of constructor arguments.
 
-**Equality never accepts a callable** — equality is two-legged (`equals` *and*
-`getHashCode`) and a closure carries no hash. **Ordering does**: `ComparerInterface`
-has one method and maps one-to-one onto a callable, so `SortedSet`/`SortedDictionary`
-constructors accept `ComparerInterface|callable` and wrap the callable
-automatically (interface check first, then `is_callable`).
+**Equality accepts a callable only where there is no hash.** Hash placement is
+two-legged (`equals` *and* `getHashCode`) and a closure carries no hash — so the
+structural key comparers (`Dictionary`/`HashSet`/`OrderedSet`/`OrderedDictionary`)
+take `EqualityComparerInterface` only. But a *linear* equality scan needs just
+one leg: `containsItem` and `sequenceEqual` accept `EqualityComparerInterface|
+callable|null` (F.27-G6a, DECISIONS 2.11 revision) — a `($a, $b): bool` closure
+is a convenience there, never in a hash table. **Ordering** always accepts a
+callable: `ComparerInterface` has one method and maps one-to-one onto a callable,
+so `SortedSet`/`SortedDictionary` constructors accept `ComparerInterface|callable`
+and wrap the callable automatically (interface check first, then `is_callable`).
 
 ## Encoding and locale
 

@@ -272,14 +272,22 @@ class StressAndEdgeCaseTest extends TestCase
         $e = Enumerable::Empty();
         $this->assertSame(0, $e->count());
         $this->assertSame(0, $e->sum());
-        $this->assertSame(0.0, $e->average());
-        $this->assertSame(0, $e->min());
-        $this->assertSame(0, $e->max());
+        // F.27-G6a (K3): average/min/max bos akista ATAR.
+        $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
+        $e->average();
+    }
+
+    public function testEmptyEnumerableOperationsSafe(): void
+    {
+        // F.27-G6a: bos akista guvenli yuzeyler + Entry ailesi (gercek default).
+        $e = Enumerable::Empty();
+        $this->assertSame(0, $e->count());
+        $this->assertSame(0, $e->sum());
         $this->assertFalse($e->any());
         $this->assertTrue($e->all(fn($v) => false));
-        $this->assertNull($e->firstOrNull());
-        $this->assertNull($e->lastOrNull());
-        $this->assertNull($e->singleOrNull());
+        $this->assertSame([0, 'x'], $e->firstEntryOrDefault([0, 'x']));
+        $this->assertSame([0, 'x'], $e->lastEntryOrDefault([0, 'x']));
+        $this->assertSame([0, 'x'], $e->singleEntryOrDefault([0, 'x']));
         $this->assertSame([], $e->toArray());
         $this->assertSame([], $e->where(fn($v) => true)->toArray());
         $this->assertSame([], $e->select(fn($v) => $v)->toArray());

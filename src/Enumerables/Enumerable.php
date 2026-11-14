@@ -457,31 +457,15 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region EnumerableInterface
 
 
-    /**
-     * Bir iterator üzerinde biriktirici işlevi uygular.
-     *
-     * NEDEN ARGSIZ `callable`? Bu metodun accumulator'u DEĞER dondurmaz; ilk
-     * parametreyi REFERANS alip mutate eder (`function (&$acc, $v) { $acc ^=
-     * $v; }` semasi). PHPStan generic callable tipleri referans + void
-     * dönüşünü doğru ifade edemez; generic bir imza mevcut ve testlerdeki
-     * referans-mutasyon kullanimlarini kirardi. Dönüş zaten `mixed`
-     * oldugundan generic tip akisina katkisi yok. Bilinçli olarak legacy
-     * `callable` birakildi. (Dipnot: 4-parametre bildirimi de yanlisti; iç
-     * çağırma 2 arg gonderir.)
-     *
-     * @param callable $fn Biriktirme işlevi; `($acc, $value)` alir, $acc'yi
-     *                     referansla mutate eder (değer dönüşü kullanılmaz).
-     * @param mixed|null $start İlk biriktirici değeri. Boş bırakılırsa ilk öğe kullanılır.
-     * @param callable|null $resultFn Son toplayıcı değerini sonuç değerine dönüştürme işlevi.
-     * @return mixed
-     * @throws InvalidOperationException dizi boşsa
-     */
-    #[\Override]
-    public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed    {
+    public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed
+    {
         $it = ($this->_factory)();
         $it->rewind();
         if (!$it->valid()) {
-            throw new InvalidOperationException('The iterator does not contain any elements.');
+            if ($start === null) {
+                throw new InvalidOperationException('The iterator does not contain any elements.');
+            }
+            return $resultFn !== null ? $resultFn($start) : $start;
         }
         $total = $start;
         if ($total === null) {
@@ -489,36 +473,22 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             $it->next();
         }
         while ($it->valid()) {
-            $fn($total, $it->current());
+            $total = $fn($total, $it->current(), $it->key());
             $it->next();
         }
-        return $resultFn === null ? $total : $resultFn($total);
+        return $resultFn !== null ? $resultFn($total) : $total;
     }
 
-    /**
-     * Bir dizinin tüm öğelerinin bir koşulu karşılayıp karşılamadığını belirler.
-     *
-     * @param (callable(TValue, mixed, mixed): bool) $fn
-     * @return bool
-     */
-    #[\Override]
     public function all(callable $fn): bool
     {
         foreach ($this->getIterator() as $k => $v) {
-            if (!$fn($v, $k, $this)) {
+            if (!$fn($v, $k)) {
                 return false;
             }
         }
         return true;
     }
 
-    /**
-     * Bir dizinin herhangi bir öğesinin bir koşulu karşılayıp karşılamadığını belirler.
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $fn
-     * @return bool
-     */
-    #[\Override]
     public function any(?callable $fn = null): bool
     {
         if ($fn === null) {
@@ -526,15 +496,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             $it->rewind();
             return $it->valid();
         }
-
         foreach ($this->getIterator() as $k => $v) {
-            if ($fn($v, $k, $this)) {
+            if ($fn($v, $k)) {
                 return true;
             }
         }
         return false;
-
-
     }
 
     /**
@@ -580,35 +547,22 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             ),
             self::COUNT_PLUS_ONE
         );
-    }    /**
-     * Giriş dizisinin her öğesinde belirtilmişse bir dönüştürme işlevi çağırılarak elde edilen bir sayı değerleri dizisinin ortalamasını hesaplar .
-     *
-     * @param (callable(TValue, mixed, mixed): (int|float|null))|null $fn
-     * @return float
-     */
-    #[\Override]
-    public function average(?callable $fn = null): float
+    }    public function average(?callable $fn = null): float
     {
         $sum = 0;
         $count = 0;
         if ($fn === null) {
             foreach ($this->getIterator() as $v) {
-                if ($v !== null) {
-                    $sum += $v;
-                    $count++;
-                }
+                if ($v !== null) { $sum += $v; $count++; }
             }
         } else {
             foreach ($this->getIterator() as $k => $v) {
-                $v = $fn($v, $k, $this);
-                if ($v !== null) {
-                    $sum += $v;
-                    $count++;
-                }
+                $v = $fn($v, $k);
+                if ($v !== null) { $sum += $v; $count++; }
             }
         }
         if ($count === 0) {
-            return 0;
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
         return $sum / $count;
     }
@@ -735,19 +689,16 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         );
     }
 
-    /**
-     * Belirtilen bir EqualityComparer kullanarak bir dizinin belirtilen bir öğe içerip içermediğini belirler .
-     *
-     * @param mixed $value bulunacak değer.
-     * @param EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
-     * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
-     */
-    #[\Override]
-    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool
+    public function containsItem(mixed $value, EqualityComparerInterface|callable|null $comparer = null): bool
     {
-        $comparer = $comparer ?? EqualityComparer::Default();
+        if ($comparer === null) {
+            $comparer = EqualityComparer::Default();
+        }
         foreach ($this as $i) {
-            if ($comparer->equalsObjects($value, $i)) {
+            $hit = $comparer instanceof EqualityComparerInterface
+                ? $comparer->equalsObjects($value, $i)
+                : $comparer($value, $i);
+            if ($hit) {
                 return true;
             }
         }
@@ -830,119 +781,63 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         );
     }
 
-    /**
-     * Bir dizide belirtilen anahtardaki öğeyi döndürür.
-     *
-     * @param mixed $key alınacak öğenin anahtarı
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws ArgumentOutOfRangeException anahtar, dizinin sınırları dışındasa
-     */
-    #[\Override]
-    public function elementAt(mixed $key, bool $includeKey = false): mixed
+    public function elementAt(int $index): mixed
     {
-        $it = ($this->_factory)();
-        if ($it instanceof ArrayAccess) {
-            // offsetExists kontrolu: anahtar yoksa docblock'un vaat ettigi
-            // throw akisina ilerlenir (PHP "Undefined array key" uyarisi degil).
-            if ($it->offsetExists($key)) {
-                $res = $it[$key];
-                if (!$includeKey) {
-                    return $res;
-                }
-                return new KeyValuePair($key, $res);
-            }
-        } else {
-            $ec = EqualityComparer::Default();
-            foreach ($this as $k => $v) {
-                if ($ec->equalsObjects($key, $k)) {
-                    if (!$includeKey) {
-                        return $v;
-                    }
-                    return new KeyValuePair($k, $v);
-                }
-            }
+        $found = null;
+        if ($this->tryEntryAt($found, $index)) {
+            return $found[1];
         }
-
-        throw new ArgumentOutOfRangeException('Index was out of range.', argumentName: 'key');
+        throw new ArgumentOutOfRangeException('Index was out of range.', argumentName: 'index');
     }
 
-    /**
-     * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa verilen varsayılan ($default) değeri döndürür.
-     *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param mixed $key alınacak öğenin anahtarı
-     * @param TDefault $default öğe bulunamamsı durumunda döndürülecek varsayılan değer.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey öğe bulunamamsı durumunda döndürülecek varsayılan değerin anahtarı.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
-     */
-    #[\Override]
-    public function elementAtOrDefault(mixed $key, mixed $default, bool $includeKey = false, mixed $defaultKey = null): mixed
+    public function elementAtEntry(int $index): array
     {
-        $it = ($this->_factory)();
-        if ($it instanceof ArrayAccess) {
-            if ($it->offsetExists($key)) {
-                $res = $it[$key];
-                if (!$includeKey) {
-                    return $res;
-                }
-                return new KeyValuePair($key, $res);
-            }
-            if (!$includeKey) {
-                return $default;
-            }
-            return new KeyValuePair($defaultKey, $default);
+        $found = null;
+        if ($this->tryEntryAt($found, $index)) {
+            return $found;
         }
-        $ec = EqualityComparer::Default();
-        foreach ($this as $k => $v) {
-            if ($ec->equalsObjects($key, $k)) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
-        }
-
-        if (!$includeKey) {
-            return $default;
-        }
-        return new KeyValuePair($defaultKey, $default);
-
+        throw new ArgumentOutOfRangeException('Index was out of range.', argumentName: 'index');
     }
 
-    /**
-     * Bir dizide belirtilen anahtardaki öğeyi döndürür. Öğe bulunamazsa NULL döndürür.
-     *
-     * @param mixed $key alınacak öğenin anahtarı
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
-     */
-    #[\Override]
-    public function elementAtOrNull(mixed $key, bool $includeKey = false): mixed
+    public function elementByKey(mixed $key, ?EqualityComparerInterface $equalityComparer = null): mixed
     {
-        $it = ($this->_factory)();
-        if ($it instanceof ArrayAccess) {
-            if ($it->offsetExists($key)) {
-                $res = $it[$key];
-                if (!$includeKey) {
-                    return $res;
-                }
-                return new KeyValuePair($key, $res);
-            }
-            return null;
+        $found = $this->findEntryByKey($key, $equalityComparer);
+        if ($found !== null) {
+            return $found[1];
         }
-        $ec = EqualityComparer::Default();
-        foreach ($this as $k => $v) {
-            if ($ec->equalsObjects($key, $k)) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
-        }
-        return null;
+        throw new ArgumentOutOfRangeException('Key was not found.', argumentName: 'key');
     }
+
+    public function get(mixed $key, mixed $default = null, ?EqualityComparerInterface $equalityComparer = null): mixed
+    {
+        $found = $this->findEntryByKey($key, $equalityComparer);
+        return $found === null ? $default : $found[1];
+    }
+
+    public function elementAtOrDefault(int $index, mixed $default): mixed
+    {
+        $found = null;
+        if ($this->tryEntryAt($found, $index)) {
+            return $found[1];
+        }
+        return $default;
+    }
+
+    public function elementAtEntryOrDefault(int $index, array $defaultEntry): array
+    {
+        $found = null;
+        if ($this->tryEntryAt($found, $index)) {
+            return $found;
+        }
+        return $defaultEntry;
+    }
+
+    public function elementByKeyOrDefault(mixed $key, mixed $default, ?EqualityComparerInterface $equalityComparer = null): mixed
+    {
+        $found = $this->findEntryByKey($key, $equalityComparer);
+        return $found === null ? $default : $found[1];
+    }
+
 
     /**
      * Akisi tuketir, her oge icin yan etki cagrir (terminal).
@@ -1053,105 +948,35 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         );
     }
 
-    /**
-     * Belirli bir koşulu karşılayan bir dizideki ilk öğeyi döndürür. Koşul verilmezse ilk öğeyi döndürür.
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws InvalidOperationException
-     */
-    #[\Override]
-    public function first(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function first(?callable $whereFn = null): mixed
     {
-        if ($whereFn === null) {
-            foreach ($this as $k => $v) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
+        $found = $this->findFirstEntry($whereFn);
+        if ($found === null) {
             throw new InvalidOperationException('The sequence contains no elements.');
         }
-        foreach ($this as $k => $v) {
-            if ($whereFn($v, $k, $this)) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
-        }
-        throw new InvalidOperationException('The sequence contains no matching element.');
+        return $found[1];
     }
 
-    /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
-     *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değerin anahtarı.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
-     */
-    #[\Override]
-    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
+    public function firstEntry(?callable $whereFn = null): array
     {
-        if ($whereFn === null) {
-            foreach ($this as $k => $v) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
-            if (!$includeKey) {
-                return $defaultValue;
-            }
-            return new KeyValuePair($defaultKey, $defaultValue);
+        $found = $this->findFirstEntry($whereFn);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
-        foreach ($this as $k => $v) {
-            if ($whereFn($v, $k, $this)) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
-        }
-        if (!$includeKey) {
-            return $defaultValue;
-        }
-        return new KeyValuePair($defaultKey, $defaultValue);
+        return $found;
     }
 
-    /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa NULL döndürür.
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
-     */
-    #[\Override]
-    public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function firstOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed
     {
-        if ($whereFn === null) {
-            foreach ($this as $k => $v) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
-            return null;
-        }
-        foreach ($this as $k => $v) {
-            if ($whereFn($v, $k, $this)) {
-                if (!$includeKey) {
-                    return $v;
-                }
-                return new KeyValuePair($k, $v);
-            }
-        }
-        return null;
+        $found = $this->findFirstEntry($whereFn);
+        return $found === null ? $defaultValue : $found[1];
     }
+
+    public function firstEntryOrDefault(array $defaultEntry, ?callable $whereFn = null): array
+    {
+        return $this->findFirstEntry($whereFn) ?? $defaultEntry;
+    }
+
 
     /**
      * Bir dizinin öğelerini belirtilen bir tuş seçici işlevine göre gruplandırır ve her gruptan ve anahtarından bir sonuç değeri oluşturur. Anahtar değerler, belirtilen bir karşılaştırıcı kullanılarak karşılaştırılır ve her grubun öğeleri, belirtilen bir işlev kullanılarak tahmin edilir.
@@ -1454,249 +1279,154 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         );
     }
 
-    /**
-     * Belirli bir koşulu karşılayan bir dizinin son öğesini döndürür.
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws InvalidOperationException
-     */
-    #[\Override]
-    public function last(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function last(?callable $whereFn = null): mixed
     {
-        $last = $this->lastOrNull($whereFn, $includeKey);
-        if ($last !== null) {
-            return $last;
+        $found = $this->findLastEntry($whereFn);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
-        throw new InvalidOperationException('The sequence contains no elements.');
+        return $found[1];
     }
 
-    /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa belirtilen bir varsayılan değeri döndürür.
-     *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @param mixed|null $defaultKey Dizi boşsa döndürülecek varsayılan değer,m anahtarı.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
-     */
-    #[\Override]
-    public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null, bool $includeKey = false, mixed $defaultKey = null): mixed
+    public function lastEntry(?callable $whereFn = null): array
     {
-        $last = $this->lastOrNull($whereFn, $includeKey);
-        if ($last === null) {
-            $last = $includeKey ? new KeyValuePair($defaultKey, $defaultValue) : $defaultValue;
+        $found = $this->findLastEntry($whereFn);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
-        return $last;
+        return $found;
     }
 
-    /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa null döndürür.
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
-     */
-    #[\Override]
-    public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function lastOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed
     {
-        if ($whereFn === null) {
-            $last = null;
-            foreach ($this as $k => $v) {
-                $last = new KeyValuePair($k, $v);
-            }
-            return $includeKey ? $last : $last?->getValue();
-        }
-
-        $last = null;
-        foreach ($this as $k => $v) {
-            if ($whereFn($v, $k, $this)) {
-                $last = new KeyValuePair($k, $v);
-            }
-        }
-        return $includeKey ? $last : $last?->getValue();
+        $found = $this->findLastEntry($whereFn);
+        return $found === null ? $defaultValue : $found[1];
     }
 
-    /**
-     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen maksimum değeri döndürür.
-     *
-     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; select tek-akis
-     * callable sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
-     *
-     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
-     * @return int|float Dizideki maksimum değer.
-     */
-    #[\Override]
-    public function max(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
+    public function lastEntryOrDefault(array $defaultEntry, ?callable $whereFn = null): array
     {
-        if ($selectorFn !== null) {
-            return $this->select($selectorFn)
-                ->max(null, $comparer);
-        }
-        $hasValue = false;
-        $value = null;
-        if ($comparer !== null) {
-            foreach ($this as $x) {
-                if ($hasValue) {
-                    if ($comparer($value, $x) < 0) {
-                        $value = $x;
-                    }
-
-                } else {
-                    $hasValue = true;
-                    $value = $x;
-                }
-            }
-        } else {
-            foreach ($this as $x) {
-                if ($hasValue) {
-                    if ($x > $value) {
-                        $value = $x;
-                    }
-
-                } else {
-                    $hasValue = true;
-                    $value = $x;
-                }
-            }
-        }
-        return $hasValue ? $value : 0;
+        return $this->findLastEntry($whereFn) ?? $defaultEntry;
     }
 
-    /**
-     * Belirtilen bir anahtar seçici işlevine ve anahtar karşılaştırıcıya göre genel bir sıradaki maksimum değeri döndürür.
-     *
-     * @template TKey
-     * @param (callable(TValue, mixed, mixed): TKey)|null $selectorFn
-     * @param ComparerInterface|(callable(TKey, TKey): int)|null $comparer
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
-     */
-    #[\Override]
-    public function maxBy(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null, bool $includeKey = false): mixed
+
+    public function max(ComparerInterface|callable|null $comparer = null): mixed
     {
-        if ($comparer === null) {
-            $comparer = Comparer::Default();
+        $found = $this->scanExtremum(null, $comparer, true);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
-        $hasValue = false;
-        $value = null;
-        $checkVal = null;
-        foreach ($this as $k => $v) {
-            if ($hasValue) {
-                $curVal = $selectorFn !== null ?
-                    $selectorFn($v, $k, $this) :
-                    $v;
-                if ($comparer($checkVal, $curVal) < 0) {
-                    $value = new KeyValuePair($k, $v);
-                    $checkVal = $curVal;
-                }
-
-
-            } else {
-                $hasValue = true;
-                $value = new KeyValuePair($k, $v);
-                $checkVal = $selectorFn !== null ?
-                    $selectorFn($v, $k, $this) :
-                    $v;
-            }
-        }
-        if (!$hasValue) {
-            return null;
-        }
-        return $includeKey ? $value : $value->getValue();
+        return $found[1];
     }
 
-    /**
-     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen minumum değeri döndürür.
-     *
-     * F.27-G1 (DECISIONS 2.28): selectorFn select'e devredilir; select tek-akis
-     * callable sozlesmesi geregi YALNIZCA ($value, $key) alir (parent kaldirildi).
-     *
-     * @param (callable(TValue, mixed): (int|float))|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
-     * @return int|float Dizideki minimum değer.
-     */
-    #[\Override]
-    public function min(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
+    public function maxOrDefault(mixed $default, ComparerInterface|callable|null $comparer = null): mixed
     {
-        if ($selectorFn !== null) {
-            return $this->select($selectorFn)
-                ->min(null, $comparer);
-        }
-        $hasValue = false;
-        $value = null;
-        if ($comparer !== null) {
-            foreach ($this as $x) {
-                if ($hasValue) {
-                    if ($comparer($x, $value) < 0) {
-                        $value = $x;
-                    }
-
-                } else {
-                    $hasValue = true;
-                    $value = $x;
-                }
-            }
-        } else {
-            foreach ($this as $x) {
-                if ($hasValue) {
-                    if ($x < $value) {
-                        $value = $x;
-                    }
-
-                } else {
-                    $hasValue = true;
-                    $value = $x;
-                }
-            }
-        }
-        return $hasValue ? $value : 0;
+        $found = $this->scanExtremum(null, $comparer, true);
+        return $found === null ? $default : $found[1];
     }
 
-    /**
-     * Belirtilen bir anahtar seçici işlevine ve anahtar karşılaştırıcıya göre genel bir sıradaki minimum değeri döndürür.
-     *
-     * @template TKey
-     * @param (callable(TValue, mixed, mixed): TKey)|null $selectorFn
-     * @param ComparerInterface|(callable(TKey, TKey): int)|null $comparer
-     * @param bool $includeKey
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
-     */
-    #[\Override]
-    public function minBy(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null, bool $includeKey = false): mixed
+    public function maxSelectedValue(callable $selector, ComparerInterface|callable|null $comparer = null): mixed
     {
-        if ($comparer === null) {
-            $comparer = Comparer::Default();
+        $found = $this->scanExtremum($selector, $comparer, true);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
-        $hasValue = false;
-        $value = null;
-        $checkVal = null;
-        foreach ($this as $k => $v) {
-            if ($hasValue) {
-                $curVal = $selectorFn !== null ?
-                    $selectorFn($v, $k, $this) :
-                    $v;
-                if ($comparer($curVal, $checkVal) < 0) {
-                    $value = new KeyValuePair($k, $v);
-                    $checkVal = $curVal;
-                }
+        return $found[2];
+    }
 
+    public function maxSelectedValueOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum($selector, $comparer, true);
+        return $found === null ? $default : $found[2];
+    }
 
-            } else {
-                $hasValue = true;
-                $value = new KeyValuePair($k, $v);
-                $checkVal = $selectorFn !== null ?
-                    $selectorFn($v, $k, $this) :
-                    $v;
-            }
+    public function maxBy(callable $selector, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum($selector, $comparer, true);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
-        if (!$hasValue) {
-            return null;
+        return $found[1];
+    }
+
+    public function maxByOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum($selector, $comparer, true);
+        return $found === null ? $default : $found[1];
+    }
+
+    public function maxByEntry(?callable $selector = null, ComparerInterface|callable|null $comparer = null): array
+    {
+        $found = $this->scanExtremum($selector, $comparer, true);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
         }
-        return $includeKey ? $value : $value->getValue();
+        return [$found[0], $found[1]];
+    }
+
+    public function maxByEntryOrDefault(?array $defaultEntry, ?callable $selector = null, ComparerInterface|callable|null $comparer = null): ?array
+    {
+        $found = $this->scanExtremum($selector, $comparer, true);
+        return $found === null ? $defaultEntry : [$found[0], $found[1]];
+    }
+
+    public function min(ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum(null, $comparer, false);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
+        }
+        return $found[1];
+    }
+
+    public function minOrDefault(mixed $default, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum(null, $comparer, false);
+        return $found === null ? $default : $found[1];
+    }
+
+    public function minSelectedValue(callable $selector, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum($selector, $comparer, false);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
+        }
+        return $found[2];
+    }
+
+    public function minSelectedValueOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum($selector, $comparer, false);
+        return $found === null ? $default : $found[2];
+    }
+
+    public function minBy(callable $selector, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum($selector, $comparer, false);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
+        }
+        return $found[1];
+    }
+
+    public function minByOrDefault(mixed $default, callable $selector, ComparerInterface|callable|null $comparer = null): mixed
+    {
+        $found = $this->scanExtremum($selector, $comparer, false);
+        return $found === null ? $default : $found[1];
+    }
+
+    public function minByEntry(?callable $selector = null, ComparerInterface|callable|null $comparer = null): array
+    {
+        $found = $this->scanExtremum($selector, $comparer, false);
+        if ($found === null) {
+            throw new InvalidOperationException('The sequence contains no elements.');
+        }
+        return [$found[0], $found[1]];
+    }
+
+    public function minByEntryOrDefault(?array $defaultEntry, ?callable $selector = null, ComparerInterface|callable|null $comparer = null): ?array
+    {
+        $found = $this->scanExtremum($selector, $comparer, false);
+        return $found === null ? $defaultEntry : [$found[0], $found[1]];
     }
 
     /**
@@ -1974,23 +1704,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         );
     }
 
-    /**
-     * Iki akisi ERISIM SIRASIYLA deger bazinda karsilastirir (LINQ
-     * SequenceEqual semantigi; madde 2.17, F.25-C).
-     *
-     * compareKeys = true (LINQ'dan BILINCLI genisleme; madde 1.8 remove
-     * emsali): pozisyon bazinda ANAHTAR ayagi da esitlik kosuluna girer.
-     * Anahtar olcusu (A karari): degerlerle AYNI $equalityComparer.
-     *
-     * @param iterable<TValue> $second
-     * @param EqualityComparerInterface|null $equalityComparer
-     * @param bool $compareKeys
-     * @return bool
-     */
-    #[\Override]
     public function sequenceEqual(
         iterable $second,
-        ?EqualityComparerInterface $equalityComparer = null,
+        EqualityComparerInterface|callable|null $equalityComparer = null,
         bool $compareKeys = false
     ): bool {
         if ($this === $second) {
@@ -1999,11 +1715,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         if ($second instanceof self && $second->_factory === $this->_factory) {
             return true;
         }
-
-        // SAYIM KISAYOLU (B2): motor sayim kavramini bilmez; sayilabilirlik
-        // burada cozulur ve fabrikalar walk'a devredilir. Eski hali sayimi
-        // cozup kendi iterator dongusunu kurardi; F.25-C'de yuruyusun tek
-        // kaynagi SequenceHelper::walk.
         $tCount = 0;
         $sCount = 0;
         $tCountable = $this->tryGetNonEnumeratedCount($tCount);
@@ -2017,101 +1728,48 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         if ($tCountable && $sCountable && $tCount !== $sCount) {
             return false;
         }
-
-        // Kapi: sameSequence (EC cozumu + deger [+ anahtar] olcusu). Anahtar
-        // olcusu (A karari): degerlerle ayni esitlik olcusu —
-        // ValueEqualityComparer'in (k,v) iki ayakli kalibiyla hizali.
         $eq = $equalityComparer ?? EqualityComparer::Default();
         $countA = $tCountable ? static fn(): int => $tCount : null;
         $countB = $sCountable ? static fn(): int => $sCount : null;
-
         return SequenceHelper::sameSequence($this, $second, $eq, $compareKeys, $countA, $countB);
     }
 
-    /**
-     * Dizinin belirtilen koşulu karşılayan tek öğesini döndürür ve bu türden birden fazla öğe varsa bir istisna atar.
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue> : TValue)
-     * @throws InvalidOperationException Hiçbir öğe koşulu karşılamazsa veya birden fazla eleman koşulu sağlarsa ya da kaynak dizisi boş.
-     */
-    #[\Override]
-    public function single(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function single(?callable $whereFn = null): mixed
     {
-        $kvp = $this->singleOrNull($whereFn, $includeKey);
-        if ($kvp === null) {
-            throw new InvalidOperationException('The sequence does not contain exactly one element.');
+        $found = null;
+        if ($this->trySingleEntry($found, $whereFn) && $found !== null) {
+            return $found[1];
         }
-        return $kvp;
+        throw new InvalidOperationException('The sequence does not contain exactly one element.');
     }
 
-    /**
-     * Belirli bir koşulu karşılayan bir dizinin tek öğesini veya böyle bir öğe yoksa belirtilen bir varsayılan değeri döndürür; birden fazla öğe koşulu karşılıyorsa bu yöntem bir istisna atar.
-     *
-     * @template TDefault Bulunamayan öğenin yerine döndürülecek varsayılan değerin türü.
-     * @param TDefault $defaultValue Dizi boşsa döndürülecek varsayılan değer.
-     * @param mixed|null $defaultValueKeu Dizi boşsa döndürülecek varsayılan değerim anahtarı.. [sic: parametre adı tarihsel; BC kırılmadı]
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue|TDefault> : TValue|TDefault)
-     * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
-     */
-    #[\Override]
-    public function singleOrDefault(mixed $defaultValue, mixed $defaultValueKeu = null, ?callable $whereFn = null, bool $includeKey = false): mixed
+    public function singleEntry(?callable $whereFn = null): array
     {
-        $kvp = $this->singleOrNull($whereFn, $includeKey);
-        if ($kvp === null) {
-            return $includeKey ?
-                new KeyValuePair($defaultValueKeu, $defaultValue) :
-                $defaultValue;
+        $found = null;
+        if ($this->trySingleEntry($found, $whereFn) && $found !== null) {
+            return $found;
         }
-        return $kvp;
+        throw new InvalidOperationException('The sequence does not contain exactly one element.');
     }
 
-    /**
-     * Belirli bir koşulu karşılayan bir dizinin tek öğesini veya böyle bir öğe yoksa null döndürür; birden fazla öğe koşulu karşılıyorsa bu yöntem bir istisna atar.
-     *
-     * @param (callable(TValue, mixed, mixed): bool)|null $whereFn Bir öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return ($includeKey is true ? KeyValuePair<array-key, TValue>|null : TValue|null)
-     * @throws InvalidOperationException Birden fazla eleman koşulu sağlarsa.
-     */
-    #[\Override]
-    public function singleOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function singleOrDefault(mixed $defaultValue, ?callable $whereFn = null): mixed
     {
-        $hasValue = false;
-        $kvp = null;
-        if ($whereFn === null) {
-            foreach ($this as $k => $v) {
-                if ($hasValue) {
-                    return null;
-                }
-                $kvp = new KeyValuePair($k, $v);
-                $hasValue = true;
-            }
-        } else {
-            // F.27-G1: where() artik tek-akis callable sozlesmesinde ($value,
-            // $key) ve predicate'i 3. arguman (parent) GECMEZ. singleOrNull ise
-            // G6 sozlesme gocune kadar ESKI 3-argimanli predicate semantigini
-            // korumak zorunda; bu yuzden where() uzerinden dolanmak yerine
-            // predicate'i dogrudan ($v, $k, $this) ile cagiran bir dongu
-            // kullanilir. Runtime davranisi ESKI ile birebir ayni kalir.
-            foreach ($this as $k => $v) {
-                if (!$whereFn($v, $k, $this)) {
-                    continue;
-                }
-                if ($hasValue) {
-                    return null;
-                }
-                $kvp = new KeyValuePair($k, $v);
-                $hasValue = true;
-            }
+        $found = null;
+        if (!$this->trySingleEntry($found, $whereFn)) {
+            throw new InvalidOperationException('The sequence contains more than one matching element.');
         }
-        // Bos dizide $kvp null kalir; eski hali $kvp->getValue() ile fatal
-        // verirdi. null-safe erisim, "OrNull" sozunu gercekten yerine getirir.
-        return $includeKey ? $kvp : $kvp?->getValue();
+        return $found === null ? $defaultValue : $found[1];
     }
+
+    public function singleEntryOrDefault(array $defaultEntry, ?callable $whereFn = null): array
+    {
+        $found = null;
+        if (!$this->trySingleEntry($found, $whereFn)) {
+            throw new InvalidOperationException('The sequence contains more than one matching element.');
+        }
+        return $found === null ? $defaultEntry : $found;
+    }
+
 
     /**
      * Bir dizideki belirli sayıda öğeyi atlar ve ardından kalan öğeleri döndürür.
@@ -2696,4 +2354,147 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     #endregion Serialization
+
+#region G6a-yardimci (Entry + extremum motorlari)
+
+    /**
+     * Ekstremum taramasinin TEK motoru.
+     *
+     * @param (callable(TValue, mixed): mixed)|null $selector
+     * @param ComparerInterface|callable|null $comparer
+     * @param bool $isMax
+     * @return array{0: array-key, 1: mixed, 2: mixed}|null bos akista null
+     */
+    protected function scanExtremum(?callable $selector, ComparerInterface|callable|null $comparer, bool $isMax): ?array
+    {
+        $cmp = Comparer::normalize($comparer, Comparer::invariant());
+        $it = ($this->_factory)();
+        $it->rewind();
+        if (!$it->valid()) {
+            return null;
+        }
+        $bestKey = $it->key();
+        $bestElement = $it->current();
+        $bestValue = $selector !== null ? $selector($bestElement, $bestKey) : $bestElement;
+        $it->next();
+        while ($it->valid()) {
+            $key = $it->key();
+            $element = $it->current();
+            $current = $selector !== null ? $selector($element, $key) : $element;
+            $order = $cmp($current, $bestValue);
+            if (($isMax && $order > 0) || (!$isMax && $order < 0)) {
+                $bestKey = $key; $bestElement = $element; $bestValue = $current;
+            }
+            $it->next();
+        }
+        return [$bestKey, $bestElement, $bestValue];
+    }
+
+    /**
+     * Kosulu saglayan ILK entry; yoksa null.
+     *
+     * @param (callable(TValue, mixed): bool)|null $fn
+     * @return array{0: array-key, 1: mixed}|null
+     */
+    protected function findFirstEntry(?callable $fn = null): ?array
+    {
+        foreach ($this as $k => $v) {
+            if ($fn === null || $fn($v, $k)) {
+                return [$k, $v];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Kosulu saglayan SON entry; yoksa null.
+     *
+     * @param (callable(TValue, mixed): bool)|null $fn
+     * @return array{0: array-key, 1: mixed}|null
+     */
+    protected function findLastEntry(?callable $fn = null): ?array
+    {
+        $found = null;
+        foreach ($this as $k => $v) {
+            if ($fn === null || $fn($v, $k)) {
+                $found = [$k, $v];
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * true+entry=tam tek; true+null=yok; false=coklu eslesme.
+     *
+     * @param array{0: array-key, 1: mixed}|null $foundEntry
+     * @param (callable(TValue, mixed): bool)|null $fn
+     * @return bool
+     */
+    protected function trySingleEntry(&$foundEntry, ?callable $fn = null): bool
+    {
+        $foundEntry = null;
+        foreach ($this as $k => $v) {
+            if ($fn !== null && !$fn($v, $k)) {
+                continue;
+            }
+            if ($foundEntry !== null) {
+                $foundEntry = null;
+                return false;
+            }
+            $foundEntry = [$k, $v];
+        }
+        return true;
+    }
+
+    /**
+     * SIRA indeksindeki entry (0-tabanli).
+     *
+     * @param array{0: array-key, 1: mixed}|null $foundEntry
+     * @param int $index
+     * @return bool
+     */
+    protected function tryEntryAt(&$foundEntry, int $index): bool
+    {
+        $foundEntry = null;
+        if ($index < 0) {
+            return false;
+        }
+        $cnt = 0;
+        if ($this->tryGetNonEnumeratedCount($cnt) && $index >= $cnt) {
+            return false;
+        }
+        $cur = 0;
+        foreach ($this as $k => $v) {
+            if ($cur === $index) {
+                $foundEntry = [$k, $v];
+                return true;
+            }
+            $cur++;
+        }
+        return false;
+    }
+
+    /**
+     * ANAHTARI verilen entry; yoksa null.
+     *
+     * @param mixed $key
+     * @param EqualityComparerInterface|null $ec
+     * @return array{0: array-key, 1: mixed}|null
+     */
+    protected function findEntryByKey(mixed $key, ?EqualityComparerInterface $ec): ?array
+    {
+        $ec = $ec ?? EqualityComparer::Default();
+        $it = ($this->_factory)();
+        if ($it instanceof ArrayAccess && $it->offsetExists($key)) {
+            return [$key, $it[$key]];
+        }
+        foreach ($this as $k => $v) {
+            if ($ec->equalsObjects($k, $key)) {
+                return [$k, $v];
+            }
+        }
+        return null;
+    }
+
+    #endregion
 }

@@ -275,15 +275,17 @@ final class EnumerableComparerTest extends TestCase
 
     public function testMaxUsesPerCallComparer(): void
     {
-        // descending comparer'da "maksimum" en kucuktur (compare(a,b)<0 mantigi)
+        // F.27-G6a (K7): max'ta selector kalkti, comparer 1. parametre.
+        // descending comparer'da "maksimum" en kucuktur.
         $this->assertSame(3, Enumerable::wrap([1, 2, 3])->max());
-        $this->assertSame(1, Enumerable::wrap([1, 2, 3])->max(null, self::descendingComparer()));
+        $this->assertSame(1, Enumerable::wrap([1, 2, 3])->max(self::descendingComparer()));
     }
 
     public function testMinUsesPerCallComparer(): void
     {
+        // F.27-G6a (K7): min'de comparer 1. parametre.
         $this->assertSame(1, Enumerable::wrap([1, 2, 3])->min());
-        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->min(null, self::descendingComparer()));
+        $this->assertSame(3, Enumerable::wrap([1, 2, 3])->min(self::descendingComparer()));
     }
 
     public function testToCollectionHashSetUsesPerCallEqualityComparer(): void

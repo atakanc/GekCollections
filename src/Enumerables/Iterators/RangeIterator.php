@@ -12,6 +12,7 @@ use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Iterators\ReversedCopyInterface;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
+use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
 use Iterator;
 
@@ -216,110 +217,46 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
 
     #region overrides
 
-    /**
-     * Giriş dizisinin her öğesinde belirtilmişse bir dönüştürme işlevi çağırılarak elde edilen bir sayı değerleri dizisinin ortalamasını hesaplar .
-     *
-     * @param callable|null $fn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @return float Değer dizisinin ortalaması.
-     */
     public function average(?callable $fn = null): float
     {
-        if($fn === null){
+        if ($fn === null) {
+            if ($this->count === 0) {
+                throw new InvalidOperationException('The sequence contains no elements.');
+            }
             return $this->sum() / $this->count;
         }
         return $this->asEnumerable()->average($fn);
-
-
     }
 
-    /**
-     * Belirtilen bir EqualityComparer kullanarak bir dizinin belirtilen bir öğe içerip içermediğini belirler .
-     *
-     * @param mixed $value bulunacak değer.
-     * @param EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
-     * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
-     */
-    public function containsItem(mixed $value, ?EqualityComparerInterface $comparer = null): bool
+    public function containsItem(mixed $value, EqualityComparerInterface|callable|null $comparer = null): bool
     {
-        if($comparer === null && is_int($value)){
-
+        if ($comparer === null && is_int($value)) {
             return $this->start <= $value && $value < ($this->start + $this->count);
         }
-        return $this->asEnumerable()->containsItem($value,$comparer);
+        return $this->asEnumerable()->containsItem($value, $comparer);
     }
 
 
-
-    /**
-     *  Koşul verilmişse dizinin bir koşulu karşılayan ilk öğesini, verilmemişse dizinin ilk öğesini veya böyle bir öğe bulunmazsa NULL döndürür.
-     *
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|\Gek\Collections\Utils\KeyValuePair kaynak boşsa veya hiçbir öğe koşul tarafından belirtilen testi geçemezse NULL; aksi takdirde, koşul tarafından belirtilen testi geçen dizideki ilk öğe.
-     */
-    public function firstOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
+    public function max(ComparerInterface|callable|null $comparer = null): mixed
     {
-        if($whereFn === null){
-            if(!$this->offsetExists(0)){
-                return null;
-            }
-            return $includeKey ? new KeyValuePair(0,$this->start) : $this->start;
-        }
-        return $this->asEnumerable()->firstOrNull($whereFn,$includeKey);
-    }
-
-    /**
-     * Bir koşulu karşılayan bir dizinin son öğesini veya böyle bir öğe bulunmazsa null döndürür.
-     *
-     * @param callable|null $whereFn Her öğeyi bir koşul için test etme işlevi.
-     * @param bool $includeKey true olursa sonuç anahtarıda içeren bir KeyValuePair mesmesi olarak döndürülür.
-     * @return mixed|\Gek\Collections\Utils\KeyValuePair|null dizi boşsa veya hiçbir öğe koşul işlevinde testi geçemezse null ; aksi takdirde, yüklem işlevinde testi geçen son öğe.
-     */
-    public function lastOrNull(?callable $whereFn = null, bool $includeKey = false): mixed
-    {
-        if($whereFn === null){
-            if(!$this->offsetExists($this->count - 1)){
-                return null;
-            }
-            return $includeKey ? new KeyValuePair($this->count - 1, $this->offsetGet($this->count - 1)) : $this->offsetGet($this->count - 1);
-        }
-        return $this->asEnumerable()->lastOrNull($whereFn,$includeKey);
-    }
-
-    /**
-     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen maksimum değeri döndürür.
-     *
-     * @param callable|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @param ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
-     * @return int|float Dizideki maksimum değer.
-     */
-    public function max(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
-    {
-        if($selectorFn === null && $comparer === null){
-            if($this->count <= 0){
-                return 0;
+        if ($comparer === null) {
+            if ($this->count <= 0) {
+                throw new InvalidOperationException('The sequence contains no elements.');
             }
             return $this->start + $this->count - 1;
         }
-        return $this->asEnumerable()->max($selectorFn,$comparer);
+        return $this->asEnumerable()->max($comparer);
     }
 
-    /**
-     * Genel bir dizinin her öğesinde bir dönüştürme işlevini çağırır ve elde edilen minumum değeri döndürür.
-     *
-     * @param callable|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için Comparer
-     * @return int|float Dizideki minimum değer.
-     */
-    public function min(?callable $selectorFn = null, callable|ComparerInterface|null $comparer = null): int|float
+    public function min(ComparerInterface|callable|null $comparer = null): mixed
     {
-        if($selectorFn === null && $comparer === null){
-            if($this->count <= 0){
-                return 0;
+        if ($comparer === null) {
+            if ($this->count <= 0) {
+                throw new InvalidOperationException('The sequence contains no elements.');
             }
             return $this->start;
         }
-        return $this->asEnumerable()->min($selectorFn,$comparer);
+        return $this->asEnumerable()->min($comparer);
     }
 
     /**

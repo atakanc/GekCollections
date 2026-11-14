@@ -377,9 +377,9 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertFalse(Enumerable::wrap([1, 2, 3])->sequenceEqual($second));
     }
 
-    /** F.25-C yuzey kilidi — arayuz + somut: 3 parametre, esitlik tarafinda callable YOK (madde 2.11). */
     public function testSequenceEqualSurfaceLock(): void
     {
+        // F.27-G6a (K5, madde 2.11 REV): esitlik tarafinda callable SERBEST.
         foreach ([EnumerableInterface::class, Enumerable::class] as $class) {
             $params = (new \ReflectionMethod($class, 'sequenceEqual'))->getParameters();
             $this->assertCount(3, $params, $class);
@@ -388,10 +388,10 @@ class EnumerableAdvancedTest extends TestCase
                 array_map(static fn(\ReflectionParameter $p): string => $p->getName(), $params),
                 $class
             );
-            $this->assertStringNotContainsString(
+            $this->assertStringContainsString(
                 'callable',
                 (string) $params[1]->getType(),
-                $class . ': esitlik tarafinda callable YASAK (madde 2.11).'
+                $class . ': esitlik tarafinda callable SERBEST (madde 2.11 REV).'
             );
             $this->assertFalse($params[2]->getDefaultValue(), $class);
         }
@@ -423,12 +423,18 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testSingleOrNullEmpty(): void
     {
-        $this->assertNull(Enumerable::Empty()->singleOrNull());
+        // F.27-G6a (K1): OrNull kalkti. "yok" -> singleEntry ATAR;
+        // singleEntryOrDefault gercek default doner (nullable DEGIL).
+        $this->assertSame([0, 'D'], Enumerable::Empty()->singleEntryOrDefault([0, 'D']));
+        $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
+        Enumerable::Empty()->singleEntry();
     }
 
     public function testSingleOrNullMultiple(): void
     {
-        $this->assertNull(Enumerable::wrap([1, 2])->singleOrNull());
+        // F.27-G6a (K1 + m4): coklu eslesme hicbir varyantta YUTULMAZ, atar.
+        $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
+        Enumerable::wrap([1, 2])->singleEntryOrDefault([0, 'D']);
     }
 
     public function testSingleOrDefault(): void
@@ -651,8 +657,9 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testElementAtOrNull(): void
     {
-        $this->assertNull(Enumerable::wrap([1, 2])->elementAtOrNull(5));
-        $this->assertSame(2, Enumerable::wrap([1, 2])->elementAtOrNull(1));
+        // F.27-G6a (K1/K2): elementAtOrNull kalkti; elementAtOrDefault(int,null).
+        $this->assertNull(Enumerable::wrap([1, 2])->elementAtOrDefault(5, null));
+        $this->assertSame(2, Enumerable::wrap([1, 2])->elementAtOrDefault(1, null));
     }
 
     // ---- first / last / firstOrDefault / lastOrDefault -------------------
@@ -741,7 +748,9 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testMaxByEmpty(): void
     {
-        $this->assertNull(Enumerable::Empty()->maxBy(fn($v) => $v));
+        // F.27-G6a (K3): bos akista maxBy artik ATAR (ESKI null kaldirildi).
+        $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
+        Enumerable::Empty()->maxBy(fn($v) => $v);
     }
 
     // ---- toList ------------------------------------------------------------

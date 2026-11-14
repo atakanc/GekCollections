@@ -484,7 +484,8 @@ final class EnumerableGroupingTest extends TestCase
         $this->assertTrue($g->any(static fn(int $v): bool => $v === 2));
         $this->assertSame(1, $g->first());
         $this->assertSame(3, $g->last());
-        $this->assertNull($g->firstOrNull(static fn(int $v): bool => $v > 99));
+        // F.27-G6a (K1): firstOrNull kalkti -> firstOrDefault(null, ...).
+        $this->assertNull($g->firstOrDefault(null, static fn(int $v): bool => $v > 99));
         $n = 0;
         $this->assertTrue($g->tryGetNonEnumeratedCount($n));
         $this->assertSame(3, $n);
