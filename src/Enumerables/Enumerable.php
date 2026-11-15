@@ -84,8 +84,10 @@ use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\Iterators\StreamIterator;
 use Gek\Collections\Iterators\StringIterator;
 use Gek\Collections\Enumerables\Iterators\LimitIterator;
+use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
 use Iterator;
 use IteratorAggregate;
+use IteratorIterator;
 use JsonSerializable;
 use Traversable;
 
@@ -103,17 +105,18 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region fields
 
     /**
-     * MADDE 4.12 / M6 (fabrika modeli): bu akis iterator TASIMAZ, iterator
-     * FABRIKASI tasir. Her terminal tuketimi (foreach, count, toArray,
-     * elementAt, ...) fabrikadan TAZE zincir ceker. Eski tasarim
-     * getIterator() SONUCUNU sabitledigi icin generator kaynakli
-     * koleksiyonlarda count()+toArray() kalibi kiriliyordu (4.12 bloker);
-     * fabrika bunu yapisal olarak cozer ve eleman basina dispatch
-     * eklemez (M3/M4 sarmalayicinin hiz RED'ine karsit).
+     * F.27-G6c-3 kernel modeli (DECISIONS 2.29 G6c-3 KARARLARI): akisin
+     * KAYNAGI. ESKI fabrika modeli (`_factory` Closure) KALKTI; hedef model
+     * kaynagi `iterable` olarak tasir ve her tuketim `toIterator()` uzerinden
+     * taze bir Iterator cagirir → rewindable zincir yapisal olarak gelir.
      *
-     * @var \Closure():Iterator<array-key, TValue>
+     * MADDE 4.12 KORUNUYOR: IteratorAggregate'de getIterator()'in SONUCU
+     * degil KENDISI saklanir; koleksiyonlarin uretici govdesi generator
+     * dondurse de her tuketim taze uretir (count()+toArray() kalibi saglam).
+     *
+     * @var iterable<array-key, TValue>
      */
-    protected \Closure $_factory;
+    protected iterable $iterable;
 
     /**
      * Sayim fabrikasi (K-1): tryCountCalculate'in instanceof zincirinin
@@ -123,13 +126,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     protected ?\Closure $_countFn = null;
 
-    /**
-     * OrderedEnumerable icin: siralama sarmalayicisi SOYULMUS taban
-     * fabrika. thenBy zinciri her adimda bu fabrikadan bastan kurar.
-     *
-     * @var \Closure():Iterator<array-key, TValue>|null
-     */
-    protected ?\Closure $_baseFactory = null;
 
     /** derive() kurali: sayim GECERSIZ (varsayilan — guvenli taraf). */
     private const COUNT_NONE = 'none';
@@ -152,22 +148,30 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      *        (dahili) iterator fabrikasi. IteratorAggregate'de getIterator()
      *        SONUCU degil kendisi saklanir; her tuketimde yeniden cagrilir.
      * @param \Closure():int|null $countFn Dahili: sayim fabrikasi.
+     *
+     * FINAL: `newEnumerable()` / `newOrderedEnumerable()` / `thenBy()`
+     * `new static(...)` ile ayni iki parametreli imzaya guvenir. Alt sinif
+     * imzayi degistirirse bu kapidan uretim sessizce kirilir; final,
+     * sozlesmeyi derleme zamaninda garanti eder (PHPStan `new.static`
+     * uyarisinin karsiligi da budur).
      */
-    public function __construct(iterable|\Closure $source, ?\Closure $countFn = null)
+    final public function __construct(iterable|\Closure $source, ?\Closure $countFn = null)
     {
-        // Zincir duzlestirme: Enumerable'i sarmalamak yerine fabrikasini
-        // devral (eski convertToIterator'daki $mixed->_iterable karsiligi).
+        // Zincir duzlestirme: Enumerable'i sarmalamak yerine kaynagini devral.
         if ($source instanceof self) {
-            $this->_factory = $source->_factory;
+            $this->iterable = $source->iterable;
             $this->_countFn = $source->_countFn;
             return;
         }
         if ($source instanceof \Closure) {
-            $this->_factory = $source;
+            // Factory deseni: Closure TEK KULLANIMLIK generator uretir.
+            // GeneratorIterator her tuketimde factory'yi yeniden cagirdigi
+            // icin akis yeniden-tuketilebilir kalir (madde 4.12).
+            $this->iterable = new GeneratorIterator($source);
             $this->_countFn = $countFn;
             return;
         }
-        $this->_factory = self::factoryOf($source);
+        $this->iterable = $source;
         $this->_countFn = $countFn ?? self::countFactoryOf($source);
     }
 
@@ -201,9 +205,15 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     protected function derive(\Closure $wrap, string|array $countRule = self::COUNT_NONE): self
     {
-        $inner = $this->_factory;
+        // G6c-3a GECICI KATMANI: eski `$inner()` fabrika cagrisi yerine
+        // `$src->toIterator()`. Her tuketim `$this->iterable` uzerinden TAZE
+        // zincir ceker — eski fabrika zinciriyle ayni yeniden-tuketim
+        // semantigi korunur (madde 4.12). G6c-3b'de bu metod ve tum
+        // cagrilari newEnumerable(new Motor(...)) ile degistirilecek;
+        // katman o zaman fiziksel olarak kalkar.
+        $src = $this;
         return new self(
-            static fn(): \Iterator => $wrap($inner()),
+            static fn(): \Iterator => $wrap($src->toIterator()),
             $this->deriveCount($countRule)
         );
     }
@@ -261,9 +271,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     protected function deriveWithCount(\Closure $wrap, ?\Closure $countFn): self
     {
-        $inner = $this->_factory;
+        // G6c-3a GECICI KATMANI — derive() ile ayni gerekce.
+        $src = $this;
         return new self(
-            static fn(): \Iterator => $wrap($inner()),
+            static fn(): \Iterator => $wrap($src->toIterator()),
             $countFn
         );
     }
@@ -347,7 +358,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public static function factoryOf(mixed $mixed): \Closure
     {
         if ($mixed instanceof Enumerable) {
-            return $mixed->_factory;
+            // G6c-3a: `_factory` alani kalkti; taze iterator ureten factory
+            // dondurulur. Closure sinif icinde tanimlandigi icin protected
+            // toIterator() erisimi gecerlidir (visibility sinif seviyesinde).
+            return static fn(): Iterator => $mixed->toIterator();
         }
         if ($mixed instanceof Iterator) {
             return static fn(): Iterator => $mixed;
@@ -436,29 +450,110 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $t;
     }
 
-    /**
-     * Tek seferlik Iterator uretimi (BC: haric kullanicilar icin durur).
-     * Dahili akis factoryOf() uzerindendir.
-     */
-    public static function convertToIterator(mixed $mixed): Iterator
-    {
-        return (self::factoryOf($mixed))();
-    }
 
     #endregion statics
+
+    #region utils
+
+    /**
+     * Kaynagi bir Iterator'a cevirir (array / IteratorAggregate / Iterator).
+     *
+     * F.27-G6c-3 kernel modeli (DECISIONS 2.29 G6c-3 KARARLARI): akis
+     * kaynagi `iterable` olarak tasinir; her tuketim bu kapidan taze bir
+     * Iterator gecerir. ESKI `_factory` Closure zincirinin yerini alir.
+     *
+     * SIRASI KORUNDU: IteratorAggregate dali birincidir. Bir nesne hem
+     * Iterator hem IteratorAggregate uygulayabilir; dal sirasi boyle bir
+     * kaynakta davranisi belirler, o yuzden mevcut sira degismedi.
+     */
+    protected function toIterator(): Iterator
+    {
+        if ($this->iterable instanceof IteratorAggregate) {
+            // getIterator()'in donus tipi Traversable'dir; bu metodun vaat
+            // ettigi Iterator DEGIL. Generator pratikte Iterator'un alt
+            // tipidir ama tip bunu garanti etmez — adin vaadini tip de tasi.
+            $it = $this->iterable->getIterator();
+            return $it instanceof Iterator ? $it : new IteratorIterator($it);
+        }
+        if (is_array($this->iterable)) {
+            return new ArrayIterator($this->iterable);
+        }
+
+        // Son dal: PHP Traversable'i yalnizca Iterator ve IteratorAggregate'e
+        // verir, ama tip sistemi bunu bilemez. Acik kontrol hem Iterator
+        // vaatini kanitlar hem davranisi degistirmez.
+        return $this->iterable instanceof Iterator
+            ? $this->iterable
+            : new IteratorIterator($this->iterable);
+    }
+
+    /**
+     * Yeni bir akis ornegi uretir (operatorlerin ortak fabrikasi).
+     *
+     * Late static binding: alt siniflar kendi turlerini korur;
+     * OrderedEnumerable'da override ile aradan gecen her operator turu
+     * dusurur (K1 — .NET IOrderedEnumerable paritesi).
+     *
+     * DONUS TIPI `static` DEGIL `EnumerableInterface`: `static` bildirimi
+     * alt sinifin "bu operator benim turumu SURDURMUYOR" demesini imkansiz
+     * kilardi. Varsayilan davranis yine `new static`.
+     *
+     * @param iterable<array-key, TValue>|\Closure $source
+     *
+     * @return EnumerableInterface<TValue>
+     */
+    protected function newEnumerable(iterable|\Closure $source): EnumerableInterface
+    {
+        return new static($source);
+    }
+
+    /**
+     * Siralama zincirini `OrderedEnumerable` olarak surduren uretec
+     * (`order*` ailesinin ortak kapisi).
+     *
+     * KOPYADAN BILINCLI SAPMA (madde 83 — kopya iddiadir): kopya bu kapiyi
+     * `new OrderedEnumerable($iterable)` ile acar ve sayim fabrikasini
+     * dusurur; `order()->count()` boylece O(1)'den O(n)'e duser. Burada
+     * `_countFn` devralinir — siralama eleman sayisini degistirmez, kisayol
+     * gecerlidir.
+     *
+     * @param iterable<array-key, TValue>|\Closure $source
+     *
+     * @return OrderedEnumerableInterface<TValue>
+     */
+    protected function newOrderedEnumerable(iterable|\Closure $source): OrderedEnumerableInterface
+    {
+        return new OrderedEnumerable($source, $this->_countFn);
+    }
+    #endregion utils
 
     #region IteratorAggregate
 
     /**
-     * Retrieve an external iterator
-     * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
+     * Retrieve an external iterator.
+     *
      * @return Iterator<array-key, TValue>
+     *
      * @throws Exception on failure.
+     *
+     * TUZAK (kritik): govdede `return` ile `yield` KESINLIKLE karismaz. Bir
+     * fonksiyon govdesinde `yield` gectigi an o fonksiyon generator olur ve
+     * icindeki `return <deger>` disariya <deger>'i YIELD ETMEZ, yalnizca
+     * generator'un getReturn() degerini ayarlar. Onceki surumdeki
+     * `if (...) return $this->iterable->getIterator();` dali bu yuzden bos
+     * generator uretiyordu: zincirdeki her IteratorAggregate halkasi
+     * (where/ofType/cast/distinct...) sessizce hic eleman uretmiyordu.
+     *
+     * `yield from` hem array hem IteratorAggregate hem Iterator ile calisir,
+     * govdede `return` yoktur ve her cagri kaynagi bastan gezen TAZE bir
+     * generator uretir (yeniden-tuketilebilirlik, madde 4.12).
+     *
+     * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        return ($this->_factory)();
+        yield from $this->iterable;
     }
 
     #endregion IteratorAggregate
@@ -468,7 +563,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed
     {
-        $it = ($this->_factory)();
+        $it = $this->toIterator();
         $it->rewind();
         if (!$it->valid()) {
             if ($start === null) {
@@ -501,7 +596,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function any(?callable $fn = null): bool
     {
         if ($fn === null) {
-            $it = ($this->_factory)();
+            $it = $this->toIterator();
             $it->rewind();
             return $it->valid();
         }
@@ -734,7 +829,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         if ($fn !== null) {
             $count = 0;
             // 2.28 m1: predicate YALNIZCA ($value, $key) alir.
-            foreach (($this->_factory)() as $k => $v) {
+            foreach ($this->toIterator() as $k => $v) {
                 if ($fn($v, $k)) {
                     $count++;
                 }
@@ -747,7 +842,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         $count = 0;
         // Sayim her zaman TAZE iterator uzerinden yapilir; onceki bir
         // tuketimin birakabileceği konum durumu miras alinmaz.
-        foreach (($this->_factory)() as $v) {
+        foreach ($this->toIterator() as $v) {
             $count++;
         }
         return $count;
@@ -1486,11 +1581,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function order(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(
-            $this->_factory,
-            [[null, $comparer, false]],
-            $this->_countFn
-        );
+        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, null, $comparer, false));
     }
 
     /**
@@ -1505,11 +1596,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function orderBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(
-            $this->_factory,
-            [[$selectorFn, $comparer, false]],
-            $this->_countFn
-        );
+        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, $selectorFn, $comparer, false));
     }
 
     /**
@@ -1524,11 +1611,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function orderByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(
-            $this->_factory,
-            [[$selectorFn, $comparer, true]],
-            $this->_countFn
-        );
+        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, $selectorFn, $comparer, true));
     }
 
     /**
@@ -1540,11 +1623,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function orderByKey(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(
-            $this->_factory,
-            [[fn($i, $k) => $k, $comparer, false]],
-            $this->_countFn
-        );
+        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, static fn($v, $k) => $k, $comparer, false));
     }
 
     /**
@@ -1556,11 +1635,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function orderByKeyDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(
-            $this->_factory,
-            [[fn($i, $k) => $k, $comparer, true]],
-            $this->_countFn
-        );
+        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, static fn($v, $k) => $k, $comparer, true));
     }
 
     /**
@@ -1572,11 +1647,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function orderDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable(
-            $this->_factory,
-            [[null, $comparer, true]],
-            $this->_countFn
-        );
+        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, null, $comparer, true));
     }
 
     /**
@@ -1734,7 +1805,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         if ($this === $second) {
             return true;
         }
-        if ($second instanceof self && $second->_factory === $this->_factory) {
+        if ($second instanceof self && $second->iterable === $this->iterable) {
             return true;
         }
         $tCount = 0;
@@ -1871,7 +1942,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     {
         $sum = 0;
         if ($selectorFn === null) {
-            $it = ($this->_factory)();
+            $it = $this->toIterator();
             $it->rewind();
             // Eski halde valid() kontrolu yapilmadan current() cagrilirdi;
             // EmptyIterator'da BadMethodCallException firlatirdi.
@@ -1886,7 +1957,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             }
             return $sum;
         }
-        foreach (($this->_factory)() as $k => $v) {
+        foreach ($this->toIterator() as $k => $v) {
             // 2.28 m1: selector YALNIZCA ($value, $key) alir.
             $sum += $selectorFn($v, $k);
         }
@@ -1971,14 +2042,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function toArray(bool $preserveKeys = false, KeyConflict $onConflict = KeyConflict::Throw): array
     {
         if (!$preserveKeys) {
-            return iterator_to_array(($this->_factory)(), false);
+            return iterator_to_array($this->toIterator(), false);
         }
         // F.27-G6c sozlesme gocui: ESKI `iterator_to_array(..., true)` duplicate
         // anahtari SESSIZ yutuyordu (PHP native son-kazanc). Sessiz veri kaybi
         // yasak (2.5/2.7 emsali) — cakisma artik $onConflict politikasiyla
         // cozulur, varsayilan THROW.
         $result = [];
-        foreach (($this->_factory)() as $key => $value) {
+        foreach ($this->toIterator() as $key => $value) {
             // PHP dizi anahtari yalniz int|string tasir. Gecersiz tipte
             // (object/float/null/bool) PHP'nin ham hatasi/koersiyonu beklenmez;
             // yonlendirme mesajli InvalidOperationException atar (uc politikada
@@ -2023,7 +2094,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null, KeyConflict $onConflict = KeyConflict::Throw): Dictionary
     {
         $d = new Dictionary(comparer: $comparer);
-        foreach (($this->_factory)() as $k => $v) {
+        foreach ($this->toIterator() as $k => $v) {
             // 2.28 m1: selector YALNIZCA ($value, $key) alir; ESKI 3. arguman
             // ($this/akis) kaldirildi.
             $key = $keySelector !== null ? $keySelector($v, $k) : $k;
@@ -2045,7 +2116,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toList(): ListInterface
     {
-        return new ArrayList(($this->_factory)());
+        return new ArrayList($this->toIterator());
     }
 
     /**
@@ -2104,7 +2175,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             }
         }
 
-        $items = ($this->_factory)();
+        $items = $this->toIterator();
 
         return match ($type) {
             CollectionType::ArrayList => new ArrayList($items),
@@ -2311,7 +2382,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function toGroupedArray(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): array
     {
         $res = [];
-        foreach (($this->_factory)() as $k => $v) {
+        foreach ($this->toIterator() as $k => $v) {
             // 2.28 m1: selector'lar YALNIZCA ($value, $key) alir.
             $gKey = $groupKeySelectorFn($v, $k);
             if (!array_key_exists($gKey, $res)) {
@@ -2335,7 +2406,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function toGroupedDictionary(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): Dictionary
     {
         $res = new Dictionary();
-        foreach (($this->_factory)() as $k => $v) {
+        foreach ($this->toIterator() as $k => $v) {
             // 2.28 m1: selector'lar YALNIZCA ($value, $key) alir.
             $gKey = $groupKeySelectorFn($v, $k);
             // CAKISMA POLITIKASI YOKTUR: ayni anahtara biriktirme beklenen
@@ -2549,14 +2620,18 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
-    public function cache(bool $executeIterator = false):EnumerableInterface{
-        $inner = $this->_factory;
+    public function cache(bool $executeIterator = false): EnumerableInterface
+    {
+        // G6c-3a GECICI KATMANI: memoize edilen CachedIterator artik kaynaktan
+        // taze aliniyor; $shared ornegi turler arasinda paylasilir (eski
+        // davranis paritesi korunur).
+        $src = $this;
         $shared = null;
         return new self(
-            static function () use ($inner, $executeIterator, &$shared): Iterator {
+            static function () use ($src, $executeIterator, &$shared): Iterator {
                 // CachedIterator kendi rewind'unda memoize eder; ayni ornek
                 // tuketimler arasinda paylasilir (eski davranis paritesi).
-                return $shared ??= new CachedIterator($inner(), $executeIterator);
+                return $shared ??= new CachedIterator($src->toIterator(), $executeIterator);
             }
         );
     }
@@ -2614,7 +2689,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     protected function scanExtremum(?callable $selector, ComparerInterface|callable|null $comparer, bool $isMax): ?array
     {
         $cmp = Comparer::normalize($comparer, Comparer::invariant());
-        $it = ($this->_factory)();
+        $it = $this->toIterator();
         $it->rewind();
         if (!$it->valid()) {
             return null;
@@ -2730,7 +2805,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     protected function findEntryByKey(mixed $key, ?EqualityComparerInterface $ec): ?array
     {
         $ec = $ec ?? EqualityComparer::Default();
-        $it = ($this->_factory)();
+        $it = $this->toIterator();
         if ($it instanceof ArrayAccess && $it->offsetExists($key)) {
             return [$key, $it[$key]];
         }

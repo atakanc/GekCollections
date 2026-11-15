@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables;
 
 use Gek\Collections\Contracts\ComparerInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
 use Gek\Collections\Enumerables\Iterators\OrderedIterator;
 use Gek\Collections\Exceptions\InvalidOperationException;
@@ -10,22 +13,27 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 /**
  * Coklu-kritere (thenBy/thenByDescending) destekli siralanabilir akis.
  *
- * MADDE 4.12 / M6 (fabrika modeli): siralama durumu artik bir
- * OrderedIterator ORNEGinde tasinmaz; bir SIRALAMA SPEC LISTESI
- * (`[keySelector, comparer, descending]` uculleri) tasinir. Zincir, her
- * terminal tuketiminde bu spec listesinden TAZE OrderedIterator zinciri
- * kurar.
+ * F.27-G6c-3 KOPYA MODELI (DECISIONS 2.29 G6c-3 KARARLARI K1 + K2):
+ * siralama durumu `_sortSpecs` listesinde degil, `iterable` alanindaki
+ * `OrderedIterator` ornegindedir. `thenBy` kapisi artik `$iterable
+ * instanceof OrderedIterator` kontroludur; `_sortSpecs`, `_baseFactory` ve
+ * `buildFactory` KALKTI (fabrika zincirini yeniden kurmaya gerek kalmadi —
+ * OrderedIterator'in kendi `createOrderedIterator` zinciri yeterli).
  *
- * Neden spec listesi: fabrika modelinde uretim tembel oldugundan
- * "bu bir OrderedIterator mi?" nesne kontrolu artik olanaksiz; thenBy'in
- * zincir denetimi (eski `instanceof OrderedIterator`) spec listesinin
- * bosluguna bakarak ayni kapiyi verir. Eski `thenBy`'in `_iterable`
- * uzerindeki yeniden-atama mutasyonu da aynen korunur (ayni nesne doner).
+ * TIP DURUSTLUGU (K1 — newEnumerable override): `thenBy` yalnizca `order*`
+ * ve `thenBy*` zincirinde cagrilabilir. Varsayilan `new static` davranisi
+ * tipin OrderedEnumerable olarak kalmasina ve arayuzun "thenBy eklenebilir"
+ * diye yalan soylemesine yol acardi. Override ile aradan gecan HER operator
+ * `thenBy` yetkisini dusurur — .NET ile ayni kural: OrderBy
+ * IOrderedEnumerable dondurur, OrderBy(...).Where(...) IEnumerable.
  *
- * F.27-G3: buildFactory artik YENI OrderedIterator'i (IteratorAggregate +
- * generator, usort tabanli) kurar ve `iteratorize` ile Iterator'a soyerek
- * zincire verir. ESKI OuterIterator/quickSort motoru KALKTI; API ve
- * spec-listesi modeli degismedi (Strangler kopru adimi, DECISIONS 2.29).
+ * NOT: Siralamanin KENDISI dusmez. order()->where(...) henuz sirali akitir
+ * (where siralamayi korur); dusen sey `thenBy` EKLEME yetegisidir.
+ *
+ * K2 — IMMUTABILITE: `thenBy` ayni nesneyi mutate edip `$this` dondurmaz;
+ * `new static` ile YENI nesne doner. Eski mutasyon semantigi bir zincirin
+ * iki kez kullanildiginda iki turu kiriyordu (kilit tersine cevrildi +
+ * pozitif kontrol: iki zincir birbirinden bagimsiz).
  *
  * @template TValue
  *
@@ -34,76 +42,24 @@ use Gek\Collections\Exceptions\InvalidOperationException;
  */
 class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
 {
-
-    #region fields
-
-    /**
-     * Siralama spec listesi: her eleman `[keySelector, comparer, descending]`.
-     * Ilk spec `order*` ailesinden, sonrakiler `thenBy*` zincirinden gelir.
-     *
-     * @var list<array{0: ?callable, 1: ComparerInterface|callable|null, 2: bool}>
-     */
-    protected array $_sortSpecs = [];
-
-    #endregion fields
-
-    #region ctor
-
-    /**
-     * @param iterable<array-key, TValue>|\Closure():\Iterator<array-key, TValue> $source
-     *        Kaynak (parent ctor ile ayni).
-     * @param list<array{0: ?callable, 1: ComparerInterface|callable|null, 2: bool}> $sortSpecs
-     *        Siralama spec listesi; bos ise `thenBy` ATIYOR (eski
-     *        `instanceof OrderedIterator` kapisinin karsiligi).
-     * @param \Closure():int|null $countFn Sayim fabrikasi (devralinir).
-     */
-    public function __construct(
-        iterable|\Closure $source,
-        array $sortSpecs = [],
-        ?\Closure $countFn = null
-    ) {
-        parent::__construct($source, $countFn);
-        $this->_sortSpecs = $sortSpecs;
-        // Taban fabrika sarmalama ONCESI haliyle saklanir; thenBy her
-        // adimda tabandan bastan kurar (cift sarmalama olmaz).
-        $this->_baseFactory = $this->_factory;
-        if ($sortSpecs !== []) {
-            $this->_factory = $this->buildFactory($this->_baseFactory, $sortSpecs);
-        }
-    }
-
-    #endregion ctor
-
     #region utils
 
     /**
-     * Spec listesinden taze OrderedIterator zinciri kuran fabrika uretir.
+     * Ara operatorler icin DUZ akis uretir (siralama zinciri burada kopar).
      *
-     * Eski `OrderedIterator::createOrderedIterator` semantigi birebir
-     * korunur: zincirdeki her halka AYNI kaynagi kullanir ve `parent`
-     * baglantisi uzerinden cok-kriterli siralama kurulur.
+     * Sayim kisayolu bilincli olarak dusurulmez: `new Enumerable(...)`
+     * kaynagin sayilabilirligini kendisi cozer (OrderedIterator Countable
+     * degil → findCount null → tam sayim). Sayim YANLIS olmaz, yalnizca
+     * O(n)'e duser.
      *
-     * @param \Closure():\Iterator $base
-     * @param list<array{0: ?callable, 1: ComparerInterface|callable|null, 2: bool}> $specs
-     * @return \Closure():\Iterator
+     * @param iterable<array-key, TValue>|\Closure $source
+     *
+     * @return EnumerableInterface<TValue>
      */
-    private function buildFactory(\Closure $base, array $specs): \Closure
+    #[\Override]
+    protected function newEnumerable(iterable|\Closure $source): EnumerableInterface
     {
-        return static function () use ($base, $specs): \Iterator {
-            /** @var \Iterator $it */
-            $it = $base();
-            $ordered = null;
-            foreach ($specs as [$keySelector, $comparer, $descending]) {
-                $ordered = $ordered === null
-                    ? new OrderedIterator($it, $keySelector, $comparer, $descending)
-                    : $ordered->createOrderedIterator($keySelector, $comparer, $descending);
-            }
-            // F.27-G3: YENI OrderedIterator IteratorAggregate'dir (ESKI
-            // OuterIterator/Iterator degildi); zincir Iterator istediginden
-            // iteratorize ile soyulur. getIterator() govdesi generator oldugu
-            // icin her tuketimde taze siralama kurulur (durum tasinmaz).
-            return $ordered === null ? $it : self::iteratorize($ordered);
-        };
+        return new Enumerable($source);
     }
 
     #endregion utils
@@ -111,58 +67,58 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
     #region OrderedEnumerableInterface
 
     /**
-     * Belirli bir karşılaştırıcıyı kullanarak bir sıradaki öğelerin artan düzende sıralanmasını gerçekleştirir.
+     * Mevcut siralamaya IKINCIL bir kritik ekler (artan).
+     *
+     * Yalnizca order / thenBy zincirinden gelen akislarda calisir; aradan
+     * baska bir operator girdiyse `iterable` artik OrderedIterator DEGILDIR
+     * ve InvalidOperationException atilir (bkz. sinif notu, K1).
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
-     * @param ComparerInterface|callable|null          $comparer
+     * @param ComparerInterface|callable|null  $comparer
+     *
      * @return OrderedEnumerableInterface<TValue>
+     *
+     * @throws InvalidOperationException akis siralama zincirinde degilse
      */
     #[\Override]
     public function thenBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        if ($this->_sortSpecs === []) {
-            throw new InvalidOperationException('thenBy can only be used after an orderBy operation.');
+        if ($this->iterable instanceof OrderedIterator) {
+            return new static(
+                $this->iterable->createOrderedIterator($selectorFn, $comparer, false),
+                $this->_countFn
+            );
         }
-        $this->_sortSpecs[] = [$selectorFn, $comparer, false];
-        $this->_factory = $this->buildFactory($this->baseFactory(), $this->_sortSpecs);
-        return $this;
+
+        throw new InvalidOperationException(
+            'thenBy can only follow order/orderBy/thenBy; an intermediate operator ended the ordering chain.'
+        );
     }
 
     /**
-     * Belirli bir karşılaştırıcıyı kullanarak sıradaki öğelerin sırasını azalan düzende gerçekleştirir.
+     * Mevcut siralamaya IKINCIL bir kritik ekler (azalan).
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
-     * @param ComparerInterface|callable|null          $comparer
+     * @param ComparerInterface|callable|null  $comparer
+     *
      * @return OrderedEnumerableInterface<TValue>
+     *
+     * @throws InvalidOperationException akis siralama zincirinde degilse
      */
     #[\Override]
     public function thenByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
-        if ($this->_sortSpecs === []) {
-            throw new InvalidOperationException('thenByDescending can only be used after an orderBy operation.');
+        if ($this->iterable instanceof OrderedIterator) {
+            return new static(
+                $this->iterable->createOrderedIterator($selectorFn, $comparer, true),
+                $this->_countFn
+            );
         }
-        $this->_sortSpecs[] = [$selectorFn, $comparer, true];
-        $this->_factory = $this->buildFactory($this->baseFactory(), $this->_sortSpecs);
-        return $this;
+
+        throw new InvalidOperationException(
+            'thenByDescending can only follow order/orderBy/thenBy; an intermediate operator ended the ordering chain.'
+        );
     }
 
     #endregion OrderedEnumerableInterface
-
-    #region internals
-
-    /**
-     * Siralama sarmalayicisi SOYULMUS taban fabrikayi dondurur.
-     *
-     * `thenBy` zinciri her adimda taban fabrikadan bastan kurar; boylece
-     * tekrar tekrar sarmalama (OrderedIterator ic ice OrderedIterator)
-     * olusmaz — eski `createOrderedIterator` zincirinin karsiligidir.
-     *
-     * @return \Closure():\Iterator
-     */
-    private function baseFactory(): \Closure
-    {
-        return $this->_baseFactory ?? $this->_factory;
-    }
-
-    #endregion internals
 }
