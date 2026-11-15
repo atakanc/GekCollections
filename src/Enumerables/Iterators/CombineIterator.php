@@ -116,10 +116,13 @@ class CombineIterator implements EnumerableChainInterface
     #[\Override]
     public function findCount(): ?int
     {
-        if (!is_countable($this->childIterable) || !is_countable($this->keySource)) {
+        // K-N (F.27-G6c-3b-3): sourceCount — zincir dugumu sayimini de alir.
+        $a = self::sourceCount($this->childIterable);
+        $b = self::sourceCount($this->keySource);
+        if ($a === null || $b === null) {
             return null;
         }
-        return min(count($this->childIterable), count($this->keySource));
+        return min($a, $b);
     }
 
     #endregion EnumerableChain

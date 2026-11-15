@@ -29,7 +29,9 @@ use Traversable;
  * cakismada girdinin KONUMU degismez (ilk goruldugu yer kalir), yalnizca
  * DEGER politikaya gore secilir.
  *
- * findCount: tam-buffering oldugu icin sayiyi KESIN bilir — map boyutu.
+ * findCount: KAPALI (K-O, null). Sayimi buildMap() kesin bilse de KURULUMDA
+ * O(n) gezinti + cakisma Throw'un erken atmasi LAZY'yi kirdigi icin bilincli
+ * null; tuketici tam gezer (kopru COUNT_NONE paritesi).
  *
  * YON-BAGIMLIDIR: reversed() override EDILMEZ (varsayilan null). Ters akista
  * FirstWins/LastWins hangi degerin "mevcut" olacagi degistigi icin sonuc
@@ -84,15 +86,22 @@ final class MergeIterator implements EnumerableChainInterface
     #region chain
 
     /**
-     * Sayim KISAYOLU: tam-buffering map'in boyutu sayilabilir — KESIN int
-     * (covariant daraltma; arayuzun ?int'i korunur).
+     * Sayim KAPALI (K-O): null. buildMap() sayimi kesin bilse de KURULUMDA
+     * O(n) gezinti + cakisma Throw'un erken atmasina yol acardi (LAZY ihlali).
+     * Kopru modeli de COUNT_NONE idi; tuketici akisi tam gezer, sonuc dogru.
      *
-     * @return int birlesik akisin tam boyutu
+     * @return int|null daima null
      */
     #[\Override]
-    public function findCount(): int
+    public function findCount(): ?int
     {
-        return count($this->buildMap());
+        // K-O (F.27-G6c-3b-3): sayim KAPALI (null). buildMap() tam-buffering
+        // oldugu icin sayimi "kesin" bilse de bu sayim KURULUMDA (ctor
+        // countFactoryOf -> findCount) O(n) tam gezinti + cakisma Throw'un
+        // erken atmasi demekti (LAZY ihlali; probe g6c3b3_lazy_probe). Kopru
+        // modeli de COUNT_NONE idi (baseline try=false parite); hedef modelde
+        // null ile hem LAZY korunur hem throw-zamanlamasi tuketimde kalir.
+        return null;
     }
 
     #endregion chain

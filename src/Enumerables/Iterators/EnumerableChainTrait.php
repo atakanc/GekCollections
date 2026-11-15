@@ -75,6 +75,35 @@ trait EnumerableChainTrait
      *
      * @return int|null
      */
+    /**
+     * Iki/cok kaynakli motorlarin sayim kisayolu yardimcisi (F.27-G6c-3b-3,
+     * karar K-N): bir kaynagin O(1) sayimini koordine eder.
+     *
+     * SIRA (K-A'nin motor-tarafi karsiligi):
+     *  1. is_countable (dizi / Countable koleksiyon) -> count() O(1).
+     *  2. EnumerableChainInterface (zincir dugumu, Countable DEGIL) ->
+     *     findCount() (recursive; alt zincirin sayim kisayolu).
+     *  3. diger (duz generator vb.) -> null (notr; tuketici tam sayar).
+     *
+     * Bu yardimci olmadan concat/zip/combine findCount'u is_countable ile
+     * sinirli kalirdi; child bir zincir dugumu oldugunda sayim kaybolurdu
+     * (K-A gerilemesi). countFactoryOf'daki zincir mantiginin motor
+     * tarafindaki karsiligidir.
+     *
+     * @param iterable<array-key, mixed> $source
+     * @return int|null sayim ya da notr (null)
+     */
+    protected static function sourceCount(iterable $source): ?int
+    {
+        if (is_countable($source)) {
+            return count($source);
+        }
+        if ($source instanceof EnumerableChainInterface) {
+            return $source->findCount();
+        }
+        return null;
+    }
+
     protected function inheritCount(): ?int
     {
         if (is_countable($this->childIterable)) {

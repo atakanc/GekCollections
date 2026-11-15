@@ -55,12 +55,15 @@ final class ConcatIterator implements EnumerableChainInterface
 
     public function findCount(): ?int
     {
+        // K-N (F.27-G6c-3b-3): sourceCount — child zincir dugumu ise
+        // findCount() ile sayim devralinir (is_countable yetmezdi).
         $count = 0;
-        foreach ($this->iterators  as $iterator) {
-            if (!is_countable($iterator)){
+        foreach ($this->iterators as $iterator) {
+            $c = self::sourceCount($iterator);
+            if ($c === null) {
                 return null;
             }
-            $count += count($iterator);
+            $count += $c;
         }
         return $count;
     }
