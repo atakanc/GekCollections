@@ -11,6 +11,7 @@ use Gek\Collections\Comparer;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\GroupingInterface;
 use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
@@ -336,13 +337,48 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region statics
 
     /**
+     * F.27-G6c-3b HEDEF MODEL (DECISIONS 2.29 G6c-3 KARARLARI, etut bulgusu 3):
+     * 6 dalli tip agaci artik iterator FABRIKASI degil, dogrudan `$iterable`
+     * KAYNAGINI uretir. ESKI `factoryOf` sarmalayicisi her kaynagi (dizi dahil)
+     * bir Closure/GeneratorIterator'a cevirdigi icin `$this->iterable`'daki
+     * TIP BILGISINI siliyordu. Kayip iki sey:
+     *   - sayim kisayolu: dizi -> GeneratorIterator (Countable degil, findCount
+     *     null) → countFactoryOf NULL;
+     *   - motorlarin TIP-TANILI hizli yollari (TakeLastIterator B4 seekable).
+     * Yeni modelde dizi dizi, koleksiyon koleksiyon olarak kalir → sayim O(1)
+     * kanali ve hizli yollar gorunur kalir.
+     *
      * @template WValue
      * @param iterable<WValue>|WValue $iterable
      * @return self<WValue>
      */
     public static function wrap(mixed $iterable): self
     {
-        return new self(self::factoryOf($iterable), self::countFactoryOf($iterable));
+        // Enumerable zaten hedef modelde; ctor zincir duzlestirmesi kaynagi ve
+        // sayim kisayolunu dogrudan devralir (sarmalama gereksiz).
+        // is_iterable: array | Iterator | IteratorAggregate (Generator dahil).
+        if (is_iterable($iterable)) {
+            return new self($iterable);
+        }
+        if (is_string($iterable)) {
+            // Eski davranis paritesi: StringIterator ctor'u kod noktasi
+            // dogrulamasi yapar (gecersiz kodlama -> InvalidArgumentException);
+            // uretim closure DISINDA kalir ki hata zamanlamasi degismesin.
+            return new self(new StringIterator($iterable));
+        }
+        if (is_resource($iterable)) {
+            return new self(new StreamIterator($iterable));
+        }
+        if (is_object($iterable)) {
+            // Traversable olmayan gezilebilir nesne: taze ureten factory.
+            // Closure, ctor'da GeneratorIterator'a sarilir (madde 4.12).
+            return new self(static function () use ($iterable): \Generator {
+                foreach ($iterable as $k => $v) {
+                    yield $k => $v;
+                }
+            });
+        }
+        throw new GekCollectionsException('Unsupported type for Enumerable::wrap.');
     }
 
     /**
@@ -413,6 +449,17 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             // hayir). Eski zincirde dizi once ArrayIterator'a donusup
             // Countable kapisindan gecerdi; burada dogrudan cozulur.
             return static fn(): int => count($mixed);
+        }
+        // F.27-G6c-3b K-A (kullanici karari 15.11): zincir dugumleri
+        // (EnumerableChainInterface) Countable DEGILdir; sayimi motorun
+        // findCount()'undan alinir. Kurulumda BIR KEZ hesaplanir — motor
+        // child'i dizi/Countable/chain dugumu oldugu icin O(1) veya null
+        // (notr); akis asla tam gezilmez. Bu dal olmasaydi govde gocu
+        // (newEnumerable(new Motor(...))) sayim kisayolunu sile sile
+        // ilerletirdi.
+        if ($mixed instanceof EnumerableChainInterface) {
+            $c = $mixed->findCount();
+            return $c === null ? null : static fn(): int => $c;
         }
         if ($mixed instanceof \Countable) {
             return static fn(): int => count($mixed);
@@ -623,10 +670,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function append(mixed $item): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new InjectIterator($it, $item, atHead: false)),
-            self::COUNT_PLUS_ONE
-        );
+        // F.27-G6c-3b govde gocu: sayim devri COUNT_PLUS_ONE ->
+
+        // InjectIterator::findCount() = child + 1.
+        return $this->newEnumerable(new InjectIterator($this->iterable, $item, atHead: false));
     }
 
     /**
@@ -645,12 +692,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function appendKeyed(mixed $key, mixed $item): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new KeyedInjectIterator($it, $key, $item, atHead: false)
-            ),
-            self::COUNT_PLUS_ONE
-        );
+        return $this->newEnumerable(new KeyedInjectIterator($this->iterable, $key, $item, atHead: false));
     }    public function average(?callable $fn = null): float
     {
         $sum = 0;
@@ -719,10 +761,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         // Eager dogrulama paritesi: ChunkIterator ctor'u $size < 1 i
         // FIRLATIR. Fabrika tembel oldugundan kural, zincir kurulumunda
         // ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
-        new ChunkIterator(new ArrayIterator([]), $size);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new ChunkIterator($it, $size, false, $keySelector))
-        );
+        // F.27-G6c-3b govde gocu: eager dogrulama ayri satir GEREKTIRMEZ —
+        // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor, ctor
+        // $size < 1 i ayni anda ve ayni kaynaktan FIRLATIR (mesaj/zamanlama
+        // paritesi). KAZANIM: ChunkIterator::findCount() = ceil(child/size)
+        // (ESKI derive'da kural yoktu → sayim kisayolu kapaliydi).
+        return $this->newEnumerable(new ChunkIterator($this->iterable, $size, false, $keySelector));
     }
 
     /**
@@ -858,10 +902,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function defaultIfEmpty(mixed $default, mixed $defaultKey = null): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new DefaultIfEmptyIterator($it, $default, $defaultKey)),
-            self::COUNT_DEFAULT_IF_EMPTY
-        );
+        // F.27-G6c-3b govde gocu: sayim devri COUNT_DEFAULT_IF_EMPTY ->
+
+        // DefaultIfEmptyIterator::findCount() = (cnt > 0 ? cnt : 1).
+        return $this->newEnumerable(new DefaultIfEmptyIterator($this->iterable, $default, $defaultKey));
     }
 
     /**
@@ -1665,10 +1709,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function peek(callable $action): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new PeekIterator($it, $action(...))),
-            self::COUNT_INHERIT
-        );
+        return $this->newEnumerable(new PeekIterator($this->iterable, $action(...)));
     }
 
     /**
@@ -1686,10 +1727,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function prepend(mixed $item): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new InjectIterator($it, $item, atHead: true)),
-            self::COUNT_PLUS_ONE
-        );
+        return $this->newEnumerable(new InjectIterator($this->iterable, $item, atHead: true));
     }
 
     /**
@@ -1708,12 +1746,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function prependKeyed(mixed $key, mixed $item): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new KeyedInjectIterator($it, $key, $item, atHead: true)
-            ),
-            self::COUNT_PLUS_ONE
-        );
+        return $this->newEnumerable(new KeyedInjectIterator($this->iterable, $key, $item, atHead: true));
     }
     /**
      * Belirli bir aralıkta bir tam sayı dizisi oluşturur.     *
@@ -1873,10 +1906,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function skip(int $count): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SkipIterator($it, $count)),
-            ['skip', $count]
-        );
+        // F.27-G6c-3b govde gocu: sayim devri deriveCount [skip,n] ->
+        // SkipIterator::findCount() = max(child - n, 0). Motor negatif n icin
+        // tam sayim bilir (skip(-1) == skip(0)); ESKI deriveCount null donerdi.
+        return $this->newEnumerable(new SkipIterator($this->iterable, $count));
     }
 
     /**
@@ -1888,10 +1921,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function skipLast(int $count): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SkipLastIterator($it, $count)),
-            ['skip', $count]
-        );
+        // F.27-G6c-3b govde gocu: SkipLastIterator::findCount() = max(child - n, 0);
+        // negatif n -> child sayimi (K-B).
+        return $this->newEnumerable(new SkipLastIterator($this->iterable, $count));
     }
 
     /**
@@ -1903,9 +1935,8 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function skipWhile(callable $whereFn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SkipWhileIterator($it, $whereFn))
-        );
+        // F.27-G6c-3b govde gocu: kosullu atlama — sayim notr (parite).
+        return $this->newEnumerable(new SkipWhileIterator($this->iterable, $whereFn));
     }
 
     /**
@@ -1922,14 +1953,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function skipUntil(callable $whereFn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new SkipWhileIterator(
-                    $it,
-                    static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
-                )
-            )
-        );
+        // F.27-G6c-3b govde gocu: ayni motor, negasyon sarmalayicisi.
+        return $this->newEnumerable(new SkipWhileIterator(
+            $this->iterable,
+            static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
+        ));
     }
     /**
      * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
@@ -1973,10 +2001,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function take(int $count): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new TakeIterator($it, $count)),
-            ['take', $count]
-        );
+        // F.27-G6c-3b govde gocu: sayim devri deriveCount [take,n] ->
+        // TakeIterator::findCount() = min(child, n). Motor negatif n icin 0
+        // bilir (ESKI deriveCount muhafazakar null donerdi) — K1 kilidi:
+        // testTakeNegativeCountIsZeroAndKnown.
+        return $this->newEnumerable(new TakeIterator($this->iterable, $count));
     }
 
     /**
@@ -1988,10 +2017,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function takeLast(int $count): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new TakeLastIterator($it, $count)),
-            ['take', $count]
-        );
+        // F.27-G6c-3b govde gocu: TakeLastIterator::findCount() = min(child, n),
+
+        // negatif n -> 0 (K-B). B4 seekable hizli yolu + yeni dizi dilimi
+        // motorun icinde; dizi artik sarmalanmadan motora ulasiyor.
+        return $this->newEnumerable(new TakeLastIterator($this->iterable, $count));
     }
 
     /**
@@ -2003,9 +2033,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function takeWhile(callable $whereFn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new TakeWhileIterator($it, $whereFn))
-        );
+        // F.27-G6c-3b govde gocu: kosullu kesme — sayim notr (motor findCount
+        // override ETMEZ), ESKI COUNT_NONE ile parite.
+        return $this->newEnumerable(new TakeWhileIterator($this->iterable, $whereFn));
     }
 
     /**
@@ -2022,14 +2052,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function takeUntil(callable $whereFn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new TakeWhileIterator(
-                    $it,
-                    static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
-                )
-            )
-        );
+        // F.27-G6c-3b govde gocu: ayni motor, negasyon sarmalayicisi.
+        return $this->newEnumerable(new TakeWhileIterator(
+            $this->iterable,
+            static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
+        ));
     }
     /**
      * Bir \Gek\Collections\Enumerables\Enumerable den bir dizi oluşturur.
@@ -2301,9 +2328,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function limit(int $skip, int $take = -1): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new LimitIterator($it, $skip, $take))
-        );
+        // F.27-G6c-3b govde gocu + KAZANIM: ESKI derive'da limit icin kural
+        // yoktu (COUNT_NONE) → sayim kisayolu KAPALIDI. Motor araligin gercek
+        // uzunlugunu bilir: LimitIterator::findCount().
+        return $this->newEnumerable(new LimitIterator($this->iterable, $skip, $take));
     }
 
     /**

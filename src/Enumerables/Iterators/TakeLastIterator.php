@@ -19,6 +19,10 @@ use Traversable;
  * yapar.
  *
  * IKI YOL (A/B ile olculdu, 12.11 — G2a B4 kapisi):
+ *  0. DIZI NATIVE DILIMI (F.27-G6c-3b) — child dizi ise array_slice ile dogrudan
+ *     son N kayit alinir. Hedef modelde dizi child sarmalanmadan yasadigi icin
+ *     bu yol Yol 1'in onune gecirildi (olcum: ham dizide takeLast 6.12 -> 0.42 ms;
+ *     B4 gerilemesi kapandi).
  *  1. SEEKABLE HIZLI YOLU — child ayni anda SeekableIterator + Countable ise
  *     (dizi kaynakli ArrayIterator, ESKI'nin hizli yoluyla ayni onkosul)
  *     seek(total - n) dogrudan dilim basina atlar: O(n) gezinti YOK. Bu yol
@@ -98,6 +102,20 @@ final class TakeLastIterator implements EnumerableChainInterface
         }
 
         $child = $this->childIterable;
+
+        // --- Yol 0: DIZI native dilimi (F.27-G6c-3b; B4'un dizi karsiligi) ---
+        // Hedef modelde dizi child sarmalanmadan yasar (wrap artik dizi ->
+        // GeneratorIterator cevmiyor). ArrayIterator'a cevirip seek etmek
+        // yerine native array_slice: C dilimi, seek dongusunden de hizli.
+        // preserve_keys=true — seek yolu da anahtar koruyordu.
+        if (is_array($child)) {
+            if ($this->count >= count($child)) {
+                yield from $child;
+                return;
+            }
+            yield from array_slice($child, -$this->count, null, true);
+            return;
+        }
 
         // --- Yol 1: seekable hizli yolu (ESKI Countable+Seekable kisa yolu) ---
         // foreach YASAK bu daldan sonra: seek konumu foreach'in rewind'iyla

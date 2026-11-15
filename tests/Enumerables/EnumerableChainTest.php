@@ -959,4 +959,92 @@ class EnumerableChainTest extends TestCase
 
     #endregion G2 dilimleme + yan etki motorlari (findCount parite + akis)
 
+
+    #region G6c-3b-1: kernel swap sonrasi sayim kanali (K-A) + negatif slice (K-B)
+
+    public function testNegativeSliceCountsAreNowKnown(): void
+    {
+        // K-B (kullanici karari 15.11): motor seviyesi negatif dilim argumaninda
+        // ESKI deriveCount'un muhafazakar null'undan DAHA iyi bilir. Sayim
+        // kanali false -> true OLUR (icerik/anahtar DEGISMEZ, yalniz kanalda
+        // bilgi belirir). Pozitif kontrol: deger de dogru.
+        $e = Enumerable::wrap([1, 2, 3, 4, 5]);
+        $c = 0;
+
+        // take(-1) = bos akis -> sayim 0 ve BILINIR.
+        $this->assertTrue($e->take(-1)->tryGetNonEnumeratedCount($c), 'take(-1) sayim kanali acik olmali');
+        $this->assertSame(0, $c, 'take(-1) sayimi 0');
+        $this->assertSame([], $e->take(-1)->toArray(), 'take(-1) icerigi bos (degismedi)');
+
+        // takeLast(-1) = bos akis -> sayim 0 ve BILINIR.
+        $this->assertTrue($e->takeLast(-1)->tryGetNonEnumeratedCount($c), 'takeLast(-1) sayim kanali acik');
+        $this->assertSame(0, $c, 'takeLast(-1) sayimi 0');
+        $this->assertSame([], $e->takeLast(-1)->toArray(), 'takeLast(-1) icerigi bos (degismedi)');
+
+        // skip(-1) == skip(0) -> tum akis, sayim tam (5).
+        $this->assertTrue($e->skip(-1)->tryGetNonEnumeratedCount($c), 'skip(-1) sayim kanali acik');
+        $this->assertSame(5, $c, 'skip(-1) sayimi 5');
+        $this->assertSame([1, 2, 3, 4, 5], $e->skip(-1)->toArray(), 'skip(-1) icerigi tam (degismedi)');
+
+        // skipLast(-1) == skipLast(0) -> tum akis, sayim tam (5).
+        $this->assertTrue($e->skipLast(-1)->tryGetNonEnumeratedCount($c), 'skipLast(-1) sayim kanali acik');
+        $this->assertSame(5, $c, 'skipLast(-1) sayimi 5');
+        $this->assertSame([1, 2, 3, 4, 5], $e->skipLast(-1)->toArray(), 'skipLast(-1) icerigi tam (degismedi)');
+    }
+
+    public function testLimitCountShortCircuitArrived(): void
+    {
+        // K-A KAZANIM: ESKI derive'da limit icin sayim kurali YOKTU (COUNT_NONE)
+        // -> kisayol kapaliydi. Motor araligin gercek uzunlugunu bilir.
+        $e = Enumerable::wrap(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5]);
+        $c = 0;
+
+        $this->assertTrue($e->limit(2, 2)->tryGetNonEnumeratedCount($c), 'limit(2,2) kisayol geldi');
+        $this->assertSame(2, $c);
+        $this->assertTrue($e->limit(2, -1)->tryGetNonEnumeratedCount($c), 'limit(2,-1) sinirsiz kuyruk');
+        $this->assertSame(3, $c);
+        $this->assertTrue($e->limit(99, 2)->tryGetNonEnumeratedCount($c), 'limit(99,2) tasma -> 0');
+        $this->assertSame(0, $c);
+        // icerik paritesi: kisayol acilmasi uretimi degistirmez (anahtarlar korunur).
+        $this->assertSame(['c' => 3, 'd' => 4], $e->limit(2, 2)->toArray(true));
+    }
+
+    public function testChunkCountShortCircuitArrived(): void
+    {
+        // K-A KAZANIM: ChunkIterator::findCount() = ceil(child/size).
+        // ESKI derive'da kural yoktu -> kisayol kapaliydi.
+        $c = 0;
+        $this->assertTrue(Enumerable::wrap([1, 2, 3, 4, 5])->chunk(2)->tryGetNonEnumeratedCount($c), 'chunk(5/2) kisayol geldi');
+        $this->assertSame(3, $c);
+        $this->assertTrue(Enumerable::wrap([1, 2, 3, 4])->chunk(2)->tryGetNonEnumeratedCount($c), 'chunk(4/2) tam bolunme');
+        $this->assertSame(2, $c);
+        $this->assertTrue(Enumerable::wrap([])->chunk(1)->tryGetNonEnumeratedCount($c), 'chunk(bos) -> 0 parca');
+        $this->assertSame(0, $c);
+        // icerik paritesi.
+        $this->assertSame([[1, 2], [3, 4], [5]], array_map('iterator_to_array', iterator_to_array(Enumerable::wrap([1, 2, 3, 4, 5])->chunk(2), false)));
+    }
+
+    public function testWrapArrayKeepsCountChannelAndSliceFastPath(): void
+    {
+        // K-A temeli: wrap artik diziyi GeneratorIterator'a sarmalamiyor;
+        // $iterable'da dizi KENDISI kalir -> sayim O(1) kanali + motorlarin
+        // tip-tanili hizli yollari gorunur. (Eski wrap: Countable kapisi
+        // GeneratorIterator'a toslar, sayim NULL olurdu.)
+        $e = Enumerable::wrap([1, 2, 3, 4, 5]);
+        $c = 0;
+        $this->assertTrue($e->tryGetNonEnumeratedCount($c), 'wrap(array) sayim O(1) kanali acik olmali');
+        $this->assertSame(5, $c);
+
+        // B4 dizi dilimi: takeLast dizi child'da dogru sonuc vermeli (hiz ayri bench).
+        $this->assertSame([3 => 4, 4 => 5], $e->takeLast(2)->toArray(true));
+        $this->assertSame([3 => 4, 4 => 5], $e->takeLast(2)->toArray(true), 'takeLast dizi dilimi yeniden-tuketilebilir');
+
+        // Motor zinciri boyunca sayim korunur (K-A zincir devri).
+        $this->assertTrue(Enumerable::range(0, 10)->skip(3)->take(4)->tryGetNonEnumeratedCount($c), 'skip->take zincir sayim');
+        $this->assertSame(4, $c);
+        $this->assertTrue(Enumerable::range(0, 10)->take(4)->skip(3)->tryGetNonEnumeratedCount($c), 'take->skip zincir sayim');
+        $this->assertSame(1, $c);
+    }
+
+    #endregion G6c-3b-1: kernel swap sonrasi sayim kanali (K-A) + negatif slice (K-B)
 }
