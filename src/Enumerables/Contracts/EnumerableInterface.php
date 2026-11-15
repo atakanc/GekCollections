@@ -941,7 +941,7 @@ interface EnumerableInterface extends Countable
      * Bir dizinin her öğesini bir IEnumerable<T> olarak yansıtır , elde edilen dizileri tek bir dizi halinde düzleştirir ve buradaki her öğe üzerinde bir sonuç seçici işlevi çağırır.
      *
      * @template TSelected
-     * @param (callable(TValue, mixed, mixed): iterable<TSelected>) $collectionSelector
+     * @param (callable(TValue, mixed): iterable<TSelected>) $collectionSelector
      * @return EnumerableInterface<TSelected>
      */
     public function selectMany(callable $collectionSelector): EnumerableInterface;
@@ -1395,7 +1395,7 @@ devre). Sayim kisayolu
      * Her ogeyi [key, value] tuple'ina cevirir; anahtarlar sequential
      * (key+value uretir). F.27-G6b yeni yuzeyi.
      *
-     * @return EnumerableInterface<array{0: mixed, 1: TValue}>
+     * @return EnumerableInterface<array{0: array-key, 1: TValue}>
      */
     public function entries(): EnumerableInterface;
 

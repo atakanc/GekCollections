@@ -555,6 +555,32 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
+     * Tip-DERISTIREN operatorler icin generic akis ureteci.
+     *
+     * newEnumerable `EnumerableInterface<TValue>` sabit dondurur (tip-koruyan
+     * operatorler: where/take/append ...). select/selectMany/entries/
+     * mapWithKeys gibi deger tipini DEGISTIREN operatorler bu kapiyi kullanir:
+     * TNew taze bir metot-template'idir, govde `new static` (derive emsali —
+     * PHPStan `static<mixed>` → `EnumerableInterface<TNew>` atamasina izin
+     * verir; motorun somut deger tipi TNew'a BAGLANMAZ, boylece chunk gibi
+     * deger-tipi-farkli motorlar newEnumerable'da kalip kirilmaz).
+     *
+     * @template TNew
+     * @param iterable<array-key, TNew>|\Closure $source
+     *
+     * @return EnumerableInterface<TNew>
+     */
+    protected function newTypedEnumerable(iterable|\Closure $source): EnumerableInterface
+    {
+        // `new self` (new static DEGIL): self = metodun tanimlandigi sinif
+        // (Enumerable), calisma sinifindan bagimsiz. ESKI `derive` da `new self`
+        // kullaniyordu — boylece OrderedEnumerable uzerinden gecen tip-deristiren
+        // operator (select/selectMany/entries/mapWithKeys) de `thenBy` yetkisini
+        // dusurur (K1, tek nokta; OrderedEnumerable override gerekmez).
+        return new self($source);
+    }
+
+    /**
      * Siralama zincirini `OrderedEnumerable` olarak surduren uretec
      * (`order*` ailesinin ortak kapisi).
      *
@@ -731,14 +757,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function cast(string $type, bool $coerce = false): EnumerableInterface
     {
-        // Eager dogrulama paritesi (ESKI): ctor gecersiz hedefte atar;
-        // fabrika tembel oldugu icin kural zincir kurulumunda ayni kaynaktan
-        // (ctor) azalir — hata zamanlamasi ESKI ile ayni.
-        new CastIterator([], $type, $coerce);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new CastIterator($it, $type, $coerce)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: eager dogrulama ayri satir GEREKTIRMEZ —
+        // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor;
+        // CastIterator ctor'u gecersiz hedefte ayni mesajla ayni anda atar.
+        // Sayim devri COUNT_INHERIT -> CastIterator::findCount() = inheritCount.
+        return $this->newEnumerable(new CastIterator($this->iterable, $type, $coerce));
     }
 
 
@@ -1078,10 +1101,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         // "kume kurulumda tamponlanir" sozlesmesi zincir seviyesinde
         // gerceklestirildi — anahtar kumesi kuctur, tamponlama bedava).
         $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new KeyFilterIterator($it, $keyList, $equalityComparer, KeyFilterIterator::MODE_ONLY)
-            )
+        // F.27-G6c-3b-2 govde gocu: anahtar kumesi KURULUMDA sabitlenir
+        // (KeyFilterIterator kumeyi tamponlar); motor her tuketimde child'i
+        // taze gezinir. Sayim notr (eleme).
+        return $this->newEnumerable(
+            new KeyFilterIterator($this->iterable, $keyList, $equalityComparer, KeyFilterIterator::MODE_ONLY)
         );
     }
 
@@ -1098,10 +1122,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     {
         // Tamponlama gerekcesi only() ile ayni (bkz. only goc notu).
         $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new KeyFilterIterator($it, $keyList, $equalityComparer, KeyFilterIterator::MODE_EXCEPT)
-            )
+        // F.27-G6c-3b-2 govde gocu: only ile ayni motor/kalip (MODE_EXCEPT).
+        return $this->newEnumerable(
+            new KeyFilterIterator($this->iterable, $keyList, $equalityComparer, KeyFilterIterator::MODE_EXCEPT)
         );
     }
 
@@ -1608,12 +1631,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function ofType(string|callable $typeName): EnumerableInterface
     {
         // F.27-G6b: parser OfTypeIterator icinden TypeExpressionParser'a
-        // tasindi (cast strict modu ayni grameri kullanir). Gecersiz ifade
-        // hata zamani ESKI parite: motor fabrika icinde kurulur, yani ilk
-        // tuketimde atar (tembel).
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new OfTypeIterator($it, $typeName))
-        );
+        // tasindi (cast strict modu ayni grameri kullanir).
+        // F.27-G6c-3b-2 govde gocu (K-B2, kullanici onayi): motor artik
+        // dogrudan kurulur → gecersiz tip ifadesi KURULUMDA atar (ESKI: ilk
+        // tuketimde). cast ile simetri + fail-fast; gecerli girdide fark yok.
+        return $this->newEnumerable(new OfTypeIterator($this->iterable, $typeName));
     }
 
     /**
@@ -1788,10 +1810,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function reverse(): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new ReverseIterator($it)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // ReverseIterator::findCount() = inheritCount.
+        return $this->newEnumerable(new ReverseIterator($this->iterable));
     }
 
     /**
@@ -1809,25 +1830,25 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function select(callable $selectorFn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new SelectIterator($it, $selectorFn)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // SelectIterator::findCount() = inheritCount. Tip-deristiren: TSelected.
+        return $this->newTypedEnumerable(new SelectIterator($this->iterable, $selectorFn));
     }
 
     /**
      * Bir dizinin her öğesini bir IEnumerable<T> olarak yansıtır , elde edilen dizileri tek bir dizi halinde düzleştirir ve buradaki her öğe üzerinde bir sonuç seçici işlevi çağırır.
      *
      * @template TSelected
-     * @param (callable(TValue, mixed, mixed): iterable<TSelected>) $collectionSelector
+     * @param (callable(TValue, mixed): iterable<TSelected>) $collectionSelector
      * @return EnumerableInterface<TSelected>
      */
     #[\Override]
     public function selectMany(callable $collectionSelector): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => new SelectManyIterator($it, $collectionSelector)
-        );
+        // F.27-G6c-3b-2 govde gocu: SelectManyIterator zincir sozlemesine
+        // gecirildi (yeniden-tuketilebilirlik yapisal; OuterIterator +
+        // getInnerIterator kalkti). Sayim notr (parite). Tip-deristiren: TSelected.
+        return $this->newTypedEnumerable(new SelectManyIterator($this->iterable, $collectionSelector));
     }
 
     public function sequenceEqual(
@@ -2281,9 +2302,8 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function where(callable $fn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new WhereIterator($it, $fn))
-        );
+        // F.27-G6c-3b-2 govde gocu: eleme motoru — sayim notr (parite).
+        return $this->newEnumerable(new WhereIterator($this->iterable, $fn));
     }
 
     /**
@@ -2393,10 +2413,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function shuffle(): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new ShuffleIterator($it)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // ShuffleIterator::findCount() = inheritCount.
+        return $this->newEnumerable(new ShuffleIterator($this->iterable));
     }
 
     /**
@@ -2521,10 +2540,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function flip(): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new FlipIterator($it)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // FlipIterator::findCount() = inheritCount.
+        return $this->newEnumerable(new FlipIterator($this->iterable));
     }
 
     /**
@@ -2533,15 +2551,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * F.27-G6b yeni yuzeyi. G6a Entry sozlesmesiyle hizali: tuple
      * `[$key, $value]` DIZISIDIR (KeyValuePair DEGIL).
      *
-     * @return EnumerableInterface<array{0: mixed, 1: TValue}>
+     * @return EnumerableInterface<array{0: array-key, 1: TValue}>
      */
     #[\Override]
     public function entries(): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new EntriesIterator($it)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // EntriesIterator::findCount() = inheritCount. Tip-deristiren: tuple.
+        return $this->newTypedEnumerable(new EntriesIterator($this->iterable));
     }
 
     /**
@@ -2554,10 +2571,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function values(): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new OnlyValuesOrKeysIterator($it)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // OnlyValuesOrKeysIterator::findCount() = inheritCount.
+        return $this->newEnumerable(new OnlyValuesOrKeysIterator($this->iterable));
     }
 
     /**
@@ -2571,10 +2587,8 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function keys(): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new OnlyValuesOrKeysIterator($it, true)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: values ile ayni motor (keys modu).
+        return $this->newEnumerable(new OnlyValuesOrKeysIterator($this->iterable, true));
     }
 
     /**
@@ -2591,10 +2605,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function withKeys(callable $keyFn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new WithKeysIterator($it, $keyFn)),
-            self::COUNT_INHERIT
-        );
+        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // WithKeysIterator::findCount() = inheritCount.
+        return $this->newEnumerable(new WithKeysIterator($this->iterable, $keyFn));
     }
 
     /**
@@ -2613,9 +2626,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function mapWithKeys(callable $fn): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new MapWithKeysIterator($it, $fn))
-        );
+        // F.27-G6c-3b-2 govde gocu: null-atlama eleme yapar → sayim notr
+        // (MapWithKeysIterator::findCount() = null, parite). Tip-deristiren: TNew.
+        return $this->newTypedEnumerable(new MapWithKeysIterator($this->iterable, $fn));
     }
 
     /**
