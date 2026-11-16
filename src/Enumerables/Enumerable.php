@@ -166,9 +166,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     // sourceCount (K-A/K-N) gecti. F.27-G6c-3b-5: `_countFn` alani ve
     // `countFactoryOf` fabrikasi SILINDI; sayim artik resolveCount() uc-
     // kapiyla (chain findCount / EnumerableInterface tryGet / is_countable)
-    // kaynagin tipinden aninda cozulur. Kalan kopru yardimcilari (factoryOf/
-    // iteratorize) CANLI — yalniz wrap()/nesne dali; fiziksel silinisi
-    // G6c-3b-6 kapanisinda (cache() hedef modele gecince adacik olur).
+    // kaynagin tipinden aninda cozulur. F.27-G6c-3b-6 KOPRU YIKIMI:
+    // factoryOf/iteratorize adacigi da SILINDI — wrap() nesne dali kendi
+    // closure'unu dogrudan kuruyor; kopru ureteci KALMADI.
 
 
     #region statics
@@ -218,83 +218,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         throw new GekCollectionsException('Unsupported type for Enumerable::wrap.');
     }
 
-    /**
-     * Kaynaktan iterator FABRIKASI uretir (madde 4.12 M6).
-     *
-     * Kritik fark (eski convertToIterator'a karsi): IteratorAggregate
-     * dalinda getIterator() SONUCU degil cAGRISI saklanir. Koleksiyonlarin
-     * uretici govdesi koleksiyonun icinde yasadigi icin (4.12) generator
-     * dondurmeleri artik zinciri kirmez — her tuketim taze uretir.
-     *
-     * @return \Closure():Iterator
-     */
-    public static function factoryOf(mixed $mixed): \Closure
-    {
-        if ($mixed instanceof Enumerable) {
-            // G6c-3a: `_factory` alani kalkti; taze iterator ureten factory
-            // dondurulur. Closure sinif icinde tanimlandigi icin protected
-            // toIterator() erisimi gecerlidir (visibility sinif seviyesinde).
-            return static fn(): Iterator => $mixed->toIterator();
-        }
-        if ($mixed instanceof Iterator) {
-            return static fn(): Iterator => $mixed;
-        }
-        if ($mixed instanceof IteratorAggregate) {
-            return static fn(): Iterator => self::iteratorize($mixed);
-        }
-        if (is_array($mixed)) {
-            return static fn(): Iterator => new ArrayIterator($mixed);
-        }
-        if (is_string($mixed)) {
-            // Eski davranis paritesi: StringIterator ctor'u kod noktasi
-            // dogrulamasi yapar (gecersiz kodlama -> InvalidArgumentException);
-            // uretim closure DISINDA kalir ki hata zamanlamasi degismesin.
-            // StringIterator rewind edilebilir; ayni ornek yeniden kullanilabilir.
-            $strIt = new StringIterator($mixed);
-            return static fn(): Iterator => $strIt;
-        }
-        if (is_object($mixed)) {
-            return static function () use ($mixed): \Generator {
-                foreach ($mixed as $k => $v) {
-                    yield $k => $v;
-                }
-            };
-        }
-        if (is_resource($mixed)) {
-            return static fn(): Iterator => new StreamIterator($mixed);
-        }
-        throw new GekCollectionsException('Unsupported type for Enumerable::wrap.');
-    }
-
-    /**
-     * Traversable'i taze Iterator'a cevirir.
-     *
-     * OrderedIterator/ShuffleIterator gibi IteratorAggregate halkalar fabrika
-     * zincirine Iterator olarak girmelidir (eski convertToIterator'in
-     * IteratorAggregate dali getIterator() sonucunu verirdi - davranis
-     * paritesi; bu motorlar siralama/karistirmayi getIterator()'da yapar,
-     * yani islem her tuketimde tazelenir).
-     *
-     * @param \Traversable<mixed, mixed> $t
-     */
-    protected static function iteratorize(\Traversable $t): Iterator
-    {
-        // Traversable = Iterator | IteratorAggregate birlesimi; her
-        // IteratorAggregate katmani getIterator() ile soyulur (runtime'da
-        // koleksiyon getIterator'lari Iterator dondurur, dongu 1 turda
-        // cikar; dongu yalnizca ic ice aggregate'e karsi savunmalidir).
-        $guard = 0;
-        while ($t instanceof IteratorAggregate) {
-            $t = $t->getIterator();
-            if (++$guard > 16) {
-                throw new GekCollectionsException('iteratorize: nested IteratorAggregate depth exceeded.');
-            }
-        }
-        if (!$t instanceof Iterator) {
-            throw new GekCollectionsException('iteratorize: Traversable did not resolve to Iterator.');
-        }
-        return $t;
-    }
 
 
     #endregion statics
@@ -2456,24 +2379,32 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * @param bool $executeIterator
+     * Akisi yeniden-tuketilebilir sekilde onbellekler.
+     *
+     * Ilk tuketim kaynagi bir kez gezip tamponu doldurur; sonraki tuketimler
+     * tamponu okur (kaynak yeniden gezilmez). Boylece generator gibi
+     * tek-tuketim kaynaklari defalarca okunabilir hale gelir.
+     *
+     * F.27-G6c-3b-6 HEDEF MODEL (kopya paritesi + kullanici karari 16.11):
+     * closure + `$shared` memoize numarasi KALKTI; CachedIterator bir zincir
+     * dugumudur ve paylasilan ornek `$iterable` alaninin kendisidir. Sayim
+     * kisa yolu: cache doluysa count() tam sayi dondurur (findCount),
+     * dolmadan notr — sonuc yine dogru, sadece yavas.
+     *
+     * BILINCLI SEMANTIK DEGISIMI (bilincli, kullanici karari): $executeIterator
+     * = true CAGRI ANINDA tamponlar (ESKI: ilk gezinimde). Lazy/realtime iki
+     * davranis da kullanim geregi; kilitleri CacheContractTest'te.
+     *
+     * @param bool $executeIterator true ise hemen degerlendirip onbellekler.
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function cache(bool $executeIterator = false): EnumerableInterface
     {
-        // G6c-3a GECICI KATMANI: memoize edilen CachedIterator artik kaynaktan
-        // taze aliniyor; $shared ornegi turler arasinda paylasilir (eski
-        // davranis paritesi korunur).
-        $src = $this;
-        $shared = null;
-        return new self(
-            static function () use ($src, $executeIterator, &$shared): Iterator {
-                // CachedIterator kendi rewind'unda memoize eder; ayni ornek
-                // tuketimler arasinda paylasilir (eski davranis paritesi).
-                return $shared ??= new CachedIterator($src->toIterator(), $executeIterator);
-            }
-        );
+        // newEnumerable (new self DEGIL): OrderedEnumerable uzerinden gecen
+        // cache, K1 tip-dusurme paritesiyle duz Enumerable dondurur
+        // (OrderedEnumerableContractTest cache kilidi).
+        return $this->newEnumerable(new CachedIterator($this->iterable, $executeIterator));
     }
 
     #endregion EnumerableInterface
