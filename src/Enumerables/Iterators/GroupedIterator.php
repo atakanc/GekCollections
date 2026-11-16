@@ -42,6 +42,12 @@ use Traversable;
  *
  * @template TKey
  * @template TValue
+ * @template TElement = TValue elementSelector'in urettigi tip (null ise
+ *         oge'nin kendisi → TValue). F.27-G6c-3b-4: govde gocunden once
+ *         motor ctor'u `Iterator` cocuguyla kuruluyor, template'ler mixed'e
+ *         cozuluyordu; hedef modelde `$this->iterable` somut `TValue` tasidigi
+ *         icin resultSelector'un `Grouping<TKey, TElement>` sozlesmesi artik
+ *         baglanabilir (PHPStan argument.type kaniti).
  * @implements EnumerableChainInterface<TKey, mixed>
  *
  * Not: Her eleman bir `Grouping` nesnesi (veya resultSelector ciktilari);
@@ -53,15 +59,15 @@ final class GroupedIterator implements EnumerableChainInterface
 
     #region fields
 
-    /** @var (callable(TValue, mixed): mixed) */
+    /** @var (callable(TValue, mixed): TKey) */
     protected $keySelector;
 
-    /** @var (callable(TValue, mixed): mixed)|null */
+    /** @var (callable(TValue, mixed): TElement)|null */
     protected $elementSelector;
 
     protected EqualityComparerInterface|null $comparer = null;
 
-    /** @var (callable(mixed, Grouping<TKey, TValue>): mixed)|null */
+    /** @var (callable(TKey, Grouping<TKey, TElement>): mixed)|null */
     protected $resultSelector;
 
     #endregion fields
@@ -69,11 +75,11 @@ final class GroupedIterator implements EnumerableChainInterface
     #region ctor
 
     /**
-     * @param iterable<TKey, TValue> $source
-     * @param (callable(TValue, mixed): mixed) $keySelector
-     * @param (callable(TValue, mixed): mixed)|null $elementSelector null ise oge'nin kendisi
+     * @param iterable<array-key, TValue> $source
+     * @param (callable(TValue, mixed): TKey) $keySelector
+     * @param (callable(TValue, mixed): TElement)|null $elementSelector null ise oge'nin kendisi
      * @param EqualityComparerInterface|null $comparer
-     * @param (callable(mixed, Grouping<TKey, TValue>): mixed)|null $resultSelector
+     * @param (callable(TKey, Grouping<TKey, TElement>): mixed)|null $resultSelector
      */
     public function __construct(
         iterable $source,

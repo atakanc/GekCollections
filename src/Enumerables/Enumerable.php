@@ -127,18 +127,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     protected ?\Closure $_countFn = null;
 
-
-    /** derive() kurali: sayim GECERSIZ (varsayilan — guvenli taraf). */
-    private const COUNT_NONE = 'none';
-
-    /** derive() kurali: sayim kaynaktan oldugu gibi devralinir. */
-    private const COUNT_INHERIT = 'inherit';
-
-    /** derive() kurali: bos kaynak 1 ogeye cikirilir (defaultIfEmpty). */
-    private const COUNT_DEFAULT_IF_EMPTY = 'defaultIfEmpty';
-
-    /** derive() kurali: kaynak sayim + 1 (append/prepend/appendKeyed/prependKeyed). */
-    private const COUNT_PLUS_ONE = 'plusOne';
     #endregion fields
 
     #region ctor
@@ -178,94 +166,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     #endregion ctor
 
-    #region derive (madde 4.12 M6: fabrika zinciri uretimi)
-
-    /**
-     * Zincirde yeni bir `Enumerable` uretir (madde 4.12 M6 fabrika modeli).
-     *
-     * `$wrap` alt zincirin TAZE iterator'unu alip bu halkain iterator'unu
-     * kurar; zincir iterator AGACI degil closure ZINCIRI olarak yasir ve
-     * her tuketimde bastan kurulur. Halka kuran ctor'larin hicbiri tuketim
-     * yapmaz (F.21-5 keşif kaniti), kurulum O(1)'dir.
-     *
-     * SAYIM DEVRİ HARITASI (eski tryCountCalculate zincirinin karsiligi):
-     *   devralir : cast, ordered, reverse, select, sort,
-     *              flip/entries/values/keys/withKeys/normalizeKeys (F.27-G6b)
-     *   duzeltir : skip/skipLast -> max(0, c - n) ; take/takeLast -> min(n, c)
-     *              defaultIfEmpty -> c == 0 ? 1 : c
-     *              append/prepend/appendKeyed/prependKeyed -> c + 1
-     *   gecersiz : where, distinct(By), except(By), intersect(By), union(By),
-     *              groupBy, join, groupJoin, selectMany, skipWhile, takeWhile,
-     *              chunk, ofType, concat, limit, cache, mapWithKeys (null-atlama)
-     *   iki-akisli: zip/combine/concat -> motor findCount() (K-N sourceCount;
-     *              G6c-3b-3: deriveWithCount/sumCount/minCount kalkti)
-     *
-     * @template TDerived
-     * @param \Closure(Iterator):Iterator<array-key, TDerived> $wrap
-     * @param 'none'|'inherit'|'defaultIfEmpty'|'plusOne'|array{0:'skip'|'take',1:int} $countRule
-     * @return self<TDerived>
-     */
-    protected function derive(\Closure $wrap, string|array $countRule = self::COUNT_NONE): self
-    {
-        // G6c-3a GECICI KATMANI: eski `$inner()` fabrika cagrisi yerine
-        // `$src->toIterator()`. Her tuketim `$this->iterable` uzerinden TAZE
-        // zincir ceker — eski fabrika zinciriyle ayni yeniden-tuketim
-        // semantigi korunur (madde 4.12). G6c-3b'de bu metod ve tum
-        // cagrilari newEnumerable(new Motor(...)) ile degistirilecek;
-        // katman o zaman fiziksel olarak kalkar.
-        $src = $this;
-        return new self(
-            static fn(): \Iterator => $wrap($src->toIterator()),
-            $this->deriveCount($countRule)
-        );
-    }
-
-    /**
-     * derive() icin sayim fabrikasi kurar. Kaynak sayilamiyorsa (null)
-     * her kural null dondurur — sayim O(n)e duser, sonuc yanlis olmaz.
-     *
-     * @param 'none'|'inherit'|'defaultIfEmpty'|'plusOne'|array{0:'skip'|'take',1:int} $countRule
-     * @return \Closure():int|null
-     */
-    private function deriveCount(string|array $countRule): ?\Closure
-    {
-        if ($countRule === self::COUNT_NONE) {
-            return null;
-        }
-        if ($countRule === self::COUNT_INHERIT) {
-            return $this->_countFn;
-        }
-        $inner = $this->_countFn;
-        if ($inner === null) {
-            return null;
-        }
-        if ($countRule === self::COUNT_DEFAULT_IF_EMPTY) {
-            return static function () use ($inner): int {
-                $c = $inner();
-                return $c === 0 ? 1 : $c;
-            };
-        }
-        if ($countRule === self::COUNT_PLUS_ONE) {
-            return static fn(): int => $inner() + 1;
-        }
-        [$op, $n] = $countRule;
-        if ($n < 0) {
-            // Eski tryCountCalculate: negatif atlamada sayim BELIRSIZ.
-            return null;
-        }
-        return $op === 'skip'
-            ? static fn(): int => max(0, $inner() - $n)
-            : static fn(): int => min($n, $inner());
-    }
-
-    // F.27-G6c-3b-3: deriveWithCount/sumCount/minCount SILINDI. Iki-kaynakli
-    // sayim kurali (concat toplam, zip/combine min) artik motor findCount()
-    // tarafinda yasar (K-N sourceCount, EnumerableChainTrait). Son kullanicilari
-    // concat/concatAll/zip/combine govde gocunde kalkti; her kopru yaratici
-    // kendi son kullanicisiyla olur. derive/deriveCount KALIYOR (aile 4
-    // group/join henuz derive-tabanli; aile 5 kapanisinda onlar da kalkacak).
-
-    #endregion derive
+    // F.27-G6c-3b-4 KOPRU YIKIMI: derive/deriveCount + COUNT_* sabitleri
+    // SILINDI. Son kullanicilari aile 4 (group/join) govde gocuydu; artik
+    // hicbir metot kopru ureteci kullanmiyor (canli tarama kaniti: etut §5).
+    // Sayim devri haritasinin yerine motor findCount()/inheritCount()/
+    // sourceCount (K-A/K-N) gecti. Kalan kopru yardimcilari (factoryOf/
+    // iteratorize/_countFn) CANLI — kernel sayim kanali + OrderedEnumerable
+    // thenBy; fiziksel silinisi aile 5 kapanisinda (sayim devri _countFn →
+    // findCount uc-kapisi: is_countable / findCount / tam gezinti).
 
 
     #region statics
@@ -1099,10 +1007,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function groupBy(callable $keySelector, ?callable $elementSelector = null, ?callable $resultSelector = null, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new GroupedIterator($it, $keySelector, $elementSelector, $comparer, $resultSelector)
-            )
+        // F.27-G6c-3b-4 govde gocu: GroupedIterator dogrudan kurulur. Sayim
+        // devri: kopru COUNT_NONE (try=false) → motor findCount() varsayilan
+        // null (grup sayisi ancak tam gezintide bilinir) — PARITE. Motor
+        // durum tasimaz: her tuketimde taze Lookup (getIterator icinde).
+        return $this->newTypedEnumerable(
+            new GroupedIterator($this->iterable, $keySelector, $elementSelector, $comparer, $resultSelector)
         );
     }
 
@@ -1124,16 +1034,16 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function countBy(callable $keySelector, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new GroupedIterator(
-                $it,
-                $keySelector,
-                null,
-                $equalityComparer,
-                static fn(mixed $key, Grouping $grouping): KeyValuePair
-                    => new KeyValuePair($key, $grouping->count())
-            ))
-        );
+        // F.27-G6c-3b-4 govde gocu: groupBy ile ayni motor/kalip; sayim
+        // paritesi (null → null). resultSelector kompozisyonu aynen kaldi.
+        return $this->newTypedEnumerable(new GroupedIterator(
+            $this->iterable,
+            $keySelector,
+            null,
+            $equalityComparer,
+            static fn(mixed $key, Grouping $grouping): KeyValuePair
+                => new KeyValuePair($key, $grouping->count())
+        ));
     }
 
     /**
@@ -1161,22 +1071,22 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         callable $accumulator,
         ?EqualityComparerInterface $equalityComparer = null
     ): EnumerableInterface {
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(new GroupedIterator(
-                $it,
-                $keySelector,
-                null,
-                $equalityComparer,
-                static function (mixed $key, Grouping $grouping) use ($seed, $accumulator): KeyValuePair {
-                    $result = $seed;
-                    foreach ($grouping as $element) {
-                        $result = $accumulator($result, $element, $key);
-                    }
-
-                    return new KeyValuePair($key, $result);
+        // F.27-G6c-3b-4 govde gocu: groupBy ile ayni motor/kalip; sayim
+        // paritesi (null → null). resultSelector biriktirme mantigi aynen kaldi.
+        return $this->newTypedEnumerable(new GroupedIterator(
+            $this->iterable,
+            $keySelector,
+            null,
+            $equalityComparer,
+            static function (mixed $key, Grouping $grouping) use ($seed, $accumulator): KeyValuePair {
+                $result = $seed;
+                foreach ($grouping as $element) {
+                    $result = $accumulator($result, $element, $key);
                 }
-            ))
-        );
+
+                return new KeyValuePair($key, $result);
+            }
+        ));
     }
 
     /**
@@ -1200,14 +1110,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // Fabrika modeli: ic kaynak her tuketimde TAZE uretilir (dışarıda bir
-        // kez üretip paylaşmak generator kaynaklı zincirleri ikinci turda
-        // bitirirdi — G4 concat/zip kalıbı).
-        $innerFactory = self::factoryOf($inner);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new GroupJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
-            )
+        // F.27-G6c-3b-4 govde gocu: GroupJoinIterator dogrudan kurulur; ic
+        // kaynak HAM iterable — motor her tuketimde Lookup'u yeniden kurar
+        // (generator ic kaynakta ikinci tuketim throw; baseline paritesi).
+        // Sayim paritesi: kopru COUNT_NONE → motor findCount null.
+        return $this->newTypedEnumerable(
+            new GroupJoinIterator($this->iterable, $inner, $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
         );
     }
 
@@ -1261,14 +1169,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // Fabrika modeli: ic kaynak her tuketimde TAZE uretilir (G4 concat/zip
-        // kalibi — disarida bir kez uretip paylasmak generator kaynakli
-        // zincirleri ikinci turda bitirirdi).
-        $innerFactory = self::factoryOf($inner);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new JoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
-            )
+        // F.27-G6c-3b-4 govde gocu: JoinIterator dogrudan kurulur; ic kaynak
+        // HAM iterable (motor her tuketimde taze Lookup — parite). Sayim
+        // paritesi: kopru COUNT_NONE → motor findCount null (cardinal carpim
+        // sayiyi ongorulemez).
+        return $this->newTypedEnumerable(
+            new JoinIterator($this->iterable, $inner, $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
         );
     }
 
@@ -1297,11 +1203,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         callable $resultSelector,
         ?EqualityComparerInterface $equalityComparer = null
     ): EnumerableInterface {
-        $innerFactory = self::factoryOf($inner);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new LeftJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
-            )
+        // F.27-G6c-3b-4 govde gocu: LeftJoinIterator dogrudan; ic kaynak ham
+        // iterable. Sayim paritesi: COUNT_NONE → findCount null.
+        return $this->newTypedEnumerable(
+            new LeftJoinIterator($this->iterable, $inner, $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
         );
     }
 
@@ -1332,11 +1237,11 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         callable $resultSelector,
         ?EqualityComparerInterface $equalityComparer = null
     ): EnumerableInterface {
-        $innerFactory = self::factoryOf($inner);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new RightJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
-            )
+        // F.27-G6c-3b-4 govde gocu: RightJoinIterator dogrudan; ic kaynak ham
+        // iterable (ROL TAKASI motorda: lookup outer'dan kurulur, inner
+        // gezilir). Sayim paritesi: COUNT_NONE → findCount null.
+        return $this->newTypedEnumerable(
+            new RightJoinIterator($this->iterable, $inner, $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
         );
     }
 
@@ -1366,11 +1271,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         callable $resultSelector,
         ?EqualityComparerInterface $equalityComparer = null
     ): EnumerableInterface {
-        $innerFactory = self::factoryOf($inner);
-        return $this->derive(
-            static fn(Iterator $it): Iterator => self::iteratorize(
-                new FullJoinIterator($it, $innerFactory(), $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
-            )
+        // F.27-G6c-3b-4 govde gocu: FullJoinIterator dogrudan; ic kaynak ham
+        // iterable. Sayim paritesi: COUNT_NONE → findCount null.
+        return $this->newTypedEnumerable(
+            new FullJoinIterator($this->iterable, $inner, $outerKeySelector, $innerKeySelector, $resultSelector, $equalityComparer)
         );
     }
 
