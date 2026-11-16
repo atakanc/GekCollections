@@ -9,6 +9,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
@@ -619,7 +620,9 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     public function reverse(): EnumerableInterface
     {
-        return new Enumerable(
+        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim O(1) kanali
+        // GeneratorIterator'in canli sayim closure'unde (kapi 1 findCount).
+        return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 $items = array_reverse($this->_items);
                 foreach ($items as $item) {
@@ -627,7 +630,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
                 }
             },
             fn(): int => count($this->_items)
-        );
+        ));
     }
 
     #endregion methods

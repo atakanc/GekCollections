@@ -662,7 +662,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
         // ceker (count()+toArray() kalibi yapisal dogru). Eski halde
         // getIterator() SONUCU sabitleniyordu; generator govdeyle ikinci
         // tuketim "already closed generator" olurdu (F.21-6 probe A kaniti).
-        // Sayim O(1) kanali korunur: countFactoryOf Countable kapisi
+        // Sayim O(1) kanali korunur: resolveCount uc-kapi Countable kapisi
         // koleksiyonun kendi count()'sunu okur (OrderedSetIterator'in
         // Countable'si tuketici degildi).
         return new Enumerable($this);

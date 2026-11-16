@@ -84,9 +84,11 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
     public function thenBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         if ($this->iterable instanceof OrderedIterator) {
+            // F.27-G6c-3b-5: sayim fabrikasi argumani KALKTI (ctor tek
+            // parametre). Sayim kisayolu OrderedIterator'in findCount() ->
+            // inheritCount() zincirinden resolveCount() kapi 1 ile canli okunur.
             return new static(
-                $this->iterable->createOrderedIterator($selectorFn, $comparer, false),
-                $this->_countFn
+                $this->iterable->createOrderedIterator($selectorFn, $comparer, false)
             );
         }
 
@@ -109,9 +111,9 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
     public function thenByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         if ($this->iterable instanceof OrderedIterator) {
+            // F.27-G6c-3b-5: sayim fabrikasi argumani KALKTI (bkz. thenBy).
             return new static(
-                $this->iterable->createOrderedIterator($selectorFn, $comparer, true),
-                $this->_countFn
+                $this->iterable->createOrderedIterator($selectorFn, $comparer, true)
             );
         }
 

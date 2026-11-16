@@ -10,6 +10,7 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Enumerables\KeyConflict;
+use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\KeyValuePair;
@@ -156,7 +157,10 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getKeys(): EnumerableInterface
     {
-        return new Enumerable(
+        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim kanali
+        // GeneratorIterator'in CANLI sayim closure'ine tasindi (kapi 1:
+        // findCount her sorguda $this->_count'u yeniden okur).
+        return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 $data = $this->_data;
                 $chains = $this->_chains;
@@ -171,7 +175,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
                 }
             },
             fn(): int => $this->_count
-        );
+        ));
     }
 
     /**
@@ -185,7 +189,8 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getValues(): EnumerableInterface
     {
-        return new Enumerable(
+        // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
+        return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 $data = $this->_data;
                 $chains = $this->_chains;
@@ -200,7 +205,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
                 }
             },
             fn(): int => $this->_count
-        );
+        ));
     }
 
     /**
@@ -222,7 +227,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         // cAGRISini saklar → her terminal tuketimi taze generator ceker
         // (count()+toArray() kalibi yapisal dogru; SONUC sabitleme "already
         // closed generator" olurdu — OrderedDictionary 7b emsali). Sayim
-        // O(1) kanali: countFactoryOf Countable kapisi koleksiyonun kendi
+        // O(1) kanali: resolveCount uc-kapi Countable kapisi koleksiyonun kendi
         // count()'sunu okur.
         return new Enumerable($this);
     }

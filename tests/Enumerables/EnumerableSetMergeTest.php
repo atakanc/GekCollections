@@ -173,10 +173,11 @@ final class EnumerableSetMergeTest extends TestCase
         $this->assertSame(1, array_values($result)[0]);
     }
 
-    public function testMergeCountIsExactDespiteNoCountFn(): void
+    public function testMergeCountIsExactDespiteNoCountShortcut(): void
     {
-        // Karar 7: sayim fabrikasi KURULMAZ (tam-buffering cift-is); sayim
-        // O(n) tam gezintiyle DOGRU olmali.
+        // Karar 7 + K-O: MergeIterator::findCount null (LAZY korunur); sayim
+        // O(n) tam gezintiyle DOGRU olmali. F.27-G6c-3b-5: kapi 1 (chain
+        // findCount) null → DUR kurali → tam gezinti; try=false parite.
         $e = Enumerable::wrap(['a' => 1, 'b' => 2])->merge(['c' => 3]);
         $n = 0;
         $this->assertFalse($e->tryGetNonEnumeratedCount($n), 'merge sayim kisayolu YOK (karar 7)');

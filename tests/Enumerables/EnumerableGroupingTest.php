@@ -356,9 +356,12 @@ final class EnumerableGroupingTest extends TestCase
         $this->assertSame(2, $e->count());
     }
 
-    public function testGroupByCountFnNotInheritedFromCountableSource(): void
+    public function testGroupByCountNotInheritedFromCountableSource(): void
     {
         // Sayim KOPYALANMAZ: sayilabilir kaynagin sayisi grup sayisi degildir.
+        // F.27-G6c-3b-5: GroupedIterator zincir dugumudur (kapi 1) ve findCount
+        // override ETMEZ (varsayilan null) → DUR kurali: sayim tam gezintiye
+        // iner (ESKI _countFn devrinde de try=false idi; parite).
         $e = Enumerable::range(1, 100)->groupBy(static fn(int $v): int => $v % 2);
         $n = 0;
         $this->assertFalse($e->tryGetNonEnumeratedCount($n), 'child sayisi devralinmadi');

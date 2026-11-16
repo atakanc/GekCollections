@@ -11,6 +11,7 @@ use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Enumerables\KeyConflict;
+use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\KeyValuePair;
 use IteratorAggregate;
@@ -433,14 +434,16 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function getKeys(): EnumerableInterface
     {
-        return new Enumerable(
+        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim O(1) kanali
+        // GeneratorIterator'in CANLI sayim closure'unde (kapi 1 findCount).
+        return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 foreach ($this->_keys as $key) {
                     yield $key;
                 }
             },
             fn(): int => count($this->_keys)
-        );
+        ));
     }
 
     /**
@@ -453,14 +456,15 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function getValues(): EnumerableInterface
     {
-        return new Enumerable(
+        // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
+        return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 foreach ($this->_values as $value) {
                     yield $value;
                 }
             },
             fn(): int => count($this->_values)
-        );
+        ));
     }
 
     /**

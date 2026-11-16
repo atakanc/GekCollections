@@ -97,7 +97,7 @@ final class MergeIterator implements EnumerableChainInterface
     {
         // K-O (F.27-G6c-3b-3): sayim KAPALI (null). buildMap() tam-buffering
         // oldugu icin sayimi "kesin" bilse de bu sayim KURULUMDA (ctor
-        // countFactoryOf -> findCount) O(n) tam gezinti + cakisma Throw'un
+        // resolveCount kapi 1 -> findCount) O(n) tam gezinti + cakisma Throw'un
         // erken atmasi demekti (LAZY ihlali; probe g6c3b3_lazy_probe). Kopru
         // modeli de COUNT_NONE idi (baseline try=false parite); hedef modelde
         // null ile hem LAZY korunur hem throw-zamanlamasi tuketimde kalir.

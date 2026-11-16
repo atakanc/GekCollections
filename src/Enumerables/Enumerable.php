@@ -119,14 +119,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     protected iterable $iterable;
 
-    /**
-     * Sayim fabrikasi (K-1): tryCountCalculate'in instanceof zincirinin
-     * yerini alir. null = sayim enumerasyon gerektirir (O(n)).
-     *
-     * @var \Closure():int|null
-     */
-    protected ?\Closure $_countFn = null;
-
     #endregion fields
 
     #region ctor
@@ -136,20 +128,23 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      *        Kaynak: Iterator, IteratorAggregate, dizi, generator veya
      *        (dahili) iterator fabrikasi. IteratorAggregate'de getIterator()
      *        SONUCU degil kendisi saklanir; her tuketimde yeniden cagrilir.
-     * @param \Closure():int|null $countFn Dahili: sayim fabrikasi.
      *
      * FINAL: `newEnumerable()` / `newOrderedEnumerable()` / `thenBy()`
-     * `new static(...)` ile ayni iki parametreli imzaya guvenir. Alt sinif
+     * `new static(...)` ile ayni tek parametreli imzaya guvenir. Alt sinif
      * imzayi degistirirse bu kapidan uretim sessizce kirilir; final,
      * sozlesmeyi derleme zamaninda garanti eder (PHPStan `new.static`
      * uyarisinin karsiligi da budur).
      */
-    final public function __construct(iterable|\Closure $source, ?\Closure $countFn = null)
+    final public function __construct(iterable|\Closure $source)
     {
         // Zincir duzlestirme: Enumerable'i sarmalamak yerine kaynagini devral.
+        // F.27-G6c-3b-5: sayim artik alanda TASINMAZ; count() /
+        // tryGetNonEnumeratedCount() uc-kapiyla $this->iterable uzerinden
+        // cozer. Bu yuzden duzlestirme sayim kisayolunu da otomatik devralir
+        // (ayni iterable -> ayni kapi; ESKI `_countFn` kopyalama adimi
+        // gereksizlesti).
         if ($source instanceof self) {
             $this->iterable = $source->iterable;
-            $this->_countFn = $source->_countFn;
             return;
         }
         if ($source instanceof \Closure) {
@@ -157,11 +152,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             // GeneratorIterator her tuketimde factory'yi yeniden cagirdigi
             // icin akis yeniden-tuketilebilir kalir (madde 4.12).
             $this->iterable = new GeneratorIterator($source);
-            $this->_countFn = $countFn;
             return;
         }
         $this->iterable = $source;
-        $this->_countFn = $countFn ?? self::countFactoryOf($source);
     }
 
     #endregion ctor
@@ -170,10 +163,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     // SILINDI. Son kullanicilari aile 4 (group/join) govde gocuydu; artik
     // hicbir metot kopru ureteci kullanmiyor (canli tarama kaniti: etut §5).
     // Sayim devri haritasinin yerine motor findCount()/inheritCount()/
-    // sourceCount (K-A/K-N) gecti. Kalan kopru yardimcilari (factoryOf/
-    // iteratorize/_countFn) CANLI — kernel sayim kanali + OrderedEnumerable
-    // thenBy; fiziksel silinisi aile 5 kapanisinda (sayim devri _countFn →
-    // findCount uc-kapisi: is_countable / findCount / tam gezinti).
+    // sourceCount (K-A/K-N) gecti. F.27-G6c-3b-5: `_countFn` alani ve
+    // `countFactoryOf` fabrikasi SILINDI; sayim artik resolveCount() uc-
+    // kapiyla (chain findCount / EnumerableInterface tryGet / is_countable)
+    // kaynagin tipinden aninda cozulur. Kalan kopru yardimcilari (factoryOf/
+    // iteratorize) CANLI — yalniz wrap()/nesne dali; fiziksel silinisi
+    // G6c-3b-6 kapanisinda (cache() hedef modele gecince adacik olur).
 
 
     #region statics
@@ -185,7 +180,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * bir Closure/GeneratorIterator'a cevirdigi icin `$this->iterable`'daki
      * TIP BILGISINI siliyordu. Kayip iki sey:
      *   - sayim kisayolu: dizi -> GeneratorIterator (Countable degil, findCount
-     *     null) → countFactoryOf NULL;
+     *     null) → sayim kanali NULL;
      *   - motorlarin TIP-TANILI hizli yollari (TakeLastIterator B4 seekable).
      * Yeni modelde dizi dizi, koleksiyon koleksiyon olarak kalir → sayim O(1)
      * kanali ve hizli yollar gorunur kalir.
@@ -272,44 +267,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Kaynak sayilabiliyorsa O(1) sayim fabrikasi uretir; sayim
-     * enumerasyon gerektiriyorsa null (madde 4.12 M6, K-1).
-     *
-     * IteratorAggregate'da aggregate'in KENDI count()'su kullanilir;
-     * 10 koleksiyonun hepsinde aggregate ve iterator sayimi esittir
-     * (eski tryCountCalculate'in Countable kapisiyla ayni semantik).
-     *
-     * @return \Closure():int|null
-     */
-    private static function countFactoryOf(mixed $mixed): ?\Closure
-    {
-        if ($mixed instanceof Enumerable) {
-            return $mixed->_countFn;
-        }
-        if (is_array($mixed)) {
-            // Dizi Countable DEGIL (count() kabul eder, instanceof
-            // hayir). Eski zincirde dizi once ArrayIterator'a donusup
-            // Countable kapisindan gecerdi; burada dogrudan cozulur.
-            return static fn(): int => count($mixed);
-        }
-        // F.27-G6c-3b K-A (kullanici karari 15.11): zincir dugumleri
-        // (EnumerableChainInterface) Countable DEGILdir; sayimi motorun
-        // findCount()'undan alinir. Kurulumda BIR KEZ hesaplanir — motor
-        // child'i dizi/Countable/chain dugumu oldugu icin O(1) veya null
-        // (notr); akis asla tam gezilmez. Bu dal olmasaydi govde gocu
-        // (newEnumerable(new Motor(...))) sayim kisayolunu sile sile
-        // ilerletirdi.
-        if ($mixed instanceof EnumerableChainInterface) {
-            $c = $mixed->findCount();
-            return $c === null ? null : static fn(): int => $c;
-        }
-        if ($mixed instanceof \Countable) {
-            return static fn(): int => count($mixed);
-        }
-        return null;
-    }
-
-    /**
      * Traversable'i taze Iterator'a cevirir.
      *
      * OrderedIterator/ShuffleIterator gibi IteratorAggregate halkalar fabrika
@@ -377,6 +334,44 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
+     * Sayim kanalinin TEK noktasi (F.27-G6c-3b-5, DECISIONS 2.29 G6c-3b-5).
+     *
+     * ESKI `_countFn` alani + `countFactoryOf` fabrikasi KALKTI; sayim artik
+     * kaynagin TIPINDEN aninda cozulur (uc-kapi, ILK-ESESEN-KAZANIR):
+     *   1. EnumerableChainInterface (zincir dugumu) -> findCount().
+     *   2. EnumerableInterface (kullanicinin/kutuphanenin akis sinifi;
+     *      Enumerable/OrderedEnumerable ctor zincir duzlestirmesiyle buraya
+     *      DUSMEZ, kullanici kendi sinifini yazarsa yanlis kisayol tetiklenmez)
+     *      -> tryGetNonEnumeratedCount().
+     *   3. is_countable (dizi / Countable koleksiyon) -> CANLI count().
+     *
+     * DUR KURALI (K-A/K-O paritesi): bir kapi eslesip sayim URETEMEZSE
+     * (findCount null / tryGet false) sonraki kapuya DUSULMEZ; null doner ve
+     * tuketici tam gezintiye iner. "Motor sayimi bilmiyor" iken is_countable'a
+     * dusecek hayali bir kisayol icat edilmez.
+     *
+     * CANLILIK: kapilar sayimi KAYDETMEZ, her sorguda yeniden okur; mutable
+     * koleksiyon/Countable kaynakta sayim guncel kalir (F.22 E-1/E-2 kilidi).
+     *
+     * @return int|null sayim ya da notr (null -> tuketici tam gezer)
+     */
+    protected function resolveCount(): ?int
+    {
+        $src = $this->iterable;
+        if ($src instanceof EnumerableChainInterface) {
+            return $src->findCount();
+        }
+        if ($src instanceof EnumerableInterface) {
+            $c = 0;
+            return $src->tryGetNonEnumeratedCount($c) ? $c : null;
+        }
+        if (is_countable($src)) {
+            return count($src);
+        }
+        return null;
+    }
+
+    /**
      * Yeni bir akis ornegi uretir (operatorlerin ortak fabrikasi).
      *
      * Late static binding: alt siniflar kendi turlerini korur;
@@ -426,11 +421,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * Siralama zincirini `OrderedEnumerable` olarak surduren uretec
      * (`order*` ailesinin ortak kapisi).
      *
-     * KOPYADAN BILINCLI SAPMA (madde 83 — kopya iddiadir): kopya bu kapiyi
-     * `new OrderedEnumerable($iterable)` ile acar ve sayim fabrikasini
-     * dusurur; `order()->count()` boylece O(1)'den O(n)'e duser. Burada
-     * `_countFn` devralinir — siralama eleman sayisini degistirmez, kisayol
-     * gecerlidir.
+     * SAYIM KISAYOLU (F.27-G6c-3b-5): kopya bu kapiyi `new OrderedEnumerable
+     * ($iterable)` ile acar (sayim fabrikasi tasimaz); artik ana repo da
+     * ayni — yaliniz kaynak verilir. Sayim O(1) kanali KAYBOLMAZ cunku
+     * alanda tasinmiyor: OrderedIterator bir EnumerableChainInterface dugumu
+     * ve resolveCount() kapi 1'den findCount() -> inheritCount() ile child
+     * sayimini canli okur (siralama eleman sayisini degistirmez).
      *
      * @param iterable<array-key, TValue>|\Closure $source
      *
@@ -438,7 +434,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     protected function newOrderedEnumerable(iterable|\Closure $source): OrderedEnumerableInterface
     {
-        return new OrderedEnumerable($source, $this->_countFn);
+        return new OrderedEnumerable($source);
     }
     #endregion utils
 
@@ -732,8 +728,9 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
             }
             return $count;
         }
-        if ($this->_countFn !== null) {
-            return ($this->_countFn)();
+        $c = $this->resolveCount();
+        if ($c !== null) {
+            return $c;
         }
         $count = 0;
         // Sayim her zaman TAZE iterator uzerinden yapilir; onceki bir
@@ -2067,11 +2064,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function tryGetNonEnumeratedCount(int &$count): bool
     {
-        if ($this->_countFn === null) {
+        $c = $this->resolveCount();
+        if ($c === null) {
             $count = 0;
             return false;
         }
-        $count = ($this->_countFn)();
+        $count = $c;
         return true;
     }
 

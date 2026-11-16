@@ -7,6 +7,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Utils\LinkedListNode;
@@ -322,13 +323,14 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      */
     public function reversed(): EnumerableInterface
     {
-        // F.22 E-2 (madde 4.12): closure uretici + countFn (SortedSet `reverse`
-        // `486e13a` emsali) — `LinkedListIterator` sinifi silindi. Halka
-        // sondan-basa canli gezilir; bitis kontrolu uretim anindaki BASLANGIC
-        // dugumu referansina baglidir (F.21-2 I-3 — tur sirasinda ilk/son
-        // dugum silinse bile halka bir kez dolanip dogru sekilde biter).
-        // countFn: sayim O(1) (koleksiyonun canli count()).
-        return new Enumerable(
+        // F.22 E-2 (madde 4.12): closure uretici + CANLI sayim (SortedSet
+        // `reverse` `486e13a` emsali) — `LinkedListIterator` sinifi silindi.
+        // Halka sondan-basa canli gezilir; bitis kontrolu uretim anindaki
+        // BASLANGIC dugumu referansina baglidir (F.21-2 I-3 — tur sirasinda
+        // ilk/son dugum silinse bile halka bir kez dolanip dogru sekilde biter).
+        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim O(1) kanali
+        // GeneratorIterator'in canli sayim closure'unde (kapi 1 findCount).
+        return new Enumerable(new GeneratorIterator(
             function (): \Iterator {
                 $start = $this->head?->prev; // getLast
                 if ($start === null) {
@@ -343,7 +345,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
                 } while ($node !== $start && $node !== null);
             },
             fn(): int => $this->count
-        );
+        ));
     }
 
     /**

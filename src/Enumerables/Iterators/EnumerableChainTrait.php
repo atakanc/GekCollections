@@ -87,7 +87,7 @@ trait EnumerableChainTrait
      *
      * Bu yardimci olmadan concat/zip/combine findCount'u is_countable ile
      * sinirli kalirdi; child bir zincir dugumu oldugunda sayim kaybolurdu
-     * (K-A gerilemesi). countFactoryOf'daki zincir mantiginin motor
+     * (K-A gerilemesi). resolveCount kapi 1'deki zincir mantiginin motor
      * tarafindaki karsiligidir.
      *
      * @param iterable<array-key, mixed> $source

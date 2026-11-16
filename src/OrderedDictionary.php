@@ -11,6 +11,7 @@ use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
 use Gek\Collections\Enumerables\KeyConflict;
+use Gek\Collections\Enumerables\Iterators\GeneratorIterator;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\ChainSentinel;
 use Gek\Collections\Utils\KeyValuePair;
@@ -715,14 +716,16 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function getKeys(): EnumerableInterface
     {
-        return new Enumerable(
+        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim O(1) kanali
+        // GeneratorIterator'in CANLI sayim closure'unde (kapi 1 findCount).
+        return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 foreach ($this->_slotKeys as $key) {
                     yield $key;
                 }
             },
             fn(): int => $this->_count
-        );
+        ));
     }
 
     /**
@@ -735,14 +738,15 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function getValues(): EnumerableInterface
     {
-        return new Enumerable(
+        // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
+        return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 foreach ($this->_slotValues as $value) {
                     yield $value;
                 }
             },
             fn(): int => $this->_count
-        );
+        ));
     }
 
     /**
@@ -764,7 +768,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         // getIterator() cAGRISini saklar → her terminal tuketimi taze generator
         // ceker (count()+toArray() kalibi yapisal dogru; generator govdeyle
         // SONUC sabitleme "already closed generator" olurdu — OrderedSet 6b
-        // probe A/B kaniti). Sayim O(1) kanali: countFactoryOf Countable
+        // probe A/B kaniti). Sayim O(1) kanali: resolveCount uc-kapi Countable
         // kapisi koleksiyonun kendi count()'sunu okur.
         return new Enumerable($this);
     }

@@ -641,7 +641,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         // F.22 E-1 (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
         // SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
         // cAGRISini saklar → her terminal tuketimi taze generator ceker
-        // (OrderedDictionary 7b emsali). Sayim O(1) kanali: countFactoryOf
+        // (OrderedDictionary 7b emsali). Sayim O(1) kanali: resolveCount uc-kapi
         // Countable kapisi koleksiyonun kendi count()'sunu okur.
         return new Enumerable($this);
     }
