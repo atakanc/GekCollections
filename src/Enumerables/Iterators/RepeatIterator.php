@@ -1,114 +1,105 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
 use ArrayAccess;
 use Countable;
-use Gek\Collections\Iterators\ReversedCopyInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\NotSupportedException;
+use Gek\Collections\Iterators\ReversedCopyInterface;
 use Iterator;
+use Traversable;
 
 /**
+ * Sabit deger tekrarlayici: ayni $value'yi $count adet yayar.
+ *
+ * URETEC, ZINCIR DUGUMU DEGIL: kaynagi yoktur, bu yuzden ctor
+ * setChildIterator() CAGIRMAZ. Sonucu:
+ *  - findCount() sabittir, child sayimindan bagimsizdir;
+ *  - reversed() KOPYA deseniyle (reversedViaClone) CALISMAZ, cunku
+ *    devralinacak bir child akis yoktur. Bunun yerine ReversedCopyInterface
+ *    uygulanir: ters akis O(1) ve tamponsuz uretilir.
+ *
+ * MODEL (F.27-G6d, karar K3 — RangeIterator G6c-2b M2 paritesi): Iterator
+ * DEGIL, EnumerableChainInterface (IteratorAggregate). ESKI Iterator modeli
+ * gezinme durumunu ($index) kendi alaninda tasidi; ayni nesneyi iki yer
+ * sardiginda durum paylasimli oluyor ve ic ice / paralel tuketim SESSIZCE
+ * bozulabilirdi (madde 4.12 self-Iterator RED gerekcesinin ayni kategorisi;
+ * RepeatIterator, RangeIterator'da kapanan mutable-index bug'unun kardesiydi).
+ * getIterator() her cagrida taze generator uretir; durum tasimaz,
+ * yeniden-tuketilebilir.
+ *
+ * SONDAN-EKLEME (lazy): getIterator() degerleri uretir, saklamaz. count() ve
+ * offsetGet() aritmetikle cevap verdigi icin akis hic tuketilmeden de boyut
+ * ve rastgele erisim mumkundur.
+ *
+ * DEGISTIRILEMEZ: offsetSet/offsetUnset NotSupportedException atar. Degerler
+ * sabit oldugu icin saklanacak bir durum zaten yoktur.
+ *
+ * ANAHTAR SOZLESMESI: hem getIterator() hem reversedCopy() anahtari
+ * KONUM (0..count-1) olarak uretir; deger her konumda $value. Ters akista da
+ * konum bastan sayilir (ters siranin 0'i, ileri siranin son elemanidir) —
+ * tekrarlayicida deger sabit oldugundan ters/ileri tek fark anahtar sirasidir.
+ *
+ * SINIR SOZLESMESI (K1 — ESKI BUG duzeltmesi): offsetGet/offsetExists
+ * araligi [0, count-1]'dir ve yalnizca INT offset kabul eder. ESKI kod
+ * `$offset <= 0 || $offset > $this->count` diyordu: offsetGet(0) YANLISLIKLA
+ * atiyordu (0 meşru indekstir) ve offsetGet(count) ATMALIYDI (aralik disi);
+ * ayrica tip kontrolu olmadigi icin offsetGet(1.5)/offsetGet(true) deger
+ * donduruyor, offsetExists(null)/offsetExists(1.5) YANLIS true donduruyordu
+ * (PHP'de `null >= 0` ve `1.5 >= 0` true'dur). Kalip RangeIterator ile
+ * birebirdir (is_int korumasi + [0, count) araligi).
+ *
+ * NEGATIF COUNT (K2 — C1 paritesi): ctor'da ArgumentOutOfRangeException.
+ * ESKI kod sessiz geciyordu: repeat('x', -1)->count() → -1 (docblock
+ * int<0,max> yalan) ve akis sessiz bos — "yanlis sonuc" kategorisi.
+ *
  * @template TValue
- * @implements Iterator<int, TValue>
+ *
+ * @implements EnumerableChainInterface<int, TValue>
  * @implements ArrayAccess<int, TValue>
  */
-class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInterface
+final class RepeatIterator implements EnumerableChainInterface, Countable, ArrayAccess, ReversedCopyInterface
 {
+    use EnumerableChainTrait;
+
     #region fields
 
     protected mixed $value;
 
     protected int $count;
 
-    protected int $index = 0;
-
     #endregion fields
 
     #region ctor
 
     /**
-     * @param TValue $value
-     * @param int $count
+     * @param TValue $value Tekrarlanacak deger.
+     * @param int    $count Tekrar sayisi (0 serbest; negatif ctor'da reddedilir).
+     *
+     * @throws ArgumentOutOfRangeException $count negatifse
      */
     public function __construct(mixed $value, int $count)
     {
+        if ($count < 0) {
+            throw new ArgumentOutOfRangeException('Count cannot be negative.', argumentName: 'count');
+        }
+
         $this->value = $value;
         $this->count = $count;
     }
 
     #endregion ctor
 
-    #region Iterator
-
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return TValue
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->value;
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->index++;
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return int TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): int
-    {
-        return $this->index;
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->index < $this->count;
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->index = 0;
-    }
-
-    #endregion Iterator
-
     #region Countable
 
     /**
-     * Count elements of an object
-     * @link https://php.net/manual/en/countable.count.php
-     * @return int<0,max> The custom count as an integer.
-     * <p>
-     * The return value is cast to an integer.
-     * </p>
+     * Sayim O(1) aritmetik (count ctor'da dogrulanmistir).
+     *
+     * @return int<0,max>
      */
     #[\Override]
     public function count(): int
@@ -121,49 +112,45 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
     #region ArrayAccess
 
     /**
-     * Whether a offset exists
+     * Konum aralikta mi?
+     *
+     * Tip kontrolu ZORUNLU: PHP'de `null >= 0` ve `1.5 >= 0` true oldugundan
+     * guard olmadan isset($r[null]) ve isset($r[1.5]) YANLIS with true donerdi
+     * (K1 — ESKI BUG duzeltmesi; kalip RangeIterator ile birebir).
+     *
      * @link https://php.net/manual/en/arrayaccess.offsetexists.php
-     * @param mixed $offset <p>
-     * An offset to check for.
-     * </p>
-     * @return bool true on success or false on failure.
-     * </p>
-     * <p>
-     * The return value will be casted to boolean if non-boolean was returned.
      */
     #[\Override]
     public function offsetExists(mixed $offset): bool
     {
-        return $offset >= 0 && $offset < $this->count;
+        return is_int($offset) && $offset >= 0 && $offset < $this->count;
     }
 
     /**
-     * Offset to retrieve
+     * Konumdaki deger (her konumda $value).
+     *
+     * ESKI BUG duzeltmesi (K1): guard `$offset <= 0 || $offset > count`
+     * idi → offsetGet(0) yanlislikla atiyor, offsetGet(count) atmiyordu.
+     * Dogru aralik [0, count-1] + is_int (RangeIterator paritesi).
+     *
+     * @return TValue
+     *
+     * @throws ArgumentOutOfRangeException offset aralik disindaysa veya int degilse
+     *
      * @link https://php.net/manual/en/arrayaccess.offsetget.php
-     * @param mixed $offset <p>
-     * The offset to retrieve.
-     * </p>
-     * @return mixed Can return all value types.
      */
     #[\Override]
     public function offsetGet(mixed $offset): mixed
     {
-        if($offset <= 0 || $offset > $this->count){
+        if (!is_int($offset) || $offset < 0 || $offset >= $this->count) {
             throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
+
         return $this->value;
     }
 
     /**
-     * Offset to set
-     * @link https://php.net/manual/en/arrayaccess.offsetset.php
-     * @param int $offset <p>
-     * The offset to assign the value to.
-     * </p>
-     * @param mixed $value <p>
-     * The value to set.
-     * </p>
-     * @return void
+     * @throws NotSupportedException her zaman (degistirilemez)
      */
     #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
@@ -172,12 +159,7 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
     }
 
     /**
-     * Offset to unset
-     * @link https://php.net/manual/en/arrayaccess.offsetunset.php
-     * @param int $offset <p>
-     * The offset to unset.
-     * </p>
-     * @return void
+     * @throws NotSupportedException her zaman (degistirilemez)
      */
     #[\Override]
     public function offsetUnset(mixed $offset): void
@@ -187,24 +169,62 @@ class RepeatIterator implements Iterator, Countable, ArrayAccess,ReversedCopyInt
 
     #endregion ArrayAccess
 
-    #regiom ReversedCopyInterface
+    #region chain
 
-    protected function createReversed():Iterator{
-        if($this->count <= 0){
-            return new \EmptyIterator();
-        }
-        $i = $this->count - 1;
-        for (;$i >= 0; $i--){
-            yield $i => $this->offsetGet($i);
-        }
+    /**
+     * Sayim kurucuda bellidir; hicbir akis tuketilmez.
+     *
+     * Covariant daraltma: arayuz `?int` bildirir, uretec sayimi daima BILIR
+     * (negatif ctor'da reddedilir) → `int` (RangeIterator emsali).
+     */
+    #[\Override]
+    public function findCount(): int
+    {
+        return $this->count;
     }
 
+    #endregion chain
+
+    #region ReversedCopyInterface
+
+    /**
+     * Ters akis: son konumdan ilk konuma. Tamponsuz ve O(1) bellek.
+     *
+     * ESKI BUG duzeltmesi (K4): eski createReversed() govdesi
+     * `$this->offsetGet($i)` cagiriyordu ve offsetGet(0) atiyordu →
+     * `repeat(...)->reverse()` HEMEN THROW veriyordu (canli bug, probe R5).
+     * Deger sabit oldugu icin offsetGet'e DOLANMANA gerek yok: dogrudan
+     * yield (RangeIterator kalibi).
+     *
+     * @return Iterator<int, TValue>
+     */
     #[\Override]
     public function reversedCopy(): Iterator
     {
-        return $this->createReversed();
+        $value = $this->value;
+
+        for ($i = $this->count - 1; $i >= 0; $i--) {
+            yield $i => $value;
+        }
     }
 
-    #endregiom ReversedCopyInterface
+    #endregion ReversedCopyInterface
 
+    #region IteratorAggregate
+
+    /**
+     * @return Traversable<int, TValue>
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        $value = $this->value;
+        $cnt   = $this->count;
+
+        for ($i = 0; $i < $cnt; $i++) {
+            yield $i => $value;
+        }
+    }
+
+    #endregion IteratorAggregate
 }
