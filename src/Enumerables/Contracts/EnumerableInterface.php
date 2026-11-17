@@ -895,14 +895,18 @@ interface EnumerableInterface extends Countable
      */
     public function prependKeyed(mixed $key, mixed $item): EnumerableInterface;
     /**
-     * Belirli bir aralıkta bir tam sayı dizisi oluşturur.
+     * Tam sayi araligi uretir: $start'tan itibaren $count adet, $step atlamayla.
+     *
+     * Anahtar KONUM (0..count-1), deger start + konum*step. step=1 varsayilani
+     * ESKI davranisin birebiridir; step<0 azalan aralik uretir.
      *
      * @param int $start Dizideki ilk tamsayının değeri.
      * @param int $count Oluşturulacak sıralı tam sayıların sayısı.
+     * @param int $step  Adim (varsayilan 1). 0 olamaz.
      * @return EnumerableInterface<int> Bir dizi sıralı tamsayı içeren bir Enumerable
-     * @throws ArgumentOutOfRangeException count0'dan küçükse
+     * @throws ArgumentOutOfRangeException count 0'dan küçükse veya step 0 ise
      */
-    public static function range(int $start, int $count): EnumerableInterface;
+    public static function range(int $start, int $count, int $step = 1): EnumerableInterface;
 
     /**
      * Tekrarlanan bir değer içeren bir dizi oluşturur.
@@ -913,6 +917,24 @@ interface EnumerableInterface extends Countable
      * @throws ArgumentOutOfRangeException count0'dan küçükse
      */
     public static function repeat(mixed $item, int $count): EnumerableInterface;
+
+    /**
+     * Sonsuz akis uretir (statik factory; lazy).
+     *
+     * $generator bir INDEKS-FONKSIYONUDUR: ($index) alir, o indeksin DEGERINI
+     * dondurur. Verilmezse $index'in kendisi deger olur (0,1,2,...).
+     *
+     *   Enumerable::infiniteSequence(fn(int $i) => $i ** 2)->take(4)  -> [0,1,4,9]
+     *
+     * SONLANDIRMA: akis sonsuzdur; take/takeWhile/where ile kirpilmalidir.
+     * count()/toArray() tam-tuketim operatorleri sonlanmaz.
+     *
+     * SAYIM BILINCLI NULL: uretim sayiya bagli olmamalidir.
+     *
+     * @param (callable(int): mixed)|null $generator ($index) alir, deger dondurur.
+     * @return EnumerableInterface<mixed>
+     */
+    public static function infiniteSequence(?callable $generator = null): EnumerableInterface;
 
     /**
      * Bir dizideki öğelerin sırasını tersine çevirir.

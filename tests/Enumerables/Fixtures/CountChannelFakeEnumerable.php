@@ -405,12 +405,17 @@ final class CountChannelFakeEnumerable implements EnumerableInterface, IteratorA
         throw new BadMethodCallException('unused in count-channel lock');
     }
 
-    public static function range(int $start, int $count): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
+    public static function range(int $start, int $count, int $step = 1): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
     {
         throw new BadMethodCallException('unused in count-channel lock');
     }
 
     public static function repeat(mixed $item, int $count): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
+    public static function infiniteSequence(?callable $generator = NULL): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
     {
         throw new BadMethodCallException('unused in count-channel lock');
     }

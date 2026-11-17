@@ -253,6 +253,9 @@ $users->containsKey($profile);                 // true (object hash = identity)
 
 // 5) Static sources
 $even = Enumerable::range(0, 10)->where(fn(int $i) => $i % 2 === 0)->toArray();
+$byThrees = Enumerable::range(2, 4, 3)->toArray();   // [2, 5, 8, 11] (step)
+$down = Enumerable::range(10, 4, -2)->toArray();      // [10, 8, 6, 4] (negatif step)
+$squares = Enumerable::infiniteSequence(fn(int $i) => $i ** 2)->take(4)->toArray(); // [0,1,4,9]
 ```
 
 ### LINQ operator table
@@ -268,7 +271,7 @@ Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
 | Set | `distinct`, `distinctBy`, `union`, `unionBy`, `intersect`, `intersectBy`, `except`, `exceptBy`, `merge($other, ?eq, KeyConflict)`, `only($keys)`, `exceptKey($keys)` |
 | Aggregation | `count(?fn)`, `sum(?fn)`, `average(?fn)`, `min/max(?comparer)`, `minBy/maxBy($selector, ?comparer)`, `min/maxSelectedValue($selector, ?comparer)`, `*OrDefault` variants, `all(fn)`, `any(?fn)`, `aggregate(fn, $start, ?resultFn)`, `sequenceEqual(?eq, ?compareKeys)`, `groupBy`, `countBy`, `aggregateBy`, `groupJoin`, `join`, `leftJoin`, `rightJoin`, `fullJoin`, `zip`, `toGroupedArray`, `toGroupedDictionary` |
 | Elements | `first`, `last`, `single`, `elementAt($index)`, `elementByKey($key)`, `get($key, $default)`, `*OrDefault` variants, `*Entry` / `*EntryOrDefault` variants (return `[$key, $value]`) |
-| Conversion (terminals) | `toArray($preserveKeys, KeyConflict)`, `toDictionary($keyFn, $elFn, ?eq, KeyConflict)`, `toList`, `toCollection`, `normalizeKeys`, `cache` |
+| Conversion (terminals) | `toArray($preserveKeys, KeyConflict)`, `toDictionary($keyFn, $elFn, ?eq, KeyConflict)`, `toList`, `toHashSet`, `toCollection`, `toLookup($keyFn, $elFn, ?eq)`, `normalizeKeys`, `cache` |
 | Keyed projection (F.27-G6b) | `withKeys($fn)`, `mapWithKeys($fn)`, `flip()`, `entries()`, `values()`, `keys()`, `combine($keys)`, `containsKey($key)`, `has($key)` (alias) |
 
 **Set/merge key contract (F.27-G4).** `concat`/`concatAll` drop keys —

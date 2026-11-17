@@ -1,120 +1,163 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Iterators;
 
 use ArrayAccess;
 use Countable;
-use Gek\Collections\Contracts\ComparerInterface;
-use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
+use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Enumerable;
-use Gek\Collections\Iterators\ReversedCopyInterface;
-use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
-use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
+use Gek\Collections\Iterators\ReversedCopyInterface;
 use Iterator;
+use Traversable;
 
 /**
- * @implements Iterator<int, int>
+ * Sabit aralik ureteci: $start'tan itibaren $count adet tam sayi, $step atlamayla.
+ *
+ * URETEC, ZINCIR DUGUMU DEGIL: kaynagi yoktur, bu yuzden ctor
+ * setChildIterator() CAGIRMAZ. Sonucu:
+ *  - findCount() sabittir, child sayimindan bagimsizdir;
+ *  - reversed() KOPYA deseniyle (reversedViaClone) CALISMAZ, cunku
+ *    devralinacak bir child akis yoktur. Bunun yerine ReversedCopyInterface
+ *    uygulanir: ters akis O(1) ve tamponsuz uretilir.
+ *
+ * MODEL (F.27-G6c-2b, karar M2): Iterator DEGIL, EnumerableChainInterface
+ * (IteratorAggregate). ESKI Iterator modeli gezinme durumunu ($index) kendi
+ * alaninda tasidi; ayni nesneyi iki yer sardiginda durum paylasimli oluyor ve
+ * ic ice / paralel tuketim SESSIZCE bozuluyordu (madde 4.12 self-Iterator RED
+ * gerekcesinin ayni kategorisi). getIterator() her cagrida taze generator
+ * uretir; durum tasimaz, yeniden-tuketilebilir.
+ *
+ * SONDAN-EKLEME (lazy): getIterator() degerleri uretir, saklamaz. count()
+ * ve offsetGet() aritmetikle cevap verdigi icin akis hic tuketilmeden de
+ * boyut ve rastgele erisim mumkundur. Bu, RangeIterator'i buyuk araliklarda
+ * (orn. range(1, 10_000_000)) dizi tamponlamaktan ayiran tek nedendir.
+ *
+ * DEGISTIRILEMEZ: offsetSet/offsetUnset NotSupportedException atar. Degerler
+ * hesaplandigi icin saklanacak bir durum zaten yoktur.
+ *
+ * ANAHTAR SOZLESMESI: hem getIterator() hem reversedCopy() anahtari
+ * KONUM (0..count-1) olarak uretir; deger start + konum*step. Ters akista da
+ * konum bastan sayilir (ters siranin 0'i, ileri siranin son elemanidir).
+ *
+ * STEP: varsayilan 1 → start, start+1, ... (ESKI davranis BIREBIR). step<0
+ * azalan aralik uretir (start, start-|step|, ...). step===0 ctor'da
+ * ArgumentOutOfRangeException (ayni degerin sonsuz tekrari = tuzak; `repeat`
+ * zaten o isin adi).
+ *
+ * OVERFLOW: start + konum*step islemi PHP_INT_MAX'i asarsa sonuc float'a
+ * tasir (PHP int→float sessiz koersiyonu + E_WARNING). Bu, step'ten bagimsiz
+ * mevcut bir risktir (step'siz offsetGet'te de vardi); step onu kotulestirmez.
+ * Pratikte erisilemez ama sonsuz `for` gibi yazimlarda hata mesajinin kaynagi
+ * burasi gorunur.
+ *
+ * @implements EnumerableChainInterface<int, int>
  * @implements ArrayAccess<int, int>
  * @implements AsEnumerableInterface<int>
  */
-class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInterface, ReversedCopyInterface
+final class RangeIterator implements EnumerableChainInterface, Countable, ArrayAccess, AsEnumerableInterface, ReversedCopyInterface
 {
+    use EnumerableChainTrait;
+
     #region fields
 
     protected int $start;
 
     protected int $count;
 
-    protected int $index;
-
-
+    protected int $step;
 
     #endregion fields
 
     #region ctor
 
     /**
-     * @param int $start
-     * @param int $count
+     * @param int $start Ilk deger.
+     * @param int $count Uretilecek eleman sayisi.
+     * @param int $step   Adim (varsayilan 1 → birer birer). Negatif azalan aralik.
+     *
+     * @throws ArgumentOutOfRangeException $count negatifse veya $step sifirsa
      */
-    public function __construct(int $start, int $count)
+    public function __construct(int $start, int $count, int $step = 1)
     {
+        if ($count < 0) {
+            throw new ArgumentOutOfRangeException('Count cannot be negative.', argumentName: 'count');
+        }
+        if ($step === 0) {
+            throw new ArgumentOutOfRangeException('Step must not be zero.', argumentName: 'step');
+        }
+
         $this->start = $start;
         $this->count = $count;
+        $this->step = $step;
     }
 
     #endregion ctor
 
     #region Countable
+
     /**
-     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
+     * Sayim (Countable) + opsiyonel predicate sayimi (ESKI davranis korundu).
      *
-     * @param callable|null $fn Her öğeyi bir koşul için test etme işlevi.
-     * @return int Testi geçen öğe sayısı
+     * count() O(1) aritmetik; count($fn) asEnumerable üzerinden Enumerable'ın
+     * predicate sayimina delege eder. Sessiz-yok-sayma OLMASIN: $fn verildigi
+     * halde sayi dondurulseydi cagiran YANLIS sonuc alirdi (probe D24: 5 yerine
+     * 10 — sessiz yanlislik kategorisi, kabul edilemez).
+     *
+     * @return int<0,max>
      */
     #[\Override]
     public function count(?callable $fn = null): int
     {
-        if($fn === null){
+        if ($fn === null) {
             return $this->count;
         }
+
         return $this->asEnumerable()->count($fn);
     }
-
-
 
     #endregion Countable
 
     #region ArrayAccess
 
     /**
-     * Whether a offset exists
+     * Konum aralikta mi?
+     *
+     * Tip kontrolu ZORUNLU: PHP'de `null >= 0` ve `1.5 >= 0` true oldugundan
+     * guard olmadan isset($r[null]) ve isset($r[1.5]) YANLIS with true donerdi.
+     *
      * @link https://php.net/manual/en/arrayaccess.offsetexists.php
-     * @param mixed $offset <p>
-     * An offset to check for.
-     * </p>
-     * @return bool true on success or false on failure.
-     * </p>
-     * <p>
-     * The return value will be casted to boolean if non-boolean was returned.
      */
     #[\Override]
     public function offsetExists(mixed $offset): bool
     {
-        return $offset >= 0 && $offset < $this->count;
+        return is_int($offset) && $offset >= 0 && $offset < $this->count;
     }
 
     /**
-     * Offset to retrieve
+     * Konumdaki deger (start + konum*step).
+     *
      * @link https://php.net/manual/en/arrayaccess.offsetget.php
-     * @param int $offset <p>
-     * The offset to retrieve.
-     * </p>
-     * @return int Can return all value types.
+     *
+     * @throws ArgumentOutOfRangeException offset aralik disindaysa
      */
     #[\Override]
     public function offsetGet(mixed $offset): int
     {
-        if($offset < 0 || $offset >= $this->count){
+        if (!is_int($offset) || $offset < 0 || $offset >= $this->count) {
             throw new ArgumentOutOfRangeException('Offset was out of range.', argumentName: 'offset');
         }
-        return $this->start + $offset;
+
+        return $this->start + $offset * $this->step;
     }
 
     /**
-     * Offset to set
-     * @link https://php.net/manual/en/arrayaccess.offsetset.php
-     * @param int $offset <p>
-     * The offset to assign the value to.
-     * </p>
-     * @param int $value <p>
-     * The value to set.
-     * </p>
-     * @return void
+     * @throws NotSupportedException her zaman (degistirilemez)
      */
     #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
@@ -123,12 +166,7 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
     }
 
     /**
-     * Offset to unset
-     * @link https://php.net/manual/en/arrayaccess.offsetunset.php
-     * @param int $offset <p>
-     * The offset to unset.
-     * </p>
-     * @return void
+     * @throws NotSupportedException her zaman (degistirilemez)
      */
     #[\Override]
     public function offsetUnset(mixed $offset): void
@@ -138,66 +176,6 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
 
     #endregion ArrayAccess
 
-    #region Iterator
-
-    /**
-     * Return the current element
-     * @link https://php.net/manual/en/iterator.current.php
-     * @return int Can return any type.
-     */
-    #[\Override]
-    public function current(): mixed
-    {
-        return $this->offsetGet($this->index);
-    }
-
-    /**
-     * Move forward to next element
-     * @link https://php.net/manual/en/iterator.next.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function next(): void
-    {
-        $this->index++;
-    }
-
-    /**
-     * Return the key of the current element
-     * @link https://php.net/manual/en/iterator.key.php
-     * @return int|null TKey on success, or null on failure.
-     */
-    #[\Override]
-    public function key(): mixed
-    {
-        return $this->index;
-    }
-
-    /**
-     * Checks if current position is valid
-     * @link https://php.net/manual/en/iterator.valid.php
-     * @return bool The return value will be casted to boolean and then evaluated.
-     * Returns true on success or false on failure.
-     */
-    #[\Override]
-    public function valid(): bool
-    {
-        return $this->index < $this->count;
-    }
-
-    /**
-     * Rewind the Iterator to the first element
-     * @link https://php.net/manual/en/iterator.rewind.php
-     * @return void Any returned value is ignored.
-     */
-    #[\Override]
-    public function rewind(): void
-    {
-        $this->index = 0;
-    }
-
-    #endregion Iterator
-
     #region AsEnumerableInterface
 
     /**
@@ -206,95 +184,68 @@ class RangeIterator implements Countable, ArrayAccess, Iterator, AsEnumerableInt
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
         return new Enumerable($this);
     }
 
     #endregion AsEnumerableInterface
 
-    #region overrides
-
-    public function average(?callable $fn = null): float
-    {
-        if ($fn === null) {
-            if ($this->count === 0) {
-                throw new InvalidOperationException('The sequence contains no elements.');
-            }
-            return $this->sum() / $this->count;
-        }
-        return $this->asEnumerable()->average($fn);
-    }
-
-    public function containsItem(mixed $value, EqualityComparerInterface|callable|null $comparer = null): bool
-    {
-        if ($comparer === null && is_int($value)) {
-            return $this->start <= $value && $value < ($this->start + $this->count);
-        }
-        return $this->asEnumerable()->containsItem($value, $comparer);
-    }
-
-
-    public function max(ComparerInterface|callable|null $comparer = null): mixed
-    {
-        if ($comparer === null) {
-            if ($this->count <= 0) {
-                throw new InvalidOperationException('The sequence contains no elements.');
-            }
-            return $this->start + $this->count - 1;
-        }
-        return $this->asEnumerable()->max($comparer);
-    }
-
-    public function min(ComparerInterface|callable|null $comparer = null): mixed
-    {
-        if ($comparer === null) {
-            if ($this->count <= 0) {
-                throw new InvalidOperationException('The sequence contains no elements.');
-            }
-            return $this->start;
-        }
-        return $this->asEnumerable()->min($comparer);
-    }
+    #region chain
 
     /**
-     * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
+     * Sayim kurucuda bellidir; hicbir akis tuketilmez.
      *
-     * @param callable|null $selectorFn Her öğeye uygulanacak bir dönüştürme işlevi.
-     * @return int|float Toplam sonucu
+     * Covariant daraltma: arayuz `?int` bildirir, uretec sayimi daima BILIR
+     * (negatif ctor'da reddedilir) → `int` (PHPStan `return.unusedType` de
+     * temiz; "bilmiyorum" dalı yapısal olarak yok).
      */
-    public function sum(?callable $selectorFn = null): int|float
+    #[\Override]
+    public function findCount(): int
     {
-        if($selectorFn === null){
-            $end = ($this->start + $this->count) - 1;
-            return (($end + $this->start) / 2) * $this->count;
-        }
-        return $this->asEnumerable()->sum($selectorFn);
+        return $this->count;
     }
 
-
-    #endregion overrides
+    #endregion chain
 
     #region ReversedCopyInterface
 
-    protected function createReversed():Iterator{
-        if($this->count === 0){
-            return new \EmptyIterator();
-        }
-        for ($i = $this->count - 1 ; $i >= 0; $i--){
-            yield $i => $this->offsetGet($i);
-        }
-    }
-
+    /**
+     * Ters akis: son konumdan ilk konuma. Tamponsuz ve O(1) bellek.
+     *
+     * DONGU YONU: `$i` count-1'den 0'a AZALIR. Kosul `$i >= 0` olmali;
+     * `$i <= 0` yazilirsa $i zaten pozitif oldugu icin govde HIC calismaz
+     * ve sessiz bos akis uretilirdi.
+     *
+     * @return Iterator<int, int>
+     */
     #[\Override]
     public function reversedCopy(): Iterator
     {
-        return $this->createReversed();
+        $start = $this->start;
+        $step = $this->step;
+
+        for ($i = $this->count - 1; $i >= 0; $i--) {
+            yield $i => ($start + $i * $step);
+        }
     }
 
     #endregion ReversedCopyInterface
 
+    #region IteratorAggregate
 
+    /**
+     * @return Traversable<int, int>
+     */
+    #[\Override]
+    public function getIterator(): Traversable
+    {
+        $start = $this->start;
+        $cnt = $this->count;
+        $step = $this->step;
+
+        for ($i = 0; $i < $cnt; $i++) {
+            yield $i => ($start + $i * $step);
+        }
+    }
+
+    #endregion IteratorAggregate
 }
