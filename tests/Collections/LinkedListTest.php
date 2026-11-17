@@ -249,9 +249,8 @@ class LinkedListTest extends TestCase
         // F.21-2 bug duzeltmesi: ReverseIterator::rewind() uretilen iterator'a
         // rewind cagirmiyordu; akis BOS donuyordu.
         // F.22 E-2: LinkedListIterator + ReversedCopyInterface yuzeyi dustu —
-        // reverse artik ReverseIterator fallback tamponu (KvpArrayIterator)
-        // uzerinden calisir; davranis ayni, hiz duser (bilincli, kullanici
-        // karari 26.10).
+        // reverse artik ReverseIterator govde tamponu (temp dizi) uzerinden
+        // calisir; davranis ayni, hiz duser (bilincli, kullanici karari 26.10).
         $ll = new LinkedList([1, 2, 3]);
         $this->assertSame([3, 2, 1], $ll->asEnumerable()->reverse()->toArray());
     }

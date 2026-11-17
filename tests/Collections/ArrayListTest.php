@@ -1000,9 +1000,9 @@ class ArrayListTest extends TestCase
 
     public function testEnumerableReverseStillWorksViaFallback(): void
     {
-        // ReversedCopyInterface yuzeyi dustu; Enumerable::reverse() fallback
-        // tampon yoluyla (ReverseIterator::createTempIterator KvpArrayIterator
-        // dali) calismaya devam eder — davranis korumasi (hiz duser, dogru).
+        // ReversedCopyInterface yuzeyi dustu; Enumerable::reverse() ReverseIterator
+        // govde tamponuyla (dizi -> array_reverse; diger -> temp dizi) calismaya
+        // devam eder — davranis korumasi (hiz duser, dogru).
         $list = new ArrayList([1, 2, 3]);
         $this->assertSame([3, 2, 1], $list->asEnumerable()->reverse()->toArray());
         $this->assertSame([4, 5], (new ArrayList([1, 2, 3, 4, 5]))->asEnumerable()->takeLast(2)->toArray());
