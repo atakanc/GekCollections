@@ -397,23 +397,45 @@ class ToCollectionTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * F.25-B yuzey kilidi (madde 2.17 revizyon): toArrayList/toHashSet
-     * arayuzden ve govdeden KALKTI; terminal yuzeyin sahipleri
-     * toList/toDictionary/toCollection uclusudur.
+     * Yuzey kilidi REVIZE (F.27-G6c-2a K1, DECISIONS 2.28 G6c-2): toHashSet
+     * arayuze + govdeye DONDU (toList/toDictionary ile ayni sinif, .NET
+     * HashSet<T> karsiligi); toArrayList GELMIYOR (toList zaten ArrayList
+     * uretir - ikinci ad gereksiz asimetri). Kilit yon degistirdi, SILINMEDI
+     * + pozitif kontrol (el kullanim kurali).
      */
-    public function testRemovedTerminalSurfaceLocks(): void
+    public function testTerminalSurfaceLocks(): void
     {
-        foreach (['toArrayList', 'toHashSet'] as $gone) {
-            $this->assertFalse(
-                method_exists(Enumerable::class, $gone),
-                "$gone govdeden kalkmali (2.17 revizyon)."
-            );
-            $this->assertFalse(
-                method_exists(EnumerableInterface::class, $gone),
-                "$gone arayuzden de kalkmali (2.17 revizyon)."
-            );
-        }
-        // Devralinan yuzey duruyor.
+        // toArrayList kalkik kaliyor (F.25-B karari gecerli).
+        $this->assertFalse(
+            method_exists(Enumerable::class, 'toArrayList'),
+            'toArrayList kalkik kalmali (toList karsiligi; 2.17 revizyon).'
+        );
+        $this->assertFalse(
+            method_exists(EnumerableInterface::class, 'toArrayList'),
+            'toArrayList arayuzde de olmamali.'
+        );
+        // toHashSet dondu (K1): arayuz + govde + pozitif parite kontrolu.
+        $this->assertTrue(
+            method_exists(EnumerableInterface::class, 'toHashSet'),
+            'toHashSet arayuzde olmali (F.27-G6c-2a K1).'
+        );
+        $this->assertTrue(
+            method_exists(Enumerable::class, 'toHashSet'),
+            'toHashSet govdede olmali (F.27-G6c-2a K1).'
+        );
+        $e = new Enumerable(self::ITEMS);
+        $this->assertSame(
+            $e->toCollection(CollectionType::HashSet)->toArray(),
+            $e->toHashSet()->toArray(),
+            'toHashSet, toCollection(HashSet) ile parite olmali.'
+        );
+        // Imza kilidi (madde 2.26 kalibi): tek parametre, varsayilani null.
+        $m = (new ReflectionClass(Enumerable::class))->getMethod('toHashSet');
+        $params = array_map(static fn($p) => $p->getName(), $m->getParameters());
+        $this->assertSame(['equalityComparer'], $params);
+        $this->assertTrue($m->getParameters()[0]->isDefaultValueAvailable());
+        $this->assertNull($m->getParameters()[0]->getDefaultValue());
+        // Devralinan yuzeyler duruyor.
         $this->assertTrue(method_exists(Enumerable::class, 'toList'));
         $this->assertTrue(method_exists(Enumerable::class, 'toCollection'));
     }

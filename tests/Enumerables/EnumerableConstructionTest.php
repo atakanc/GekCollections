@@ -110,8 +110,8 @@ class EnumerableConstructionTest extends TestCase
 
     public function testEmpty(): void
     {
-        $this->assertSame([], Enumerable::Empty()->toArray());
-        $this->assertSame(0, Enumerable::Empty()->count());
+        $this->assertSame([], Enumerable::empty()->toArray());
+        $this->assertSame(0, Enumerable::empty()->count());
     }
 
     // ---- Aggregation ----------------------------------------------------

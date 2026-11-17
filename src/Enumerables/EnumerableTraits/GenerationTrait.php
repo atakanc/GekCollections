@@ -19,19 +19,21 @@ use Gek\Collections\Enumerables\Iterators\RepeatIterator;
  * STATIK + `new self`: PHP'de trait govdesindeki `self`, trait'i KULLANAN
  * sinifa (Enumerable) baglanir → davranis tasima oncesiyle birebir (etut:
  * g6c3d4_etud.php; OrderedEnumerable bu statikleri override ETMEZ, miras alir).
- * Empty adi camelCase normalizasyonu G6c-2'de (K2) yapilacak; simdi mevcut
- * `Empty` (sermaye E) oldugu gibi tasinir.
+ * Empty adi G6c-2a'da (K2) camelCase `empty()` olarak normalize edildi
+ * (madde 4.5; DECISIONS 2.28 G6c-2 K2).
  *
  * @template TValue Akista dolasan ogelerin turu (kullanan sinif bildirir).
  */
 trait GenerationTrait
 {
     /**
-     *  boş bir IEnumerable döndürür.
+     * Bos akis uretir (statik factory). F.27-G6c-2a K2 ad gocu
+     * (ESKI sermaye `Empty()` -> `empty()`).
+     *
      * @return EnumerableInterface<mixed>
      */
     #[\Override]
-    public static function Empty(): EnumerableInterface
+    public static function empty(): EnumerableInterface
     {
         return new self(new EmptyIterator());
     }

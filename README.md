@@ -176,11 +176,14 @@ externally meaningful index, so it has no key-preservation mode.
 
 ### Targeted conversion: `toCollection()` and `toList()`
 
-The conversion surface is three methods: `toList()` and `toDictionary()` cover
+The conversion surface is four methods: `toList()`, `toDictionary()` and `toHashSet()` cover
 the everyday targets; any other target type is named explicitly with
 `toCollection(CollectionType, ?array $options)` — one entry point for all ten
-collection types (there are no per-type `toArrayList()`/`toHashSet()` helpers;
-the enum covers every type). The static type follows the enum case:
+collection types (there is no per-type `toArrayList()` helper: `toList()` already
+produces `ArrayList`, so a second name would be a redundant asymmetry, while
+`toHashSet()` returned in F.27-G6c-2a as the everyday counterpart of
+`toList()`/`toDictionary()`; the enum covers every other type). The static type
+follows the enum case:
 `toCollection(CollectionType::Stack, ...)` is typed `Stack<T>` by PHPStan
 (conditional return type), so there is no runtime cost and no loss of IDE
 support.

@@ -191,7 +191,7 @@ class EnumerableFilteringTest extends TestCase
 
     public function testDefaultIfEmpty(): void
     {
-        $this->assertSame([99], Enumerable::Empty()->defaultIfEmpty(99)->toArray());
+        $this->assertSame([99], Enumerable::empty()->defaultIfEmpty(99)->toArray());
         $this->assertSame([1], Enumerable::wrap([1])->defaultIfEmpty(99)->toArray());
     }
 }

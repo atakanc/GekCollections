@@ -54,7 +54,7 @@ class EnumerableRegressionTest extends TestCase
 
         $this->assertSame(3, $e->count());
 
-        $empty = Enumerable::Empty();
+        $empty = Enumerable::empty();
         $this->assertSame(0, $empty->count());
     }
 
@@ -121,7 +121,7 @@ class EnumerableRegressionTest extends TestCase
 
     public function testHashSetTerminalOnEmptyEnumerable(): void
     {
-        $set = Enumerable::Empty()->toCollection(CollectionType::HashSet);
+        $set = Enumerable::empty()->toCollection(CollectionType::HashSet);
 
         $this->assertSame(0, $set->count());
     }

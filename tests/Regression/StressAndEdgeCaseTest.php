@@ -269,7 +269,7 @@ class StressAndEdgeCaseTest extends TestCase
 
     public function testEmptyEnumerableOperations(): void
     {
-        $e = Enumerable::Empty();
+        $e = Enumerable::empty();
         $this->assertSame(0, $e->count());
         $this->assertSame(0, $e->sum());
         // F.27-G6a (K3): average/min/max bos akista ATAR.
@@ -280,7 +280,7 @@ class StressAndEdgeCaseTest extends TestCase
     public function testEmptyEnumerableOperationsSafe(): void
     {
         // F.27-G6a: bos akista guvenli yuzeyler + Entry ailesi (gercek default).
-        $e = Enumerable::Empty();
+        $e = Enumerable::empty();
         $this->assertSame(0, $e->count());
         $this->assertSame(0, $e->sum());
         $this->assertFalse($e->any());

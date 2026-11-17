@@ -14,6 +14,7 @@ use Gek\Collections\HashSet;
 use Gek\Collections\CollectionType;
 use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Contracts\ListInterface;
+use Gek\Collections\Contracts\SetInterface;
 use Gek\Collections\LinkedList;
 use Gek\Collections\OrderedDictionary;
 use Gek\Collections\OrderedSet;
@@ -320,10 +321,16 @@ interface EnumerableInterface extends Countable
 
 
     /**
-     *  boş bir IEnumerable döndürür.
+     * Bos akis uretir (statik factory).
+     *
+     * F.27-G6c-2a (K2, DECISIONS 2.28 G6c-2): ad normalizasyonu - ESKI
+     * sermaye `Empty()` camelCase `empty()` oldu (madde 4.5; v0.x BC
+     * serbesti). wrap([])'den kisa ve sezgisel; Lookup::$emptyStream
+     * paylasimi birinci sinif tuketicidir.
+     *
      * @return EnumerableInterface<mixed>
      */
-    public static function Empty(): EnumerableInterface;
+    public static function empty(): EnumerableInterface;
 
     /**
      * Değerleri karşılaştırmak için belirtilen EqualityComparer öğesini kullanarak iki dizinin  küme farkını üretir.
@@ -1164,6 +1171,28 @@ devre). Sayim kisayolu
     public function toDictionary(?callable $keySelector = null, ?callable $elementSelector = null, ?EqualityComparerInterface $comparer = null, KeyConflict $onConflict = KeyConflict::Throw): DictionaryInterface;
 
     /**
+     * Benzersiz degerlerden kume uretir (terminal).
+     *
+     * F.27-G6c-2a (K1, DECISIONS 2.28 G6c-2): F.25-B kaldirmasi REVIZE -
+     * toList/toDictionary ile ayni sinifta, sik kullanilan terminal;
+     * .NET HashSet<T> karsiligi. toArrayList GELMIYOR: toList zaten
+     * ArrayList uretir (ikinci ad gereksiz asimetri).
+     *
+     * PARITE (probe kaniti): toHashSet($ec) = toCollection(
+     * CollectionType::HashSet, [equalityComparer => $ec]) kisa yoludur;
+     * iki yol TEK motor kapisi (toIterator) uzerinden ayni davranir.
+     * Anahtarlar DUSER; tekillik hedef kumenin EC sozlesmesidir.
+     *
+     * DONUS TIPI (K1-A formulu, G6c-3c emsali): native SetInterface +
+     * docblock somut HashSet - arayuze uygunluk ve somut tip bilgisi
+     * birlikte tasinir (PHPStan ikisini de gorur).
+     *
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return HashSet<TValue>
+     */
+    public function toHashSet(?EqualityComparerInterface $equalityComparer = null): SetInterface;
+
+    /**
      * Akistan degerleri koruyan bir liste uretir (anahtarlar DUSER).
      *
      * Donmus karar (madde 2.17 revizyon, F.25): anahtarlar dusurulur,
@@ -1335,6 +1364,37 @@ devre). Sayim kisayolu
      * @return Dictionary<TKey, ArrayList<TItem|TValue>>
      */
     public function toGroupedDictionary(callable $groupKeySelectorFn, ?callable $itemSelectorFn = null): Dictionary;
+
+    /**
+     * Anahtar basina oge listeleri uretir (terminal; LookupInterface).
+     *
+     * F.27-G6c-2a (K8): Lookup::Create'in yuzey karsiligi. groupBy'dan
+     * farki: groupBy LAZY akis (her tuketimde taze Lookup) uretir,
+     * toLookup HEMEN inler ve LookupInterface dondurur.
+     *
+     * $elementSelector null ise OGE'NIN KENDISI gruba eklenir (null
+     * oldugu gibi Create'e gecirilir; cagiran kimlik callable uydurmaz).
+     * CAKISMA POLITIKASI YOKTUR: ayni anahtara birden cok deger
+     * biriktirilir - toGrouped* paritesi, "duplicate" beklenen davranis.
+     * NULL ANAHTAR TASINIR (CreateForJoin'in kavrama-disi dalindan
+     * farkli; .NET Lookup paritesi - probe TL8 kilidi).
+     *
+     * ERISIM KAPILARI: uzerinde foreach SAYAC anahtari (0,1,...) uretir;
+     * grup-anahtarli erisim offsetGet iledir ($lookup[$key]).
+     *
+     * @template TKey
+     * @template TElement = TValue
+     * @param (callable(TValue, mixed): TKey) $keySelector
+     * @param (callable(TValue, mixed): TElement)|null $elementSelector
+     * @param EqualityComparerInterface|null $equalityComparer grup anahtarlarini
+     *        karsilastirir; groupBy ile ayni secenek.
+     * @return LookupInterface<TKey, TElement>
+     */
+    public function toLookup(
+        callable $keySelector,
+        ?callable $elementSelector = null,
+        ?EqualityComparerInterface $equalityComparer = null
+    ): LookupInterface;
 
     /**
      * Anahtarlari sequential int'e cevirir. F.27-G6b gocu: ESKI

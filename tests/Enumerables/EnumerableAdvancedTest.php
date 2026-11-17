@@ -92,7 +92,7 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testGroupByEmpty(): void
     {
-        $groups = Enumerable::Empty()
+        $groups = Enumerable::empty()
             ->groupBy(fn($v) => $v)
             ->toArray();
 
@@ -254,7 +254,7 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testZipEmpty(): void
     {
-        $result = Enumerable::Empty()->zip([1, 2])->toArray();
+        $result = Enumerable::empty()->zip([1, 2])->toArray();
         $this->assertSame([], $result);
     }
 
@@ -283,8 +283,8 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testSequenceEqualEmpty(): void
     {
-        $this->assertTrue(Enumerable::Empty()->sequenceEqual([]));
-        $this->assertFalse(Enumerable::Empty()->sequenceEqual([1]));
+        $this->assertTrue(Enumerable::empty()->sequenceEqual([]));
+        $this->assertFalse(Enumerable::empty()->sequenceEqual([1]));
     }
 
     /** F.25-C B1 REVIZE — POZITIF: varsayilan LINQ semantigi, anahtarlar olcuye girmez. */
@@ -408,7 +408,7 @@ class EnumerableAdvancedTest extends TestCase
     public function testSingleEmptyThrows(): void
     {
         $this->expectException(InvalidOperationException::class);
-        Enumerable::Empty()->single();
+        Enumerable::empty()->single();
     }
 
     public function testSingleMultipleThrows(): void
@@ -426,9 +426,9 @@ class EnumerableAdvancedTest extends TestCase
     {
         // F.27-G6a (K1): OrNull kalkti. "yok" -> singleEntry ATAR;
         // singleEntryOrDefault gercek default doner (nullable DEGIL).
-        $this->assertSame([0, 'D'], Enumerable::Empty()->singleEntryOrDefault([0, 'D']));
+        $this->assertSame([0, 'D'], Enumerable::empty()->singleEntryOrDefault([0, 'D']));
         $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
-        Enumerable::Empty()->singleEntry();
+        Enumerable::empty()->singleEntry();
     }
 
     public function testSingleOrNullMultiple(): void
@@ -440,7 +440,7 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testSingleOrDefault(): void
     {
-        $this->assertSame(99, Enumerable::Empty()->singleOrDefault(99));
+        $this->assertSame(99, Enumerable::empty()->singleOrDefault(99));
         $this->assertSame(42, Enumerable::wrap([42])->singleOrDefault(99));
     }
 
@@ -811,7 +811,7 @@ class EnumerableAdvancedTest extends TestCase
     public function testFirstEmptyThrows(): void
     {
         $this->expectException(InvalidOperationException::class);
-        Enumerable::Empty()->first();
+        Enumerable::empty()->first();
     }
 
     public function testFirstWithPredicate(): void
@@ -827,18 +827,18 @@ class EnumerableAdvancedTest extends TestCase
     public function testLastEmptyThrows(): void
     {
         $this->expectException(InvalidOperationException::class);
-        Enumerable::Empty()->last();
+        Enumerable::empty()->last();
     }
 
     public function testFirstOrDefault(): void
     {
-        $this->assertSame(99, Enumerable::Empty()->firstOrDefault(99));
+        $this->assertSame(99, Enumerable::empty()->firstOrDefault(99));
         $this->assertSame(1, Enumerable::wrap([1, 2])->firstOrDefault(99));
     }
 
     public function testLastOrDefault(): void
     {
-        $this->assertSame(99, Enumerable::Empty()->lastOrDefault(99));
+        $this->assertSame(99, Enumerable::empty()->lastOrDefault(99));
         $this->assertSame(3, Enumerable::wrap([1, 2, 3])->lastOrDefault(99));
     }
 
@@ -848,13 +848,13 @@ class EnumerableAdvancedTest extends TestCase
     {
         $this->assertTrue(Enumerable::wrap([2, 4, 6])->all(fn($v) => $v % 2 === 0));
         $this->assertFalse(Enumerable::wrap([2, 3, 6])->all(fn($v) => $v % 2 === 0));
-        $this->assertTrue(Enumerable::Empty()->all(fn($v) => false));
+        $this->assertTrue(Enumerable::empty()->all(fn($v) => false));
     }
 
     public function testAny(): void
     {
         $this->assertTrue(Enumerable::wrap([1, 2, 3])->any());
-        $this->assertFalse(Enumerable::Empty()->any());
+        $this->assertFalse(Enumerable::empty()->any());
         $this->assertTrue(Enumerable::wrap([1, 2, 3])->any(fn($v) => $v > 2));
         $this->assertFalse(Enumerable::wrap([1, 2])->any(fn($v) => $v > 2));
     }
@@ -889,7 +889,7 @@ class EnumerableAdvancedTest extends TestCase
     {
         // F.27-G6a (K3): bos akista maxBy artik ATAR (ESKI null kaldirildi).
         $this->expectException(\Gek\Collections\Exceptions\InvalidOperationException::class);
-        Enumerable::Empty()->maxBy(fn($v) => $v);
+        Enumerable::empty()->maxBy(fn($v) => $v);
     }
 
     // ---- toList ------------------------------------------------------------

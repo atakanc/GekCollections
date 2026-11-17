@@ -160,7 +160,7 @@ final class CountChannelFakeEnumerable implements EnumerableInterface, IteratorA
         throw new BadMethodCallException('unused in count-channel lock');
     }
 
-    public static function Empty(): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
+    public static function empty(): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
     {
         throw new BadMethodCallException('unused in count-channel lock');
     }
@@ -521,6 +521,16 @@ final class CountChannelFakeEnumerable implements EnumerableInterface, IteratorA
     }
 
     public function toCollection(\Gek\Collections\CollectionType $type, ?array $options = NULL): \Gek\Collections\Contracts\CollectionInterface
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
+    public function toHashSet(?\Gek\Collections\Contracts\EqualityComparerInterface $equalityComparer = NULL): \Gek\Collections\Contracts\SetInterface
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
+    public function toLookup(callable $keySelector, ?callable $elementSelector = NULL, ?\Gek\Collections\Contracts\EqualityComparerInterface $equalityComparer = NULL): \Gek\Collections\Enumerables\Contracts\LookupInterface
     {
         throw new BadMethodCallException('unused in count-channel lock');
     }

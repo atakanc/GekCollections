@@ -518,7 +518,7 @@ final class EnumerableGroupingTest extends TestCase
 
     public function testLookupMissReturnsSharedEmptyStream(): void
     {
-        // KC KARARI. ESKI: her yok-erisiminde YENI Enumerable::Empty() →
+        // KC KARARI. ESKI: her yok-erisiminde YENI Enumerable::empty() →
         // kimlik false. YENI: paylasilan → kimlik true. Tek garanti BOŞ akis.
         $lk = Lookup::Create([1, 2], static fn($v) => $v);
         $miss = $lk['YOK'];

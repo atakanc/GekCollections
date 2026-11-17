@@ -11,6 +11,9 @@ use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\HashSet;
+use Gek\Collections\Contracts\SetInterface;
+use Gek\Collections\Enumerables\Contracts\LookupInterface;
+use Gek\Collections\Enumerables\Iterators\Lookup;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Enumerables\KeyConflict;
@@ -114,6 +117,24 @@ trait ConversionTrait
             $d->addKeyValueWithConflict($key, $value, $onConflict);
         }
         return $d;
+    }
+
+    /**
+     * Benzersiz degerlerden kume uretir (terminal). F.27-G6c-2a (K1).
+     *
+     * toCollection(CollectionType::HashSet) ile AYNI motor kapisi
+     * (toIterator) uzerinden calisir - paritenin yapisal garantisi;
+     * ham-generator ikinci-tuketim throw paritesi de boylece korunur
+     * (kopyanin $this->iterable dogrudan kullanimi yerine bilincli
+     * sapma: ana repda terminal kapisi toIterator'dir).
+     *
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return HashSet<TValue>
+     */
+    #[\Override]
+    public function toHashSet(?EqualityComparerInterface $equalityComparer = null): SetInterface
+    {
+        return new HashSet($this->toIterator(), $equalityComparer);
     }
 
     /**
@@ -253,5 +274,33 @@ trait ConversionTrait
                 $v);
         }
         return $res;
+    }
+
+    /**
+     * Anahtar basina oge listeleri uretir (terminal). F.27-G6c-2a (K8).
+     *
+     * Lookup::Create hemen-inen terminali; elementSelector null OLDUGU
+     * GIBI gecirilir - Create `?callable` kabul eder ve null dalinda
+     * OGE'NIN KENDISINI ekler (kopya hizasi).
+     *
+     * @template TKey
+     * @template TElement = TValue
+     * @param (callable(TValue, mixed): TKey) $keySelector
+     * @param (callable(TValue, mixed): TElement)|null $elementSelector
+     * @param EqualityComparerInterface|null $equalityComparer
+     * @return LookupInterface<TKey, TElement>
+     */
+    #[\Override]
+    public function toLookup(
+        callable $keySelector,
+        ?callable $elementSelector = null,
+        ?EqualityComparerInterface $equalityComparer = null
+    ): LookupInterface {
+        return Lookup::Create(
+            $this->toIterator(),
+            $keySelector,
+            $elementSelector,
+            $equalityComparer
+        );
     }
 }

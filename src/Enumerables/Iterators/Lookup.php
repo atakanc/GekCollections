@@ -42,7 +42,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
      *    uretiyor, kaynak ornek aynen kaliyor.
      *  - groupJoin gibi "her dis oge icin bir grup sor" desenlerinde bos akis
      *    dis akis kadar cok tahsis ediliyor: 200k eslesmeyen outer = 200k
-     *    `Enumerable::Empty()` tahsisi. Paylasim bu isi O(1)'e indirir.
+     *    `Enumerable::empty()` tahsisi. Paylasim bu isi O(1)'e indirir.
      *
      * KIMLIK SOZLESMESI (bilincli degisiklik):
      * Paylasimdan once `lk['YOK'] === lk['YOK']` false idiyse simdi true.
@@ -203,7 +203,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
         }
         // Eslesme yok: PAYLASILAN bos akis (sozlesme ve olcumler icin
         // $emptyStream alanina bakin).
-        return self::$emptyStream ??= Enumerable::Empty();
+        return self::$emptyStream ??= Enumerable::empty();
     }
 
     /**

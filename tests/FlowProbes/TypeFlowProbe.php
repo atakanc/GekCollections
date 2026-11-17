@@ -363,4 +363,30 @@ final class TypeFlowProbe
         // @flow-expect ghostEnumerableToList
         $l->ghostEnumerableToList();
     }
+
+    /**
+     * F.27-G6c-2a toHashSet (K1-A formulu): docblock somut HashSet'e daralmali.
+     * SetInterface metodu (addSet) TEMIZ; ListInterface metodu (insert) GHOST.
+     * Daralma SetInterface'e duserse addSet de ghost olur -> beklenmeyen hata
+     * -> KIRMIZI (F.25-A muhafiz kalibi).
+     */
+    public function toHashSetFlow(): void
+    {
+        $s = (new ArrayList(['a', 'a', 'b']))->asEnumerable()->toHashSet();
+        $s->addSet('c'); // HashSet: TEMIZ (tip dogru)
+        // @flow-expect ghostToHashSet
+        $s->ghostToHashSet();
+    }
+
+    /**
+     * F.27-G6c-2a toLookup (K8): LookupInterface'e daralma. contains TEMIZ;
+     * olmayan metot GHOST.
+     */
+    public function toLookupFlow(): void
+    {
+        $l = (new ArrayList([1, 2, 3]))->asEnumerable()->toLookup(static fn($v) => $v % 2);
+        $l->contains(1); // LookupInterface: TEMIZ (tip dogru)
+        // @flow-expect ghostToLookup
+        $l->ghostToLookup();
+    }
 }
