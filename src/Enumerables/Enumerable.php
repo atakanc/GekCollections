@@ -18,6 +18,9 @@ use Gek\Collections\Enumerables\EnumerableTraits\FilteringTrait;
 use Gek\Collections\Enumerables\EnumerableTraits\ProjectionTrait;
 use Gek\Collections\Enumerables\EnumerableTraits\SlicingTrait;
 use Gek\Collections\Enumerables\EnumerableTraits\SideEffectTrait;
+use Gek\Collections\Enumerables\EnumerableTraits\KeyingTrait;
+use Gek\Collections\Enumerables\EnumerableTraits\SetTrait;
+use Gek\Collections\Enumerables\EnumerableTraits\OrderingTrait;
 use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
 use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\Enumerables\Iterators\CachedIterator;
@@ -117,6 +120,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     use SlicingTrait;
     /** @use SideEffectTrait<TValue> */
     use SideEffectTrait;
+    /** @use KeyingTrait<TValue> */
+    use KeyingTrait;
+    /** @use SetTrait<TValue> */
+    use SetTrait;
+    /** @use OrderingTrait<TValue> */
+    use OrderingTrait;
 
     #endregion traits
 
@@ -517,69 +526,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
 
-    /**
-     * Iki akisi uca uca ekler; anahtarlar DUSER, TEKILLIK YOKTUR
-     * (F.27-G4 sozlesme gocui: ESKI anahtar-koruma birakildi, akis
-     * 0,1,2... yeniden indekslenir; anahtarli birlesme isteyen merge
-     * kullanir). Sayim kisa yolu (karar 7): iki kaynak da sayilabilirse
-     * TOPLAM.
-     *
-     * @param iterable<TValue> $second
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function concat(iterable $second): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: ConcatIterator dogrudan kurulur; sayim
-        // kisayolu motorun findCount'unda (K-N sourceCount: toplam). Ikinci
-        // kaynak ham iterable — motor her tuketimde yeniden gezer (parite).
-        return $this->newEnumerable(new ConcatIterator([$this->iterable, $second]));
-    }
-
-    /**
-     * Belirtilen dizileri ilk diziyle birleştirir.
-     *
-     * @param iterable<TValue> ...$others İlk diziyle birleştirilecek diziler.
-     * @return EnumerableInterface<TValue> Dizilerin birleştirilmiş öğelerini içeren bir \Gek\Collections\Enumerables\Enumerable
-     */
-    #[\Override]
-    public function concatAll(iterable ...$others): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: ConcatIterator cok-kaynakli; sayim motor
-        // findCount'unda (K-N: kaynaklarin toplami). Kaynaklar ham iterable.
-        return $this->newEnumerable(
-            new ConcatIterator(array_merge([$this->iterable], $others))
-        );
-    }
-
-    /**
-     * ANAHTAR-KORUYAN birlesme; cakisma politikalidir (F.27-G4 yeni yuzey).
-     *
-     * concat/union'dan farki: anahtar korunur ve cakisma KeyConflict ile
-     * cozulur. Tam-buffering yapar (politikanin anlamli olmasi icin mevcut
-     * anahtarlar gorulmelidir); karsiliginda findCount sayiyi KESIN bilir.
-     * Sayim fabrikasi KURULMAZ (karar 7): tam-buffering sayimi cift-is
-     * uretiririrdi, sayim O(n)'e duser (sonuc yine dogru).
-     *
-     * @param iterable<TValue>                   $other
-     * @param EqualityComparerInterface|null     $equalityComparer callable KABUL ETMEZ
-     * @param KeyConflict                        $onConflict
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function merge(
-        iterable $other,
-        ?EqualityComparerInterface $equalityComparer = null,
-        KeyConflict $onConflict = KeyConflict::Throw
-    ): EnumerableInterface {
-        // F.27-G6c-3b-3 govde gocu: MergeIterator dogrudan kurulur. Sayim
-        // KAPALI (K-O findCount null) — LAZY korunur, cakisma Throw tuketimde
-        // atar (parite). Ikinci kaynak ham iterable.
-        return $this->newEnumerable(
-            new MergeIterator($this->iterable, $other, $equalityComparer, $onConflict)
-        );
-    }
-
     public function containsItem(mixed $value, EqualityComparerInterface|callable|null $comparer = null): bool
     {
         if ($comparer === null) {
@@ -712,85 +658,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     {
         return new self(new EmptyIterator());
     }
-    /**
-     * Değerleri karşılaştırmak için belirtilen EqualityComparer öğesini kullanarak iki dizinin  küme farkını üretir.
-     *
-     * @param iterable<TValue> $second
-     * @param EqualityComparerInterface|null $comparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: ExceptIterator dogrudan; ikinci kaynak ham
-        // iterable (motor her tuketimde HashSet'i yeniden kurar — parite).
-        return $this->newEnumerable(new ExceptIterator($this->iterable, $second, $comparer));
-    }
 
-    /**
-     * Belirli bir  seçici işlevine göre iki dizinin küme farkını üretir.
-     *
-     * @template TKey
-     * @param iterable<mixed> $second
-     * @param (callable(mixed, mixed, mixed): TKey) $selectorFn
-     * @param EqualityComparerInterface|null $comparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: ExceptByIterator dogrudan; ikinci kaynak ham.
-        return $this->newEnumerable(new ExceptByIterator($this->iterable, $second, $selectorFn, $comparer));
-    }
-
-    /**
-     * Yalnizca verilen anahtarlara sahip ogeleri tutar (F.27-G4 yeni yuzey;
-     * anahtarlar KORUNUR).
-     *
-     * Motor iki yollu (KeyFilterIterator): equalityComparer null ve tum
-     * anahtarlar int|string ise native hash tablosu (isset O(1)); aksi
-     * halde HashSet (object/float anahtar, ozel esitlik). Anahtar kumesi
-     * kurulumda TAMAMPONLANIR — generator girdisinde tek-tuketim korumasi.
-     *
-     * @param iterable<mixed>                $keys
-     * @param EqualityComparerInterface|null $equalityComparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function only(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
-    {
-        // G4 goc notu: anahtar kumesi ZIRINCIK KURULUMUNDA tamponlanir.
-        // Fabrika modeli her tuketimde yeni motor kurar; ham generator
-        // ikinci tuketimde bitmis olurdu (KeyFilterIterator docblock'unun
-        // "kume kurulumda tamponlanir" sozlesmesi zincir seviyesinde
-        // gerceklestirildi — anahtar kumesi kuctur, tamponlama bedava).
-        $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
-        // F.27-G6c-3b-2 govde gocu: anahtar kumesi KURULUMDA sabitlenir
-        // (KeyFilterIterator kumeyi tamponlar); motor her tuketimde child'i
-        // taze gezinir. Sayim notr (eleme).
-        return $this->newEnumerable(
-            new KeyFilterIterator($this->iterable, $keyList, $equalityComparer, KeyFilterIterator::MODE_ONLY)
-        );
-    }
-
-    /**
-     * Verilen anahtarlara sahip ogeleri DISLER (F.27-G4 yeni yuzey;
-     * anahtarlar KORUNUR). only'nun negasyonu — ayni motor, MODE_EXCEPT.
-     *
-     * @param iterable<mixed>                $keys
-     * @param EqualityComparerInterface|null $equalityComparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function exceptKey(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
-    {
-        // Tamponlama gerekcesi only() ile ayni (bkz. only goc notu).
-        $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
-        // F.27-G6c-3b-2 govde gocu: only ile ayni motor/kalip (MODE_EXCEPT).
-        return $this->newEnumerable(
-            new KeyFilterIterator($this->iterable, $keyList, $equalityComparer, KeyFilterIterator::MODE_EXCEPT)
-        );
-    }
 
     public function first(?callable $whereFn = null): mixed
     {
@@ -957,35 +825,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         );
     }
 
-    /**
-     * Değerleri karşılaştırmak için belirtilen EqualityComparer kullanarak iki dizinin küme kesişimini üretir .
-     *
-     * @param iterable<TValue> $second
-     * @param EqualityComparerInterface|null $comparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: IntersectIterator dogrudan; ikinci kaynak ham.
-        return $this->newEnumerable(new IntersectIterator($this->iterable, $second, $comparer));
-    }
-
-    /**
-     * Belirtilen bir tuş seçici işlevine göre iki dizinin küme kesişimini üretir.
-     *
-     * @template TKey
-     * @param iterable<mixed> $second
-     * @param (callable(mixed, mixed, mixed): TKey) $keySelector
-     * @param EqualityComparerInterface|null $comparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function intersectBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: IntersectByIterator dogrudan; ikinci kaynak ham.
-        return $this->newEnumerable(new IntersectByIterator($this->iterable, $second, $keySelector, $comparer));
-    }
 
     /**
      * Eşleşen anahtarlara dayalı olarak iki dizinin öğelerini ilişkilendirir. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
@@ -1268,85 +1107,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
 
     /**
-     * Bir dizinin öğelerini artan düzende sıralar.
-     *
-     * @param ComparerInterface|(callable(TValue, TValue): int)|null $comparer
-     * @return OrderedEnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function order(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
-    {
-        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, null, $comparer, false));
-    }
-
-    /**
-     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
-     *
-     * F.27-G3 (DECISIONS 2.28 m1): seçici YALNIZCA ($value, $key) alır.
-     *
-     * @param (callable(TValue, mixed): mixed) $selectorFn
-     * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
-     * @return OrderedEnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function orderBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
-    {
-        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, $selectorFn, $comparer, false));
-    }
-
-    /**
-     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
-     *
-     * F.27-G3 (DECISIONS 2.28 m1): seçici YALNIZCA ($value, $key) alır.
-     *
-     * @param (callable(TValue, mixed): mixed) $selectorFn
-     * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
-     * @return OrderedEnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function orderByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
-    {
-        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, $selectorFn, $comparer, true));
-    }
-
-    /**
-     * Bir dizinin öğelerini abahtarına göre artan düzende sıralar.
-     *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
-     */
-    #[\Override]
-    public function orderByKey(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
-    {
-        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, static fn($v, $k) => $k, $comparer, false));
-    }
-
-    /**
-     * Bir dizinin öğelerini abahtarına göre azalan düzende sıralar.
-     *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
-     */
-    #[\Override]
-    public function orderByKeyDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
-    {
-        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, static fn($v, $k) => $k, $comparer, true));
-    }
-
-    /**
-     * Bir dizinin öğelerini azalan düzende sıralar.
-     *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
-     */
-    #[\Override]
-    public function orderDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
-    {
-        return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, null, $comparer, true));
-    }
-
-
-    /**
      * Dizinin başına bir deger ekler.
      *
      * F.27-G2b imza daralmasi (DECISIONS 2.28 madde 1): ESKI `$key`
@@ -1409,22 +1169,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public static function repeat(mixed $item, int $count): EnumerableInterface
     {
         return new self(new RepeatIterator($item, $count));
-    }
-
-    /**
-     * Bir dizideki öğelerin sırasını tersine çevirir.
-     *
-     * F.27-G1: motor YENI zincir dugumu (chain ReverseIterator); sayim
-     * devri COUNT_INHERIT olarak ESKI ile ayni.
-     *
-     * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
-     */
-    #[\Override]
-    public function reverse(): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
-        // ReverseIterator::findCount() = inheritCount.
-        return $this->newEnumerable(new ReverseIterator($this->iterable));
     }
 
 
@@ -1707,123 +1451,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return true;
     }
 
-    /**
-     * Verilen dizi ile küme birleşimini içeren \Gek\Collections\Enumerables\Enumerable oluşturur.
-     *
-     * @param iterable<TValue> $second
-     * @param EqualityComparerInterface|null $comparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: UnionIterator dogrudan; ikinci kaynak ham.
-        return $this->newEnumerable(new UnionIterator($this->iterable, $second, $comparer));
-    }
-
-    /**
-     * Belirtilen bir  seçici işlevine göre iki dizinin küme birleşimini üretir.
-     *
-     * @template TKey
-     * @param iterable<mixed> $second
-     * @param (callable(TValue, mixed): TKey) $keySelector F.27-G4 (DECISIONS 2.28 m1): tek-akis callable YALNIZCA ($value, $key) alir.
-     * @param EqualityComparerInterface|null $comparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function unionBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: UnionByIterator dogrudan; ikinci kaynak ham.
-        return $this->newEnumerable(new UnionByIterator($this->iterable, $second, $keySelector, $comparer));
-    }
-
-
-    /**
-     * Sonuçların bir dizisini üreterek, iki ya da üç dizinin karşılık gelen öğelerine belirtilen bir işlevi uygular.
-     *
-     * @template TSecond
-     * @template TThird = mixed
-     * @template TResult = mixed
-     * @param iterable<TSecond> $second
-     * @param iterable<TThird>|null $third
-     * @param (callable(TValue, TSecond, TThird): TResult)|null $resultSelector
-     * @return EnumerableInterface<TResult>
-     */
-    #[\Override]
-    public function zip(iterable $second, ?iterable $third = null, ?callable $resultSelector = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: ZipIterator dogrudan; sayim motor
-        // findCount'unda (K-N sourceCount: min). Ikinci/ucuncu kaynak ham
-        // iterable — motor her tuketimde yeniden gezer (generator ikinci
-        // kaynakta ikinci tuketim throw; baseline paritesi korunur).
-        // Tip-deristiren: resultSelector TResult uretir -> newTypedEnumerable.
-        return $this->newTypedEnumerable(new ZipIterator($this->iterable, $second, $third, $resultSelector));
-    }
-
-
-    /**
-     * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return \Gek\Collections\Enumerables\Enumerable<TValue>
-     */
-    #[\Override]
-    public function sort(?callable $compareFn = null): EnumerableInterface
-    {
-        // F.27-G3: ESKI SortIterator (asort + array_reverse) KALKTI; sort*
-        // ailesi order* ALIAS'ina devreder (tek siralama motoru, key korur,
-        // stabil). DECISIONS 2.28 sozlesmesi.
-        return $this->order($compareFn);
-    }
-
-    /**
-     * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return \Gek\Collections\Enumerables\Enumerable<TValue>
-     */
-    #[\Override]
-    public function sortDesc(?callable $compareFn = null): EnumerableInterface
-    {
-        // F.27-G3: orderDescending alias'i (bkz. sort). ESKI array_reverse
-        // tie-bozma davranisi KALKTI; artik stabil (tie yon uygulamaz).
-        return $this->orderDescending($compareFn);
-    }
-
-    /**
-     * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return \Gek\Collections\Enumerables\Enumerable<TValue>
-     */
-    #[\Override]
-    public function sortKey(?callable $compareFn = null): EnumerableInterface
-    {
-        // F.27-G3: orderByKey alias'i (bkz. sort).
-        return $this->orderByKey($compareFn);
-    }
-
-    /**
-     * @param (callable(mixed, mixed): int)|null $compareFn
-     * @return \Gek\Collections\Enumerables\Enumerable<TValue>
-     */
-    #[\Override]
-    public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface
-    {
-        // F.27-G3: orderByKeyDescending alias'i (bkz. sort).
-        return $this->orderByKeyDescending($compareFn);
-    }
-
-    /**
-     * Ogeleri rastgele sirada yayar (key korunur). Siralama zincirini DUSER.
-     *
-     * F.27-G3 yeni yuzeyi. Motor ShuffleIterator (tamponlar, karistirir);
-     * sayim kisa yolu korunur, reversed override YOK (yon-bagli). PHP'nin
-     * varsayilan PRNG'si; kriptografik degil.
-     *
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function shuffle(): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
-        // ShuffleIterator::findCount() = inheritCount.
-        return $this->newEnumerable(new ShuffleIterator($this->iterable));
-    }
 
     /**
      * @template TKey of array-key
@@ -1881,183 +1508,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $res;
     }
 
-    /**
-     * Anahtarlari sequential int'e cevirir.
-     *
-     * F.27-G6b gocu (kullanici onayi 14.11): ESKI NormalizeKeysIterator
-     * KALKTI; govde `values()`/`entries()` kompozisyonudur. Sayim kisa yolu
-     * artik korunur (ESKI COUNT_NONE bilincli kirildi — values/entries
-     * sayi korur). preserveOldKeys=true eski KeyValuePair uretimini KALKTI,
-     * G6a Entry tuple'ina gecti (madde 2.28 m2).
-     *
-     * @param bool $preserveOldKeys
-     * @return ($preserveOldKeys is true ? EnumerableInterface<array{0: mixed, 1: TValue}> : EnumerableInterface<TValue>)
-     */
-    #[\Override]
-    public function normalizeKeys(bool $preserveOldKeys = false): EnumerableInterface
-    {
-        return $preserveOldKeys ? $this->entries() : $this->values();
-    }
-
-    /**
-     * Anahtar var mi? (terminal). containsItem'in anahtar-karsiti.
-     *
-     * F.27-G6b yeni yuzeyi. Lineer tarama; ayni anahtardan birden coksa
-     * ilk karsilasma yeterlidir.
-     *
-     * @param mixed                          $key
-     * @param EqualityComparerInterface|null $equalityComparer
-     * @return bool
-     */
-    #[\Override]
-    public function containsKey(mixed $key, ?EqualityComparerInterface $equalityComparer = null): bool
-    {
-        $ec = $equalityComparer ?? EqualityComparer::Default();
-        foreach ($this as $k => $v) {
-            if ($ec->equalsObjects($key, $k)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * containsKey alias'i (kullanici karari 14.11: containsKey ana, has alias).
-     *
-     * F.27-G6b yeni yuzeyi.
-     *
-     * @param mixed                          $key
-     * @param EqualityComparerInterface|null $equalityComparer
-     * @return bool
-     */
-    #[\Override]
-    public function has(mixed $key, ?EqualityComparerInterface $equalityComparer = null): bool
-    {
-        return $this->containsKey($key, $equalityComparer);
-    }
-
-    /**
-     * Anahtar ve degeri yer degistirir (key uretir).
-     *
-     * F.27-G6b yeni yuzeyi. CAKISMA POLITIKASI YOKTUR (bilincli): akis
-     * cakisan anahtarlari OLDUGU GIBI tasir; tekillik terminalde cozulur.
-     *
-     * @return EnumerableInterface<mixed>
-     */
-    #[\Override]
-    public function flip(): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
-        // FlipIterator::findCount() = inheritCount.
-        return $this->newEnumerable(new FlipIterator($this->iterable));
-    }
-
-    /**
-     * Her ogeyi [key, value] tuple'ina cevirir; anahtarlar sequential.
-     *
-     * F.27-G6b yeni yuzeyi. G6a Entry sozlesmesiyle hizali: tuple
-     * `[$key, $value]` DIZISIDIR (KeyValuePair DEGIL).
-     *
-     * @return EnumerableInterface<array{0: array-key, 1: TValue}>
-     */
-    #[\Override]
-    public function entries(): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
-        // EntriesIterator::findCount() = inheritCount. Tip-deristiren: tuple.
-        return $this->newTypedEnumerable(new EntriesIterator($this->iterable));
-    }
-
-    /**
-     * Anahtarlari dusurur, degerleri sequential akisa indirger.
-     *
-     * F.27-G6b yeni yuzeyi.
-     *
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function values(): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
-        // OnlyValuesOrKeysIterator::findCount() = inheritCount.
-        return $this->newEnumerable(new OnlyValuesOrKeysIterator($this->iterable));
-    }
-
-    /**
-     * Yalnizca anahtarlardan olusan akis uretir (degerler duser).
-     *
-     * F.27-G6b yeni yuzeyi. Eski anahtar object bile olsa artik DEGER
-     * konumundadir — her tip tasinabilir.
-     *
-     * @return EnumerableInterface<mixed>
-     */
-    #[\Override]
-    public function keys(): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: values ile ayni motor (keys modu).
-        return $this->newEnumerable(new OnlyValuesOrKeysIterator($this->iterable, true));
-    }
-
-    /**
-     * Mevcut anahtarlari keyFn ile degistirir (key uretir).
-     *
-     * F.27-G6b yeni yuzeyi. keyFn ($value, $index) alir — SIRALAMA INDEKSI,
-     * eski anahtar degil (withKeys semantiginin zorunlu sonucu; reversed
-     * kisayolu bu yuzden YON-BAGIMLIDIR ve devredilmez).
-     *
-     * @template TNewKey
-     * @param callable(TValue, int): TNewKey $keyFn
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function withKeys(callable $keyFn): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
-        // WithKeysIterator::findCount() = inheritCount.
-        return $this->newEnumerable(new WithKeysIterator($this->iterable, $keyFn));
-    }
-
-    /**
-     * Her ogeyi hem yeni anahtar hem yeni deger ureterek esler (key+value
-     * uretir). fn null dondururse oge ATLANIR (Laravel semantigi).
-     *
-     * F.27-G6b yeni yuzeyi. Sayim devralinamaz (null-atlama eleme yapar).
-     *
-     * @template TNewKey
-     * @template TNew
-     * @param callable(TValue, mixed): (array{0: TNewKey, 1: TNew}|null) $fn
-     * @return EnumerableInterface<TNew>
-     * @throws InvalidArgumentException fn dizi-degil veya 2-elemanli dizi
-     *         degilse (null hariç)
-     */
-    #[\Override]
-    public function mapWithKeys(callable $fn): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: null-atlama eleme yapar → sayim notr
-        // (MapWithKeysIterator::findCount() = null, parite). Tip-deristiren: TNew.
-        return $this->newTypedEnumerable(new MapWithKeysIterator($this->iterable, $fn));
-    }
-
-    /**
-     * Bu akisin degerlerini baska bir anahtar akisiyla esler (key uretir).
-     *
-     * F.27-G6b yeni yuzeyi. ESLEME: bu akisin DEGERI -> cikarinin degeri;
-     * ikinci akisin DEGERI -> cikarinin ANAHTARI (ikinci akisin anahtarlari
-     * okunmaz). EN KISA akis durdurur (array_combine'in esit-uzunluk
-     * sartindan bilincli sapma). Iki-akisli motor kalibi (zip/G5b): anahtar
-     * kaynagi her tuketimde taze factory'den gelir; sayim kisa yolu
-     * min(uzunluklar).
-     *
-     * @param iterable<mixed> $keys Anahtar kaynagi (degerleri anahtar olur).
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function combine(iterable $keys): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: CombineIterator dogrudan; sayim motor
-        // findCount'unda (K-N sourceCount: min). Anahtar kaynagi ham iterable.
-        return $this->newEnumerable(new CombineIterator($this->iterable, $keys));
-    }
 
     /**
      * Akisi yeniden-tuketilebilir sekilde onbellekler.
@@ -2271,4 +1721,5 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     #endregion
 }
+
 
