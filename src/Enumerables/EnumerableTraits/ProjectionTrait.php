@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gek\Collections\Enumerables\EnumerableTraits;
 
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
+use Gek\Collections\Enumerables\Iterators\FlattenIterator;
 use Gek\Collections\Enumerables\Iterators\SelectIterator;
 use Gek\Collections\Enumerables\Iterators\SelectManyIterator;
 
@@ -55,5 +56,32 @@ trait ProjectionTrait
         // gecirildi (yeniden-tuketilebilirlik yapisal; OuterIterator +
         // getInnerIterator kalkti). Sayim notr (parite). Tip-deristiren: TSelected.
         return $this->newTypedEnumerable(new SelectManyIterator($this->iterable, $collectionSelector));
+    }
+
+    /**
+     * Ic ice akislari duzlestirir; anahtarlar DUSER.
+     *
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K5). selector ALMAZ — elemanlarin
+     * kendisi iterable'dir; $depth kadar seviye acilir. selectMany'den farki:
+     * selectMany bir selector ile TEK seviye acar, flatten selector olmaksizin
+     * $depth seviye acar (farkli imza, farkli is).
+     *
+     * DERINLIK: kaynak seviye 0; yalnizca onun ELEMANLARI acilir. depth<=0 ise
+     * hicbir sey acilmaz. PHP'de string iterable sayilmadigi icin stringler
+     * yapraktir, acilmaz. Acilacak seviye kalmayinca iterable eleman oldugu
+     * gibi gecirilir.
+     *
+     * Tip-deristiren: deger tipi statik olarak bilinemez → EnumerableInterface
+     * <mixed>. newTypedEnumerable: OrderedEnumerable uzerinden gecen tip-
+     * deristiren operator thenBy yetkisini dusurur (K1, selectMany emsali).
+     *
+     * @param int $depth acilacak maksimum seviye (varsayilan: tum seviyeler)
+     * @return EnumerableInterface<mixed>
+     */
+    #[\Override]
+    public function flatten(int $depth = PHP_INT_MAX): EnumerableInterface
+    {
+        // Sayim notr + yon-bagimli (FlattenIterator varsayilan kisayollarda).
+        return $this->newTypedEnumerable(new FlattenIterator($this->iterable, $depth));
     }
 }

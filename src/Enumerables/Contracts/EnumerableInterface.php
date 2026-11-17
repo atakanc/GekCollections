@@ -976,6 +976,17 @@ interface EnumerableInterface extends Countable
     public function selectMany(callable $collectionSelector): EnumerableInterface;
 
     /**
+     * Ic ice akislari duzlestirir; anahtarlar DUSER.
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K5). selector ALMAZ — elemanlarin
+     * kendisi iterable'dir; $depth kadar seviye acilir (selectMany selector ile
+     * TEK seviye acar; flatten selector'suz cok seviye).
+     *
+     * @param int $depth acilacak maksimum seviye (varsayilan: tum seviyeler)
+     * @return EnumerableInterface<mixed>
+     */
+    public function flatten(int $depth = PHP_INT_MAX): EnumerableInterface;
+
+    /**
      * Iki akisi ERISIM SIRASIYLA deger bazinda karsilastirir (LINQ
      * SequenceEqual semantigi; madde 2.17, F.25-C).
      *
@@ -1300,6 +1311,15 @@ devre). Sayim kisayolu
     public function where(callable $fn): EnumerableInterface;
 
     /**
+     * Kosulu saglayan ogeleri DISLER (where'in negasyonu; key korunur).
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7).
+     *
+     * @param (callable(TValue, mixed): bool) $predicate
+     * @return EnumerableInterface<TValue>
+     */
+    public function reject(callable $predicate): EnumerableInterface;
+
+    /**
      * Sonuçların bir dizisini üreterek, iki ya da üç dizinin karşılık gelen öğelerine belirtilen bir işlevi uygular.
      *
      * @template TSecond
@@ -1539,6 +1559,41 @@ devre). Sayim kisayolu
     public function combine(iterable $keys): EnumerableInterface;
 
     #endregion keying
+
+    /**
+     * Kosullu zincirleme: kosul saglanirsa $then, degilse $else (lazy).
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Kosul ve dallar akisin
+     * KENDISINI alir; kosul ILK tuketimde degerlendirilir, yalnizca secilen
+     * dal calisir.
+     *
+     * @param bool|callable(EnumerableInterface<TValue>): bool $condition
+     * @param (callable(EnumerableInterface<TValue>): EnumerableInterface<TValue>) $then
+     * @param (callable(EnumerableInterface<TValue>): EnumerableInterface<TValue>)|null $else
+     * @return EnumerableInterface<TValue>
+     */
+    public function when(bool|callable $condition, callable $then, ?callable $else = null): EnumerableInterface;
+
+    /**
+     * Akisi bir callable'a ver, dondurdugu her seyi dondur (terminal).
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7).
+     *
+     * @template TResult
+     * @param (callable(EnumerableInterface<TValue>): TResult) $fn
+     * @return TResult
+     */
+    public function pipe(callable $fn): mixed;
+
+    /**
+     * Predicate'e gore iki akisa boler (terminal).
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K6). Kaynak TEK KEZ gezilir ve
+     * tamponlanir; donen iki akis bagimsiz ve yeniden-tuketilebilirdir.
+     * Anahtarlar KORUNUR (duplicate ve object/float anahtarlar dahil).
+     *
+     * @param (callable(TValue, mixed): bool) $predicate
+     * @return array{0: EnumerableInterface<TValue>, 1: EnumerableInterface<TValue>}
+     *         [eslesenler, eslesmeyenler]
+     */
+    public function partition(callable $predicate): array;
 
     /**
      * @param bool $executeIterator

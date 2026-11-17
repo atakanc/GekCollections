@@ -47,6 +47,24 @@ trait FilteringTrait
     }
 
     /**
+     * Kosulu saglayan ogeleri DISLER (where'in negasyonu; key korunur).
+     *
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Motor WhereIterator'in
+     * rejectMode=true dalidir (iki ayri sinif yerine tek motor + mod bayragi).
+     * Yargini YALNIZCA ($value, $key) alir (2.28 m1).
+     *
+     * @param (callable(TValue, mixed): bool) $predicate
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function reject(callable $predicate): EnumerableInterface
+    {
+        // Sayim notr (eleme; WhereIterator findCount varsayilan null) +
+        // reversed yon-bagimsiz kisayolu motorun kendisinde (parite).
+        return $this->newEnumerable(new WhereIterator($this->iterable, $predicate, true));
+    }
+
+    /**
      * Belirtilen bir türe göre bir \Gek\Collections\Enumerables\Enumerable öğesinin öğelerini filtreler .
      *
      * `string` dalinda type-expression kabul edilir: skaler anahtar kelimeler

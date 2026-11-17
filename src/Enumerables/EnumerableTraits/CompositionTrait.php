@@ -9,6 +9,9 @@ use Gek\Collections\Enumerables\Iterators\DefaultIfEmptyIterator;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Iterators\InjectIterator;
 use Gek\Collections\Enumerables\Iterators\KeyedInjectIterator;
+use Gek\Collections\Enumerables\Iterators\PartitionBuffer;
+use Gek\Collections\Enumerables\Iterators\PartitionIterator;
+use Gek\Collections\Enumerables\Iterators\WhenIterator;
 
 /**
  * Bilesim (composition) operatorleri (F.27-G6c-3d-4 trait bolunmesi).
@@ -145,5 +148,81 @@ trait CompositionTrait
         // cache, K1 tip-dusurme paritesiyle duz Enumerable dondurur
         // (OrderedEnumerableContractTest cache kilidi).
         return $this->newEnumerable(new CachedIterator($this->iterable, $executeIterator));
+    }
+
+    /**
+     * Kosullu zincirleme: kosul saglanirsa $then, degilse $else (lazy).
+     *
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Kosul ve dallar akisin
+     * KENDISINI alir; kosul ILK tuketimde degerlendirilir ve yalnizca secilen
+     * dal calisir (dallar yan etki tasiyabilir — secilmeyen HIC calismaz).
+     *
+     * bool dogrudan verilebilir (sabit kosul); callable ise
+     * ($akiz): bool imzasinda terminal sorgu yapabilir
+     * (`fn($e) => $e->any(...)`). $else null ve kosul false ise akis BOS
+     * uretir. Motor WhenIterator; findCount/reversed notr (dal secimi
+     * tuketimde bilinir).
+     *
+     * @param bool|callable(EnumerableInterface<TValue>): bool $condition
+     * @param (callable(EnumerableInterface<TValue>): EnumerableInterface<TValue>) $then
+     * @param (callable(EnumerableInterface<TValue>): EnumerableInterface<TValue>)|null $else
+     * @return EnumerableInterface<TValue>
+     */
+    #[\Override]
+    public function when(bool|callable $condition, callable $then, ?callable $else = null): EnumerableInterface
+    {
+        $conditionFn = is_bool($condition)
+            ? static fn (): bool => $condition
+            : $condition(...);
+
+        return $this->newEnumerable(
+            new WhenIterator($this, $conditionFn, $then(...), $else === null ? null : $else(...))
+        );
+    }
+
+    /**
+     * Akisi bir callable'a ver, dondurdugu her seyi dondur (terminal).
+     *
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Akisi tuketip tuketmemek
+     * callable'a baglidir; pipe kendisi dokunmaz (lazy zinciri bozmaz —
+     * callable lazy akis dondururse sonuc da lazy'dir).
+     *
+     * @template TResult
+     * @param (callable(EnumerableInterface<TValue>): TResult) $fn
+     * @return TResult
+     */
+    #[\Override]
+    public function pipe(callable $fn): mixed
+    {
+        return $fn($this);
+    }
+
+    /**
+     * Predicate'e gore iki akisa boler (terminal).
+     *
+     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K6). KAYNAK TEK KEZ GEZILIR ve
+     * tamponlanir (PartitionBuffer); donen iki akis bagimsiz ve yeniden-
+     * tuketilebilirdir. Iki ayri where() yazmaktan farki budur: generator gibi
+     * tek-tuketim kaynaklar iki kez gezilemez (probe kaniti — "iki where"
+     * ikinci turda BOS/THROW uretir), partition tek gezintide ikiye ayirir.
+     *
+     * Anahtarlar KORUNUR (tampon kayit cifti tasir; duplicate ve object/float
+     * anahtarlar dahil, madde 79). Yargini YALNIZCA ($value, $key) alir.
+     *
+     * @param (callable(TValue, mixed): bool) $predicate
+     * @return array{0: EnumerableInterface<TValue>, 1: EnumerableInterface<TValue>}
+     *         [eslesenler, eslesmeyenler]
+     */
+    #[\Override]
+    public function partition(callable $predicate): array
+    {
+        // Paylasilan tampon: kaynak bir kez gezilir; hangi taraf once
+        // tuketilirse doldurur, digeri dolu bulur (tembel, idempotent).
+        $buffer = new PartitionBuffer($this->iterable, $predicate(...));
+
+        return [
+            $this->newEnumerable(new PartitionIterator($buffer, true)),
+            $this->newEnumerable(new PartitionIterator($buffer, false)),
+        ];
     }
 }

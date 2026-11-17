@@ -650,4 +650,29 @@ final class CountChannelFakeEnumerable implements EnumerableInterface, IteratorA
         throw new BadMethodCallException('unused in count-channel lock');
     }
 
+    public function flatten(int $depth = PHP_INT_MAX): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
+    public function reject(callable $predicate): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
+    public function when(bool|callable $condition, callable $then, ?callable $else = null): \Gek\Collections\Enumerables\Contracts\EnumerableInterface
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
+    public function pipe(callable $fn): mixed
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
+    public function partition(callable $predicate): array
+    {
+        throw new BadMethodCallException('unused in count-channel lock');
+    }
+
 }

@@ -389,4 +389,85 @@ final class TypeFlowProbe
         // @flow-expect ghostToLookup
         $l->ghostToLookup();
     }
+
+    /**
+     * F.27-G6c-2c reject (K7): whereFlow kalibi — reject zinciri TValue
+     * akisini korumali (tip-koruyan operator). Daralma bozulursa ghost
+     * 'mixed'e duser, mesaj kayar -> KIRMIZI.
+     */
+    public function rejectFlow(): int
+    {
+        // @flow-expect ghostReject
+        return (new ArrayList([1, 2, 3]))->asEnumerable()
+            ->reject(static fn($v) => $v->ghostReject() > 0)
+            ->count();
+    }
+
+    /**
+     * F.27-G6c-2c when (K7): dal callable'i akisin KENDISINI alir ve dal ici
+     * zincir TValue akisini korumali. Kosul ayaigi da akis uzerinde terminal
+     * sorgu yapabilmeli (any ici ghost ayri etiket gerektirmez — ayni mesaj
+     * ailesi; ana muhafiz dal ici).
+     */
+    public function whenFlow(): int
+    {
+        return (new ArrayList([1, 2, 3]))->asEnumerable()
+            ->when(
+                static fn($e) => $e->any(),
+                // @flow-expect ghostWhen
+                static fn($e) => $e->where(static fn($v) => $v->ghostWhen() > 0)
+            )
+            ->count();
+    }
+
+    /**
+     * F.27-G6c-2c pipe (K7): @template TResult degeri tasimali. Closure lazy
+     * akis dondururse TResult = EnumerableInterface<int] olmali: count()
+     * TEMIZ, ghost GHOST. TResult mixed'e duserse ghost hata uretmez ->
+     * KIRMIZI (etiket karsilanmaz).
+     */
+    public function pipeFlow(): int
+    {
+        $r = (new ArrayList([1, 2, 3]))->asEnumerable()
+            ->pipe(static fn($e) => $e->where(static fn($v) => $v > 1));
+        $r->count(); // EnumerableInterface: TEMIZ (tip dogru)
+        // @flow-expect ghostPipe
+        $r->ghostPipe();
+
+        return 1;
+    }
+
+    /**
+     * F.27-G6c-2c partition (K6): array{0:E,1:E} semasi + destructure tip
+     * akisi. Taraf uzerinde where zinciri TEMIZ (EnumerableInterface<int]),
+     * ghost GHOST. Semasi duz array'e duserse destructure 'mixed' verir ->
+     * KIRMIZI.
+     */
+    public function partitionFlow(): int
+    {
+        [$t, $f] = (new ArrayList([1, 2, 3]))->asEnumerable()
+            ->partition(static fn($v) => $v > 1);
+        $t->where(static fn($v) => $v > 2)->count(); // TEMIZ (tip dogru)
+        // @flow-expect ghostPartition
+        $t->ghostPartition();
+
+        return $f->count();
+    }
+
+    /**
+     * F.27-G6c-2c flatten (K5): EnumerableInterface<mixed> dondurur; zincir
+     * devam etmeli (count TEMIZ). Deger mixed oldugu icin uye erisimi ghost
+     * hata verir; zincirlenebilirlik kalkarsa (return tipi bozulursa) TEMIZ
+     * ayak kirilir -> beklenmeyen hata -> KIRMIZI.
+     */
+    public function flattenFlow(): int
+    {
+        $f = (new ArrayList([[1, 2], [3]]))->asEnumerable()->flatten();
+        $f->count(); // EnumerableInterface: TEMIZ (zincirlenebilir; tip mixed'e
+                    // duserse bu satir BEKLENMEYEN hata olur -> KIRMIZI)
+        // @flow-expect ghostFlatten
+        $f->ghostFlatten();
+
+        return 1;
+    }
 }
