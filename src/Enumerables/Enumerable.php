@@ -505,7 +505,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     public function appendKeyed(mixed $key, mixed $item): EnumerableInterface
     {
         return $this->newEnumerable(new KeyedInjectIterator($this->iterable, $key, $item, atHead: false));
-    }    public function average(?callable $fn = null): float
+    }
+
+    #[\Override]
+    public function average(?callable $fn = null): float
     {
         $sum = 0;
         $count = 0;
@@ -1721,5 +1724,3 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     #endregion
 }
-
-
