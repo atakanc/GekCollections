@@ -6,6 +6,7 @@ use Gek\Collections\Contracts\ListInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Enumerables\Enumerable;
+use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Utils\CollectionHelper;
 use Gek\Collections\Utils\KeyValuePair;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
@@ -80,7 +81,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
      * @return \Gek\Collections\Enumerables\Enumerable<TValue>
      */
     #[\Override]
-    public function asEnumerable(): Enumerable
+    public function asEnumerable(): EnumerableInterface
     {
         // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
