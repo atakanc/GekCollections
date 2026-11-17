@@ -14,6 +14,10 @@ use Gek\Collections\Dictionary;
 use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Gek\Collections\Enumerables\Contracts\EnumerableInterface;
 use Gek\Collections\Enumerables\Contracts\GroupingInterface;
+use Gek\Collections\Enumerables\EnumerableTraits\FilteringTrait;
+use Gek\Collections\Enumerables\EnumerableTraits\ProjectionTrait;
+use Gek\Collections\Enumerables\EnumerableTraits\SlicingTrait;
+use Gek\Collections\Enumerables\EnumerableTraits\SideEffectTrait;
 use Gek\Collections\Enumerables\Contracts\OrderedEnumerableInterface;
 use Gek\Collections\Enumerables\KeyConflict;
 use Gek\Collections\Enumerables\Iterators\CachedIterator;
@@ -102,6 +106,19 @@ use Traversable;
  */
 class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializable
 {
+
+    #region traits
+
+    /** @use FilteringTrait<TValue> */
+    use FilteringTrait;
+    /** @use ProjectionTrait<TValue> */
+    use ProjectionTrait;
+    /** @use SlicingTrait<TValue> */
+    use SlicingTrait;
+    /** @use SideEffectTrait<TValue> */
+    use SideEffectTrait;
+
+    #endregion traits
 
     #region fields
 
@@ -217,7 +234,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         }
         throw new GekCollectionsException('Unsupported type for Enumerable::wrap.');
     }
-
 
 
     #endregion statics
@@ -500,58 +516,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $sum / $count;
     }
 
-    /**
-     * Ogeleri hedef tipe zorlar (key korunur).
-     *
-     * F.27-G6b sozlesme gocu (kullanici karari 14.11 — kopya modeli,
-     * secenek 2): varsayilan STRICT kontrol; coerce=true ile donusum.
-     * ESKI callable hedef + sessiz coerce (intval/strval) KALKTI; ozel
-     * donusumun evi select. Hedef, TypeExpressionParser grameri (strict:
-     * "int|float", "?int", "Countable&object"; coerce: yalin tip).
-     *
-     * @param string $type Hedef tip veya tip ifadesi.
-     * @param bool   $coerce true = donustur, false = kontrol et.
-     * @return EnumerableInterface<mixed>
-     * @throws InvalidArgumentException hedef gecersizse, strict modda uyusuz
-     *         degerde veya coerce modda tanimsiz hedefte
-     */
-    #[\Override]
-    public function cast(string $type, bool $coerce = false): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: eager dogrulama ayri satir GEREKTIRMEZ —
-        // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor;
-        // CastIterator ctor'u gecersiz hedefte ayni mesajla ayni anda atar.
-        // Sayim devri COUNT_INHERIT -> CastIterator::findCount() = inheritCount.
-        return $this->newEnumerable(new CastIterator($this->iterable, $type, $coerce));
-    }
-
-
-    /**
-     * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
-     *
-     * F.27-G2b imza genislemesi: parca anahtari ureteci ($keySelector)
-     * eklendi (DECISIONS 2.28 madde 1: keySelector dogal imzasinda
-     * ($chunk, $index) alir). Parca ici anahtarlar DUSER (her parca
-     * 0,1,... reindex; ESKI davranis kilidi).
-     *
-     * @param int                                                      $size        Her parçanın maksimum boyutu.
-     * @param (callable(EnumerableInterface<TValue>, int): mixed)|null $keySelector Parca anahtari ureteci; null -> parca indeksi (0,1,...).
-     * @return EnumerableInterface<TValue> Giriş dizisinin boyut parçalarına bölünmüş öğelerini içeren bir iterable.
-     * @throws ArgumentOutOfRangeException $size değeri 1^in altında olduğunda
-     */
-    #[\Override]
-    public function chunk(int $size, ?callable $keySelector = null): EnumerableInterface
-    {
-        // Eager dogrulama paritesi: ChunkIterator ctor'u $size < 1 i
-        // FIRLATIR. Fabrika tembel oldugundan kural, zincir kurulumunda
-        // ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
-        // F.27-G6c-3b govde gocu: eager dogrulama ayri satir GEREKTIRMEZ —
-        // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor, ctor
-        // $size < 1 i ayni anda ve ayni kaynaktan FIRLATIR (mesaj/zamanlama
-        // paritesi). KAZANIM: ChunkIterator::findCount() = ceil(child/size)
-        // (ESKI derive'da kural yoktu → sayim kisayolu kapaliydi).
-        return $this->newEnumerable(new ChunkIterator($this->iterable, $size, false, $keySelector));
-    }
 
     /**
      * Iki akisi uca uca ekler; anahtarlar DUSER, TEKILLIK YOKTUR
@@ -680,33 +644,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $this->newEnumerable(new DefaultIfEmptyIterator($this->iterable, $default, $defaultKey));
     }
 
-    /**
-     * Dizi içibde farklı öğeleri döndürür. Aynı öğeleri filtreler.
-     *
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer Değerleri karşılaştırmak için bir EqualityComparer .
-     * @return EnumerableInterface<TValue> Tekrar eden öğeleri filtrelenmiş iterable
-     */
-    #[\Override]
-    public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: DistinctIterator dogrudan; sayim notr.
-        return $this->newEnumerable(new DistinctIterator($this->iterable, $equalityComparer));
-    }
-
-    /**
-     * Belirli bir anahtar seçici işlevine göre bir diziden farklı öğeler döndürür.
-     *
-     * @template TKey
-     * @param (callable(TValue, mixed, mixed): TKey) $keySelectorFn
-     * @param EqualityComparerInterface|null $equalityComparer
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
-    {
-        // F.27-G6c-3b-3 govde gocu: DistinctByIterator dogrudan; sayim notr.
-        return $this->newEnumerable(new DistinctByIterator($this->iterable, $keySelectorFn, $equalityComparer));
-    }
 
     public function elementAt(int $index): mixed
     {
@@ -766,25 +703,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
 
-    /**
-     * Akisi tuketir, her oge icin yan etki cagrir (terminal).
-     *
-     * F.27-G2b yeni yuzeyi. peek ile karistirmayin: peek tembel ve
-     * non-terminaldir (akis tuketilene kadar action calismaz, zincir
-     * devam eder); each cagri aninda akisin TAMAMINI tuketir ve HICBIR
-     * sey dondurmez. Callable 2-parametre sozlesmesi: ($value, $key)
-     * (DECISIONS 2.28 m1).
-     *
-     * @param (callable(TValue, mixed): void) $action
-     * @return void
-     */
-    #[\Override]
-    public function each(callable $action): void
-    {
-        foreach ($this as $k => $v) {
-            $action($v, $k);
-        }
-    }
     /**
      *  boş bir IEnumerable döndürür.
      * @return EnumerableInterface<mixed>
@@ -1348,34 +1266,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $found === null ? $defaultEntry : [$found[0], $found[1]];
     }
 
-    /**
-     * Belirtilen bir türe göre bir \Gek\Collections\Enumerables\Enumerable öğesinin öğelerini filtreler .
-     *
-     * `string` dalinda type-expression kabul edilir: skaler anahtar kelimeler
-     * (mixed, string, int/integer, float/double, bool/boolean, object, array,
-     * iterable, callable, resource, null, true, false) + class/interface/enum
-     * adlari; `"|"` birlesim, `"&"` kesim ("&" oncelikli), `"( )"` gruplama,
-     * `"?"` nullable sozdusumu ("?int" = "null|int"). Gecersiz ifadeler
-     * `InvalidArgumentException` atar (orn. "int||float").
-     *
-     * Not: Tip ifadesi runtime'da cozuldugunden sonuc turu statik olarak
-     * bilinemez; donus `EnumerableInterface<mixed>` dir (class-string iletilse
-     * dahi daraltma tuketici tarafindan yapilir).
-     *
-     * @param string|callable(mixed): bool $typeName
-     * @return EnumerableInterface<mixed>
-     * @throws \Gek\Collections\Exceptions\InvalidArgumentException $typeName string gecersizse
-     */
-    #[\Override]
-    public function ofType(string|callable $typeName): EnumerableInterface
-    {
-        // F.27-G6b: parser OfTypeIterator icinden TypeExpressionParser'a
-        // tasindi (cast strict modu ayni grameri kullanir).
-        // F.27-G6c-3b-2 govde gocu (K-B2, kullanici onayi): motor artik
-        // dogrudan kurulur → gecersiz tip ifadesi KURULUMDA atar (ESKI: ilk
-        // tuketimde). cast ile simetri + fail-fast; gecerli girdide fark yok.
-        return $this->newEnumerable(new OfTypeIterator($this->iterable, $typeName));
-    }
 
     /**
      * Bir dizinin öğelerini artan düzende sıralar.
@@ -1455,23 +1345,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $this->newOrderedEnumerable(new OrderedIterator($this->iterable, null, $comparer, true));
     }
 
-    /**
-     * Her oge icin yan etki calistirir; akisa dokunmaz (non-terminal).
-     *
-     * F.27-G2b yeni yuzeyi. Yan etki TEMBEL'dir: akis tuketilene kadar
-     * action hic calismaz; peek() cagrisi tek basina HICBIR sey yapmaz
-     * (LINQ deferred execution). Anahtarlar ve sayim kisa yolu korunur.
-     * each ile karistirmayin: each terminaldir, cagri aninda tuketir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
-     *
-     * @param (callable(TValue, mixed): void) $action
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function peek(callable $action): EnumerableInterface
-    {
-        return $this->newEnumerable(new PeekIterator($this->iterable, $action(...)));
-    }
 
     /**
      * Dizinin başına bir deger ekler.
@@ -1554,41 +1427,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $this->newEnumerable(new ReverseIterator($this->iterable));
     }
 
-    /**
-     * Dizinin her bir öğesini yeni bir forma yansıtır.
-     *
-     * F.27-G1 (DECISIONS 2.28): secici YALNIZCA ($value, $key) alir; ESKI
-     * 3. arguman (akis) ve 2. secici (keySelectorFn) kaldirildi (kullanim
-     * olcumu 0). Motor YENI zincir dugumu (chain SelectIterator); sayim
-     * devri COUNT_INHERIT olarak ESKI ile ayni.
-     *
-     * @template TSelected
-     * @param (callable(TValue, mixed): TSelected) $selectorFn
-     * @return EnumerableInterface<TSelected>
-     */
-    #[\Override]
-    public function select(callable $selectorFn): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
-        // SelectIterator::findCount() = inheritCount. Tip-deristiren: TSelected.
-        return $this->newTypedEnumerable(new SelectIterator($this->iterable, $selectorFn));
-    }
-
-    /**
-     * Bir dizinin her öğesini bir IEnumerable<T> olarak yansıtır , elde edilen dizileri tek bir dizi halinde düzleştirir ve buradaki her öğe üzerinde bir sonuç seçici işlevi çağırır.
-     *
-     * @template TSelected
-     * @param (callable(TValue, mixed): iterable<TSelected>) $collectionSelector
-     * @return EnumerableInterface<TSelected>
-     */
-    #[\Override]
-    public function selectMany(callable $collectionSelector): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: SelectManyIterator zincir sozlemesine
-        // gecirildi (yeniden-tuketilebilirlik yapisal; OuterIterator +
-        // getInnerIterator kalkti). Sayim notr (parite). Tip-deristiren: TSelected.
-        return $this->newTypedEnumerable(new SelectManyIterator($this->iterable, $collectionSelector));
-    }
 
     public function sequenceEqual(
         iterable $second,
@@ -1658,68 +1496,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
 
     /**
-     * Bir dizideki belirli sayıda öğeyi atlar ve ardından kalan öğeleri döndürür.
-     *
-     * @param int $count Kalan öğeler döndürülmeden önce atlanacak öğe sayısı.
-     * @return EnumerableInterface<TValue> Girdi dizisinde belirtilen "count"tan sonra oluşan öğeleri içeren bir \Gek\Collections\Enumerables\Enumerable.
-     */
-    #[\Override]
-    public function skip(int $count): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: sayim devri deriveCount [skip,n] ->
-        // SkipIterator::findCount() = max(child - n, 0). Motor negatif n icin
-        // tam sayim bilir (skip(-1) == skip(0)); ESKI deriveCount null donerdi.
-        return $this->newEnumerable(new SkipIterator($this->iterable, $count));
-    }
-
-    /**
-     * Kaynak koleksiyonun sonundan belirtilen sayı kadar öğeleri atlanmış olarak kaynaktan öğeleri içeren yeni bir dizi döndürür.
-     *
-     * @param int $count Koleksiyonun sonundan çıkarılacak öğelerin sayısı.
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function skipLast(int $count): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: SkipLastIterator::findCount() = max(child - n, 0);
-        // negatif n -> child sayimi (K-B).
-        return $this->newEnumerable(new SkipLastIterator($this->iterable, $count));
-    }
-
-    /**
-     * Belirtilen koşul doğru olduğu sürece bir dizideki öğeleri atlar ve ardından kalan öğeleri döndürür.
-     *
-     * @param (callable(TValue, mixed): bool) $whereFn
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function skipWhile(callable $whereFn): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: kosullu atlama — sayim notr (parite).
-        return $this->newEnumerable(new SkipWhileIterator($this->iterable, $whereFn));
-    }
-
-    /**
-     * Kosul DOGRU OLANA KADAR atlar; gectikten sonra bir daha atmaz
-     * (skipWhile'in negasyonu).
-     *
-     * F.27-G2b yeni yuzeyi: `skipUntil(fn) == skipWhile(not fn)`. Ayni
-     * SkipWhileIterator motoru negasyon sarmalayicisiyla kullanilir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
-     *
-     * @param (callable(TValue, mixed): bool) $whereFn
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function skipUntil(callable $whereFn): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: ayni motor, negasyon sarmalayicisi.
-        return $this->newEnumerable(new SkipWhileIterator(
-            $this->iterable,
-            static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
-        ));
-    }
-    /**
      * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
      *
      * @param (callable(TValue, mixed): (int|float|\GMP))|null $selectorFn
@@ -1752,72 +1528,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $sum;
     }
 
-    /**
-     * Bir dizinin başlangıcından itibaren belirtilen sayıda bitişik öğeyi döndürür.
-     *
-     * @param int $count Döndürülecek öğelerin sayısı.
-     * @return EnumerableInterface<TValue> Giriş dizisinin başlangıcından itibaren belirtilen sayıda öğeyi içeren bir \Gek\Collections\Enumerables\Enumerable
-     */
-    #[\Override]
-    public function take(int $count): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: sayim devri deriveCount [take,n] ->
-        // TakeIterator::findCount() = min(child, n). Motor negatif n icin 0
-        // bilir (ESKI deriveCount muhafazakar null donerdi) — K1 kilidi:
-        // testTakeNegativeCountIsZeroAndKnown.
-        return $this->newEnumerable(new TakeIterator($this->iterable, $count));
-    }
 
-    /**
-     * Kaynağın sonundan belirtilen sayıda öğeleri içeren yeni bir \Gek\Collections\Enumerables\Enumerable döndürür.
-     *
-     * @param int $count Koleksiyonun sonundan alınacak öğe sayısı.
-     * @return EnumerableInterface<TValue> Kaynak dizinin sonundan belirtilen sayıda  öğelerini içeren yeni bir \Gek\Collections\Enumerables\Enumerable.
-     */
-    #[\Override]
-    public function takeLast(int $count): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: TakeLastIterator::findCount() = min(child, n),
-
-        // negatif n -> 0 (K-B). B4 seekable hizli yolu + yeni dizi dilimi
-        // motorun icinde; dizi artik sarmalanmadan motora ulasiyor.
-        return $this->newEnumerable(new TakeLastIterator($this->iterable, $count));
-    }
-
-    /**
-     * Belirtilen koşul doğru olduğu sürece bir diziden öğeler döndürür.
-     *
-     * @param (callable(TValue, mixed): bool) $whereFn
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function takeWhile(callable $whereFn): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: kosullu kesme — sayim notr (motor findCount
-        // override ETMEZ), ESKI COUNT_NONE ile parite.
-        return $this->newEnumerable(new TakeWhileIterator($this->iterable, $whereFn));
-    }
-
-    /**
-     * Kosul DOGRU OLANA KADAR alir (takeWhile'in negasyonu).
-     *
-     * F.27-G2b yeni yuzeyi: `takeUntil(fn) == takeWhile(not fn)`. Ayni
-     * TakeWhileIterator motoru negasyon sarmalayicisiyla kullanilir; ayri
-     * motor gereksiz. Ilk-oge-esik semantigi takeWhile ile birebirdir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
-     *
-     * @param (callable(TValue, mixed): bool) $whereFn
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function takeUntil(callable $whereFn): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu: ayni motor, negasyon sarmalayicisi.
-        return $this->newEnumerable(new TakeWhileIterator(
-            $this->iterable,
-            static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
-        ));
-    }
     /**
      * Bir \Gek\Collections\Enumerables\Enumerable den bir dizi oluşturur.
      *
@@ -2026,23 +1737,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $this->newEnumerable(new UnionByIterator($this->iterable, $second, $keySelector, $comparer));
     }
 
-    /**
-     * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
-     *
-     * F.27-G1 (DECISIONS 2.28): yargini YALNIZCA ($value, $key) alir; ESKI
-     * 3. arguman (akis) kaldirildi (kullanim olcumu 0). Motor YENI zincir
-     * dugumu (chain WhereIterator); sayim COUNT_NONE (eleme sayiyi kaybeder)
-     * olarak ESKI ile ayni.
-     *
-     * @param (callable(TValue, mixed): bool) $fn
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function where(callable $fn): EnumerableInterface
-    {
-        // F.27-G6c-3b-2 govde gocu: eleme motoru — sayim notr (parite).
-        return $this->newEnumerable(new WhereIterator($this->iterable, $fn));
-    }
 
     /**
      * Sonuçların bir dizisini üreterek, iki ya da üç dizinin karşılık gelen öğelerine belirtilen bir işlevi uygular.
@@ -2066,19 +1760,6 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         return $this->newTypedEnumerable(new ZipIterator($this->iterable, $second, $third, $resultSelector));
     }
 
-    /**
-     * @param int $skip
-     * @param int $take
-     * @return EnumerableInterface<TValue>
-     */
-    #[\Override]
-    public function limit(int $skip, int $take = -1): EnumerableInterface
-    {
-        // F.27-G6c-3b govde gocu + KAZANIM: ESKI derive'da limit icin kural
-        // yoktu (COUNT_NONE) → sayim kisayolu KAPALIDI. Motor araligin gercek
-        // uzunlugunu bilir: LimitIterator::findCount().
-        return $this->newEnumerable(new LimitIterator($this->iterable, $skip, $take));
-    }
 
     /**
      * @param (callable(mixed, mixed): int)|null $compareFn
@@ -2590,3 +2271,4 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     #endregion
 }
+
