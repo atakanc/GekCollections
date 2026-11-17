@@ -10,7 +10,6 @@ use Gek\Collections\EqualityComparer;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Enumerables\Iterators\ExceptByIterator;
 use Gek\Collections\Enumerables\Iterators\ExceptIterator;
-use Gek\Collections\HashSet;
 use Gek\Collections\Enumerables\Iterators\IntersectByIterator;
 use Gek\Collections\Enumerables\Iterators\IntersectIterator;
 use Gek\Collections\Enumerables\KeyConflict;
