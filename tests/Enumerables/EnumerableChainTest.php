@@ -387,6 +387,7 @@ class EnumerableChainTest extends TestCase
         $this->assertSame(3, $count);
     }
 
+    /** @requires extension intl */
     public function testEnumerableOrderThenWhereChainStillWorks(): void
     {
         // order() ESKI motor; where() YENI motor — karisik zincir paritesi.

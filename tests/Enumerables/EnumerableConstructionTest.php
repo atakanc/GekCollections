@@ -136,6 +136,7 @@ class EnumerableConstructionTest extends TestCase
         Enumerable::wrap([])->average();
     }
 
+    /** @requires extension intl */
     public function testMinMax(): void
     {
         $this->assertSame(1, Enumerable::wrap([3, 1, 2])->min());
@@ -145,6 +146,7 @@ class EnumerableConstructionTest extends TestCase
         Enumerable::wrap([])->min();
     }
 
+    /** @requires extension intl */
     public function testMinMaxWithSelector(): void
     {
         // F.27-G6a (K7): max/min selector kaybetti; kriterin degeri maxSelectedValue.

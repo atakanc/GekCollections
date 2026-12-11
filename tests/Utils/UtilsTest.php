@@ -24,6 +24,7 @@ class UtilsTest extends TestCase
 {
     // ---- CollectionHelper ------------------------------------------------
 
+    /** @requires extension intl */
     public function testBinarySearchFound(): void
     {
         $arr = new ArrayList([10, 20, 30, 40, 50]);
@@ -33,6 +34,7 @@ class UtilsTest extends TestCase
         $this->assertSame(4, CollectionHelper::binarySearch($arr, 0, 5, 50));
     }
 
+    /** @requires extension intl */
     public function testBinarySearchNotFound(): void
     {
         $arr = new ArrayList([10, 20, 30, 40, 50]);
@@ -148,6 +150,7 @@ class UtilsTest extends TestCase
         $this->assertSame('ABC', Str::toUpperCase('abc'));
     }
 
+    /** @requires extension intl */
     public function testStrTurkishCaseLower(): void
     {
         // Türkçe: 'I' -> 'ı' (Any kuralı 'i' olurdu — dil farkı kanıtı)
@@ -156,6 +159,7 @@ class UtilsTest extends TestCase
         $this->assertSame('i', Str::toLowerCase('I'));
     }
 
+    /** @requires extension intl */
     public function testStrTurkishCaseUpper(): void
     {
         // Türkçe: 'i' -> 'İ' (Any kuralı 'I' olurdu — dil farkı kanıtı)
@@ -188,6 +192,7 @@ class UtilsTest extends TestCase
         $this->assertFalse(Str::caseInsensitiveEquals('isik', 'işi'));
     }
 
+    /** @requires extension intl */
     public function testStrCaseInsensitiveEqualsTurkish(): void
     {
         // .NET tr kuralı: I/ı çifti + İ/i çifti (iki ayrı eşitlik sınıfı):
@@ -203,6 +208,7 @@ class UtilsTest extends TestCase
         $this->assertFalse(Str::caseInsensitiveEquals('isik', 'işık', 'tr'));
     }
 
+    /** @requires extension intl */
     public function testStrCaseInsensitiveEqualsGerman(): void
     {
         // de: ß == SS (üstel yol kararlaştırır)
@@ -232,6 +238,7 @@ class UtilsTest extends TestCase
         $this->assertFalse(Str::endsWith('hello', null));
     }
 
+    /** @requires extension intl */
     public function testStrContains(): void
     {
         $this->assertTrue(Str::contains('hello world', 'world'));

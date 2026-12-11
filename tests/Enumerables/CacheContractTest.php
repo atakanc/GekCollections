@@ -231,6 +231,7 @@ final class CacheContractTest extends TestCase
         $this->assertSame([1, 2, 3], $c->toArray(), 'generator kaynak cache ile yeniden okunabilir');
     }
 
+    /** @requires extension intl */
     public function testCacheTypeNarrowingAfterOrder(): void
     {
         // K1 paritesi: order()->cache() duz Enumerable dondurur (thenBy duser).

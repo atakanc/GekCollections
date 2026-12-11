@@ -5,6 +5,7 @@ namespace Gek\Collections;
 use Collator;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Utils\HashEngine;
+use Gek\Collections\Utils\IntlSupport;
 use Locale;
 
 /**
@@ -54,6 +55,11 @@ class StringEqualityComparer extends EqualityComparer
         $this->collator = null;
 
         if ($mode === self::MODE_CULTURE) {
+            // F.30: culture-aware equality is ICU-backed. The constructor is
+            // private and the only MODE_CULTURE entry point is cultureAware(),
+            // so an eager guard here is enough — ordinal()/ordinalIgnoreCase()
+            // never touch intl.
+            IntlSupport::requireIntl('Culture-aware string equality');
             $this->collator = new Collator($locale ?? Locale::getDefault());
             // SECONDARY: case-insensitive, diacritic-sensitive.
             // This is the strength that .NET's "culture-aware ignore-case"

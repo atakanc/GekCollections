@@ -123,6 +123,7 @@ final class RangeGenerationTest extends TestCase
         }
     }
 
+    /** @requires extension intl */
     public function testEnumerableTerminalsStillWork(): void
     {
         // Olu override silinse de Enumerable uzerinden ayni sonuclar (parite).

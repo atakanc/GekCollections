@@ -112,6 +112,7 @@ final class ValueCollectionRegressionTest extends TestCase
     /**
      * 10 tipin tam kare matrisi: yalnizca ayni sinif + ayni icerik esit.
      * Kategori esitligi (S1: HashSet≡OrderedSet) İPTAL — farkli sinif false.
+      * @requires extension intl
      */
     public function testCrossClassMatrixAlwaysFalse(): void
     {
@@ -230,6 +231,7 @@ final class ValueCollectionRegressionTest extends TestCase
 
     #region Sorted* — yapisal comparer esitligi (madde 2)
 
+    /** @requires extension intl */
     public function testSortedSetDefaultComparersAreEqual(): void
     {
         // Comparer::invariant() singleton olmasaydi bu test kirmizi olurdu
@@ -240,6 +242,7 @@ final class ValueCollectionRegressionTest extends TestCase
         $this->assertSame($this->val->getHashCodeObject($s1), $this->val->getHashCodeObject($s2));
     }
 
+    /** @requires extension intl */
     public function testSortedSetDifferentComparerIsUnequal(): void
     {
         $s1 = new SortedSet([1, 2, 3]);
@@ -250,6 +253,7 @@ final class ValueCollectionRegressionTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testSortedDictionaryDefaultComparersAreEqual(): void
     {
         $d1 = new SortedDictionary(['a' => 1]);
@@ -257,6 +261,7 @@ final class ValueCollectionRegressionTest extends TestCase
         $this->assertTrue($this->val->equalsObjects($d1, $d2));
     }
 
+    /** @requires extension intl */
     public function testComparerSingletonInvariant(): void
     {
         // Comparer::invariant() cached — Sorted* varsayilani. Kimlik kilidi:
@@ -425,6 +430,7 @@ final class ValueCollectionRegressionTest extends TestCase
         $this->assertIsInt($this->val->getHashCodeObject($c1));
     }
 
+    /** @requires extension intl */
     public function testHashEngineExposesCollectionHelpers(): void
     {
         // structuralComparerOf — esitlik ve hash ayni kaynaktan okur (senkron).
@@ -450,6 +456,7 @@ final class ValueCollectionRegressionTest extends TestCase
         $this->assertNull(HashEngine::structuralComparerOf(new \Gek\Collections\Enumerables\Iterators\RangeIterator(1, 3)));
     }
 
+    /** @requires extension intl */
     public function testStructuralComparerOfReturnsCorrectSideTypes(): void
     {
         $eq = HashEngine::structuralComparerOf(new HashSet());

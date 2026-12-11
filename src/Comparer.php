@@ -6,6 +6,7 @@ use Collator;
 use Gek\Collections\Contracts\ComparableInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\Utils\IntlSupport;
 use Locale;
 
 /**
@@ -58,12 +59,24 @@ class Comparer implements ComparerInterface
     /**
      * @param string|null $culture BCP-47 tag ('tr', 'de', ...). Creates a
      *                             culture-aware comparer (Collator).
+     *                             null = platform default locale.
+     *
+     * F.30: the Collator is NOT built here (lazy — see collator()). An
+     * explicit $culture is still rejected eagerly, because a culture tag is
+     * a promise that ICU exists. Passing null stays cheap: this is the path
+     * `ordinal()`/`ordinalIgnoreCase()` reuse, and those modes must work on
+     * a runtime without intl.
+     *
+     * @throws \Gek\Collections\Exceptions\NotSupportedException when $culture
+     *         is given but intl is not loaded.
      */
     public function __construct( ?string $culture = null )
     {
         $this->mode = self::MODE_CULTURE;
         $this->culture = $culture;
-        $this->collator = new Collator($culture ?? Locale::getDefault());
+        if ($culture !== null) {
+            IntlSupport::requireIntl('Culture-aware comparison');
+        }
     }
 
     #endregion ctor
@@ -84,6 +97,7 @@ class Comparer implements ComparerInterface
         $c->collator = null;
         return $c;
     }
+
 
     /**
      * Ordinal case-insensitive comparer: strings via mb_strtolower
@@ -113,6 +127,10 @@ class Comparer implements ComparerInterface
      */
     public static function culture(?string $culture = null): self
     {
+        // Eager guard: unlike the constructor, this factory ALWAYS produces a
+        // Collator-backed comparer — even for null, which resolves to the
+        // platform default locale via Locale::getDefault() (also ICU).
+        IntlSupport::requireIntl('Culture-aware comparison');
         return new self($culture);
     }
 
@@ -229,9 +247,9 @@ class Comparer implements ComparerInterface
             if (is_string($a) && is_string($b)) {
                 return strcmp(mb_strtolower($a), mb_strtolower($b));
             }
-        } elseif ($this->mode === self::MODE_CULTURE && $this->collator !== null) {
+        } elseif ($this->mode === self::MODE_CULTURE) {
             if (is_string($a) && is_string($b)) {
-                return $this->collator->compare($a, $b);
+                return $this->collator()->compare($a, $b);
             }
         }
 
@@ -311,9 +329,27 @@ class Comparer implements ComparerInterface
         }
         $this->mode = $data['m'];
         $this->culture = $data['c'];
-        $this->collator = $this->mode === self::MODE_CULTURE
-            ? new Collator($this->culture ?? Locale::getDefault())
-            : null;
+        // F.30: the Collator is rebuilt LAZILY (collator()), not here — so a
+        // payload written on an intl machine can be read on one without intl;
+        // the NotSupportedException surfaces on first string comparison
+        // instead of during unserialize.
+        $this->collator = null;
+    }
+
+    /**
+     * Lazily built ICU Collator for MODE_CULTURE (F.30).
+     *
+     * Single access point for the Collator: builds it on first use and raises
+     * a NotSupportedException when intl is missing. Ordinal modes never reach
+     * this method, which is what makes them intl-free.
+     */
+    private function collator(): Collator
+    {
+        if ($this->collator === null) {
+            IntlSupport::requireIntl('Culture-aware comparison');
+            $this->collator = new Collator($this->culture ?? Locale::getDefault());
+        }
+        return $this->collator;
     }
 
     #endregion Serialization
@@ -321,7 +357,17 @@ class Comparer implements ComparerInterface
     /**
      * Platform default culture comparer (singleton).
      *
+     * F.30: Default() delegates to `culture()` (null tag = platform default
+     * locale), and `culture()` carries the eager guard — so Default() DOES
+     * require intl. That is correct: Default() is a culture-aware comparer.
+     * Its only src callers are the @internal sorted-collection helpers
+     * (CollectionHelper), reached exclusively from SortedSet/SortedDictionary/
+     * PriorityQueue, whose `invariant()` default already requires intl. No
+     * intl-free public path routes through Default().
+     *
      * @return self
+     * @throws \Gek\Collections\Exceptions\NotSupportedException when intl is
+     *         not loaded (via culture()).
      */
     public static function Default():self{
         static $def = null;

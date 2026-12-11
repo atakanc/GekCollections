@@ -111,6 +111,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
 
     #region CANLI BUG regresyonlari — farkli icerik esit OLMAMALI
 
+    /** @requires extension intl */
     public function testPriorityQueueDifferentContentNotEqual(): void
     {
         // KAPI ONCESI: PQ[x] ≡ PQ[y] TRUE (hep-esit). KAPI SONRASI: false.
@@ -142,6 +143,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
 
     #region KARAR 4 — PQ: oncelik esitlige GIRMEZ, dequeue sirasi GIRER
 
+    /** @requires extension intl */
     public function testPriorityQueueIgnoresPriorityValues(): void
     {
         // KARAR 4: ayni dequeue sirasi, farkli oncelikler → ESIT. foreach
@@ -160,6 +162,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testPriorityQueueRespectsDequeueOrder(): void
     {
         // dequeue sirasi farkli → false (madde 4.2: tek disa-aktarim sirasi).
@@ -168,6 +171,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
         $this->assertFalse($this->val->equalsObjects($ab, $ba));
     }
 
+    /** @requires extension intl */
     public function testPriorityQueueCountShortCircuit(): void
     {
         // Sayi kisayolu (Yol A, Countable): farkli uzunluk → false.
@@ -176,6 +180,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testPriorityQueueEmptyEquality(): void
     {
         $this->assertTrue($this->val->equalsObjects(new PriorityQueue(), new PriorityQueue()));
@@ -189,6 +194,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
 
     #region KARAR 3 — PQ yapisal comparer ayagi (madde 2.2 'comparer kimliktir')
 
+    /** @requires extension intl */
     public function testPriorityQueueDefaultComparerIsEqual(): void
     {
         // Default = Comparer::invariant() SINGLETON → iki varsayilan PQ esit
@@ -199,6 +205,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
         $this->assertSame($this->val->getHashCodeObject($d1), $this->val->getHashCodeObject($d2));
     }
 
+    /** @requires extension intl */
     public function testPriorityQueueSharedComparerInstanceIsEqual(): void
     {
         $shared = Comparer::createFromCallable(static fn(int $a, int $b): int => $a <=> $b);
@@ -208,6 +215,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
         $this->assertSame($this->val->getHashCodeObject($q1), $this->val->getHashCodeObject($q2));
     }
 
+    /** @requires extension intl */
     public function testPriorityQueueDifferentComparerInstanceIsUnequal(): void
     {
         // MADDE 2.2 paritesi: ayni closure'i IKI KEZ sarmak → farkli
@@ -221,6 +229,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testPriorityQueueDefaultVsCallableComparerUnequal(): void
     {
         $asc = static fn(int $a, int $b): int => $a <=> $b;
@@ -323,6 +332,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
 
     #region Reference comparer — 3 tipte de dal GIRMEZ (identity)
 
+    /** @requires extension intl */
     public function testReferenceComparerStaysIdentityForAllThreeTypes(): void
     {
         $g = $this->grouping('a', [1]);
@@ -336,6 +346,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
 
     #region Ozineleme — 3 tip baska koleksiyonlarin icinde
 
+    /** @requires extension intl */
     public function testThreeTypesNestedInsideNativeArray(): void
     {
         $this->assertTrue($this->val->equalsObjects(

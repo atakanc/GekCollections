@@ -33,6 +33,7 @@ final class SortedSetTest extends TestCase
 
     #region ctor / default comparer
 
+    /** @requires extension intl */
     public function testConstructEmptyAndDefaultComparer(): void
     {
         $s = new SortedSet();
@@ -43,6 +44,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(-1, $s->getComparer()->compare('a', 'b'));
     }
 
+    /** @requires extension intl */
     public function testConstructFromIterableSortsAndDedupes(): void
     {
         $s = new SortedSet([3, 1, 2, 3, 1, 5]);
@@ -50,6 +52,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3, 5], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testConstructFromGenerator(): void
     {
         $gen = (static function (): iterable {
@@ -62,6 +65,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([2, 3, 4], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testConstructWithCustomComparer(): void
     {
         // (uzunluk, sonra deger) — TOTAL ordering (D-B esitlik = compare()===0;
@@ -89,6 +93,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['ccc'], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testConstructWithCallableComparerWraps(): void
     {
         // Madde 2.11: siralama tarafinda ctor callable kabul eder ve onu
@@ -100,6 +105,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['a', 'bb', 'ccc'], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testConstructWithNamedCallable(): void
     {
         // Isimli callable da desteklenir (closure zorunlu degil) —
@@ -109,6 +115,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['a', 'b', 'c'], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testConstructWithInvokableComparerNotWrapped(): void
     {
         // SARMALAMA ÖNCELİĞİ (madde 2.11): hem ComparerInterface uygulayan
@@ -132,6 +139,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['c', 'b', 'a'], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testCallableComparerCollectionNotSerializable(): void
     {
         // Madde 3.9'un tip-seviyesi kilidi: callable ile kurulan koleksiyon
@@ -145,6 +153,7 @@ final class SortedSetTest extends TestCase
 
     #region add / contains / remove (D-B esitlik = compare() === 0)
 
+    /** @requires extension intl */
     public function testAddContainsRemove(): void
     {
         $s = new SortedSet();
@@ -166,6 +175,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([5, 20], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testAddRange(): void
     {
         $s = new SortedSet([10, 30]);
@@ -173,6 +183,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([5, 10, 20, 30], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testAddRangeSortOnceMergeSemantics(): void
     {
         // F.23 D-a (9b `f6d0566` kalibi): sort-once merge set semantisini
@@ -195,6 +206,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 3, 5], $k->toArray());
     }
 
+    /** @requires extension intl */
     public function testAddRangeComparerClashKeepsExistingValue(): void
     {
         // F.23 D-a: cakismada BU SET'in degeri yasas (addIfNotPresent
@@ -206,6 +218,7 @@ final class SortedSetTest extends TestCase
         $this->assertIsInt($s->toArray()[0], 'mevcut 1 int korunur, 1.0 float yok sayilir');
     }
 
+    /** @requires extension intl */
     public function testAddRangeIsAtomicOnFailure(): void
     {
         // F.23 D-a atomisite kilidi (9b emsali): girdi ortada patlarsa motor
@@ -228,6 +241,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(3, $s->count());
     }
 
+    /** @requires extension intl */
     public function testAddRangeSelfGeneratingIterable(): void
     {
         // Kendi-üren generator (E-1/E-2 kalip kilitleri): girdi koleksiyonu
@@ -242,6 +256,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3, 10, 20, 30], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testAddRangeRespectsCustomComparer(): void
     {
         // F.23 D-a: merge BU SET'in comparer'iyla kurulur; ordinal comparer'da
@@ -252,6 +267,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['B', 'D', 'a', 'c'], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testDedupByComparerNotStrict(): void
     {
         // D-B: esitlik = compare() === 0 → `1` int / `1.0` float / `"1"` string
@@ -263,6 +279,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(1, $s->count());
     }
 
+    /** @requires extension intl */
     public function testOrdinalIgnoreCaseComparerDedup(): void
     {
         $s = new SortedSet(null, Comparer::ordinalIgnoreCase());
@@ -276,6 +293,7 @@ final class SortedSetTest extends TestCase
 
     #region null siralamasi + null uye (D-B)
 
+    /** @requires extension intl */
     public function testNullMemberAndOrdering(): void
     {
         $s = new SortedSet();
@@ -289,6 +307,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 'a'], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testNullIsFirstOnMixedTypes(): void
     {
         $s = new SortedSet([3, 'b', null, 1, 'a', null, 2]);
@@ -299,6 +318,7 @@ final class SortedSetTest extends TestCase
 
     #region culture comparer (Collator)
 
+    /** @requires extension intl */
     public function testTurkishCultureSortOrder(): void
     {
         $s = new SortedSet(null, Comparer::culture('tr'));
@@ -308,6 +328,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['cafe', 'cal', 'cel', 'ceş', 'gel', 'gol', 'göl'], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testInvariantIsDeterministicAcrossConstructs(): void
     {
         $data = ['banana', 'apple', 'cherry', 'date', 'aardvark'];
@@ -320,6 +341,7 @@ final class SortedSetTest extends TestCase
 
     #region min / max / getByIndex / indexOf + sinir istisnalari
 
+    /** @requires extension intl */
     public function testMinMax(): void
     {
         $s = new SortedSet([4, 2, 7, 1]);
@@ -327,6 +349,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(7, $s->max());
     }
 
+    /** @requires extension intl */
     public function testMinMaxEmptyThrows(): void
     {
         $s = new SortedSet();
@@ -334,6 +357,7 @@ final class SortedSetTest extends TestCase
         $s->min();
     }
 
+    /** @requires extension intl */
     public function testGetByIndex(): void
     {
         $s = new SortedSet([10, 20, 30]);
@@ -342,6 +366,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(30, $s->getByIndex(2));
     }
 
+    /** @requires extension intl */
     public function testGetByIndexOutOfRangeThrows(): void
     {
         $s = new SortedSet([1, 2]);
@@ -349,6 +374,7 @@ final class SortedSetTest extends TestCase
         $s->getByIndex(2);
     }
 
+    /** @requires extension intl */
     public function testGetByIndexNegativeThrows(): void
     {
         $s = new SortedSet([1, 2]);
@@ -356,6 +382,7 @@ final class SortedSetTest extends TestCase
         $s->getByIndex(-1);
     }
 
+    /** @requires extension intl */
     public function testIndexOf(): void
     {
         $s = new SortedSet([10, 20, 30]);
@@ -370,6 +397,7 @@ final class SortedSetTest extends TestCase
 
     #region removeWhere
 
+    /** @requires extension intl */
     public function testRemoveWhere(): void
     {
         $s = new SortedSet(range(1, 10));
@@ -378,6 +406,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 3, 5, 7, 9], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testRemoveWhereNoneMatch(): void
     {
         $s = new SortedSet([1, 2, 3]);
@@ -390,6 +419,7 @@ final class SortedSetTest extends TestCase
 
     #region SetInterface sozlesme (tam)
 
+    /** @requires extension intl */
     public function testUnionWithSortedSet(): void
     {
         $a = new SortedSet([1, 3, 5, 7]);
@@ -398,6 +428,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3, 5, 6, 7, 8], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testUnionWithPlainArray(): void
     {
         $a = new SortedSet([1, 3]);
@@ -405,6 +436,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3, 4], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testUnionWithSelfAlias(): void
     {
         $a = new SortedSet([1, 2, 3]);
@@ -412,6 +444,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testUnionWithDifferentComparerFallsBack(): void
     {
         // F.23 D-a: genel yol da sort-once merge (artik O(m log m + n+m));
@@ -423,6 +456,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3, 4, 5, 6], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testUnionWithGeneralPathMatchesFastPath(): void
     {
         // F.23 D-a parite kilidi: ayni-comparer hizli yolu ile genel yol
@@ -435,6 +469,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame($fast->toArray(), $general->toArray());
     }
 
+    /** @requires extension intl */
     public function testUnionWithIsAtomicOnFailure(): void
     {
         // F.23 D-a atomisite kilidi (genel yol): girdi ortada patlarsa motor
@@ -453,6 +488,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testUnionWithComparerClashKeepsExistingValue(): void
     {
         // F.23 D-a: genel yolda cakismada BU SET'in degeri yasas (T9).
@@ -462,6 +498,7 @@ final class SortedSetTest extends TestCase
         $this->assertIsInt($a->toArray()[0]);
     }
 
+    /** @requires extension intl */
     public function testExceptWithSortedSet(): void
     {
         $a = new SortedSet([1, 2, 3, 4, 5]);
@@ -470,6 +507,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 3, 5], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testExceptWithSelfAlias(): void
     {
         $a = new SortedSet([1, 2]);
@@ -477,6 +515,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(0, $a->count());
     }
 
+    /** @requires extension intl */
     public function testIntersectWithSortedSet(): void
     {
         $a = new SortedSet([1, 3, 5, 7]);
@@ -485,6 +524,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([3, 5], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testIntersectWithPlainArrayAndGenerator(): void
     {
         $a = new SortedSet([1, 2, 3, 4, 5]);
@@ -500,6 +540,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([3, 5], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testIntersectWithEmptyClears(): void
     {
         $a = new SortedSet([1, 2]);
@@ -513,6 +554,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(0, $a->count());
     }
 
+    /** @requires extension intl */
     public function testSymmetricExceptWithSortedSet(): void
     {
         $a = new SortedSet([1, 2, 3, 4]);
@@ -522,6 +564,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 5, 6], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testSymmetricExceptWithSelfAlias(): void
     {
         $a = new SortedSet([1, 2, 3]);
@@ -529,6 +572,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(0, $a->count());
     }
 
+    /** @requires extension intl */
     public function testSymmetricExceptWithPlainArray(): void
     {
         $a = new SortedSet([1, 2, 3]);
@@ -537,6 +581,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 3, 4], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testIsSubsetOfVariants(): void
     {
         $sub = new SortedSet([2, 4]);
@@ -562,6 +607,7 @@ final class SortedSetTest extends TestCase
         $this->assertFalse($sub->isProperSubsetOf([2, 4]));
     }
 
+    /** @requires extension intl */
     public function testIsSupersetOfVariants(): void
     {
         $sub = new SortedSet([2, 4]);
@@ -580,6 +626,7 @@ final class SortedSetTest extends TestCase
         $this->assertFalse($super->isProperSupersetOf([1, 2, 3, 4, 5]));
     }
 
+    /** @requires extension intl */
     public function testOverlaps(): void
     {
         $a = new SortedSet([1, 2, 3]);
@@ -593,6 +640,7 @@ final class SortedSetTest extends TestCase
         $this->assertFalse((new SortedSet())->overlaps([1]));
     }
 
+    /** @requires extension intl */
     public function testSetEquals(): void
     {
         $a = new SortedSet([1, 2, 3]);
@@ -612,6 +660,7 @@ final class SortedSetTest extends TestCase
         $this->assertFalse($a->setEquals([]));
     }
 
+    /** @requires extension intl */
     public function testClear(): void
     {
         $s = new SortedSet([1, 2, 3]);
@@ -625,6 +674,7 @@ final class SortedSetTest extends TestCase
 
     #region __clone bagimsizligi
 
+    /** @requires extension intl */
     public function testCloneIndependence(): void
     {
         $orig = new SortedSet([1, 2, 3, 4]);
@@ -662,6 +712,7 @@ final class SortedSetTest extends TestCase
 
     #region iterator (madde 4.10: SNAPSHOT semantigi)
 
+    /** @requires extension intl */
     public function testIteratorYieldsSortedOrderWithKeys(): void
     {
         $s = new SortedSet([3, 1, 2]);
@@ -674,6 +725,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3], array_values(iterator_to_array($s, false)));
     }
 
+    /** @requires extension intl */
     public function testIteratorLiveAddInvisibleToIteration(): void
     {
         // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
@@ -690,6 +742,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3, 4, 5, 99], $s->toArray(), 'canli koleksiyon mutasyonu tasiyor');
     }
 
+    /** @requires extension intl */
     public function testIteratorLiveRemoveInvisibleToIteration(): void
     {
         // Silinen eleman snapshot uzerinde gorulmeye devam eder (native unset probe).
@@ -705,6 +758,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([2, 3, 4, 5], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testIteratorClearDuringWalkCompletesSnapshot(): void
     {
         $s = new SortedSet([1, 2, 3]);
@@ -717,6 +771,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(0, $s->count(), 'canli koleksiyon bosaldi');
     }
 
+    /** @requires extension intl */
     public function testIteratorNoMutationCompletes(): void
     {
         $s = new SortedSet([5, 1, 3]);
@@ -727,6 +782,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 3, 5], $collected);
     }
 
+    /** @requires extension intl */
     public function testNestedForecastsIndependentIterators(): void
     {
         // iki foreach = iki bagimsiz iterator ornegi; her biri kendi rewind
@@ -747,6 +803,7 @@ final class SortedSetTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testGetIteratorFreshGeneratorAndCountChannel(): void
     {
         // F.21-8b (Faz C): getIterator() artik TAZE generator; sayim kanali
@@ -773,6 +830,7 @@ final class SortedSetTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testAsEnumerableDoubleConsumption(): void
     {
         // F.21-8b (M6 kalibi): asEnumerable koleksiyonun KENDISINI sarar —
@@ -789,6 +847,7 @@ final class SortedSetTest extends TestCase
 
     #region asEnumerable / toArray
 
+    /** @requires extension intl */
     public function testAsEnumerable(): void
     {
         $s = new SortedSet([3, 1, 2]);
@@ -802,6 +861,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(3, $en->last());
     }
 
+    /** @requires extension intl */
     public function testToArrayIsSortedSnapshot(): void
     {
         $s = new SortedSet([3, 1, 2]);
@@ -815,6 +875,7 @@ final class SortedSetTest extends TestCase
 
     #region F.21-8a: 2.12 null-temsil (comparer)
 
+    /** @requires extension intl */
     public function testComparerFieldIsProtectedAndDefaultsToNull(): void
     {
         // 2.12 null-temsil kilidi (OrderedSet/HashSet/OrderedDictionary emsali):
@@ -825,6 +886,7 @@ final class SortedSetTest extends TestCase
         $this->assertNull($ref->getValue($s), 'ctor varsayilan: _comparer null olmali');
     }
 
+    /** @requires extension intl */
     public function testExplicitInvariantComparerReducesToNull(): void
     {
         // Kullanici karari (F.21-8a): acikca verilen Comparer::invariant()
@@ -836,6 +898,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(Comparer::invariant(), $s->getComparer());
     }
 
+    /** @requires extension intl */
     public function testCustomComparerStoredAndExposed(): void
     {
         // NOT: Comparer::ordinal() singleton DEGIL (her cagiri taze ornek;
@@ -852,6 +915,7 @@ final class SortedSetTest extends TestCase
 
     #region F.21-8a: serialize sozlesmesi (madde 3.2/3.6/3.8/3.9)
 
+    /** @requires extension intl */
     public function testSerializeDefaultSetPayloadShape(): void
     {
         // Varsayilan set: payload ['v'=>1,'d'=>liste]; 'c' ALAN OLARAK YOK
@@ -863,6 +927,7 @@ final class SortedSetTest extends TestCase
         $this->assertArrayNotHasKey('c', $payload);
     }
 
+    /** @requires extension intl */
     public function testSerializeRoundTripDefault(): void
     {
         // F.21-8 oncesi KIRIK davranisin karsiti: varsayilan (Collator'lu)
@@ -874,6 +939,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(Comparer::invariant(), $rt->getComparer());
     }
 
+    /** @requires extension intl */
     public function testSerializeRoundTripWithOrdinalComparer(): void
     {
         // Ozel comparer NESNE olarak gomulur (3.9); sira semantigi korunur.
@@ -889,6 +955,7 @@ final class SortedSetTest extends TestCase
         $this->assertNotSame(Comparer::invariant(), $rt->getComparer());
     }
 
+    /** @requires extension intl */
     public function testSerializeRoundTripWithCultureComparer(): void
     {
         // F.21-8a Comparer serilestirilebilirlik: culture etiketi tasinir,
@@ -900,6 +967,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(-1, $rt->getComparer()->compare('c', 'ç'));
     }
 
+    /** @requires extension intl */
     public function testSerializeRoundTripPreservesComparerFastPath(): void
     {
         // Round-trip sonraki kume islemi ayni comparer semantigiyle calisir.
@@ -927,6 +995,7 @@ final class SortedSetTest extends TestCase
 
     /**
      * @dataProvider brokenPayloadProvider
+      * @requires extension intl
      */
     public function testUnserializeRejectsBrokenPayload(array $payload): void
     {
@@ -935,6 +1004,7 @@ final class SortedSetTest extends TestCase
         $s->__unserialize($payload);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRebuildsOrderAndDedupFromScrambledPayload(): void
     {
         // Disaridan carpilmis payload: sort-once + dedup motor degismezlerini
@@ -944,6 +1014,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2, 3], $s->toArray());
     }
 
+    /** @requires extension intl */
     public function testUnserializeInvariantComparerPayloadReducesToNull(): void
     {
         // 3.9 + 2.12: acik invariant() payload'i null-temsil'e donusur.
@@ -958,6 +1029,7 @@ final class SortedSetTest extends TestCase
 
     #region F.21-8a: JsonSerializable (madde 3.3)
 
+    /** @requires extension intl */
     public function testJsonSerializeIsListSemantics(): void
     {
         $s = new SortedSet([3, 1, 2]);
@@ -965,11 +1037,13 @@ final class SortedSetTest extends TestCase
         $this->assertSame(json_encode($s->toArray()), json_encode($s)); // 4.2 parite
     }
 
+    /** @requires extension intl */
     public function testJsonSerializeEmptySet(): void
     {
         $this->assertSame('[]', json_encode(new SortedSet()));
     }
 
+    /** @requires extension intl */
     public function testJsonDoesNotLeakInternalStructure(): void
     {
         // F.21-8 probe P3 karsiti: {"_items":...,"_comparer":{}} sizintasi
@@ -979,6 +1053,7 @@ final class SortedSetTest extends TestCase
         $this->assertStringNotContainsString('_comparer', $raw);
     }
 
+    /** @requires extension intl */
     public function testJsonMatchesForeachOrder(): void
     {
         $s = new SortedSet(['b', 'A', 'c'], Comparer::ordinalIgnoreCase());
@@ -993,6 +1068,7 @@ final class SortedSetTest extends TestCase
 
     #region F.21-8a: getEqualityComparer (madde 2.4 ilk uygulayici)
 
+    /** @requires extension intl */
     public function testGetEqualityComparerCompareEquality(): void
     {
         $eq = (new SortedSet([1, 2]))->getEqualityComparer();
@@ -1005,6 +1081,7 @@ final class SortedSetTest extends TestCase
         $this->assertTrue($eq(1, 1.0)); // __invoke paritesi
     }
 
+    /** @requires extension intl */
     public function testGetEqualityComparerUsesCollectionComparer(): void
     {
         // ordinalIgnoreCase: 'I' === 'i'; ordinal: 'I' !== 'i'.
@@ -1014,6 +1091,7 @@ final class SortedSetTest extends TestCase
         $this->assertFalse($ord->equalsObjects('I', 'i'));
     }
 
+    /** @requires extension intl */
     public function testGetHashCodeObjectThrows(): void
     {
         // Madde 2.4 KESIN: tutarli hash uretilemez — hash tabanli kullanim
@@ -1023,6 +1101,7 @@ final class SortedSetTest extends TestCase
         $eq->getHashCodeObject('herhangi');
     }
 
+    /** @requires extension intl */
     public function testEqualityComparerIdentitySemantics(): void
     {
         // equals: ayni sinif + sarmalanan comparer === (madde 2.16 CMP tarafi).
@@ -1039,6 +1118,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(Comparer::invariant(), $a->getComparer());
     }
 
+    /** @requires extension intl */
     public function testEqualityComparerSerializeRoundTrip(): void
     {
         $eq = (new SortedSet([1], Comparer::ordinal()))->getEqualityComparer();
@@ -1051,6 +1131,7 @@ final class SortedSetTest extends TestCase
         $this->assertInstanceOf(Comparer::class, $rt->getComparer());
     }
 
+    /** @requires extension intl */
     public function testEqualityComparerRejectsBrokenPayload(): void
     {
         $eq = (new SortedSet([1]))->getEqualityComparer();
@@ -1062,6 +1143,7 @@ final class SortedSetTest extends TestCase
 
     #region F.21-8b: reverse (.NET Reverse paritesi)
 
+    /** @requires extension intl */
     public function testReverseBasicAndLazy(): void
     {
         $s = new SortedSet([3, 1, 2]);
@@ -1075,6 +1157,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([4, 3, 2, 1], $s->reverse()->toArray());
     }
 
+    /** @requires extension intl */
     public function testReverseSnapshotSemantics(): void
     {
         // Ilk rewind'da array_reverse kopyasi alinir; sonraki mutasyon
@@ -1092,6 +1175,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([3, 2, 1], $seen);
     }
 
+    /** @requires extension intl */
     public function testReverseEmptyAndChainSafety(): void
     {
         // Bos koleksiyon -> bos akis; zincirde (concat) guvenli (madde 60
@@ -1103,6 +1187,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([2, 1], $empty->reverse()->concat($full->reverse())->toArray());
     }
 
+    /** @requires extension intl */
     public function testReverseComparerAware(): void
     {
         $s = new SortedSet(['b', 'A', 'c'], Comparer::ordinalIgnoreCase());
@@ -1114,6 +1199,7 @@ final class SortedSetTest extends TestCase
 
     #region F.21-8b: hizli yollar + sort-once genel yollar
 
+    /** @requires extension intl */
     public function testExceptWithSameComparerFastPath(): void
     {
         // Iki-imlec hizli yol (F.21-8b) — sonuc eski O(m·n) yol ile birebir.
@@ -1127,6 +1213,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([2], $c->toArray());
     }
 
+    /** @requires extension intl */
     public function testExceptWithDifferentComparerFallsBack(): void
     {
         // Farkli comparer → genel yol (dogrulugu korur; hizli yol DEGIL).
@@ -1137,6 +1224,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame(['A', 'b', 'c'], $a->toArray());
     }
 
+    /** @requires extension intl */
     public function testIntersectGeneralPathKeepsThisSideValues(): void
     {
         // sort-once genel yol: esit-ama-farkli degerde BU SET'in degeri
@@ -1147,6 +1235,7 @@ final class SortedSetTest extends TestCase
         $this->assertIsInt($a->toArray()[0], 'bu set\'in degeri korunur (int 1)');
     }
 
+    /** @requires extension intl */
     public function testSymmetricGeneralPathSemantics(): void
     {
         // sort-once simetrik fark: kesisim elemani bu set'inki; other-only
@@ -1163,6 +1252,7 @@ final class SortedSetTest extends TestCase
         $this->assertSame([1, 2], $c->toArray());
     }
 
+    /** @requires extension intl */
     public function testGeneralPathsGeneratorSinglePass(): void
     {
         // Generator other TEK kez tuketilir (sort-once tek gecis).

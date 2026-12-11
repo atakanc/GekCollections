@@ -255,12 +255,14 @@ class LinkedListTest extends TestCase
         $this->assertSame([3, 2, 1], $ll->asEnumerable()->reverse()->toArray());
     }
 
+    /** @requires extension intl */
     public function testSort(): void
     {
         $ll = new LinkedList([3, 1, 2]);
         $this->assertSame([1, 2, 3], $ll->asEnumerable()->sort()->toArray());
     }
 
+    /** @requires extension intl */
     public function testSortDesc(): void
     {
         $ll = new LinkedList([1, 3, 2]);

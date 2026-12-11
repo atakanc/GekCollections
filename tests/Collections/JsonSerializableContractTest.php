@@ -40,6 +40,7 @@ final class JsonSerializableContractTest extends TestCase
     /**
      * Madde 4.1: her somut koleksiyon JsonSerializable uygular ve
      * jsonSerialize() sinifin KENDI bildirimidir (mirasla devralma yok).
+      * @requires extension intl
      */
     public function testEveryCollectionImplementsJsonSerializable(): void
     {
@@ -65,6 +66,7 @@ final class JsonSerializableContractTest extends TestCase
      * Madde 4.2 ucuncu kural: jsonSerialize() ciktisi toArray() ile SIMAYNI.
      * (Semsinin en guclu iddiasidir; sozluklerdeki sekil istisnasi 4.11
      * geregi zaten toArray semasidir — o yuzden iki kapi ayni diziyi dondurur.)
+      * @requires extension intl
      */
     public function testJsonSerializeIsIdenticalToToArray(): void
     {
@@ -82,6 +84,7 @@ final class JsonSerializableContractTest extends TestCase
     /**
      * json_encode(koleksiyon) === json_encode(toArray(koleksiyon)) — sabit
      * bayraklarla (kesif K7).
+      * @requires extension intl
      */
     public function testJsonEncodingMatchesArrayEncoding(): void
     {
@@ -103,6 +106,7 @@ final class JsonSerializableContractTest extends TestCase
      * Tarama json_decode ANAHTARLARI uzerinden yapilir; degerler taranmaz —
      * kullanicinin kendi verisindeki `_foo` anahtarli nesne sahte pozitif
      * uretmesin diye fixture degerleri sade tutulur (factories sade veri).
+      * @requires extension intl
      */
     public function testJsonOutputHasNoInternalStructureKeys(): void
     {
@@ -121,6 +125,7 @@ final class JsonSerializableContractTest extends TestCase
     /**
      * Madde 4.1: JSON ciktilari dizi (list) olarak baslar — nesne `{` DEGIL.
      * Tum tiplerde (sozlukler dahil, 4.11 pair semasi) ust yapi listedir.
+      * @requires extension intl
      */
     public function testJsonOutputIsAlwaysAListNotObject(): void
     {
@@ -138,6 +143,7 @@ final class JsonSerializableContractTest extends TestCase
 
     /**
      * Madde 4.1: bos koleksiyon `[]` uretir; sesiz `{}` veya `null` DEGIL.
+      * @requires extension intl
      */
     public function testEmptyCollectionsEncodeToEmptyArray(): void
     {

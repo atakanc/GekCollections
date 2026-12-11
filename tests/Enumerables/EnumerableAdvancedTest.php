@@ -579,18 +579,21 @@ class EnumerableAdvancedTest extends TestCase
 
     // ---- order / orderBy / thenBy ----------------------------------------
 
+    /** @requires extension intl */
     public function testOrderAscending(): void
     {
         $result = Enumerable::wrap([3, 1, 2])->order()->toArray();
         $this->assertSame([1, 2, 3], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderDescending(): void
     {
         $result = Enumerable::wrap([1, 3, 2])->orderDescending()->toArray();
         $this->assertSame([3, 2, 1], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderBy(): void
     {
         $data = [
@@ -607,6 +610,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame(['Alice', 'Charlie', 'Bob'], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderByDescending(): void
     {
         $data = [
@@ -623,6 +627,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame(['Bob', 'Charlie', 'Alice'], $result);
     }
 
+    /** @requires extension intl */
     public function testThenBy(): void
     {
         $data = [
@@ -641,6 +646,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame(['Ayşe', 'Mehmet', 'Ali', 'Zara'], $result);
     }
 
+    /** @requires extension intl */
     public function testThenByDescending(): void
     {
         $data = [
@@ -659,6 +665,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame(['Mehmet', 'Ayşe', 'Zara', 'Ali'], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderByKey(): void
     {
         // Anahtarlar alfabetik: a, b, c -> değerler: 1, 2, 3
@@ -861,6 +868,7 @@ class EnumerableAdvancedTest extends TestCase
 
     // ---- maxBy / minBy ---------------------------------------------------
 
+    /** @requires extension intl */
     public function testMaxBy(): void
     {
         $data = [
@@ -873,6 +881,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame('Ayşe', $result['name']);
     }
 
+    /** @requires extension intl */
     public function testMinBy(): void
     {
         $data = [
@@ -885,6 +894,7 @@ class EnumerableAdvancedTest extends TestCase
         $this->assertSame('Mehmet', $result['name']);
     }
 
+    /** @requires extension intl */
     public function testMaxByEmpty(): void
     {
         // F.27-G6a (K3): bos akista maxBy artik ATAR (ESKI null kaldirildi).

@@ -76,6 +76,7 @@ final class OrderByDefaultComparerTest extends TestCase
 
     #region davranis: tek argumanla cagrilabilirlik
 
+    /** @requires extension intl */
     public function testOrderByAcceptsSingleArgument(): void
     {
         $result = Enumerable::wrap(['c', 'a', 'b'])
@@ -85,6 +86,7 @@ final class OrderByDefaultComparerTest extends TestCase
         self::assertSame(['a', 'b', 'c'], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderByDescendingAcceptsSingleArgument(): void
     {
         $result = Enumerable::wrap(['a', 'c', 'b'])
@@ -94,6 +96,7 @@ final class OrderByDefaultComparerTest extends TestCase
         self::assertSame(['c', 'b', 'a'], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderBySingleArgumentProducesOrderedEnumerable(): void
     {
         // thenBy zinciri ancak OrderedEnumerableInterface ile kurulabilir;
@@ -118,6 +121,7 @@ final class OrderByDefaultComparerTest extends TestCase
      * davranabiliyor). Bu yuzden karsit kanit yontemi kullaniliyor: per-call'a
      * tam TERS yonlu comparer veriliyor; iki cikisin ayrismasi, yonun
      * per-call'dan geldigini kanitlar (madde 2.3: ctor karsilastirici TASIMAZ).
+      * @requires extension intl
      */
     public function testOrderByUsesPerCallComparerDirection(): void
     {
@@ -134,6 +138,7 @@ final class OrderByDefaultComparerTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testOrderByDescendingUsesPerCallComparerDirection(): void
     {
         $source = [3, 1, 2];
@@ -149,6 +154,7 @@ final class OrderByDefaultComparerTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testOrderByWithoutAnyComparerFallsBackToDefaultComparer(): void
     {
         // ctor karsilastirici TASIMAZ -> kullanim aninda Comparer::Default().
@@ -160,6 +166,7 @@ final class OrderByDefaultComparerTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testPerCallComparerOverridesDefault(): void
     {
         // Madde 2.3: tek yol per-call. Varsayilan ascending iken per-call ezer.

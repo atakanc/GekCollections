@@ -20,16 +20,19 @@ class ComparerTest extends TestCase
 {
     // ---- Comparer --------------------------------------------------------
 
+    /** @requires extension intl */
     public function testComparerIsSingleton(): void
     {
         $this->assertSame(Comparer::Default(), Comparer::Default());
     }
 
+    /** @requires extension intl */
     public function testComparerImplementsInterface(): void
     {
         $this->assertInstanceOf(ComparerInterface::class, Comparer::Default());
     }
 
+    /** @requires extension intl */
     public function testCompareIntegers(): void
     {
         $c = Comparer::Default();
@@ -38,6 +41,7 @@ class ComparerTest extends TestCase
         $this->assertSame(1, $c->compare(2, 1));
     }
 
+    /** @requires extension intl */
     public function testCompareFloats(): void
     {
         $c = Comparer::Default();
@@ -46,6 +50,7 @@ class ComparerTest extends TestCase
         $this->assertSame(1, $c->compare(2.5, 1.5));
     }
 
+    /** @requires extension intl */
     public function testCompareStrings(): void
     {
         $c = Comparer::Default();
@@ -54,6 +59,7 @@ class ComparerTest extends TestCase
         $this->assertSame(1, $c->compare('def', 'abc'));
     }
 
+    /** @requires extension intl */
     public function testCompareNull(): void
     {
         $c = Comparer::Default();
@@ -62,6 +68,7 @@ class ComparerTest extends TestCase
         $this->assertSame(1, $c->compare(1, null));
     }
 
+    /** @requires extension intl */
     public function testCompareMixedTypes(): void
     {
         $c = Comparer::Default();
@@ -70,6 +77,7 @@ class ComparerTest extends TestCase
         $this->assertSame(-1, $c->compare(1, 2.0));
     }
 
+    /** @requires extension intl */
     public function testComparerInvoke(): void
     {
         $c = Comparer::Default();
@@ -78,6 +86,7 @@ class ComparerTest extends TestCase
         $this->assertSame(0, $c(1, 1));
     }
 
+    /** @requires extension intl */
     public function testCompareComparableInterface(): void
     {
         $a = new class implements ComparableInterface {
@@ -128,6 +137,7 @@ class ComparerTest extends TestCase
         $this->assertSame(0, $c->compare('I', 'i'));
     }
 
+    /** @requires extension intl */
     public function testComparerCultureTurkishSortOrder(): void
     {
         $c = Comparer::culture('tr');
@@ -145,6 +155,7 @@ class ComparerTest extends TestCase
         $this->assertLessThan(0, $c->compare('cafe', 'dag'));
     }
 
+    /** @requires extension intl */
     public function testComparerCultureMixedTypesFallBackToOrdinal(): void
     {
         $c = Comparer::culture('tr');
@@ -157,6 +168,7 @@ class ComparerTest extends TestCase
         $this->assertSame(-1, $c->compare(null, 'a'));
     }
 
+    /** @requires extension intl */
     public function testComparerInvariant(): void
     {
         $c = Comparer::invariant();
@@ -164,6 +176,7 @@ class ComparerTest extends TestCase
         $this->assertSame(0, $c->compare('a', 'a'));
     }
 
+    /** @requires extension intl */
     public function testComparerConstructorBackCompat(): void
     {
         // new Comparer('tr') henuz culture('tr') ile esdeger
@@ -192,6 +205,7 @@ class ComparerTest extends TestCase
         return $s;
     }
 
+    /** @requires extension intl */
     public function testComparerCultureChinesePinyinOrder(): void
     {
         // zh Collator PINYIN sirasini kullanir (kanit: ai < beijing < nihao <
@@ -217,6 +231,7 @@ class ComparerTest extends TestCase
         $this->assertLessThan(0, $o->compare($beijing, $ai));
     }
 
+    /** @requires extension intl */
     public function testComparerCultureArabicAlphabetOrder(): void
     {
         // ar Collator Arap harf sirasini kullanir:
@@ -244,6 +259,7 @@ class ComparerTest extends TestCase
         $this->assertNotSame(0, $c->compare($kitab, $kitabTashkeel));
     }
 
+    /** @requires extension intl */
     public function testComparerMixedDirectionStringsDeterministic(): void
     {
         // BIDI: LTR+RTL karisik string'ler collator tarafindan deterministik
@@ -480,6 +496,7 @@ class ComparerTest extends TestCase
         $this->assertFalse($ec->equalsObjects(1, '1'));
     }
 
+    /** @requires extension intl */
     public function testStringEqCultureAwareTurkish(): void
     {
         $ec = StringEqualityComparer::cultureAware('tr');
@@ -496,6 +513,7 @@ class ComparerTest extends TestCase
         $this->assertTrue($ec->equalsObjects('ıSık', 'ISIK'));
     }
 
+    /** @requires extension intl */
     public function testStringEqHashContract(): void
     {
         // KRITIK SOZLESME: equalsObjects(a,b) === true => hash(a) === hash(b)
@@ -529,6 +547,7 @@ class ComparerTest extends TestCase
         $this->assertFalse($ec->equalsObjects(42, '42'));
     }
 
+    /** @requires extension intl */
     public function testStringEqIdentity(): void
     {
         $this->assertTrue(StringEqualityComparer::ordinal()->equals(StringEqualityComparer::ordinal()));
@@ -542,6 +561,7 @@ class ComparerTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testStringEqInDictionary(): void
     {
         // Entegrasyon: Dictionary + cultureAware('tr') comparer
@@ -559,6 +579,7 @@ class ComparerTest extends TestCase
         $this->assertSame(2, $v);
     }
 
+    /** @requires extension intl */
     public function testStringEqInHashSet(): void
     {
         $set = new HashSet(null, StringEqualityComparer::cultureAware('tr'));
@@ -575,6 +596,7 @@ class ComparerTest extends TestCase
 
     // ---- StringEqualityComparer: F.8 ek — Cince + Arapca (RTL) -----------
 
+    /** @requires extension intl */
     public function testStringEqCultureAwareArabicTashkeel(): void
     {
         // ar SECONDARY: tashkeel (diacritic) YOK SAYILIR -> esit + ayni hash
@@ -585,6 +607,7 @@ class ComparerTest extends TestCase
         $this->assertSame($ec->getHashCodeObject($kitab), $ec->getHashCodeObject($kitabT));
     }
 
+    /** @requires extension intl */
     public function testStringEqCultureAwareArabicHamzaDistinct(): void
     {
         // alef with hamza (0623) vs plain alef (0627): SECONDARY'de de FARKLI
@@ -599,6 +622,7 @@ class ComparerTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testStringEqInDictionaryArabic(): void
     {
         // Entegrasyon: ar comparer'li Dictionary — tashkeel farki AYNI
@@ -619,6 +643,7 @@ class ComparerTest extends TestCase
         $this->assertSame(2, $v);
     }
 
+    /** @requires extension intl */
     public function testStringEqCultureAwareChinese(): void
     {
         // zh: pinyin farkli -> farkli anahtar; ayni karakter dizisi -> esit

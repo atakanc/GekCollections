@@ -64,6 +64,7 @@ class ToCollectionTest extends TestCase
     /**
      * @dataProvider typeProvider
      * @param class-string $expected
+      * @requires extension intl
      */
     public function testToCollectionProducesExactConcreteType(CollectionType $type, string $expected): void
     {
@@ -138,6 +139,7 @@ class ToCollectionTest extends TestCase
     /**
      * Uc-tan-uca: 'comparer' gercekten SortedSet ctor'una ulasiyor
      * (ters karsilastirici -> ters sira).
+      * @requires extension intl
      */
     public function testComparerReachesSortedSetConstructor(): void
     {
@@ -150,6 +152,7 @@ class ToCollectionTest extends TestCase
     /**
      * Uc-tan-uca: 'comparer' gercekten SortedDictionary ctor'una ulasiyor.
      * Degerler (0,'b'),(1,'a'),(2,'c'); ters anahtar sirasi -> 2,1,0.
+      * @requires extension intl
      */
     public function testComparerReachesSortedDictionaryConstructor(): void
     {
@@ -194,6 +197,7 @@ class ToCollectionTest extends TestCase
      * comparer'i olmayan tipe 'comparer' -> InvalidArgumentException.
      *
      * Dongude expectException KULLANILMAZ (F.24 K4 kalibi).
+      * @requires extension intl
      */
     public function testComparerOnNonComparerTypeThrows(): void
     {
@@ -262,6 +266,7 @@ class ToCollectionTest extends TestCase
 
     /**
      * Pozitif kontrol: bos dizi ile null ayni davranmali (sessiz fark yok).
+      * @requires extension intl
      */
     public function testEmptyOptionsEqualsNull(): void
     {
@@ -292,6 +297,7 @@ class ToCollectionTest extends TestCase
         $this->assertSame(['c', 'a', 'b'], $e->toCollection(CollectionType::Stack)->toArray());
     }
 
+    /** @requires extension intl */
     public function testSortedTypesUseComparerOrder(): void
     {
         $e = new Enumerable(self::ITEMS);
@@ -315,6 +321,7 @@ class ToCollectionTest extends TestCase
 
     /**
      * Zincir sonrasi toCollection (lazy akis terminali).
+      * @requires extension intl
      */
     public function testToCollectionAfterChain(): void
     {

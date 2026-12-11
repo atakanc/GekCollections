@@ -586,7 +586,9 @@ final class EquatableComparerTest extends TestCase
         );
     }
 
-    /** Sirali yapi: CMP ctor karsilastiricisi yalnizca acik gecirilirse zincire girer. */
+    /** Sirali yapi: CMP ctor karsilastiricisi yalnizca acik gecirilirse zincire girer.
+     * @requires extension intl
+     */
     public function testAsEnumerableComparerPassingForSortedTypes(): void
     {
         $desc = self::descending();
@@ -622,7 +624,9 @@ final class EquatableComparerTest extends TestCase
 
     #region CMP parite
 
-    /** CMP tarafi F.18'de DEGISMEDI — `ComparableInterface` parite kilidi. */
+    /** CMP tarafi F.18'de DEGISMEDI — `ComparableInterface` parite kilidi.
+     * @requires extension intl
+     */
     public function testComparableIsHonouredInSortedCollections(): void
     {
         $ss = new SortedSet([self::desc(50), self::desc(100), self::desc(75)]);

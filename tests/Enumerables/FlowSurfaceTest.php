@@ -258,6 +258,7 @@ class FlowSurfaceTest extends TestCase
         $this->assertSame([], (new Enumerable([]))->flatten()->toArray());
     }
 
+    /** @requires extension intl */
     public function testFlattenTypeNarrowingDropsOrdering(): void
     {
         // newTypedEnumerable (K1): order ustunden gecen flatten thenBy
@@ -609,6 +610,7 @@ class FlowSurfaceTest extends TestCase
         }
     }
 
+    /** @requires extension intl */
     public function testWhenDropsOrdering(): void
     {
         // newEnumerable (K1): order ustunden gecen when duz Enumerable dondurur.

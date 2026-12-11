@@ -187,6 +187,7 @@ final class EnumerableComparerTest extends TestCase
         $this->assertSame(['a', 'A', 'b'], $list->asEnumerable()->distinct()->toArray());
     }
 
+    /** @requires extension intl */
     public function testOrderWithoutComparerUsesDefaultComparer(): void
     {
         $this->assertSame([1, 2, 3], Enumerable::wrap([3, 1, 2])->order()->toArray());
@@ -261,12 +262,14 @@ final class EnumerableComparerTest extends TestCase
         $this->assertCount(2, $groups);
     }
 
+    /** @requires extension intl */
     public function testOrderUsesPerCallComparer(): void
     {
         $result = Enumerable::wrap([1, 2, 3])->order(self::descendingComparer())->toArray();
         $this->assertSame([3, 2, 1], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderByUsesPerCallComparer(): void
     {
         $result = Enumerable::wrap([1, 2, 3])
@@ -275,6 +278,7 @@ final class EnumerableComparerTest extends TestCase
         $this->assertSame([3, 2, 1], $result);
     }
 
+    /** @requires extension intl */
     public function testMaxUsesPerCallComparer(): void
     {
         // F.27-G6a (K7): max'ta selector kalkti, comparer 1. parametre.
@@ -283,6 +287,7 @@ final class EnumerableComparerTest extends TestCase
         $this->assertSame(1, Enumerable::wrap([1, 2, 3])->max(self::descendingComparer()));
     }
 
+    /** @requires extension intl */
     public function testMinUsesPerCallComparer(): void
     {
         // F.27-G6a (K7): min'de comparer 1. parametre.
@@ -370,6 +375,7 @@ final class EnumerableComparerTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testComparerDefaultResolvesAtUseSite(): void
     {
         // S-4 mirasi: varsayilan ureticide SAKLANMAZ, kullanim aninda cozulur.

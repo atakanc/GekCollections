@@ -67,6 +67,7 @@ use Throwable;
  * ENUMERABLE'IN GENELINI kapsar. Uc bolum daha: asEnumerable donus tipi
  * kilidi (K1-A, G6c-3c envanteri) + serilestirme muhafizlari keisif
  * kilidi (madde 3.3, F.24 discover kalibi).
+  * @requires extension intl
  */
 final class ReconsumeContractTest extends TestCase
 {

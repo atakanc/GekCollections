@@ -33,6 +33,7 @@ final class SortedDictionaryTest extends TestCase
 {
     #region ctor / default comparer
 
+    /** @requires extension intl */
     public function testConstructEmptyAndDefaultComparer(): void
     {
         $d = new SortedDictionary();
@@ -43,6 +44,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(-1, $d->getComparer()->compare('a', 'b'));
     }
 
+    /** @requires extension intl */
     public function testConstructSortOnceKeysAndValuesAligned(): void
     {
         $d = new SortedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
@@ -52,6 +54,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 2, 3], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testConstructFromGenerator(): void
     {
         $gen = (static function (): iterable {
@@ -64,6 +67,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 13, 26], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testConstructDuplicateKeyThrows(): void
     {
         // PHP array literal duplicate anahtari kendisi colusturur (son kazanir);
@@ -77,6 +81,7 @@ final class SortedDictionaryTest extends TestCase
         new SortedDictionary($gen);
     }
 
+    /** @requires extension intl */
     public function testConstructNullKeyThrows(): void
     {
         // PHP array anahtari null -> "" olur; generator ile gercek null verilir
@@ -87,6 +92,7 @@ final class SortedDictionaryTest extends TestCase
         new SortedDictionary($gen);
     }
 
+    /** @requires extension intl */
     public function testConstructWithCustomComparer(): void
     {
         // tersten siralama (descending)
@@ -108,6 +114,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([3, 2, 1], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testConstructWithCallableComparerWraps(): void
     {
         // Madde 2.11: siralama tarafinda ctor callable kabul eder ve onu
@@ -120,6 +127,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([3, 2, 1], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testConstructWithInvokableComparerNotWrapped(): void
     {
         // SARMALAMA ÖNCELİĞİ (madde 2.11): hem ComparerInterface uygulayan
@@ -142,6 +150,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame($comparer, $d->getComparer(), 'instanceof once kazanir: sarilma yok');
     }
 
+    /** @requires extension intl */
     public function testCallableComparerDictionaryNotSerializable(): void
     {
         // Madde 3.9'un tip-seviyesi kilidi: callable ile kurulan sozluk
@@ -155,6 +164,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region addKeyValue / tryAddKeyValue (D2)
 
+    /** @requires extension intl */
     public function testAddKeyValueKeepsSortedOrder(): void
     {
         $d = new SortedDictionary();
@@ -166,6 +176,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 7, 13, 26], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testAddKeyValueDuplicateThrows(): void
     {
         $d = new SortedDictionary(['a' => 1]);
@@ -173,6 +184,7 @@ final class SortedDictionaryTest extends TestCase
         $d->addKeyValue('a', 2);
     }
 
+    /** @requires extension intl */
     public function testAddKeyValueNullKeyThrows(): void
     {
         $d = new SortedDictionary();
@@ -180,6 +192,7 @@ final class SortedDictionaryTest extends TestCase
         $d->addKeyValue(null, 1);
     }
 
+    /** @requires extension intl */
     public function testTryAddKeyValue(): void
     {
         $d = new SortedDictionary(['a' => 1]);
@@ -194,6 +207,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region offsetSet / offsetGet / offsetExists / offsetUnset
 
+    /** @requires extension intl */
     public function testOffsetSetOverwriteKeepsOrderAndCount(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
@@ -203,6 +217,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 99, 3], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testOffsetSetNewKeyInsertsSorted(): void
     {
         $d = new SortedDictionary(['a' => 1, 'c' => 3]);
@@ -211,6 +226,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 2, 3], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testOffsetSetNullKeyThrows(): void
     {
         $d = new SortedDictionary();
@@ -218,6 +234,7 @@ final class SortedDictionaryTest extends TestCase
         $d[null] = 1;
     }
 
+    /** @requires extension intl */
     public function testOffsetGetPresentAbsentNull(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2]);
@@ -226,6 +243,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertNull($d[null], 'null offset -> null (atmaz)');
     }
 
+    /** @requires extension intl */
     public function testOffsetExists(): void
     {
         $d = new SortedDictionary(['a' => 1]);
@@ -234,6 +252,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertFalse(isset($d[null]), 'null -> false (atmaz)');
     }
 
+    /** @requires extension intl */
     public function testOffsetUnset(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
@@ -248,6 +267,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region containsKey / removeByKey / contains / remove (K-3)
 
+    /** @requires extension intl */
     public function testContainsKey(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2]);
@@ -257,6 +277,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertFalse($d->containsKey(null), 'null -> false (atmaz)');
     }
 
+    /** @requires extension intl */
     public function testRemoveByKey(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
@@ -267,6 +288,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 3], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testRemoveByKeyNullThrows(): void
     {
         $d = new SortedDictionary();
@@ -278,6 +300,7 @@ final class SortedDictionaryTest extends TestCase
      * Madde 2.5 (X semantigi — Dictionary paritesi): contains/remove
      * yalnizca KeyValuePair kabul eder ve TAM CIFt (anahtar + deger)
      * uzerinden calisir. Anahtar sorgusu containsKey/removeByKey'in isi.
+      * @requires extension intl
      */
     public function testContainsAndRemoveRequireKeyValuePair(): void
     {
@@ -307,6 +330,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region tryGetValue / removeByKeyAndOutValue / containsValue (Dictionary paritesi)
 
+    /** @requires extension intl */
     public function testTryGetValue(): void
     {
         $d = new SortedDictionary(['a' => 10, 'b' => 20]);
@@ -317,6 +341,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertFalse($d->tryGetValue(null, $v3), 'null -> false (atmaz)');
     }
 
+    /** @requires extension intl */
     public function testRemoveAndOutValue(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
@@ -327,6 +352,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertNull($out2);
     }
 
+    /** @requires extension intl */
     public function testRemoveAndOutValueNullThrows(): void
     {
         $d = new SortedDictionary();
@@ -334,6 +360,7 @@ final class SortedDictionaryTest extends TestCase
         $d->removeByKeyAndOutValue(null, $x);
     }
 
+    /** @requires extension intl */
     public function testContainsValue(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
@@ -345,6 +372,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region add / addRange / clear / count
 
+    /** @requires extension intl */
     public function testAddKvpAndNonKvpThrows(): void
     {
         $d = new SortedDictionary();
@@ -355,6 +383,7 @@ final class SortedDictionaryTest extends TestCase
         $d->add('dizi-disi');
     }
 
+    /** @requires extension intl */
     public function testAddRange(): void
     {
         $d = new SortedDictionary(['m' => 1]);
@@ -363,6 +392,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([2, 1, 3], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testAddRangeSortOnceMergeKeepsAlignment(): void
     {
         // F.21-9b: girdi SIRASIZ gelir; merge sonrasi hiza invariant'i
@@ -375,6 +405,7 @@ final class SortedDictionaryTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testAddRangeDuplicateInInputThrows(): void
     {
         $d = new SortedDictionary();
@@ -387,6 +418,7 @@ final class SortedDictionaryTest extends TestCase
         $d->addRange($gen);
     }
 
+    /** @requires extension intl */
     public function testAddRangeClashWithExistingThrows(): void
     {
         $d = new SortedDictionary(['a' => 1]);
@@ -394,6 +426,7 @@ final class SortedDictionaryTest extends TestCase
         $d->addRange(['z' => 9, 'a' => 2]);
     }
 
+    /** @requires extension intl */
     public function testAddRangeIsAtomicOnFailure(): void
     {
         // F.21-9b iyilestirmesi: hata durumunda motor HIC degismez (eski
@@ -408,6 +441,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([['m', 1]], $d->toArray(), 'kismi mutasyon YOK');
     }
 
+    /** @requires extension intl */
     public function testAddRangeNullKeyThrowsAndIsAtomic(): void
     {
         $d = new SortedDictionary(['m' => 1]);
@@ -424,6 +458,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([['m', 1]], $d->toArray());
     }
 
+    /** @requires extension intl */
     public function testAddRangeEmptyIsNoOp(): void
     {
         $d = new SortedDictionary(['a' => 1]);
@@ -431,6 +466,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([['a', 1]], $d->toArray());
     }
 
+    /** @requires extension intl */
     public function testAddRangeIntoEmptyBuildsSorted(): void
     {
         $d = new SortedDictionary();
@@ -438,6 +474,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([['a', 1], ['b', 2], ['c', 3]], $d->toArray());
     }
 
+    /** @requires extension intl */
     public function testAddRangeRespectsCustomComparer(): void
     {
         // Merge, koleksiyonun comparer'i ile konumlandirmali.
@@ -448,6 +485,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 2, 4], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testClear(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2]);
@@ -461,6 +499,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region getKeys / getValues (K-5: cache yok) / toArray / toList
 
+    /** @requires extension intl */
     public function testGetKeysNoCacheFreshObject(): void
     {
         // K-5: her cagrida taze Enumerable (farkli nesne kimligi)
@@ -471,6 +510,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertInstanceOf(EnumerableInterface::class, $k1);
     }
 
+    /** @requires extension intl */
     public function testGetKeysValuesSortedOrder(): void
     {
         $d = new SortedDictionary([3 => 'c', 1 => 'a', 2 => 'b']);
@@ -478,6 +518,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(['a', 'b', 'c'], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testToArrayPairListSemanticsSorted(): void
     {
         // F.20d-2a: toArray duz [$key, $value] ikilileri dondurur (KVP degil);
@@ -487,6 +528,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([['a', 1], ['b', 2], ['c', 3]], $arr);
     }
 
+    /** @requires extension intl */
     public function testToListKvpSorted(): void
     {
         $d = new SortedDictionary(['b' => 2, 'a' => 1]);
@@ -502,6 +544,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region asEnumerable
 
+    /** @requires extension intl */
     public function testAsEnumerable(): void
     {
         $d = new SortedDictionary(['c' => 3, 'a' => 1, 'b' => 2]);
@@ -520,6 +563,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region iterator (madde 4.10: SNAPSHOT semantigi)
 
+    /** @requires extension intl */
     public function testIteratorYieldsSortedOrderWithRealKeys(): void
     {
         // Normal mod: key = GERCEK anahtar (Dictionary paritesi; SortedSet'ten farkli)
@@ -534,6 +578,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([1, 2, 3], $values);
     }
 
+    /** @requires extension intl */
     public function testIteratorLiveAddInvisibleToIteration(): void
     {
         // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
@@ -550,6 +595,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(4, $d->count(), 'canli sozluk ekleme tasiyor');
     }
 
+    /** @requires extension intl */
     public function testIteratorLiveRemoveInvisibleToIteration(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
@@ -564,6 +610,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(['b' => 2, 'c' => 3], iterator_to_array($d), 'canli sozlukten silindi');
     }
 
+    /** @requires extension intl */
     public function testIteratorClearDuringWalkCompletesSnapshot(): void
     {
         $d = new SortedDictionary(['a' => 1, 'b' => 2]);
@@ -576,6 +623,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(0, $d->count(), 'canli sozluk bosaldi');
     }
 
+    /** @requires extension intl */
     public function testIteratorOverwriteDuringWalk(): void
     {
         // Madde 4.10: snapshot deger degisiminden etkilenmez — $v hep rewind
@@ -590,6 +638,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([10, 20, 30], iterator_to_array($d->getValues(), false));
     }
 
+    /** @requires extension intl */
     public function testGetIteratorFreshGeneratorAndEnumerableCountChannel(): void
     {
         // F.21-9b (Faz C): getIterator() artik taze generator; her cagri
@@ -604,6 +653,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(2, $c);
     }
 
+    /** @requires extension intl */
     public function testAsEnumerableDoubleConsumption(): void
     {
         // M6 kusuru kilidi: asEnumerable() koleksiyonu sarar; ayni
@@ -623,6 +673,7 @@ final class SortedDictionaryTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testGetKeysValuesCountChannelIsO1(): void
     {
         // countFn kilidi: closure ureticide sayim O(1) (countFn'siz O(n)
@@ -633,6 +684,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame([['a', 1], ['b', 2], ['c', 3]], $d->toArray());
     }
 
+    /** @requires extension intl */
     public function testTwoTableCowNoNullLeakOnRemoveDuringWalk(): void
     {
         // IKI-TABLO TUZAGI kilidi (7b emsali, probe P7): tur ici removeByKey
@@ -650,6 +702,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(['a' => 1, 'c' => 3], iterator_to_array($d), 'canli sozlukten silindi');
     }
 
+    /** @requires extension intl */
     public function testTwoTableCowNoNullLeakOnClearDuringWalk(): void
     {
         // Probe P8 kilidi: tur ici clear deger tablosunu bosaltir; COW
@@ -668,6 +721,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region __clone bagimsizligi
 
+    /** @requires extension intl */
     public function testCloneIndependence(): void
     {
         $orig = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
@@ -704,6 +758,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region esitlik semantigi (D-B) + comparer cesitleri
 
+    /** @requires extension intl */
     public function testNumericEqualitySameKey(): void
     {
         // D-B: esitlik = compare() === 0 -> 1 int / 1.0 float / "1" string AYNI anahtar
@@ -715,6 +770,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame('int', $d[1.0]);
     }
 
+    /** @requires extension intl */
     public function testOrdinalIgnoreCaseDedup(): void
     {
         $d = new SortedDictionary(null, Comparer::ordinalIgnoreCase());
@@ -724,6 +780,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame('buyuk', $d['i'], 'ilk eklenen deger korunur');
     }
 
+    /** @requires extension intl */
     public function testTurkishCultureSortOrder(): void
     {
         $d = new SortedDictionary(null, Comparer::culture('tr'));
@@ -735,6 +792,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(['ı', 'i'], $keys);
     }
 
+    /** @requires extension intl */
     public function testInvariantDeterministicAcrossConstructs(): void
     {
         $data = ['banana' => 1, 'apple' => 2, 'cherry' => 3, 'date' => 4];
@@ -750,6 +808,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region object anahtar (varlik sebebi) — foreach limiti yok, getKeys/toArray
 
+    /** @requires extension intl */
     public function testObjectKeysIdentity(): void
     {
         $k1 = new \stdClass();
@@ -773,6 +832,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region arayuz sozlesmesi
 
+    /** @requires extension intl */
     public function testImplementsInterfaces(): void
     {
         $d = new SortedDictionary();
@@ -787,6 +847,7 @@ final class SortedDictionaryTest extends TestCase
 
     #region F.21-9a: 2.12 null-temsil + serialize (3.2/3.6/3.8/3.9) + JSON (3.3) + madde 2.4
 
+    /** @requires extension intl */
     public function testComparerNullRepresentationAndReduction(): void
     {
         // 2.12 null-temsil (8a kalibi): protected + varsayilan null; acik
@@ -802,6 +863,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertNotNull($rp->getValue($d3), 'varsayilan-disi saklanir');
     }
 
+    /** @requires extension intl */
     public function testSerializePayloadShapeDefaultComparerOmitted(): void
     {
         $d = new SortedDictionary(['b' => 2, 'a' => 1]);
@@ -815,6 +877,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertArrayNotHasKey('_comparer', $payload);
     }
 
+    /** @requires extension intl */
     public function testSerializeDefaultSetRoundTrip(): void
     {
         // Pozitif kilit (8a semantik okumasi): default-set serialize ARTIK
@@ -827,6 +890,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(0, $back->getComparer()->compare('a', 'a'));
     }
 
+    /** @requires extension intl */
     public function testSerializeRoundTripCultureComparerSemantics(): void
     {
         $d = new SortedDictionary(null, Comparer::culture('tr'));
@@ -840,6 +904,7 @@ final class SortedDictionaryTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testSerializeRoundTripOrdinalComparer(): void
     {
         $d = new SortedDictionary(['b' => 1, 'a' => 2], Comparer::ordinal());
@@ -848,6 +913,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(0, $back->getComparer()->compare('a', 'a'));
     }
 
+    /** @requires extension intl */
     public function testUnserializeInvariantObjectPayloadReducedToNull(): void
     {
         // Ctor indirgemesiyle ayni kural (8a): acik invariant() payload'i
@@ -858,6 +924,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertNull($rp->getValue($d));
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsMissingVersion(): void
     {
         $d = new SortedDictionary();
@@ -865,6 +932,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['d' => []]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsWrongVersion(): void
     {
         $d = new SortedDictionary();
@@ -872,6 +940,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['v' => 99, 'd' => []]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsMissingOrScalarData(): void
     {
         $d = new SortedDictionary();
@@ -879,6 +948,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['v' => 1, 'd' => 'scalar']);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsScalarComparer(): void
     {
         $d = new SortedDictionary();
@@ -886,6 +956,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['v' => 1, 'd' => [], 'c' => 5]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsPairNotArray(): void
     {
         $d = new SortedDictionary();
@@ -893,6 +964,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['v' => 1, 'd' => ['a']]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsShortPair(): void
     {
         $d = new SortedDictionary();
@@ -900,6 +972,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['v' => 1, 'd' => [['a']]]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsDuplicateKeys(): void
     {
         // D2 dogal reddi (Dictionary kalibi): sort-once kurulus komsu
@@ -909,6 +982,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['v' => 1, 'd' => [['a', 1], ['a', 2]]]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRejectsNullKey(): void
     {
         // Generator null->"" tuzağı kilidi: null anahtar pair dogrulama
@@ -918,6 +992,7 @@ final class SortedDictionaryTest extends TestCase
         $d->__unserialize(['v' => 1, 'd' => [[null, 1]]]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeUnsortedPayloadIsRebuilt(): void
     {
         // Probe E: eski varsayilan yukleme sirasi bozuk _keys ile binary
@@ -929,6 +1004,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertTrue($d->containsKey('a'));
     }
 
+    /** @requires extension intl */
     public function testJsonSerializePairSemanticsNoLeak(): void
     {
         // Probe P3 sızıntı kanıtı: {"_keys":[...],"_values":[...],"_comparer":{}}
@@ -936,6 +1012,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame('[["a",1],["b",2]]', json_encode($d), '4.11 pair semasi; ic yapi sizintisi YOK');
     }
 
+    /** @requires extension intl */
     public function testJsonSerializeEmptyAndForeachParity(): void
     {
         $this->assertSame('[]', json_encode(new SortedDictionary()));
@@ -947,6 +1024,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(json_encode($pairs), json_encode($d), '4.2: json == foreach sirasi');
     }
 
+    /** @requires extension intl */
     public function testGetEqualityComparerSemantics(): void
     {
         // Madde 2.4 IKINCI UYGULAYICI (SortedSet `eab191d` kalibi).
@@ -959,6 +1037,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame($d->getComparer(), $eq->getComparer());
     }
 
+    /** @requires extension intl */
     public function testGetEqualityComparerHashFailFast(): void
     {
         $eq = (new SortedDictionary())->getEqualityComparer();

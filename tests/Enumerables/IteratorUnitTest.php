@@ -57,6 +57,7 @@ class IteratorUnitTest extends TestCase
     // ---- OrderedIterator (F.27-G3 YENI siralama motoru) -------------------
     // ESKI SortIterator kilitleri buraya göçtü (kilit SILINMEZ kurali).
 
+    /** @requires extension intl */
     public function testOrderedIteratorAscending(): void
     {
         $it = new OrderedIterator($this->ai([3, 1, 2]), null, null, false);
@@ -64,6 +65,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame([1, 2, 3], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorDescending(): void
     {
         $it = new OrderedIterator($this->ai([1, 3, 2]), null, null, true);
@@ -71,6 +73,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame([3, 2, 1], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorWithCompareFn(): void
     {
         // ESKI uasort compareFn semantigi: callable (deger, deger) alir;
@@ -85,6 +88,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame(['a', 'cc', 'bbb'], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorKeySort(): void
     {
         // ESKI SortIterator keySort modu (ksort) -> orderByKey motor karsiligi:
@@ -99,6 +103,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame(['a' => 1, 'b' => 2, 'c' => 3], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorKeySortDesc(): void
     {
         $it = new OrderedIterator(
@@ -111,18 +116,21 @@ class IteratorUnitTest extends TestCase
         $this->assertSame(['c' => 3, 'b' => 2, 'a' => 1], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorEmpty(): void
     {
         $it = new OrderedIterator($this->ai([]), null, null, false);
         $this->assertSame([], iterator_to_array($it, false));
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorSingle(): void
     {
         $it = new OrderedIterator($this->ai([42]), null, null, false);
         $this->assertSame([42], iterator_to_array($it, false));
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorPreservesKeys(): void
     {
         $it = new OrderedIterator($this->ai(['x' => 3, 'y' => 1, 'z' => 2]), null, null, false);
@@ -130,6 +138,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame(['y' => 1, 'z' => 2, 'x' => 3], $result);
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorStableTieAscending(): void
     {
         // Stabilite sozlesmesi: tie-break $i1-$i2 total order; giris sirasi
@@ -146,6 +155,7 @@ class IteratorUnitTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorStableTieDescendingReversedLock(): void
     {
         // YON DEGISTI (kilit tersine cevrildi + pozitif kontrol): ESKI
@@ -167,6 +177,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame(['a', 'b', 'c'], array_slice(array_keys($result), 0, 3));
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorFindCountInherits(): void
     {
         // Sayim kisa yolu: siralama sayimi korur.
@@ -174,6 +185,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame(3, $it->findCount());
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorReversedIsNull(): void
     {
         // Yon-bagimli motor: ters akis kisayolu YOK (varsayilan null).
@@ -181,6 +193,7 @@ class IteratorUnitTest extends TestCase
         $this->assertNull($it->reversed());
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorDefaultComparerIsInvariant(): void
     {
         // KARAR (kullanici onayi 13.11): varsayilan fallback Comparer::Default()
@@ -682,6 +695,7 @@ class IteratorUnitTest extends TestCase
     // OrderedIterator'da disa kapali — kilitler DAVRANIS seviyesine
     // göçtü (kilit SILINMEZ kurali; ayni girdi, ayni sirali cikti).
 
+    /** @requires extension intl */
     public function testOrderedIteratorSortsValuesAscending(): void
     {
         // ESKI testIterableSorterBasic karsiligi: [30,10,20] -> [10,20,30].
@@ -689,6 +703,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame([10, 20, 30], iterator_to_array($it, false));
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorSortsValuesDescending(): void
     {
         // ESKI testIterableSorterDescending karsiligi: [10,30,20] -> [30,20,10].
@@ -696,6 +711,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame([30, 20, 10], iterator_to_array($it, false));
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorWithKeySelector(): void
     {
         // ESKI testIterableSorterWithKeySelector karsiligi: name selector,
@@ -710,6 +726,7 @@ class IteratorUnitTest extends TestCase
         $this->assertSame(['Alice', 'Bob', 'Charlie'], array_column($out, 'name'));
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorMultiLevel(): void
     {
         // ESKI testIterableSorterMultiLevel karsiligi: birincil dept (artan),
@@ -731,6 +748,7 @@ class IteratorUnitTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testOrderedIteratorMultiLevelMixedDirections(): void
     {
         // ESKI compareKeys yon semantigi: descending YALNIZ kendi katmanina
@@ -807,6 +825,7 @@ class IteratorUnitTest extends TestCase
 
     // ---- Iterator rewind / reusability -----------------------------------
 
+    /** @requires extension intl */
     public function testOrderedIteratorRewindable(): void
     {
         // ESKI testSortIteratorRewindable karsiligi: YENI OrderedIterator

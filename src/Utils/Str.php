@@ -766,6 +766,15 @@ class Str
      */
     private static function getTransliterator(string $language, string $operation): ?Transliterator
     {
+        // F.30 (DECISIONS 8): Transliterator is ICU-backed. Without intl we
+        // return null so the caller falls back to mb_convert_case — culture-
+        // aware case folding degrades to the language-neutral fold instead of
+        // fataling. This is the documented fallback, NOT culture-aware
+        // ORDERING (which has no fallback and throws; see Comparer).
+        if (!IntlSupport::available()) {
+            return null;
+        }
+
         $key = $language . '-' . $operation;
         if (!array_key_exists($key, self::$transliteratorCache)) {
             $t = Transliterator::create($language . '-' . $operation)

@@ -57,6 +57,7 @@ final class OrderedEnumerableContractTest extends TestCase
 
     #region K1 — aradan operator thenBy yetkisini dusurur
 
+    /** @requires extension intl */
     public function testOrderAloneIsOrderedEnumerable(): void
     {
         $o = Enumerable::wrap(self::rows())->orderBy(static fn(array $r): int => $r['a']);
@@ -68,6 +69,7 @@ final class OrderedEnumerableContractTest extends TestCase
     /**
      * K1 cekirdek: aradan operator sonrasi tip OrderedEnumerable DEGILDIR.
      * `thenBy` yuzeyi fiziksel olarak kalkar (arayuz yalan soylemez).
+      * @requires extension intl
      */
     public function testIntermediateOperatorDropsOrderedType(): void
     {
@@ -120,6 +122,7 @@ final class OrderedEnumerableContractTest extends TestCase
 
     /**
      * K1 pozitif: aradan operator YOKSA thenBy calisir (zincir saglam).
+      * @requires extension intl
      */
     public function testThenByDirectAfterOrderWorks(): void
     {
@@ -145,6 +148,7 @@ final class OrderedEnumerableContractTest extends TestCase
      *   $kolB = $o->thenBy(b) → $o'yu [a,b] yapardi
      *   $kolC = $o->thenBy(c) → [a,b,c] birikir, c hic devreye girmezdi
      * Immutable dogru: her kol $o'nun kendi [a] spec'inden baslar.
+      * @requires extension intl
      */
     public function testThenByIsImmutableAndBranchesAreIndependent(): void
     {
@@ -173,6 +177,7 @@ final class OrderedEnumerableContractTest extends TestCase
     /**
      * K2: zincirleme thenBy da immutable — her adim yeni nesne, onceki
      * adim doner ve bozulmaz.
+      * @requires extension intl
      */
     public function testThenByChainEachStepIsNewObject(): void
     {
@@ -193,6 +198,7 @@ final class OrderedEnumerableContractTest extends TestCase
 
     #region sayim devri (order O(1) kisayolunu korur)
 
+    /** @requires extension intl */
     public function testOrderPreservesCountShortCircuit(): void
     {
         $ordered = Enumerable::wrap([3, 1, 2])->orderBy(static fn(int $v): int => $v);
@@ -207,6 +213,7 @@ final class OrderedEnumerableContractTest extends TestCase
         self::assertSame(3, $count);
     }
 
+    /** @requires extension intl */
     public function testThenByPreservesCountShortCircuit(): void
     {
         $ordered = Enumerable::wrap([3, 1, 2])
@@ -222,6 +229,7 @@ final class OrderedEnumerableContractTest extends TestCase
 
     #region sonuc dogrulugu (K1/K2 davranis paritesi)
 
+    /** @requires extension intl */
     public function testOrderByThenByDescendingResult(): void
     {
         $result = self::ids(

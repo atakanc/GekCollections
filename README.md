@@ -29,10 +29,17 @@ modern PHP.
 ## Requirements
 
 - PHP 8.5 or newer (tested on 8.5.11, Windows + Linux/Docker)
-- PHP extensions: `ext-mbstring` (multibyte string handling) and
-  `ext-intl` (ICU collation for culture-aware sorting/comparison). Both are
-  hard requirements: the comparer family and `Enumerable::wrap("...")`
-  depend on them.
+- `ext-mbstring` — **required** (multibyte string handling; the comparer
+  family and `Enumerable::wrap("...")` depend on it)
+- `ext-intl` — **optional**, but required for the culture-aware surface:
+  `Comparer::culture()`/`invariant()`, `StringEqualityComparer::cultureAware()`,
+  the sorted collections (`SortedSet`, `SortedDictionary`, `PriorityQueue` —
+  they default to the ICU invariant comparer), and language-aware case
+  conversion in `Str`. Without intl the ordinal comparers, the hash-based
+  collections and the rest of the library work normally; an ICU-backed call
+  raises `NotSupportedException` instead of a fatal. There is deliberately no
+  non-ICU fallback for culture ordering — silently sorting differently per
+  installed extension would break cross-platform ordering determinism.
 - Optional: `cuni2006/languagedetector` — automatic language detection for
   unknown-provenance text (not part of the core; see
   [Encoding and locale](#encoding-and-locale))
@@ -904,7 +911,9 @@ $utf8 = Str::toUtf8($legacyBytes, 'ISO-8859-9'); // explicit: validated, then co
 | `Comparer::ordinal()` | fastest: byte / `<=>` comparison, no locale | `Comparer<T>.Ordinal` |
 
 `culture` is the mode that makes alphabetical sorting correct in your
-language — and the reason `ext-intl` is required.
+language — and the reason `ext-intl` is needed (it is optional overall; see
+[Requirements](#requirements): without intl these factories throw
+`NotSupportedException`, while `ordinal()`/`ordinalIgnoreCase()` work as-is).
 
 ```php
 $names->asEnumerable()

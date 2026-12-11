@@ -60,6 +60,7 @@ class IntegrationTest extends TestCase
 
     // ---- Senaryo 2: Öğrenci notları --------------------------------------
 
+    /** @requires extension intl */
     public function testStudentGradesPipeline(): void
     {
         // Öğrenciler (Dictionary: id -> notlar)
@@ -96,6 +97,7 @@ class IntegrationTest extends TestCase
 
     // ---- Senaryo 3: Event log işleme -------------------------------------
 
+    /** @requires extension intl */
     public function testEventLogProcessing(): void
     {
         // Event'ler (LinkedList: zaman sıralı)
@@ -253,6 +255,7 @@ class IntegrationTest extends TestCase
 
     // ---- Senaryo 8: Dictionary + HashSet + Enumerable birleşik -----------
 
+    /** @requires extension intl */
     public function testDictionaryHashSetEnumerableCombo(): void
     {
         // Kelime frekansı

@@ -14,14 +14,14 @@
     ],
     "require": {
         "php": "^8.5",
-        "ext-mbstring": "*",
-        "ext-intl": "*"
+        "ext-mbstring": "*"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.1",
         "phpstan/phpstan": "^2.2"
     },
     "suggest": {
+        "ext-intl": "Culture-aware comparison and sorting (Collator) ve culture-aware case conversion (Transliterator) icin zorunlu. Ordinal karsilastirma, hash tabanli koleksiyonlar ve Enumerable zincirleri intl olmadan da calisir; SortedSet/SortedDictionary/PriorityQueue varsayilan comparer olarak ICU invariant kullandigi icin intl ister.",
         "cuni2006/languagedetector": "Otomatik dil tespiti (kaynagi bilinmeyen metinler icin, opsiyonel; cekirdegin bir paritasi degil)"
     },
     "autoload": {

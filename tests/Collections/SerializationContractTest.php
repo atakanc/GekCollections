@@ -64,6 +64,7 @@ final class SerializationContractTest extends TestCase
 
     /**
      * Sozlesme listesi bos degil, benzersiz ve her giri gercek bir koleksiyon.
+      * @requires extension intl
      */
     public function testContractTypeListIsWellFormed(): void
     {
@@ -84,6 +85,7 @@ final class SerializationContractTest extends TestCase
 
     /**
      * Madde 3.2: her sinif __serialize / __unserialize uygular (kendi sinifinda).
+      * @requires extension intl
      */
     public function testMagicSerializationMethodsAreOwnDeclarations(): void
     {
@@ -110,6 +112,7 @@ final class SerializationContractTest extends TestCase
 
     /**
      * Madde 3.1: eski `Serializable` arayuzu hicbir tipte geri gelmemeli.
+      * @requires extension intl
      */
     public function testLegacySerializableInterfaceIsAbsent(): void
     {
@@ -127,6 +130,7 @@ final class SerializationContractTest extends TestCase
     /**
      * Madde 3.6 + 3.9: payload yalnizca v / d anahtarlarindan olusur (ozel
      * karsilastirici yoksa 'c' HIC olmamali).
+      * @requires extension intl
      */
     public function testPayloadSchemaIsVersionAndDataOnly(): void
     {
@@ -149,6 +153,7 @@ final class SerializationContractTest extends TestCase
     /**
      * Madde 3.4 + DECISIONS 9.12: payload AGACINDA ic property adi (`_...`) veya
      * 15+ haneli sayisal anahtar (hash) bulunamaz.
+      * @requires extension intl
      */
     public function testPayloadTreeHasNoInternalLeaks(): void
     {
@@ -164,6 +169,7 @@ final class SerializationContractTest extends TestCase
     /**
      * Ayni dedektorler HAM serialize metninde: alt cizgili property adi ve
      * 15+ haneli tamsayi anahtari serialize akisina giremez (madde 3.4/3.6).
+      * @requires extension intl
      */
     public function testSerializedStringHasNoInternalLeaks(): void
     {
@@ -189,6 +195,7 @@ final class SerializationContractTest extends TestCase
 
     /**
      * Madde 3.9: varsayilan karsilastirici payload'a HIC yazilmaz ('c' yok).
+      * @requires extension intl
      */
     public function testDefaultComparerIsNotSerialized(): void
     {
@@ -204,6 +211,7 @@ final class SerializationContractTest extends TestCase
     /**
      * Round-trip: unserialize(serialize($c)) ayni icerigi ayni sirada uretir.
      * K4 kalibi — koleksiyonlar arasi `==` DEGIL, toArray kiyasi.
+      * @requires extension intl
      */
     public function testRoundTripPreservesToArrayOutput(): void
     {
@@ -223,6 +231,7 @@ final class SerializationContractTest extends TestCase
 
     /**
      * Bos koleksiyon round-tripi — her sozlesmenin kirilma noktasi.
+      * @requires extension intl
      */
     public function testRoundTripOfEmptyCollections(): void
     {
@@ -242,6 +251,7 @@ final class SerializationContractTest extends TestCase
      * ilki kosardi (madde 61'in semsiye-test karsiligi).
      *
      * @dataProvider corruptPayloadProvider
+      * @requires extension intl
      */
     public function testCorruptPayloadIsRejected(string $payloadName, array $payload): void
     {

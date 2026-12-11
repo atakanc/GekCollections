@@ -69,6 +69,7 @@ class CallableComparerTest extends TestCase
         $this->assertSame($default, Comparer::normalize(null, $default));
     }
 
+    /** @requires extension intl */
     public function testNormalizeComparerInterfaceReturnedAsIs(): void
     {
         $cmp = Comparer::ordinal();

@@ -240,6 +240,7 @@ class StressAndEdgeCaseTest extends TestCase
         $this->assertSame(100, count($result));
     }
 
+    /** @requires extension intl */
     public function testEnumerable10kOrderBy(): void
     {
         $data = [];
@@ -388,6 +389,7 @@ class StressAndEdgeCaseTest extends TestCase
 
     // ---- Sınır değerler ---------------------------------------------------
 
+    /** @requires extension intl */
     public function testNegativeNumbers(): void
     {
         $al = new ArrayList([-1, -2, -3]);

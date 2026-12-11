@@ -19,6 +19,7 @@ use PHPUnit\Framework\TestCase;
  * `assertSame` (sira = ozu; `assertEqualsCanonicalizing` YOK).
  *
  * Sabit seed (mt_srand) → tam tekrarlanirlik.
+  * @requires extension intl
  */
 final class SortedSetRegressionTest extends TestCase
 {

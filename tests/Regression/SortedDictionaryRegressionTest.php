@@ -23,6 +23,7 @@ use PHPUnit\Framework\TestCase;
  * NEDEN int anahtar uzayi: altin model referansi `ksort` (int sirasi) +
  * `isset`/`??` kullanir; invariant comparer int sirasi/`esitligi` ile
  * birebir ayni sonuc uretir (circular-olmayan bagimsiz referans).
+  * @requires extension intl
  */
 final class SortedDictionaryRegressionTest extends TestCase
 {

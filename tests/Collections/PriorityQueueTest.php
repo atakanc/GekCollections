@@ -107,6 +107,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 1) kurulum
 
+    /** @requires extension intl */
     public function testConstructEmpty(): void
     {
         $q = new PriorityQueue();
@@ -114,6 +115,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(0, $q->count());
     }
 
+    /** @requires extension intl */
     public function testConstructNullEqualsEmpty(): void
     {
         // Queue/Stack kalibi (F.21-11a D5): null KABUL, `new PriorityQueue()` ile esdeger.
@@ -121,6 +123,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(0, $q->count());
     }
 
+    /** @requires extension intl */
     public function testConstructHeapifyOrdersByPriority(): void
     {
         $q = new PriorityQueue([
@@ -138,6 +141,7 @@ final class PriorityQueueTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testConstructFromTraversable(): void
     {
         $gen = (static function (): \Generator {
@@ -149,12 +153,14 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('y', $q->peek());
     }
 
+    /** @requires extension intl */
     public function testConstructRejectsNonPairEntry(): void
     {
         $this->expectException(InvalidArgumentException::class);
         new PriorityQueue([['a', 1], 'bozuk']);
     }
 
+    /** @requires extension intl */
     public function testConstructDoesNotMutateSourceArray(): void
     {
         $src = [['a', 2], ['b', 1]];
@@ -166,6 +172,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 2) enqueue / dequeue / peek
 
+    /** @requires extension intl */
     public function testEnqueueDequeueMinFirst(): void
     {
         $q = new PriorityQueue();
@@ -180,6 +187,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(0, $q->count());
     }
 
+    /** @requires extension intl */
     public function testEnqueueKeepsInvariantUnderLoad(): void
     {
         $q = new PriorityQueue();
@@ -198,6 +206,7 @@ final class PriorityQueueTest extends TestCase
         }
     }
 
+    /** @requires extension intl */
     public function testPeekDoesNotConsume(): void
     {
         $q = new PriorityQueue([['a', 2], ['b', 1]]);
@@ -206,12 +215,14 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(2, $q->count(), 'peek kuyrugu tuketmemeli.');
     }
 
+    /** @requires extension intl */
     public function testDequeueEmptyThrows(): void
     {
         $this->expectException(InvalidOperationException::class);
         (new PriorityQueue())->dequeue();
     }
 
+    /** @requires extension intl */
     public function testPeekEmptyThrows(): void
     {
         // PQ-K6 (F.21-11b D4 kalibi): bos kuyruktan okuma durum hatasidir.
@@ -219,6 +230,7 @@ final class PriorityQueueTest extends TestCase
         (new PriorityQueue())->peek();
     }
 
+    /** @requires extension intl */
     public function testTryDequeueEmptyReturnsNullPair(): void
     {
         $q = new PriorityQueue();
@@ -229,6 +241,7 @@ final class PriorityQueueTest extends TestCase
         self::assertNull($p);
     }
 
+    /** @requires extension intl */
     public function testTryPeekEmptyReturnsFalse(): void
     {
         $q = new PriorityQueue();
@@ -239,6 +252,7 @@ final class PriorityQueueTest extends TestCase
         self::assertNull($p);
     }
 
+    /** @requires extension intl */
     public function testTryDequeueReturnsElementAndPriority(): void
     {
         $q = new PriorityQueue([['is', 7]]);
@@ -250,6 +264,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(0, $q->count());
     }
 
+    /** @requires extension intl */
     public function testTryPeekReturnsElementAndPriority(): void
     {
         $q = new PriorityQueue([['is', 7], ['diger', 9]]);
@@ -261,6 +276,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(2, $q->count());
     }
 
+    /** @requires extension intl */
     public function testClear(): void
     {
         $q = new PriorityQueue([['a', 1], ['b', 2]]);
@@ -275,6 +291,7 @@ final class PriorityQueueTest extends TestCase
         self::assertHeapInvariant($q);
     }
 
+    /** @requires extension intl */
     public function testDrainedQueueIsReusable(): void
     {
         $q = new PriorityQueue([['a', 1], ['b', 2]]);
@@ -292,6 +309,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 3) dequeueEnqueue / enqueueDequeue (top-K motoru)
 
+    /** @requires extension intl */
     public function testDequeueEnqueueReturnsOldMin(): void
     {
         $q = new PriorityQueue([['a', 5], ['b', 10], ['c', 1]]);
@@ -303,6 +321,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('a', $q->peek());
     }
 
+    /** @requires extension intl */
     public function testDequeueEnqueueWithSmallerPriorityStaysRoot(): void
     {
         $q = new PriorityQueue([['a', 5], ['b', 10]]);
@@ -312,12 +331,14 @@ final class PriorityQueueTest extends TestCase
         self::assertHeapInvariant($q);
     }
 
+    /** @requires extension intl */
     public function testDequeueEnqueueEmptyThrows(): void
     {
         $this->expectException(InvalidOperationException::class);
         (new PriorityQueue())->dequeueEnqueue('a', 1);
     }
 
+    /** @requires extension intl */
     public function testEnqueueDequeueReturnsMinWhenNewerIsBigger(): void
     {
         $q = new PriorityQueue([['a', 5], ['b', 10]]);
@@ -328,6 +349,7 @@ final class PriorityQueueTest extends TestCase
         self::assertHeapInvariant($q);
     }
 
+    /** @requires extension intl */
     public function testEnqueueDequeueReturnsOwnElementWhenSmallest(): void
     {
         // .NET davranisi: yeni oge kokten kucukse eklenip hemen geri alinir;
@@ -341,6 +363,7 @@ final class PriorityQueueTest extends TestCase
         self::assertHeapInvariant($q);
     }
 
+    /** @requires extension intl */
     public function testEnqueueDequeueOnEmptyReturnsElementWithoutThrowing(): void
     {
         // PQ-K6 ayrimi: dequeueEnqueue bos'ta ATAR, enqueueDequeue ATMAZ
@@ -350,6 +373,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(0, $q->count());
     }
 
+    /** @requires extension intl */
     public function testTopKMatchesSortedSet(): void
     {
         // Madde 1.9'un asil gerekcesi: bir akistan en buyuk K (O(n log K)).
@@ -381,6 +405,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 4) enqueueRange + atomisite
 
+    /** @requires extension intl */
     public function testEnqueueRangeOnEmptyUsesHeapify(): void
     {
         $q = new PriorityQueue();
@@ -390,6 +415,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('b', $q->peek());
     }
 
+    /** @requires extension intl */
     public function testEnqueueRangeOnNonEmpty(): void
     {
         $q = new PriorityQueue([['x', 1]]);
@@ -399,6 +425,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('z', $q->peek());
     }
 
+    /** @requires extension intl */
     public function testEnqueueRangeIsAtomicOnBadEntry(): void
     {
         // F.21-9b emsali: bozuk girdide kuyruk HIC degismemeli (kismi ekleme yok).
@@ -413,6 +440,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('a', $q->peek());
     }
 
+    /** @requires extension intl */
     public function testEnqueueRangeEmptyIterableIsNoop(): void
     {
         $q = new PriorityQueue([['a', 1]]);
@@ -424,16 +452,19 @@ final class PriorityQueueTest extends TestCase
 
     #region 5) heap dogrulugu (brute-force altin model)
 
+    /** @requires extension intl */
     public function testMixedOperationsMatchBruteForceMin(): void
     {
         self::assertMatchesBruteForceMin(new PriorityQueue(), 3000, 42);
     }
 
+    /** @requires extension intl */
     public function testMixedOperationsMatchBruteForceMinSecondSeed(): void
     {
         self::assertMatchesBruteForceMin(new PriorityQueue(), 3000, 1337);
     }
 
+    /** @requires extension intl */
     public function testDuplicatePrioritiesAreAllReturned(): void
     {
         // Eşit oncelik: sıra TANIMLI degil, ama HICBIR oge kaybolmamali.
@@ -455,6 +486,7 @@ final class PriorityQueueTest extends TestCase
         );
     }
 
+    /** @requires extension intl */
     public function testNegativeAndFloatPriorities(): void
     {
         $q = new PriorityQueue([
@@ -469,6 +501,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('a', $q->dequeue());
     }
 
+    /** @requires extension intl */
     public function testNullPriorityAndNullElement(): void
     {
         // Kuyruk deger/null ayrimi tasimaz; null oncelik ve null oge saklanabilir.
@@ -480,6 +513,7 @@ final class PriorityQueueTest extends TestCase
         self::assertHeapInvariant($q);
     }
 
+    /** @requires extension intl */
     public function testObjectElements(): void
     {
         $a = new \stdClass();
@@ -495,11 +529,13 @@ final class PriorityQueueTest extends TestCase
 
     #region 6) comparer (PQ-K5: yon comparer'dan gelir)
 
+    /** @requires extension intl */
     public function testGetComparerDefaultsToInvariant(): void
     {
         self::assertSame(Comparer::invariant(), (new PriorityQueue())->getComparer());
     }
 
+    /** @requires extension intl */
     public function testComparerInterfaceIsHonoured(): void
     {
         // TERS comparer → max-heap semantigi (ayri MaxPriorityQueue sinifina gerek yok).
@@ -524,6 +560,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('a', $q->dequeue());
     }
 
+    /** @requires extension intl */
     public function testCallableComparerIsWrapped(): void
     {
         // madde 2.11: SIRALAMA tarafinda ctor callable SERBEST → CallableComparer.
@@ -537,6 +574,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('a', $q->dequeue());
     }
 
+    /** @requires extension intl */
     public function testStringPrioritiesWithOrdinalComparer(): void
     {
         $q = new PriorityQueue(
@@ -552,6 +590,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 7) madde 4.2 — tek disa aktarim sirasi (PQ-K3)
 
+    /** @requires extension intl */
     public function testToArrayIsDequeueOrder(): void
     {
         $q = new PriorityQueue([['a', 3], ['b', 1], ['c', 2]]);
@@ -563,6 +602,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame($snapshot, self::pairs($q), 'toArray yan etkisiz olmali.');
     }
 
+    /** @requires extension intl */
     public function testForeachToArrayJsonShareOneOrder(): void
     {
         // madde 4.2: foreach == toArray == asEnumerable == jsonSerialize.
@@ -586,6 +626,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame($foreach, $jsonElements, 'jsonSerialize eleman sirasi foreach ile ayni olmali.');
     }
 
+    /** @requires extension intl */
     public function testJsonSerializeShape(): void
     {
         $q = new PriorityQueue([['a', 3], ['b', 1]]);
@@ -593,6 +634,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame('[["b",1],["a",3]]', json_encode($q));
     }
 
+    /** @requires extension intl */
     public function testIteratorKeysAreSequential(): void
     {
         // ANAHTAR SEMANTIGI: ureticinin kendi 0..n-1 sayaci (Queue/Stack emsali).
@@ -601,6 +643,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(array_keys($q->toArray()), array_keys(iterator_to_array($q->getIterator(), true)));
     }
 
+    /** @requires extension intl */
     public function testIteratorDoesNotConsumeQueue(): void
     {
         $q = new PriorityQueue([['a', 1], ['b', 2]]);
@@ -610,6 +653,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(2, $q->count());
     }
 
+    /** @requires extension intl */
     public function testInLoopMutationDoesNotAffectCurrentTour(): void
     {
         // madde 4.10 (COW takma ad): tur ici mutasyon bu tura YANSIMAZ,
@@ -624,6 +668,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(0, $q->count());
     }
 
+    /** @requires extension intl */
     public function testInLoopDequeueDoesNotAffectCurrentTour(): void
     {
         $q = new PriorityQueue([['a', 1], ['b', 2], ['c', 3]]);
@@ -640,6 +685,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 8) asEnumerable sozlesmesi
 
+    /** @requires extension intl */
     public function testAsEnumerableReturnsFreshConcreteEnumerable(): void
     {
         $q = new PriorityQueue([['a', 1]]);
@@ -658,6 +704,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(EnumerableInterface::class, (string) $method->getReturnType());
     }
 
+    /** @requires extension intl */
     public function testAsEnumerableCountIsNonEnumerated(): void
     {
         // Sayim O(1) kanali: koleksiyonun kendi Countable kapisindan gecmeli
@@ -672,6 +719,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(3, $q->count(), 'count() zinciri tuketmemeli.');
     }
 
+    /** @requires extension intl */
     public function testAsEnumerableDoubleConsumption(): void
     {
         $q = new PriorityQueue([['a', 3], ['b', 1], ['c', 2]]);
@@ -689,6 +737,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(['b', 'c', 'a'], $first);
     }
 
+    /** @requires extension intl */
     public function testEnumerableChainWorks(): void
     {
         $q = new PriorityQueue();
@@ -707,6 +756,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 9) serilestirme (madde 3.6 / 3.8 / 3.9)
 
+    /** @requires extension intl */
     public function testSerializationRoundTrip(): void
     {
         $q = new PriorityQueue([['a', 3], ['b', 1], ['c', 2]]);
@@ -718,6 +768,7 @@ final class PriorityQueueTest extends TestCase
         self::assertHeapInvariant($restored);
     }
 
+    /** @requires extension intl */
     public function testSerializationPayloadShape(): void
     {
         // Madde 3.4: ic temsil (heap dizilimi, size) payload'a GIRMEZ;
@@ -728,6 +779,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame([['b', 1], ['a', 3]], $payload['d']);
     }
 
+    /** @requires extension intl */
     public function testSerializationPayloadIsDeterministic(): void
     {
         // Ayni icerik = ayni payload: farkli ekleme siralari farkli heap
@@ -737,6 +789,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(serialize($a), serialize($b));
     }
 
+    /** @requires extension intl */
     public function testDefaultComparerIsNotSerialized(): void
     {
         // Madde 3.9: varsayilan karsilastirici payload'a girmez (Queue/SortedSet
@@ -745,6 +798,7 @@ final class PriorityQueueTest extends TestCase
         self::assertArrayNotHasKey('c', $payload);
     }
 
+    /** @requires extension intl */
     public function testCustomComparerSurvivesRoundTrip(): void
     {
         $q = new PriorityQueue([['a', 1], ['b', 2]], Comparer::ordinal());
@@ -761,6 +815,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(self::pairs($q), self::pairs($restored));
     }
 
+    /** @requires extension intl */
     public function testCallableComparerRejectsSerialization(): void
     {
         // madde 2.11: callable ile kurulan kuyruk serilestirilemez.
@@ -789,6 +844,7 @@ final class PriorityQueueTest extends TestCase
      * @dataProvider corruptPayloadProvider
      *
      * @param array<string, mixed> $payload
+      * @requires extension intl
      */
     public function testCorruptPayloadThrows(array $payload): void
     {
@@ -797,6 +853,7 @@ final class PriorityQueueTest extends TestCase
         (new PriorityQueue())->__unserialize($payload);
     }
 
+    /** @requires extension intl */
     public function testCorruptComparerPayloadThrows(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -807,6 +864,7 @@ final class PriorityQueueTest extends TestCase
         ]);
     }
 
+    /** @requires extension intl */
     public function testCorruptPairInPayloadThrows(): void
     {
         // Payload dis girdi: "d" ikili yapisi da dogrulanmali (madde 3.8 —
@@ -818,6 +876,7 @@ final class PriorityQueueTest extends TestCase
         ]);
     }
 
+    /** @requires extension intl */
     public function testUnserializeRebuildsHeapFromUnorderedData(): void
     {
         // Bozuk/dagirik "d" payload'i bile gecerli heap kurmali (heapify).
@@ -900,6 +959,7 @@ final class PriorityQueueTest extends TestCase
 
     #region 11) buyuk olcek dayanikliligi
 
+    /** @requires extension intl */
     public function testFiftyThousandEnqueueDequeueFullDrain(): void
     {
         $q = new PriorityQueue();
