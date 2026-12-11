@@ -67,6 +67,7 @@ Do not persist or branch on those key values.
 | `LinkedList` | `LinkedList<T>` | Custom nodes | Fast head/tail insert/remove |
 | `Stack` | `Stack<T>` | PHP array | LIFO |
 | `Queue` | `Queue<T>` | PHP array + head index | FIFO, `O(1)` amortized dequeue (see [Queue design](#queue-design)) |
+| `PriorityQueue` | `PriorityQueue<TElement,TPriority>` | Quaternary min-heap (two parallel arrays) | Priority ordering; `O(log n)` enqueue/dequeue, `O(1)` peek (see [Priority queue design](#priority-queue-design)) |
 | `Dictionary` | `Dictionary<TKey,TValue>` | Native array + chaining | Rich API, `object/float` keys |
 | `HashSet` | `HashSet<T>` | Native array (hash table) | Set semantics, custom comparers |
 | `SortedSet` | `SortedSet<T>` | Sorted native array + binary search | Sorted set; `O(log n)` lookup, `O(n)` insert (see [Performance](#performance--complexity)) |
@@ -76,7 +77,11 @@ Do not persist or branch on those key values.
 | `Enumerable` | `IEnumerable<T>` | Lazy LINQ engine | The query chain |
 
 All collection classes implement `CollectionInterface` (since 1.0 `Queue`
-too — see [Queue design](#queue-design)).
+too — see [Queue design](#queue-design)). The single exception is
+`PriorityQueue`: it carries its own narrow contract, because
+`CollectionInterface::add(mixed $item)` is not meaningful for a priority
+queue — an entry also needs a priority (see
+[Priority queue design](#priority-queue-design)).
 
 > **Removed in 1.0:** the `Gek\Collections\Spl\*` wrapper family. SPL classes
 > are not collections — they do not carry the `CollectionInterface` or
@@ -133,6 +138,7 @@ follows the collection's own *access* order, so `toArray()`, `foreach`,
 |---|---|
 | `ArrayList`, `LinkedList` | index order |
 | `Queue` | FIFO — head first (does not drain the queue) |
+| `PriorityQueue` | priority order — `dequeue()` order, lowest priority first (does not drain the queue) |
 | `Stack` | **LIFO — top first, i.e. `pop()` order** (matches .NET `Stack<T>.ToArray()`) |
 | `HashSet`, `Dictionary` | hash/bucket order — *not* a contract |
 | `OrderedSet`, `OrderedDictionary` | insertion order |
@@ -385,6 +391,11 @@ size of the other collection.
 | **Queue** | `enqueue` / `dequeue` / `peek` | O(1) amortized | head index + lazy compaction; the original `array_shift` queue was O(n) dequeue (removed in 1.0). In 1.0 the SPL-inherited base was replaced by this own-storage engine: measured 1.25× native `\SplQueue` on enqueue, 2.8× on dequeue (n=100k, Win, re-measured 2026-10-27) — the usual userland-dispatch floor, and it bought the `CollectionInterface` contract + `JsonSerializable` (see [Queue design](#queue-design)) |
 | | `clear` | O(1) | reset storage + head (was n × dequeue under the SPL base) |
 | | `contains` / `remove` | O(n) | linear scan from the head (default equality); `remove` keeps the order of the rest |
+| **PriorityQueue** | `enqueue` / `dequeue` | O(log n) | quaternary (4-ary) min-heap over two parallel arrays; `dequeueEnqueue` / `enqueueDequeue` cost a **single** sift-down — the top-K primitive |
+| | `peek` / `count` | O(1) | the root is always the minimum |
+| | `clear` | O(1) | |
+| | `enqueueRange` (empty queue) / ctor | O(n) | heapify (Floyd), not n separate inserts |
+| | `toArray` / iteration | O(n log n) | emits **dequeue order** (priority ascending); the heap itself is not drained |
 | **Dictionary** | `addKeyValue` / `containsKey` / `removeByKey` | O(1) amortized | native array + short chains (no resize/rehash phase — the outer table is a PHP array, growth is handled in C) |
 | | `containsValue` | **O(n)** | entry scan (comparer-supported) |
 | | iteration | O(n) | bucket order (= insertion order when hashes are unique; chain-internal order is always insertion order). Order is **not a contract** |
@@ -615,6 +626,15 @@ key order does not matter, `Dictionary` (hash engine, O(1) amortized) is the
 faster tool — reach for `SortedDictionary` only when you actually depend on the
 sorted order.
 
+Use `PriorityQueue` when you repeatedly need the **smallest** item (or, with a
+reversed comparer, the largest) of a *changing* set: job scheduling, Dijkstra,
+event simulation, or pulling the top-K out of a stream in `O(n log K)` instead
+of sorting all of it in `O(n log n)`. `SortedSet` also answers `min`/`max` in
+O(1), but every insert there is an O(n) memmove and it materialises every
+intermediate result; the heap does neither. Two methods make the top-K loop
+cheap: `dequeueEnqueue` and `enqueueDequeue` each cost a single sift-down
+instead of a dequeue plus an enqueue.
+
 Use `OrderedSet` when you need a set whose iteration order is **stable and
 meaningful** (first-seen order survives add/remove/set-operations) while
 keeping O(1) hash lookups — e.g. de-duplicating a stream without losing input
@@ -796,12 +816,12 @@ Two kinds of comparison exist and they are **not** interchangeable:
 
 Rule: an operational need never justifies structural state.
 
-Only **six** types take a structural comparer:
+Only **seven** types take a structural comparer:
 
 | Structural comparer | Type | Kind |
 |---|---|---|
 | `EqualityComparerInterface` | `Dictionary`, `HashSet`, `OrderedSet`, `OrderedDictionary` | key equality (hash placement) |
-| `ComparerInterface` (or callable) | `SortedSet`, `SortedDictionary` | key ordering |
+| `ComparerInterface` (or callable) | `SortedSet`, `SortedDictionary`, `PriorityQueue` | key ordering / priority ordering |
 
 The other four — `ArrayList`, `LinkedList`, `Stack`, `Queue` —
 take **no** comparer at construction and expose **no** `getComparer()`. Their
@@ -958,7 +978,7 @@ two branches under one interface:
 ```
 GekCollectionsExceptionInterface  (marker — catch this to catch everything)
 ├── GekCollectionsException            extends \Exception
-│   ├── InvalidOperationException        empty Stack/Queue/LinkedList pop/peek,
+│   ├── InvalidOperationException        empty Stack/Queue/PriorityQueue/LinkedList pop/peek,
 │   │                                     thenBy before orderBy, internal invariants
 │   └── NotSupportedException            mutation on read-only views
 │                                        (Lookup/Grouping/RangeIterator/...
@@ -1036,6 +1056,74 @@ and `QueueInterface` now extends `CollectionInterface`. The engine is a PHP
 array plus a head index with lazy compaction: dequeue is O(1) amortized and
 the `array_shift` trap (O(n) memmove per dequeue — 100k took ≈ 3.5–4.1 s) is
 structurally impossible.
+
+## Priority queue design
+
+Own storage (two parallel arrays, struct-of-arrays), quaternary min-heap,
+narrow contract.
+
+```php
+interface PriorityQueueInterface extends Countable, AsEnumerableInterface
+{
+    public function enqueue(mixed $element, mixed $priority): void;
+    public function dequeue(): mixed;              // throws on empty (.NET Dequeue parity)
+    public function peek(): mixed;                 // throws on empty (.NET Peek parity)
+    public function tryPeek(&$element, &$priority): bool;    // silent flow: false on empty
+    public function tryDequeue(&$element, &$priority): bool;  // silent flow: false on empty
+    public function dequeueEnqueue(mixed $element, mixed $priority): mixed;
+    public function enqueueDequeue(mixed $element, mixed $priority): mixed;
+    public function enqueueRange(iterable $pairs): void;
+    public function getComparer(): ComparerInterface;
+}
+```
+
+Empty-queue reads follow the library-wide rule (F.21-11b): `dequeue`/`peek`
+throw `InvalidOperationException`, the `try*` doors return `false` and null out
+their by-reference results. One deliberate asymmetry, kept for .NET parity:
+`enqueueDequeue` on an empty queue does **not** throw — it inserts the element,
+immediately extracts it and returns it, leaving the queue empty.
+
+Why a **quaternary** (4-ary) heap rather than the usual binary one: the tree is
+shallower, so each sift performs fewer comparisons — and in PHP a comparison is
+a userland call, the dominant cost. The choice is measured, not inherited: at
+arity 2 every meaningful workload loses, and at 8/16 the build-only wins are
+paid back (and exceeded) on dequeue-heavy workloads. The engine is a port of
+.NET `PriorityQueue<TElement,TPriority>`, which likewise does **not** use
+`SplHeap` — it writes its own heap over a plain array. That is why this type
+needs no exception to the "never inherit from SPL" rule.
+
+Ordering: the default is a **min**-heap (lowest priority dequeues first). There
+is no separate max-heap type — the direction comes from the comparer you pass,
+so a reversed `ComparerInterface` turns it into a max-heap.
+
+Iteration order is **dequeue order** (priority ascending), so `foreach`,
+`toArray()`, `asEnumerable()` and `json_encode()` all agree — the same rule every
+other collection follows. .NET exposes `UnorderedItems` in raw heap layout;
+that surface was deliberately not ported. `toArray()` emits
+`list<array{0: TValue, 1: TPriority}>` pairs and costs O(n log n) — a one-off
+exit gate, while the hot path stays O(log n). Order among equal priorities is
+not defined (a heap is not a stable sort).
+
+Why it does not implement `CollectionInterface`: `add(mixed $item)` carries one
+argument, but joining a priority queue requires a priority too, so the method
+would be undefined rather than merely inconvenient. .NET draws the same line —
+`PriorityQueue` implements neither `ICollection` nor `IEnumerable`. The type is
+still `Countable` and still reaches LINQ through `asEnumerable()`.
+
+Honesty note: against native `\SplPriorityQueue` this engine pays the usual
+userland-dispatch tax (measured 3.7× on enqueue, 6.9× on a full drain, 9.4× on
+mixed traffic at n=100k, Windows). What it buys in return is the part SPL cannot
+do: a custom comparer, a real min-heap (SPL is max-only, so the usual workaround
+is negating priorities — which breaks at `PHP_INT_MIN` and on floats), heapify
+construction, the `dequeueEnqueue`/`enqueueDequeue` pair, `try*` doors,
+serialization/JSON/`asEnumerable` integration and generic type flow. Against the
+alternative of sorting everything, the heap wins by 16.6× on top-K over 1M
+elements — the workload this type exists for.
+
+History: this capability left the library when the `Gek\Collections\Spl\*`
+wrapper family was removed — `Spl\MaxHeap`, `Spl\MinHeap` and `Spl\PriorityQueue`
+went and nothing replaced them. That was recorded as a known gap (DECISIONS 1.9),
+deferred once, then closed in F.28.
 
 ## Development
 
