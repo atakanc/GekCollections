@@ -19,6 +19,7 @@ use Gek\Collections\HashSet;
 use Gek\Collections\LinkedList;
 use Gek\Collections\OrderedDictionary;
 use Gek\Collections\OrderedSet;
+use Gek\Collections\PriorityQueue;
 use Gek\Collections\Queue;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\SortedSet;
@@ -400,7 +401,7 @@ final class ReconsumeContractTest extends TestCase
      * K1-A karari (kullanici onayi 17.11): asEnumerable native donus tipi
      * TUM uygulayicilarda EnumerableInterface'dir; somut sinif BILGISI
      * docblock'da yasar (@return Enumerable<TValue> — PHPStan icin).
-     * Kovaryant somut daraltma YASAK (12/12 parite; arayuz sozlesme
+     * Kovaryant somut daraltma YASAK (13/13 parite; arayuz sozlesme
      * kaynagi).
      *
      * Keisif deseni (F.24 discoverConcreteCollectionTypes emsali):
@@ -410,10 +411,10 @@ final class ReconsumeContractTest extends TestCase
     public function testAsEnumerableNativeReturnTypeIsInterfaceEverywhere(): void
     {
         $implementors = self::discoverAsEnumerableImplementors();
-        // Envanter tabani (g6c3c_envanter.php olcumu): 10 koleksiyon +
-        // Grouping + RangeIterator = 12.
+        // Envanter tabani (g6c3c_envanter.php olcumu; F.28-G1'de guncellendi):
+        // 11 koleksiyon (PriorityQueue eklendi) + Grouping + RangeIterator = 13.
         self::assertCount(
-            12,
+            13,
             $implementors,
             'AsEnumerableInterface uygulayici sayisi degisti — envanteri guncelle '
             . '(G6c-3c kilidi): ' . implode(', ', $implementors)
@@ -480,6 +481,7 @@ final class ReconsumeContractTest extends TestCase
                 return $d;
             },
             'OrderedSet' => static fn(): OrderedSet => new OrderedSet(['a', 'b']),
+            'PriorityQueue' => static fn(): PriorityQueue => new PriorityQueue([['a', 2], ['b', 1]]),
             'Queue' => static fn(): Queue => new Queue(['a', 'b']),
             'SortedDictionary' => static function (): SortedDictionary {
                 $d = new SortedDictionary();
