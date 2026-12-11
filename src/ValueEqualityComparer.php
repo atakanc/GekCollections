@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Gek\Collections;
 
-use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Contracts\EquatableInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
+use Gek\Collections\Enumerables\Contracts\GroupingInterface;
 use Gek\Collections\Utils\HashEngine;
 use Gek\Collections\Utils\SequenceHelper;
 
@@ -32,7 +33,8 @@ use Gek\Collections\Utils\SequenceHelper;
  *  - Dongu korumasi: karsilastirmada x (veya y) kendi atasiysa IDENTITY'ye
  *    dusulur (x === y). Yapisal esitlik dongulu graflarda DENENMEZ —
  *    muhafazakar ve hash-tutarli kural (esitlik yalniz ayni nesnede true).
- *  - Koleksiyon (CollectionInterface, F.20d-2b / madde 2.16 REVIZYON 22.10):
+ *  - Koleksiyon (AsEnumerableInterface + Traversable, F.20d-2b / madde 2.16
+ *    REVIZYON 22.10; kapi F.29'da genisletildi — bkz. KAPI blogu):
  *    "Value gozunde koleksiyon, kendi foreach sirasiyla bir PHP dizisidir".
  *    Esitlik = sinif esitligi + yapisal karsilastirici esitligi (varsa) +
  *    ogе sayisi + foreach sirasiyla pozisyon bazli ozinelemeli esitlik;
@@ -42,6 +44,24 @@ use Gek\Collections\Utils\SequenceHelper;
  *    esitligi (HashSet≡OrderedSet) YOKTUR — S1/S2/S4 iptal; farkli sinif
  *    daima false. Kova-sirasi hassasiyeti BILINCLI: HashSet↔HashSet ekleme
  *    sirasi farkliysa false dönebilir (kume semantiginin evi Enumerable).
+ *  - KAPI (F.29): koleksiyon-dalina giris kosulu `AsEnumerableInterface &&
+ *    \Traversable`dir — `CollectionInterface` DEGIL. Kimlik bazli kapı, o
+ *    arayuzu tasimayan yetenekli tipleri (Grouping, RangeIterator,
+ *    PriorityQueue) sessizce disari birakirdi; duz-nesne yolunda
+ *    get_object_vars private'lari gormez → HER ORNEK BIRBIRINE ESIT
+ *    (CANLI BUG; F.28 G7 kardes taramasi, madde 91.3). Kapı YETENEK bazli
+ *    secilmelidir. Emsal: ayni bug 22.10'da ArrayList icin tanimlanmis,
+ *    tedavisi kapıyı CollectionInterface'e sabitlemisti.
+ *  - DISA-VERILMIS SOZLESME ILKESI (F.29): esitlik, tipin disa verdigi
+ *    sozlesmeyi gorur — foreach sirasi + ARAYUZDE BILDIRILEN kimlik ayagi.
+ *    Dictionary: foreach zaten (k,v) verir → iki ayak. Grouping: foreach
+ *    element verir, key `GroupingInterface::getKey` ile disa-verilmistir →
+ *    key de ayak. Gizli durum esitlige GIRMEZ: PriorityQueue oncelikleri
+ *    private'dir ve arayuzde okunur degildir → oncelik esitligin konusu
+ *    degildir (onceligi sokmak yeni kamu API'si icadi = faz ihlali, madde
+ *    68; .NET PriorityQueue<T,TP> de Equals sunmaz). Ilke 2.16'nin tek
+ *    cumlesini bozmaz, geneller: "koleksiyon, kendi disa-verdigi sozlesmeyle
+ *    bir degerdir".
  *  - Hash: tam aralik int; dizi tum elemanlarin XOR'u (degismeli = sira
  *    bagimsiz), nesne sinif adi + public property XOR'u; koleksiyon sinif
  *    adi + karsilastirici etiketi + sayi + foreach sirasiyla ROLLING
@@ -125,13 +145,18 @@ final class ValueEqualityComparer extends EqualityComparer
         // Value gozunde foreach sirasiyla dizidir. Duz-nesne yoluna DUSMEZ —
         // protected storage (ArrayList $innerArray, Stack $_array) get_object_vars
         // ile gorunmez ve butun ArrayList'leri esitlerdi (probe 22.10 CANLI BUG).
-        // \Traversable sartt: CollectionInterface'te iterasyon sozlesmesi YOK
-        // (AsEnumerableInterface bilincli olarak IteratorAggregate'ten turemez);
-        // somut 10 tipin hepsi uygular (madde 4.1). Iterasyonu olmayan
-        // kullanici CollectionInterface'i eski yolunda kalir (duz nesne) —
-        // hash tarafi da ayni sartla dallanir, senkron korunur.
+        // KAPI (F.29): AsEnumerableInterface + \Traversable. CollectionInterface
+        // DEGIL — o arayuzu tasimayan AsEnumerable uygulayicilari (Grouping,
+        // RangeIterator, PriorityQueue) duz-nesne yoluna dusup hep-esit oluyordu
+        // (CANLI BUG, F.28 G7 kardes taramasi). CollectionInterface zaten
+        // AsEnumerableInterface'ten turer, yani yeni kapi eskiini ICERIR:
+        // 10 koleksiyonun davranisi BIREBIR korunur, 3 tip eklenir (13).
+        // \Traversable sarti duruyor: AsEnumerableInterface bilincli olarak
+        // IteratorAggregate'ten turemez (madde 2); iterasyonu olmayan kullanici
+        // tipi duz nesne yolunda kalir. Hash tarafi da ayni sartla dallanir
+        // (senkron kilidi — HashEngine::hashValue).
         if (
-            $x instanceof CollectionInterface && $y instanceof CollectionInterface
+            $x instanceof AsEnumerableInterface && $y instanceof AsEnumerableInterface
             && $x instanceof \Traversable && $y instanceof \Traversable
         ) {
             return $this->eqCollection($x, $y, $xStack, $yStack);
@@ -177,23 +202,35 @@ final class ValueEqualityComparer extends EqualityComparer
     }
 
     /**
-     * Koleksiyon esitligi (madde 2.16 REVIZYON 22.10, bes madde):
+     * Koleksiyon esitligi (madde 2.16 REVIZYON 22.10, bes madde; kapi, sayim
+     * ayagi ve key ayagi F.29'da guncellendi):
      *  1. sinif esitligi (kategori esitligi YOK),
      *  2. yapisal karsilastirici esitligi (varsa; yeni icat yok — mevcut
      *     kaliplar: EQ tarafi EqualityComparer::equals = sinif-kimligi,
      *     CMP tarafi === — SortedSet::comparersAreEqual semantigi),
-     *  3. oge sayisi esitligi (count — Countable),
+     *  3. oge sayisi esitligi — YALNIZ Countable ise (F.29 Yol A): kapi
+     *     AsEnumerableInterface oldugu icin count() sozlesmesi garanti DEGIL.
+     *     Sayim O(1) KISAYOLDUR; Countable olmayan tipte uzunluk farkini walk
+     *     yuruyuste yakalar (sonuc ayni, yalniz hiz farki). Tutarlilik
+     *     sinif esitliginden gelir: 1. madde geregi esit nesneler ayni siniftir
+     *     ve ayni sinif ya hep Countable'dir ya hic — dal iki tarafa ayni
+     *     yonde isler.
      *  4. foreach sirasiyla pozisyon bazli ozinelemeli esitlik; sozlukte
-     *     anahtar da ayaklidir (toArray DEGIL — foreach kaynagi, 4.2).
+     *     anahtar da ayaklidir (toArray DEGIL — foreach kaynagi, 4.2),
+     *  5. Grouping'de KEY ayagi (F.29 madde 5): grup tam da key ile
+     *     tanimlanir ve getKey() GroupingInterface'in TEK metodu — yani key
+     *     disa-verilmis kimliktir. Dictionary (k,v) kalibinin kizkardesidir,
+     *     yeni icat degildir. Ayni icerikli farkli gruplarin distinct/except'te
+     *     sessiz tekillmesini engeller.
      * Dongu korumasi: koleksiyonlar xStack/yStack'e yazilir; kendi atasiysa
      * identity'ye dusulur (dizi/nesne yoluyla ayni kural).
      *
-     * @param CollectionInterface<mixed>&\Traversable<mixed, mixed> $x
-     * @param CollectionInterface<mixed>&\Traversable<mixed, mixed> $y
+     * @param \Traversable<mixed, mixed> $x
+     * @param \Traversable<mixed, mixed> $y
      * @param array<int,true> $xStack
      * @param array<int,true> $yStack
      */
-    private function eqCollection(CollectionInterface $x, CollectionInterface $y, array $xStack, array $yStack): bool
+    private function eqCollection(\Traversable $x, \Traversable $y, array $xStack, array $yStack): bool
     {
         if ($x::class !== $y::class) {
             return false;
@@ -201,7 +238,8 @@ final class ValueEqualityComparer extends EqualityComparer
         if (!$this->structuralComparerIsEqual($x, $y)) {
             return false;
         }
-        if ($x->count() !== $y->count()) {
+        // Sayim kisayolu (F.29 Yol A) — bkz. madde 3.
+        if ($x instanceof \Countable && $y instanceof \Countable && $x->count() !== $y->count()) {
             return false;
         }
         $xid = spl_object_id($x);
@@ -211,6 +249,18 @@ final class ValueEqualityComparer extends EqualityComparer
         }
         $xStack[$xid] = true;
         $yStack[$yid] = true;
+        if ($x instanceof GroupingInterface && $y instanceof GroupingInterface) {
+            // KEY ayagi (F.29 madde 5, madde 3 sonrasi): grup tam da key ile
+            // tanimlanir. Stack yazildiktan SONRA kontrol edilir ki key'in
+            // kendi icinde donen yapi tasimasi hâlinde dongu korumasi aktif
+            // kalsin (Dictionary ayagi da walk icinde, yani ayni noktada).
+            // $y ayagi: sinif esitligi usten garanti ($x::class === $y::class),
+            // ama flow analizi bunu gormez — $y->getKey() icin daraltma sart.
+            if (!$this->eq($x->getKey(), $y->getKey(), $xStack, $yStack)) {
+                unset($xStack[$xid], $yStack[$yid]);
+                return false;
+            }
+        }
         if ($x instanceof DictionaryInterface) {
             // (k,v) iki ayakli: foreach anahtari object tasiyabilir (probe
             // 22.10) — anahtar ayağı degerle ayni ozinelemeli esitlik.

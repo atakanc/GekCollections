@@ -784,15 +784,29 @@ closures, and nothing is ever serialized). `EquatableInterface` overrides in
 stay consistent with your `getHashCode()`.
 
 **Collections are compared as sequences** — "under the value comparer a
-collection is a PHP array in its own `foreach` order":
+collection is a PHP array in its own `foreach` order". The gate is the
+`AsEnumerableInterface` + `Traversable` pair, so every queryable type is
+covered: the ten `CollectionInterface` types plus `Grouping`, `RangeIterator`
+and `PriorityQueue` (F.29 — an identity-based gate had silently excluded
+capable types that do not carry `CollectionInterface`, and they all compared
+equal to each other):
 
 1. same class (there is no cross-type equality: `HashSet` ≠ `OrderedSet`);
 2. same structural comparer, when the type has one (equality comparer: same
    class; ordering comparer: `===` — a `SortedSet` built with a different
    comparer instance is a *different* collection, see DECISIONS 2.2);
-3. same element count;
+3. same element count (an O(1) short-circuit when the type is `Countable`;
+   otherwise the walk in step 4 detects the length difference);
 4. element-by-element in `foreach` order — for dictionaries both feet of the
-   `(key, value)` pair must match.
+   `(key, value)` pair must match, and for a `Grouping` the group **key** is a
+   foot too (it is exposed by `GroupingInterface::getKey()`, and a group *is*
+   its key — same-content groups under different keys are not equal).
+
+The rule reads the contract a type **exposes**, never its hidden state. A
+`PriorityQueue` yields only elements in `foreach` (priorities are dropped), so
+two queues with the same dequeue order are equal even when their priorities
+differ — priority is internal ordering, not exposed content, exactly as
+`HashSet`'s bucket layout is not a comparison foot.
 
 Two consequences are deliberate. `Stack`/`Queue` compare in **access** order
 (pop order / FIFO), the same rule `toArray()` follows. And `HashSet` iterates
@@ -800,9 +814,10 @@ in bucket order, so two sets holding the same values inserted in a different
 order may compare `false` — set semantics (order-insensitive) belong to
 `asEnumerable()->intersect()/union()` and friends, not to this comparer.
 
-Hash follows equality: class + comparer tag + count + a rolling mix over the
-`foreach` sequence, so equal values always hash equally. The walk is O(n) by
-design — correctness over speed, the same trade the array rule makes.
+Hash follows equality: class + comparer tag + count + (for a `Grouping`) the
+key + a rolling mix over the `foreach` sequence, so equal values always hash
+equally. The walk is O(n) by design — correctness over speed, the same trade
+the array rule makes.
 
 ## Structural vs. operational comparison
 

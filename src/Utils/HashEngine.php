@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Gek\Collections\Utils;
 
-use Gek\Collections\Contracts\CollectionInterface;
 use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Contracts\DictionaryInterface;
 use Gek\Collections\Contracts\EquatableInterface;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Dictionary;
+use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
+use Gek\Collections\Enumerables\Contracts\GroupingInterface;
 use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\HashSet;
 use Gek\Collections\OrderedDictionary;
 use Gek\Collections\OrderedSet;
+use Gek\Collections\PriorityQueue;
 use Gek\Collections\SortedDictionary;
 use Gek\Collections\SortedSet;
 
@@ -275,18 +277,32 @@ final class HashEngine
      *
      * O(n) bilincli: Value hash'i zaten tam-gecis (P13 ilkesi: dogruluk > hiz).
      *
-     * @param CollectionInterface<mixed>&\Traversable<mixed, mixed> $c
+     * KAPI (F.29): imza `\Traversable`dir, `CollectionInterface` DEGIL —
+     * ValueEqualityComparer::eqCollection ile ayni yetenek-bazli kapı
+     * (AsEnumerableInterface && Traversable; dal kosulu hashValue'da).
+     * Sayim ayagi YALNIZ Countable ise (Yol A): ayni sinifin iki ornegi
+     * ya hep Countable'dir ya hic, bu yuzden "esit => esit hash" korunur.
+     * Grouping'de KEY ayagi esitligin kizkardesi olarak hash'e de girer
+     * (F.29 madde 5) — aksi hâlde "esit ama farkli hash" kirilir.
+     *
+     * @param \Traversable<mixed, mixed> $c
      */
     public static function hashCollection(
-        CollectionInterface $c,
+        \Traversable $c,
         bool $identityObjects,
         int $depth = 0
     ): int {
         // \Traversable sartti cagiri tarafinda (hashValue dali); burada foreach
-        // guvencesi o kontrolle saglanir (CollectionInterface'te iterasyon
-        // sozlesmesi YOK — AsEnumerableInterface bilincli olarak
-        // IteratorAggregate'ten turemez).
-        $h = self::mix(self::hashString('coll:' . $c::class), $c->count());
+        // guvencesi o kontrolle saglanir (AsEnumerableInterface'te iterasyon
+        // sozlesmesi YOK — arayuz bilincli olarak IteratorAggregate'ten turemez).
+        $h = self::hashString('coll:' . $c::class);
+        if ($c instanceof \Countable) {
+            $h = self::mix($h, $c->count());
+        }
+        if ($c instanceof GroupingInterface) {
+            // KEY ayagi (esitlikle senkron — ValueEqualityComparer::eqCollection).
+            $h = self::mix($h, self::hashValue($c->getKey(), false, $identityObjects, $depth + 1));
+        }
         // Yapisal karsilastirici etiketi (varsa; 2.2 dagilimi — 6 tip).
         $cmp = self::structuralComparerOf($c);
         if ($cmp instanceof EqualityComparerInterface) {
@@ -339,7 +355,14 @@ final class HashEngine
             $c instanceof OrderedDictionary => $c->getComparer(),
             // CMP tarafi — getComparer(): ComparerInterface
             $c instanceof SortedSet,
-            $c instanceof SortedDictionary => $c->getComparer(),
+            $c instanceof SortedDictionary,
+            // F.29 madde 3: PriorityQueue'nin getComparer() yüzeyi VAR (K4).
+            // Queue/Stack'e BILINCLI olarak eklenmedi — yuzeyleri yok
+            // (madde 2.10). Default'u Comparer::invariant() SINGLETON'dir
+            // (probe F.29: iki varsayilan PQ ayni instance) → cmp etiketi
+            // (spl_object_id) iki varsayilan PQ'da esit kalir, "esit =>
+            // esit hash" kirilmaz.
+            $c instanceof PriorityQueue => $c->getComparer(),
             default => null,
         };
     }
@@ -394,7 +417,11 @@ final class HashEngine
             // (public $data kova-yapisi sizintisi, probe 22.10). \Traversable
             // sarti ValueEqualityComparer::eq'deki koleksiyon daliyla AYNI —
             // esitlik ve hash ayni kosulla dallanir (senkron kilidi).
-            if ($v instanceof CollectionInterface && $v instanceof \Traversable) {
+            // KAPI F.29: AsEnumerableInterface (CollectionInterface DEGIL) —
+            // Grouping/RangeIterator/PriorityQueue da bu daldan gecmeli;
+            // aksi hâlde esitlik ve hash AYNI KAPIYI paylasir ama ikisi de
+            // kirik olurdu (hep-esit + hep-esit-hash).
+            if ($v instanceof AsEnumerableInterface && $v instanceof \Traversable) {
                 return self::hashCollection($v, $identityObjects, $depth);
             }
             return self::hashPlainObject($v, $orderSensitive, $identityObjects, $depth);

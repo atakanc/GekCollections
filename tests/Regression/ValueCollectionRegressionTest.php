@@ -432,17 +432,22 @@ final class ValueCollectionRegressionTest extends TestCase
         $this->assertTrue($rc->hasMethod('hashCollection'));
         $this->assertTrue($rc->hasMethod('structuralComparerOf'));
 
-        // 2.2 dagilimi: 6 tip comparer doner, 4 tip null.
+        // 2.2 dagilimi: 7 tip comparer doner (F.29: +PriorityQueue), 4 tip null.
         $this->assertNotNull(HashEngine::structuralComparerOf(new Dictionary()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new HashSet()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new OrderedSet()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new OrderedDictionary()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new SortedSet()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new SortedDictionary()));
+        // F.29 madde 3: PriorityQueue'nin getComparer() yuzeyi VAR (K4) — CMP
+        // tarafi. Queue/Stack BILINCLI olarak null (madde 2.10, yuzey yok).
+        $this->assertNotNull(HashEngine::structuralComparerOf(new \Gek\Collections\PriorityQueue()));
         $this->assertNull(HashEngine::structuralComparerOf(new ArrayList()));
         $this->assertNull(HashEngine::structuralComparerOf(new LinkedList()));
         $this->assertNull(HashEngine::structuralComparerOf(new Stack()));
         $this->assertNull(HashEngine::structuralComparerOf(new Queue()));
+        // F.29: Grouping/RangeIterator da null (getComparer yuzeyleri YOK).
+        $this->assertNull(HashEngine::structuralComparerOf(new \Gek\Collections\Enumerables\Iterators\RangeIterator(1, 3)));
     }
 
     public function testStructuralComparerOfReturnsCorrectSideTypes(): void
