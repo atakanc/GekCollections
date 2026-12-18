@@ -8,7 +8,7 @@ parameters:
     # da kopyalandi.
     level: 8
 
-    phpVersion: 80200
+    phpVersion: 80500
 
     paths:
         - tests/FlowProbes

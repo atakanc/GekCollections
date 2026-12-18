@@ -4,9 +4,10 @@
 /.idea/
 /.phpunit.cache/
 composer.lock
-/.gekasistan/
 /playground.php
 /algoTest.php
 *.log
+# Duzenleme yedekleri: proje agacinda barindirilmaz (README §5, 18.12.2026)
+*.bak-*
 .DS_Store
 Thumbs.db
