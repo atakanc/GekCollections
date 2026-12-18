@@ -69,9 +69,11 @@ kazanır ve changelog'a ders yazılır. Son notlar: 8 REVİZYON + 9.9 KAPANIŞ
 > DECISIONS §9 ve §10 18.12.2026'da DONDURULDU: yeni açık iş buraya yazılır,
 > oraya değil. Üç ayrı iş listesi üç farklı şey söylüyordu (hata defteri 98).
 
-1. **Dokümantasyon denetimi BİTTİ** (18.12.2026) — 101 madde ölçüldü, 7'si
-   geçersiz (hata defteri 101/102/103). Ayrıntı: changelog 2026-12-18.
-2. **F.31 YAYIN HAZIRLIĞI + DOKÜMANTASYON — EN SON, yayına çıkmadan hemen
+1. **İLK İŞ — A SEÇENEĞİ (kullanıcı kararı 18.12.2026):** handover ve diğer
+   dokümanlardaki SABİT HEAD hash'lerini kaldır, `git log --oneline -3`e bırak
+   (hata defteri 98). Şu an bu dosya `b47ce8f` diyor, gerçek HEAD `20fbc9e`
+   (doküman commit'i) — yani sabit zaten bayat. Kalan iş: 101 madde ölçüldü,
+   7'si geçersiz (hata defteri 101/102/103); ayrıntı changelog 2026-12-18.
    önce** (kullanıcı kararı 18.12.2026; diğer tüm fazlar F.31'den önce).
    İçerik (madde 9.10 "yayına hazır" tanımı): CHANGELOG.md (kök), CONTRIBUTING, SECURITY,
    `.github/workflows/ci.yml` (üçlü kapı + **intl'li/intl'siz matris** —
@@ -82,18 +84,12 @@ kazanır ve changelog'a ders yazılır. Son notlar: 8 REVİZYON + 9.9 KAPANIŞ
 3. **F.32 strict_types geriye dönük göçü** (DECISIONS 4.9 + 9.16): `src/`'de
    51 dosyada eksik — 10 koleksiyon sınıfının tamamı + Contracts + Exceptions
    + Iterators. Kör ekleme YASAK; dosya bazında + üçlü kapı.
-4. **F.33 iç yapı görünürlüğü (bug 13'ün kalan ayağı)** — KARAR VERİLDİ: ayrı
-   faz. 6 koleksiyonda iç yapılar public (`SortedSet::_items`,
-   `Dictionary::_data/_chains/_count`, `HashSet::...`,
-   `OrderedSet::_slots/_index/_chains/_nextSlot/_count`,
-   `OrderedDictionary::_slotKeys/...`, `SortedDictionary::_keys/_values`).
-   Ölçülen hasar: `$s->_items=['zzz','aaa']` sonrası `contains('a')` false,
-   `min()` 'zzz' — sıralı invariant SESSİZ bozuluyor. DECISIONS 4.1 yasaklıyor,
-   kod uygulanmamış. `PriorityQueue` tek temiz örnek (hepsi private).
-5. **F.34 `CollectionType`'a `PriorityQueue` case'i** — KARAR VERİLDİ: ayrı faz
-   (DECISIONS 2.17'ye işlendi). Teknik soru: PQ `CollectionInterface`
-   uygulamıyor (PQ-K2) → `toCollection` dönüş tipi + `$options` sözleşmesi PQ
-   için ayrıca tanımlanmalı.
+4. **F.33 iç yapı görünürlüğü (bug 13'ün kalan ayağı)** — ayrı faz, AÇIK.
+   6 koleksiyonda iç yapılar public; `$s->_items=[...]` yazılınca sıralı
+   invariant SESSİZ bozuluyor. Envanter + karar soruları faz dosyasında.
+5. **F.34 `CollectionType`'a `PriorityQueue` case'i** — ayrı faz, AÇIK.
+   PQ `CollectionInterface` uygulamıyor (PQ-K2) → `toCollection` dönüş tipi
+   ve `$options` sözleşmesi PQ için ayrıca tanımlanmalı.
 6. **F.26-F3 ReadOnly KAPANDI — RED** (18.12.2026, DECISIONS 4.13). ReadOnly
    eklenmiyor; v1.1+ gündemi. Yayın öncesi API yüzeyi genişletilmiyor.
 7. **Async taşıma-kararı tartışması** — kod YOK (ana repoda 0 iz); harici
