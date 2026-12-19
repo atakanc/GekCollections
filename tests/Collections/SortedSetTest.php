@@ -1073,17 +1073,24 @@ final class SortedSetTest extends TestCase
      * ise aynı `Error`'ı üreten tek yol — ölçüldü: `$p='items'; $s->$p=[...]`
      * → "Cannot access private property" (f33_lock_probe.php B).
      */
+    /** @requires extension intl */
     public function testInternalStructureIsPrivateAndNotWritable(): void
     {
         $ref = new ReflectionProperty(SortedSet::class, 'items');
         $this->assertTrue($ref->isPrivate(), 'F.33: items private olmali (bug 13)');
         $this->assertFalse($ref->isPublic(), 'F.33: items public OLAMAZ (bug 13)');
 
+        // Olcum (19.12.2026, dorduncu kapi): ctor'a Comparer::ordinal()
+        // vermek YETMIYOR — SortedSet ctor'u null-temsil karsilastirmasi
+        // icin her kosulda Comparer::invariant() cagirdigindan intl'siz
+        // ortamda NotSupportedException firlatiyor (SortedSet.php:109).
+        // Bu, sinifin mevcut sozlesmesi; test de dosyadaki tum SortedSet
+        // testleri gibi @requires extension intl tasir.
         $s = new SortedSet(['c', 'a', 'b']);
-        $field = 'items';
-        try {
         // PHPStan dinamik ismi statik goremez (olcumlu: ignore satiri
         // olmadan da analyse yesil) - kapı ignore'suz kaliyor.
+        $field = 'items';
+        try {
             $s->{$field} = ['zzz', 'aaa'];
             $this->fail('private alana disaridan yazma Error firlatmaliydi');
         } catch (\Error $e) {
@@ -1109,6 +1116,7 @@ final class SortedSetTest extends TestCase
      * kokusu. Ayni iddia tanim uzerinden, koku cikarmadan kilitleniyor.
      * Sinif `#[\\AllowDynamicProperties]` de tasimiyor (asagidaki kontrol).
      */
+    /** @requires extension intl */
     public function testLegacyUnderscoreNameIsNotADefinedProperty(): void
     {
         $defined = array_map(
