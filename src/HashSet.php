@@ -23,27 +23,27 @@ use Traversable;
  *
  * Iki tablo (PHP native array'in KENDISI asil hashtable; buyuma C
  * tarafinda, spike'siz):
- *   _data[$hash]   = TValue                 → TEKIL oge (cakismasiz hizli yol)
- *   _data[$hash]   = ChainSentinel          → o hash icin zincir var:
- *   _chains[$hash] = [V1, V2, ...]
+ *   data[$hash]   = TValue                 → TEKIL oge (cakismasiz hizli yol)
+ *   data[$hash]   = ChainSentinel          → o hash icin zincir var:
+ *   chains[$hash] = [V1, V2, ...]
  *
  * F.17.5 (2026-10-13) — IKI DOGRULUK DÜZELTMESI:
  *  1. Sentinel tespiti `is_object` → `$slot instanceof ChainSentinel`.
  *     Eski tespit, uyenin KENDISI object oldugunda dolu tekil slot'u
- *     "zincir var" sayiyordu → `_chains[$hash]` (yok) okunuyor,
+ *     "zincir var" sayiyordu → `chains[$hash]` (yok) okunuyor,
  *     contains/remove/toArray/iterator object üyelerde sessizce
  *     basarisiz oluyordu (probe: f18_probe_object.php).
- *  2. `null` uye `_data`'da TUTULMAZ → ayri `_hasNullSlot` bayragi.
+ *  2. `null` uye `data`'da TUTULMAZ → ayri `_hasNullSlot` bayragi.
  *     Eski hali `?? null` bos-slot tespitiyle carisiyordu: add(null)
  *     count artiriyor ama contains(null) false, ikinci add(null) duplicate.
  *     OrderedSet K-5 paritesi: null uye iZINLI.
  *
  * Cakisma OLMAYAN yol (pratikte tum is yuku — crc32-cifti 100k'da 0
- * cakisma olcumu) SIFIR ek katman. Zincir TEK OGEYE duserse `_data`'ya
+ * cakisma olcumu) SIFIR ek katman. Zincir TEK OGEYE duserse `data`'ya
  * geri dusurulur (settleChain; hizli yol yeniden). Rehash/expand/
  * load-factor/tombstone YOK.
  *
- * GEZINTI ANAHTARI: `_data` iterasyonu `hash → oge` verir (bkz.
+ * GEZINTI ANAHTARI: `data` iterasyonu `hash → oge` verir (bkz.
  * `getIterator()`). Anahtarlar contract DEGILDIR (README'de belgeli).
  *
  * GEZINTI (madde 4.10 + 4.12 Faz C, F.22 E-1): uretici govde koleksiyonda;
@@ -70,7 +70,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
 
     /**
      * Ana tablo: hash → TEKIL oge (TValue) VEYA `ChainSentinel`
-     * (o hash icin `_chains`'de zincir var).
+     * (o hash icin `chains`'de zincir var).
      *
      * F.17.5: tespit `$slot instanceof ChainSentinel` (eskiden `is_object`;
      * object üyelerle cakisiyordu — bkz. sinif dokümani).
@@ -85,29 +85,29 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      * @var array<int, TValue|ChainSentinel>
      * @internal
      */
-    public array $_data = [];
+    private array $data = [];
 
     /**
      * Cakisma tablosu: hash → zincir (native list, gap'siz). Zincir hic
      * zaman bos/tekil KALMAZ: remove bos zinciri ikisinden de unset
-     * eder, tek ogeligi `_data`'ya geri dusurur.
+     * eder, tek ogeligi `data`'ya geri dusurur.
      *
      * @var array<int, list<TValue>>
      * @internal
      */
-    public array $_chains = [];
+    private array $chains = [];
 
     /**
      * @var int
      * @internal
      */
-    public int $_count = 0;
+    private int $count = 0;
 
     protected EqualityComparerInterface|null $_comparer = null;
 
     /**
-     * F.17.5 (2026-10-13): `null` uye bayragi. `null` uye `_data`'da
-     * TUTULMAZ — bos-slot tespiti `?? null` ile yapildigi icin `_data`'daki
+     * F.17.5 (2026-10-13): `null` uye bayragi. `null` uye `data`'da
+     * TUTULMAZ — bos-slot tespiti `?? null` ile yapildigi icin `data`'daki
      * `null` deger "yok" ile carisirdi (contains(null) false, ikinci
      * add(null) duplicate). Ayri bayrak → sicak yol (int/str/object) tek
      * lookup'ta kalir. OrderedSet K-5 paritesi: `null` uye iZINLI.
@@ -154,7 +154,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     private function findIndexInChain(int $hash, mixed $value): int
     {
         $comparer = $this->_comparer ?? EqualityComparer::Default();
-        foreach ($this->_chains[$hash] as $i => $item) {
+        foreach ($this->chains[$hash] as $i => $item) {
             if ($comparer->equalsObjects($item, $value)) {
                 return $i;
             }
@@ -171,7 +171,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     private function slotAt(int $hash): mixed
     {
-        return $this->_data[$hash] ?? null;
+        return $this->data[$hash] ?? null;
     }
 
     /**
@@ -187,13 +187,13 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     private function addIfNotPresent(mixed $value): bool
     {
-        // F.17.5: `null` uye `_data` disinda, ayri bayrakta tutulur.
+        // F.17.5: `null` uye `data` disinda, ayri bayrakta tutulur.
         if ($value === null) {
             if ($this->_hasNullSlot) {
                 return false;
             }
             $this->_hasNullSlot = true;
-            $this->_count++;
+            $this->count++;
             return true;
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
@@ -204,8 +204,8 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         $slot = $this->slotAt($hash);
         // HIZLI YOL: slot bos veya TEKIL.
         if ($slot === null) {
-            $this->_data[$hash] = $value;
-            $this->_count++;
+            $this->data[$hash] = $value;
+            $this->count++;
             return true;
         }
         if (!$slot instanceof ChainSentinel) {
@@ -213,17 +213,17 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
                 return false;
             }
             // Cakisma: tekil oge zincire tasinir (slot, sonra yeni oge).
-            $this->_data[$hash] = ChainSentinel::get();
-            $this->_chains[$hash] = [$slot, $value];
-            $this->_count++;
+            $this->data[$hash] = ChainSentinel::get();
+            $this->chains[$hash] = [$slot, $value];
+            $this->count++;
             return true;
         }
         // ZINCIR yolu (senaryoda nadir; crc32-cifti 100k'da 0 cakisma).
         if ($this->findIndexInChain($hash, $value) !== -1) {
             return false;
         }
-        $this->_chains[$hash][] = $value;
-        $this->_count++;
+        $this->chains[$hash][] = $value;
+        $this->count++;
         return true;
     }
 
@@ -237,7 +237,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         if ($value === null) {
             if ($this->_hasNullSlot) {
                 $this->_hasNullSlot = false;
-                $this->_count--;
+                $this->count--;
                 return true;
             }
             return false;
@@ -250,8 +250,8 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         }
         if (!$slot instanceof ChainSentinel) {
             if ($comparer->equalsObjects($slot, $value)) {
-                unset($this->_data[$hash]);
-                $this->_count--;
+                unset($this->data[$hash]);
+                $this->count--;
                 return true;
             }
             return false;
@@ -263,9 +263,9 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         if ($i === -1) {
             return false;
         }
-        $chain = &$this->_chains[$hash];
+        $chain = &$this->chains[$hash];
         unset($chain[$i]);
-        $this->_count--;
+        $this->count--;
         $chain = array_values($chain);
         $this->settleChain($hash, $chain);
         return true;
@@ -273,7 +273,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
 
     /**
      * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
-     * unset; TEK OGE → `_data`'ya geri dus (hizli yol yeniden); 2+ →
+     * unset; TEK OGE → `data`'ya geri dus (hizli yol yeniden); 2+ →
      * ayni kalsin.
      *
      * @param int           $hash
@@ -283,16 +283,16 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     {
         $n = count($chain);
         if ($n === 0) {
-            unset($this->_data[$hash]);
-            unset($this->_chains[$hash]);
+            unset($this->data[$hash]);
+            unset($this->chains[$hash]);
             return;
         }
         if ($n === 1) {
-            $this->_data[$hash] = $chain[0];
-            unset($this->_chains[$hash]);
+            $this->data[$hash] = $chain[0];
+            unset($this->chains[$hash]);
             return;
         }
-        $this->_chains[$hash] = $chain;
+        $this->chains[$hash] = $chain;
     }
 
     /**
@@ -302,9 +302,9 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     protected function constructFrom(self $other): void
     {
         // PHP array COW: basit atama derin kopya gerektirmez.
-        $this->_data = $other->_data;
-        $this->_chains = $other->_chains;
-        $this->_count = $other->_count;
+        $this->data = $other->data;
+        $this->chains = $other->chains;
+        $this->count = $other->count;
         $this->_hasNullSlot = $other->_hasNullSlot;
     }
 
@@ -324,7 +324,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function checkUniqueAndUnfoundElements(iterable $other, bool $returnIfUnfound): array
     {
-        if ($this->_count == 0) {
+        if ($this->count == 0) {
             $numElementsInOther = 0;
 
             /** @noinspection PhpLoopNeverIteratesInspection */
@@ -417,23 +417,23 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         foreach ($other as $item) {
             $keepSet->addIfNotPresent($item);
         }
-        if ($keepSet->_count === 0) {
+        if ($keepSet->count === 0) {
             $this->clear();
             return;
         }
 
-        // `_data` iterasyonu hash sirasini verir; `_chains` zincir sirasiyla
+        // `data` iterasyonu hash sirasini verir; `chains` zincir sirasiyla
         // devam eder. Yeni tablolara yazilir (yerinde mutasyon DEGIL —
-        // foreach sirasinda `_data` degistirilmez).
+        // foreach sirasinda `data` degistirilmez).
         $data = [];
         $chains = [];
         $count = 0;
         // F.17.5: null uye ayri bayrakta; keepSet'te null varsa kalmali.
         $keepNull = $this->_hasNullSlot && $keepSet->_hasNullSlot;
-        foreach ($this->_data as $hash => $slot) {
+        foreach ($this->data as $hash => $slot) {
             if ($slot instanceof ChainSentinel) {
                 $keptChain = [];
-                foreach ($this->_chains[$hash] as $item) {
+                foreach ($this->chains[$hash] as $item) {
                     if ($keepSet->contains($item)) {
                         $keptChain[] = $item;
                     }
@@ -450,10 +450,10 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
                 $count++;
             }
         }
-        $this->_data = $data;
-        $this->_chains = $chains;
+        $this->data = $data;
+        $this->chains = $chains;
         $this->_hasNullSlot = $keepNull;
-        $this->_count = $count + ($keepNull ? 1 : 0);
+        $this->count = $count + ($keepNull ? 1 : 0);
     }
 
     /**
@@ -465,32 +465,32 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         // F.17.5: null uye — other'da null yoksa this'ten dusurulur.
         if ($this->_hasNullSlot && !$other->contains(null)) {
             $this->_hasNullSlot = false;
-            $this->_count--;
+            $this->count--;
         }
-        // Snapshot iterasyon (F.11-pre.5): settleChain yerinde `_data`
-        // unset edebilir; foreach sirasinda `_data` degistirilmez.
-        foreach (array_keys($this->_data) as $hash) {
-            $slot = $this->_data[$hash] ?? null;
+        // Snapshot iterasyon (F.11-pre.5): settleChain yerinde `data`
+        // unset edebilir; foreach sirasinda `data` degistirilmez.
+        foreach (array_keys($this->data) as $hash) {
+            $slot = $this->data[$hash] ?? null;
             if ($slot === null) {
                 continue; // bu adimda zaten yerlesmis (imkansiz ama guvenli)
             }
             if ($slot instanceof ChainSentinel) {
-                $chain = &$this->_chains[$hash];
+                $chain = &$this->chains[$hash];
                 $before = count($chain);
                 $chain = array_values(array_filter(
                     $chain,
                     static fn($item): bool => $other->contains($item)
                 ));
                 $removed = $before - count($chain);
-                $this->_count -= $removed;
+                $this->count -= $removed;
                 if ($removed > 0) {
                     $this->settleChain($hash, $chain);
                 }
                 continue;
             }
             if (!$other->contains($slot)) {
-                unset($this->_data[$hash]);
-                $this->_count--;
+                unset($this->data[$hash]);
+                $this->count--;
             }
         }
     }
@@ -524,25 +524,25 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         // F.17.5: null uye de $match'a tabi.
         if ($this->_hasNullSlot && $match(null)) {
             $this->_hasNullSlot = false;
-            $this->_count--;
+            $this->count--;
             $numRemoved++;
         }
         // Snapshot iterasyon (F.11-pre.5): settleChain/settle yerinde
-        // `_data` unset edebilir; foreach sirasinda `_data` degistirilmez.
-        foreach (array_keys($this->_data) as $hash) {
-            $slot = $this->_data[$hash] ?? null;
+        // `data` unset edebilir; foreach sirasinda `data` degistirilmez.
+        foreach (array_keys($this->data) as $hash) {
+            $slot = $this->data[$hash] ?? null;
             if ($slot === null) {
                 continue;
             }
             if ($slot instanceof ChainSentinel) {
-                $chain = &$this->_chains[$hash];
+                $chain = &$this->chains[$hash];
                 $before = count($chain);
                 $chain = array_values(array_filter(
                     $chain,
                     static fn($item): bool => !$match($item)
                 ));
                 $removed = $before - count($chain);
-                $this->_count -= $removed;
+                $this->count -= $removed;
                 $numRemoved += $removed;
                 if ($removed > 0) {
                     $this->settleChain($hash, $chain);
@@ -550,8 +550,8 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
                 continue;
             }
             if ($match($slot)) {
-                unset($this->_data[$hash]);
-                $this->_count--;
+                unset($this->data[$hash]);
+                $this->count--;
                 $numRemoved++;
             }
         }
@@ -576,7 +576,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function count(): int
     {
-        return $this->_count;
+        return $this->count;
     }
 
     /**
@@ -654,8 +654,8 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      * bu degerler array icinde anlam tasimaz.
      *
      * F.21-4 (madde 4.2 ucuncu kural): sira getIterator ile BIREBIR ayni
-     * olmali — tek ic ice dongu. Eski iki ayri dongu (`_data` tekilleri, sonra
-     * `_chains` zincirleri) zincire tasinan ogeyi `toArray`'da EN SONA, foreach'te
+     * olmali — tek ic ice dongu. Eski iki ayri dongu (`data` tekilleri, sonra
+     * `chains` zincirleri) zincire tasinan ogeyi `toArray`'da EN SONA, foreach'te
      * kendi hash konumuna koyuyordu; cakisma ureten comparer'da iki kapidan farkli
      * sira cikardi. `null` uye iki kapida da en bastadir.
      *
@@ -667,9 +667,9 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         if ($this->_hasNullSlot) {
             $result[] = null;
         }
-        foreach ($this->_data as $hash => $slot) {
+        foreach ($this->data as $hash => $slot) {
             if ($slot instanceof ChainSentinel) {
-                foreach ($this->_chains[$hash] as $item) {
+                foreach ($this->chains[$hash] as $item) {
                     $result[] = $item;
                 }
                 continue;
@@ -685,9 +685,9 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function clear(): void
     {
-        $this->_data = [];
-        $this->_chains = [];
-        $this->_count = 0;
+        $this->data = [];
+        $this->chains = [];
+        $this->count = 0;
         $this->_hasNullSlot = false;
     }
 
@@ -708,7 +708,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function exceptWith(iterable $other): void
     {
-        if ($this->_count == 0) {
+        if ($this->count == 0) {
             return;
         }
 
@@ -729,7 +729,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function intersectWith(iterable $other): void
     {
-        if ($this->_count == 0 || $other === $this) {
+        if ($this->count == 0 || $other === $this) {
             return;
         }
 
@@ -866,7 +866,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function overlaps(iterable $other): bool
     {
-        if ($this->_count == 0) {
+        if ($this->count == 0) {
             return false;
         }
         if ($other === $this) {
@@ -913,7 +913,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function symmetricExceptWith(iterable $other): void
     {
-        if ($this->_count == 0) {
+        if ($this->count == 0) {
             $this->unionWith($other);
             return;
         }
@@ -969,7 +969,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         }
         $i = $this->findIndexInChain($hash, $equalValue);
         if ($i !== -1) {
-            $actualValue = $this->_chains[$hash][$i];
+            $actualValue = $this->chains[$hash][$i];
             return true;
         }
         $actualValue = null;
@@ -997,8 +997,8 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function getIterator(): Traversable
     {
-        $data = $this->_data;
-        $chains = $this->_chains;
+        $data = $this->data;
+        $chains = $this->chains;
         if ($this->_hasNullSlot) {
             yield 0 => null;
         }
@@ -1037,7 +1037,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      * parametreli comparer'in semantigini sessizce varsayilana dusuruyordu (K3).
      * NESNE gomme iki hatayi birden kapatir.
      *
-     * Madde 3.3: koleksiyon-referansi tasiyan tembel cache yok. `_count`
+     * Madde 3.3: koleksiyon-referansi tasiyan tembel cache yok. `count`
      * payload'a YAZILMAZ (eski `c` alani `__unserialize` tarafindan okunmayan
      * olu alandi) — sayaci `addIfNotPresent` dogru kurar.
      *
