@@ -889,15 +889,17 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertSame(1, $payload['v'], 'v etiketi (3.6)');
         $this->assertSame([['b', 2], ['a', 1], ['c', 3]], $payload['d'], 'd = ekleme sirali pair listesi (4.11)');
         $this->assertArrayNotHasKey('c', $payload, 'default comparer yazilmaz (3.9)');
-        // 3.4: hash haritalari + slot/sayac durumu payload'a GIRMEZ
+        // 3.4: hash haritalari + slot/sayac durumu payload'a GIRMEZ.
+        // F.33 REVİZYONU: alan-adi aramalari DECISIONS 4.5 rename'i
+        // (slotKeys/slotValues/index/chains/nextSlot/count) sonrasi
+        // ZAYIFLARDI - cikti yeni adi tassa da gecerdi. Payload anahtar
+        // seti BIREBIR sabitlendi + bes rename goren alan adi ve comparer
+        // (alt-dize olarak eski '_comparer'i da kapsar) donguyle kilitlendi.
+        $this->assertSame(['v', 'd'], array_keys($payload), 'payload anahtar seti (3.4)');
         $raw = serialize($d);
-        $this->assertStringNotContainsString('_index', $raw);
-        $this->assertStringNotContainsString('_chains', $raw);
-        $this->assertStringNotContainsString('_nextSlot', $raw);
-        $this->assertStringNotContainsString('_count', $raw);
-        $this->assertStringNotContainsString('_slotKeys', $raw);
-        $this->assertStringNotContainsString('_slotValues', $raw);
-        $this->assertStringNotContainsString('_comparer', $raw);
+        foreach (['slotKeys', 'slotValues', 'index', 'chains', 'nextSlot', 'count', 'comparer'] as $leak) {
+            $this->assertStringNotContainsString($leak, $raw, "ic alan adi sizdi: {$leak}");
+        }
     }
 
     public function testSerializeRoundTripKeepsOrderAndRebuildsHashes(): void

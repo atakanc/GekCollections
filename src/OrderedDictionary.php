@@ -37,18 +37,18 @@ use Traversable;
  *
  * MOTOR (F.14 K-1 "hash index + slot SoA", Aday A — olcumle secildi): uc
  * katman, hepsi PHP native array (buyume C tarafinda, spike'siz):
- *   _slotKeys[$slotKey]   = TKey    → SIRA KAYNAGI: PHP native array'in
+ *   slotKeys[$slotKey]   = TKey    → SIRA KAYNAGI: PHP native array'in
  *     KENDI insertion-order garantisi (`unset` kalanlarin sirasini KORUR —
  *     F.13 probe). Slot numaralari monoton artar, bosalan numaralar geri
  *     alinmaz (compaction YOK; cezasi F.13 K-1'de olculdu: +17%'de sabit).
- *   _slotValues[$slotKey] = TValue  → _slotKeys ile AYNI slotKey kumesiyle
+ *   slotValues[$slotKey] = TValue  → slotKeys ile AYNI slotKey kumesiyle
  *     hizali (invariant: iki paralel seyrek array ayni anahtarlari tasir).
- *   _index[$hash]   = int (slotKey) → TEKIL oge (cakismasiz hizli yol)
- *   _index[$hash]   = ChainSentinel → o hash icin zincir var:
- *   _chains[$hash]  = list<slotKey>
+ *   index[$hash]   = int (slotKey) → TEKIL oge (cakismasiz hizli yol)
+ *   index[$hash]   = ChainSentinel → o hash icin zincir var:
+ *   chains[$hash]  = list<slotKey>
  *
  * Cakisma OLMAYAN yol (pratikte tum is yuku) SIFIR ek katman; zincir TEK
- * SLOTKEY'e duserse `_index`'e geri dusurulur (`settleChain`). Rehash/
+ * SLOTKEY'e duserse `index`'e geri dusurulur (`settleChain`). Rehash/
  * expand/load-factor/tombstone YOK (F.11/F.13 deseni).
  *
  * NEDEN native assoc array DEGIL: PHP array anahtari yalnizca int|string
@@ -75,7 +75,7 @@ use Traversable;
  * (false/null). DEGER null OLABILIR (yalniz anahtar kisitli).
  *
  * OVERWRITE (K-4): mevcut anahtara deger yazimi (offsetSet / ctor disi
- * set yollari) → _slotValues YERINDE guncellenir; EKLEME SIRASI KORUNUR
+ * set yollari) → slotValues YERINDE guncellenir; EKLEME SIRASI KORUNUR
  * (sona TASINMAZ). `addKeyValue` ise duplicate'te ATAR (D2, K-7 — Dictionary
  * paritesi: "add" ekleme, "offsetSet" yazma).
  *
@@ -122,40 +122,40 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
 
     /**
      * SIRA KAYNAGI: slotKey → anahtar. Anahtarlar seyrektir (gap'li);
-     * gezinti sirasi = PHP array'in kendi ekleme sirasi. `_slotValues`
+     * gezinti sirasi = PHP array'in kendi ekleme sirasi. `slotValues`
      * ile AYNI slotKey kumesini tasir (hiza invariant'i).
      *
      * @var array<int, TKey>
      * @internal
      */
-    public array $_slotKeys = [];
+    private array $slotKeys = [];
 
     /**
-     * Motor: _slotKeys ile slotKey-hizali deger tablosu.
+     * Motor: slotKeys ile slotKey-hizali deger tablosu.
      *
      * @var array<int, TValue>
      * @internal
      */
-    public array $_slotValues = [];
+    private array $slotValues = [];
 
     /**
      * Cakisma index'i: hash → TEKIL slotKey VEYA `ChainSentinel` (o hash
-     * icin `_chains`'te zincir var — tespit her zaman `is_object` ile).
+     * icin `chains`'te zincir var — tespit her zaman `is_object` ile).
      *
      * @var array<int, int|ChainSentinel>
      * @internal
      */
-    public array $_index = [];
+    private array $index = [];
 
     /**
      * Cakisma zinciri: hash → slotKey listesi (gap'siz). Zincir hicbir
      * zaman bos/tekil KALMAZ: remove bos zinciri ikisinden de unset eder,
-     * tek slotKey'i `_index`'e geri dusurur.
+     * tek slotKey'i `index`'e geri dusurur.
      *
      * @var array<int, list<int>>
      * @internal
      */
-    public array $_chains = [];
+    private array $chains = [];
 
     /**
      * Monoton slot sayaci. HICBIR ZAMAN RESET EDILMEZ (clear dahil) —
@@ -166,13 +166,13 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * @var int
      * @internal
      */
-    public int $_nextSlot = 0;
+    private int $nextSlot = 0;
 
     /**
      * @var int
      * @internal
      */
-    public int $_count = 0;
+    private int $count = 0;
 
     /**
      * Eşitlik karşılaştırıcısı. Madde 2.12: null = default (TEK KAYNAK;
@@ -245,15 +245,15 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     {
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($key);
-        $slot = $this->_index[$hash] ?? null;
+        $slot = $this->index[$hash] ?? null;
         if ($slot === null) {
             return self::NOT_FOUND;
         }
         if (!$slot instanceof ChainSentinel) {
-            return $comparer->equalsObjects($this->_slotKeys[$slot], $key) ? $slot : self::NOT_FOUND;
+            return $comparer->equalsObjects($this->slotKeys[$slot], $key) ? $slot : self::NOT_FOUND;
         }
-        foreach ($this->_chains[$hash] as $slotKey) {
-            if ($comparer->equalsObjects($this->_slotKeys[$slotKey], $key)) {
+        foreach ($this->chains[$hash] as $slotKey) {
+            if ($comparer->equalsObjects($this->slotKeys[$slotKey], $key)) {
                 return $slotKey;
             }
         }
@@ -287,41 +287,41 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($key);
-        $slot = $this->_index[$hash] ?? null;
+        $slot = $this->index[$hash] ?? null;
         // HIZLI YOL: hash henuz bos → yeni slot SONA eklenir.
         if ($slot === null) {
-            $slotKey = $this->_nextSlot++;
-            $this->_slotKeys[$slotKey] = $key;
-            $this->_slotValues[$slotKey] = $value;
-            $this->_index[$hash] = $slotKey;
-            $this->_count++;
+            $slotKey = $this->nextSlot++;
+            $this->slotKeys[$slotKey] = $key;
+            $this->slotValues[$slotKey] = $value;
+            $this->index[$hash] = $slotKey;
+            $this->count++;
             return true;
         }
         if (!$slot instanceof ChainSentinel) {
-            if ($comparer->equalsObjects($this->_slotKeys[$slot], $key)) {
+            if ($comparer->equalsObjects($this->slotKeys[$slot], $key)) {
                 return $this->applyConflict($onConflict, $slot, $value);
             }
             // Cakisma DEGIL (farkli anahtar, ayni hash): tekil anahtar zincire
             // tasinir (eski slot once — sira).
-            $slotKey = $this->_nextSlot++;
-            $this->_slotKeys[$slotKey] = $key;
-            $this->_slotValues[$slotKey] = $value;
-            $this->_index[$hash] = ChainSentinel::get();
-            $this->_chains[$hash] = [$slot, $slotKey];
-            $this->_count++;
+            $slotKey = $this->nextSlot++;
+            $this->slotKeys[$slotKey] = $key;
+            $this->slotValues[$slotKey] = $value;
+            $this->index[$hash] = ChainSentinel::get();
+            $this->chains[$hash] = [$slot, $slotKey];
+            $this->count++;
             return true;
         }
         // ZINCIR yolu (nadirdir; crc64-cifti 100k'da 0 cakisma olcumu).
-        foreach ($this->_chains[$hash] as $existing) {
-            if ($comparer->equalsObjects($this->_slotKeys[$existing], $key)) {
+        foreach ($this->chains[$hash] as $existing) {
+            if ($comparer->equalsObjects($this->slotKeys[$existing], $key)) {
                 return $this->applyConflict($onConflict, $existing, $value);
             }
         }
-        $slotKey = $this->_nextSlot++;
-        $this->_slotKeys[$slotKey] = $key;
-        $this->_slotValues[$slotKey] = $value;
-        $this->_chains[$hash][] = $slotKey;
-        $this->_count++;
+        $slotKey = $this->nextSlot++;
+        $this->slotKeys[$slotKey] = $key;
+        $this->slotValues[$slotKey] = $value;
+        $this->chains[$hash][] = $slotKey;
+        $this->count++;
         return true;
     }
 
@@ -343,13 +343,13 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         }
         // LastWins: deger YERINDE guncellenir — sira/boyut degismez (K-4;
         // snapshot gezinti deger degisiminden zaten etkilenmez — 4.10).
-        $this->_slotValues[$slotKey] = $value;
+        $this->slotValues[$slotKey] = $value;
         return false;
     }
 
     /**
      * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
-     * unset; TEK SLOTKEY → `_index`'e geri dus (hizli yol yeniden);
+     * unset; TEK SLOTKEY → `index`'e geri dus (hizli yol yeniden);
      * 2+ → ayni kalsin (F.11/F.13 deseni).
      *
      * @param int        $hash
@@ -359,15 +359,15 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     {
         $n = count($chain);
         if ($n === 0) {
-            unset($this->_index[$hash], $this->_chains[$hash]);
+            unset($this->index[$hash], $this->chains[$hash]);
             return;
         }
         if ($n === 1) {
-            $this->_index[$hash] = $chain[0];
-            unset($this->_chains[$hash]);
+            $this->index[$hash] = $chain[0];
+            unset($this->chains[$hash]);
             return;
         }
-        $this->_chains[$hash] = $chain;
+        $this->chains[$hash] = $chain;
     }
 
     /**
@@ -382,31 +382,31 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     {
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($key);
-        $slot = $this->_index[$hash] ?? null;
+        $slot = $this->index[$hash] ?? null;
         if ($slot === null) {
             $outValues = null;
             return false;
         }
         if (!$slot instanceof ChainSentinel) {
-            if (!$comparer->equalsObjects($this->_slotKeys[$slot], $key)) {
+            if (!$comparer->equalsObjects($this->slotKeys[$slot], $key)) {
                 $outValues = null;
                 return false;
             }
-            $outValues = $this->_slotValues[$slot];
+            $outValues = $this->slotValues[$slot];
             // Hiza invariant'i: AYNI slotKey IKI tablodan da dusurulur.
-            unset($this->_slotKeys[$slot], $this->_slotValues[$slot]);
-            unset($this->_index[$hash]);
-            $this->_count--;
+            unset($this->slotKeys[$slot], $this->slotValues[$slot]);
+            unset($this->index[$hash]);
+            $this->count--;
             return true;
         }
         // YERINDE silme (F.11 deseni): zincir REFERANS uzerinden mutasyon.
-        $chain = &$this->_chains[$hash];
+        $chain = &$this->chains[$hash];
         foreach ($chain as $i => $slotKey) {
-            if ($comparer->equalsObjects($this->_slotKeys[$slotKey], $key)) {
-                $outValues = $this->_slotValues[$slotKey];
-                unset($this->_slotKeys[$slotKey], $this->_slotValues[$slotKey], $chain[$i]);
+            if ($comparer->equalsObjects($this->slotKeys[$slotKey], $key)) {
+                $outValues = $this->slotValues[$slotKey];
+                unset($this->slotKeys[$slotKey], $this->slotValues[$slotKey], $chain[$i]);
                 $chain = array_values($chain);
-                $this->_count--;
+                $this->count--;
                 $this->settleChain($hash, $chain);
                 return true;
             }
@@ -417,34 +417,34 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
 
     /**
      * Filtre sonrasi index/chains tablolarini sifirdan kurar (O(n)).
-     * `_slotKeys`/`_slotValues` ANAHTARLARI (slotKey) KORUNARAK gelir →
-     * ekleme sirasi bozulmaz. `_nextSlot` korunur.
+     * `slotKeys`/`slotValues` ANAHTARLARI (slotKey) KORUNARAK gelir →
+     * ekleme sirasi bozulmaz. `nextSlot` korunur.
      *
      * @param array<int, TKey>   $slotKeys
      * @param array<int, TValue> $slotValues
      */
     protected function rebuildLookup(array $slotKeys, array $slotValues): void
     {
-        $this->_slotKeys = $slotKeys;
-        $this->_slotValues = $slotValues;
-        $this->_index = [];
-        $this->_chains = [];
+        $this->slotKeys = $slotKeys;
+        $this->slotValues = $slotValues;
+        $this->index = [];
+        $this->chains = [];
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         foreach ($slotKeys as $slotKey => $key) {
             $hash = $comparer->getHashCodeObject($key);
-            $slot = $this->_index[$hash] ?? null;
+            $slot = $this->index[$hash] ?? null;
             if ($slot === null) {
-                $this->_index[$hash] = $slotKey;
+                $this->index[$hash] = $slotKey;
                 continue;
             }
             if (!$slot instanceof ChainSentinel) {
-                $this->_index[$hash] = ChainSentinel::get();
-                $this->_chains[$hash] = [$slot, $slotKey];
+                $this->index[$hash] = ChainSentinel::get();
+                $this->chains[$hash] = [$slot, $slotKey];
                 continue;
             }
-            $this->_chains[$hash][] = $slotKey;
+            $this->chains[$hash][] = $slotKey;
         }
-        $this->_count = count($slotKeys);
+        $this->count = count($slotKeys);
     }
 
     /**
@@ -454,12 +454,12 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     protected function constructFrom(self $other): void
     {
         // PHP array COW: atama derin kopya gerektirmez (F.13 K-1 deseni).
-        $this->_slotKeys = $other->_slotKeys;
-        $this->_slotValues = $other->_slotValues;
-        $this->_index = $other->_index;
-        $this->_chains = $other->_chains;
-        $this->_count = $other->_count;
-        $this->_nextSlot = $other->_nextSlot;
+        $this->slotKeys = $other->slotKeys;
+        $this->slotValues = $other->slotValues;
+        $this->index = $other->index;
+        $this->chains = $other->chains;
+        $this->count = $other->count;
+        $this->nextSlot = $other->nextSlot;
     }
 
     /**
@@ -500,7 +500,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         }
         $slot = $this->findSlot($key);
         if ($slot >= 0) {
-            $value = $this->_slotValues[$slot];
+            $value = $this->slotValues[$slot];
             return true;
         }
         $value = null;
@@ -533,7 +533,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     public function containsValue(mixed $value, ?EqualityComparerInterface $comparer = null): bool
     {
         $comparer ??= EqualityComparer::Default();
-        foreach ($this->_slotValues as $v) {
+        foreach ($this->slotValues as $v) {
             if ($comparer->equalsObjects($v, $value)) {
                 return true;
             }
@@ -556,12 +556,12 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         $keptKeys = [];
         $keptValues = [];
         $removed = 0;
-        foreach ($this->_slotKeys as $slotKey => $key) {
-            if ($match($key, $this->_slotValues[$slotKey])) {
+        foreach ($this->slotKeys as $slotKey => $key) {
+            if ($match($key, $this->slotValues[$slotKey])) {
                 $removed++;
             } else {
                 $keptKeys[$slotKey] = $key;
-                $keptValues[$slotKey] = $this->_slotValues[$slotKey];
+                $keptValues[$slotKey] = $this->slotValues[$slotKey];
             }
         }
         if ($removed > 0) {
@@ -578,10 +578,10 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * Nesnenin serileştirilecek durumunu döndürür (F.21-7a, Dictionary
      * `e05eea8` / OrderedSet `15ed1a8` kalibi).
      *
-     * Madde 3.4: hash haritalari (`_index`/`_chains`) SERILESTIRILMEZ —
+     * Madde 3.4: hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
      * payload yalnizca ekleme sirali pair listesini tasir; hash'ler
-     * `__unserialize`'da o anki comparer ile yeniden uretilir. `_nextSlot`
-     * ve `_count` da yazilmaz: `__unserialize` listeyi sifirdan kurarken
+     * `__unserialize`'da o anki comparer ile yeniden uretilir. `nextSlot`
+     * ve `count` da yazilmaz: `__unserialize` listeyi sifirdan kurarken
      * ikisini dogru kurar (eski varsayilan payload bes alanin tamamini
      * gomup bayat degerleri geri yukluyordu — F.21-7 P1/P2 kaniti).
      *
@@ -613,7 +613,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * Verilen veri dizisinden nesne durumunu geri yukler.
      *
      * Madde 3.8: payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
-     * dogrulamasiydi: `_count=-1` kabul ediliyor, `_count=9` + 3 slot
+     * dogrulamasiydi: `count=-1` kabul ediliyor, `count=9` + 3 slot
      * cabanlari sessiz celiskiyordu (F.21-7 P4 V1/V2 kaniti).
      *
      * Madde 3.4: her pair `addKeyValue` ile yeniden eklenir — hash
@@ -696,7 +696,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function count(): int
     {
-        return $this->_count;
+        return $this->count;
     }
 
     /**
@@ -720,11 +720,11 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         // GeneratorIterator'in CANLI sayim closure'unde (kapi 1 findCount).
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
-                foreach ($this->_slotKeys as $key) {
+                foreach ($this->slotKeys as $key) {
                     yield $key;
                 }
             },
-            fn(): int => $this->_count
+            fn(): int => $this->count
         ));
     }
 
@@ -741,11 +741,11 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
-                foreach ($this->_slotValues as $value) {
+                foreach ($this->slotValues as $value) {
                     yield $value;
                 }
             },
-            fn(): int => $this->_count
+            fn(): int => $this->count
         ));
     }
 
@@ -816,15 +816,15 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function clear(): void
     {
-        if ($this->_count === 0) {
+        if ($this->count === 0) {
             return;
         }
-        $this->_slotKeys = [];
-        $this->_slotValues = [];
-        $this->_index = [];
-        $this->_chains = [];
-        $this->_count = 0;
-        // NOT (F.13 K-1): $_nextSlot SIFIRLANMAZ — monotonluk korunur.
+        $this->slotKeys = [];
+        $this->slotValues = [];
+        $this->index = [];
+        $this->chains = [];
+        $this->count = 0;
+        // NOT (F.13 K-1): $nextSlot SIFIRLANMAZ — monotonluk korunur.
     }
 
     /**
@@ -896,9 +896,9 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * (F.21-7b, madde 4.12 Faz C: uretici govde koleksiyonda).
      *
      * IKI-TABLO TUZAGI: deger tablosunun COW takma adi uretim aninda
-     * alinir. Tur ici remove/clear `_slotValues`'i degistirirse `$values`
+     * alinir. Tur ici remove/clear `slotValues`'i degistirirse `$values`
      * ESKI goruntude devam eder — native foreach semantiginin birebir
-     * karsiligi. Naif `$this->_slotValues[$slotKey]` canli okumasi silinen
+     * karsiligi. Naif `$this->slotValues[$slotKey]` canli okumasi silinen
      * slotta "undefined key" + null sizdirirdi (clear-during-walk kilidi).
      * Mutasyon YOKSA iki COW takma adi da gercek kopya URETMEZ (refcount
      * artisi kadar maliyet).
@@ -908,8 +908,8 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function getIterator(): Traversable
     {
-        $values = $this->_slotValues;
-        foreach ($this->_slotKeys as $slotKey => $key) {
+        $values = $this->slotValues;
+        foreach ($this->slotKeys as $slotKey => $key) {
             yield $key => $values[$slotKey];
         }
     }
@@ -942,7 +942,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
             return null;
         }
         $slot = $this->findSlot($offset);
-        return $slot >= 0 ? $this->_slotValues[$slot] : null;
+        return $slot >= 0 ? $this->slotValues[$slot] : null;
     }
 
     /**
@@ -1061,8 +1061,8 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     public function toList(): ListInterface
     {
         $list = new ArrayList();
-        foreach ($this->_slotKeys as $slotKey => $key) {
-            $list->add(new KeyValuePair($key, $this->_slotValues[$slotKey]));
+        foreach ($this->slotKeys as $slotKey => $key) {
+            $list->add(new KeyValuePair($key, $this->slotValues[$slotKey]));
         }
         return $list;
     }
@@ -1080,8 +1080,8 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     public function toArray(): array
     {
         $result = [];
-        foreach ($this->_slotKeys as $slotKey => $key) {
-            $result[] = [$key, $this->_slotValues[$slotKey]];
+        foreach ($this->slotKeys as $slotKey => $key) {
+            $result[] = [$key, $this->slotValues[$slotKey]];
         }
         return $result;
     }
