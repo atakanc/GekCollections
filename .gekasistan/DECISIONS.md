@@ -1,6 +1,6 @@
 # GekCollections — Tasarım Kararları
 
-Güncelleme: 19.12.2026 (4.14 iç yapı görünürlüğü + 4.13 atıf REVİZYONU; oturum 5: 4.13 ReadOnly RED eklendi, 2.17 PQ kararı F.34'e bağlandı, §6→ERRORS BÖLÜM B, §8 kaldırıldı, §9-§10 donduruldu, etiket sistemi KARAR/İPTAL/ÖNERİ; önceki: dokümantasyon tutarlılık denetimi: F.28-F.30 sonrasi yuzey/
+Güncelleme: 19.12.2026 (4.14 iç yapı görünürlüğü + 4.13 atıf REVİZYONU + 2.17 F.34 REVİZYONU (PQ kapsam dışı) + 1.9 çapraz atıf; oturum 5: 4.13 ReadOnly RED eklendi, 2.17 PQ kararı F.34'e bağlandı, §6→ERRORS BÖLÜM B, §8 kaldırıldı, §9-§10 donduruldu, etiket sistemi KARAR/İPTAL/ÖNERİ; önceki: dokümantasyon tutarlılık denetimi: F.28-F.30 sonrasi yuzey/
 dağılım düzeltmeleri + dosya tasındı; önceki: 25.10.2026 — 4.12 M6: Faz A fabrika modeli UYGULANDI `6a31299` + Faz B hiz paritesi OLULDU (ölçüm, commit yok); önceki: 24.10 F.21-4 HashSet `c0eb345` 2.24, F.21-3 Dictionary `e05eea8` 2.23, F.21-2 LinkedList `1506e69`)
 Referans rehberi: `C:\gekasistan\workspace\php-collection-guide.md` (genel PHP
 bilgisi; repo dışı, makineye özgü).
@@ -265,6 +265,11 @@ v1.1'de kararlastrilacak tek soru: 1.6 ilkesine istisna mi taninacak (extends Sp
 **REVİZYON (11.12.2026, F.28 açıldı — kullanıcı kararı: "v1 içinde PriorityQueue olmazsa sorun yaşarız").** Yukarıdaki üç yoldan **yol 2** seçildi ve "v1.1’de kararlaştırılacak tek soru" **kendiliğinden kalktı**: .NET’in `PriorityQueue<TElement,TPriority>` kaynağı incelendi (`System.Collections.PriorityQueue.cs`) ve .NET de **SplHeap KULLANMIYOR** — depolama düz dizi, kendi quaternary min-heap implementasyonu. Yani saf PHP heap yazmak madde 1.6’ya **istisna gerektirmez**; SPL miras alma tartışması konusuz kaldı. POC’ler (workspace/poc_priority_queue.php, workspace/poc_pq_arity.php) hem doğrulamayı (15+12 test PASS) hem performansı ölçtü: native SplPriorityQueue’ya karşı 3,7–9,4x bedel (C vs userland — emsal: Queue F.19-2’de 2,1x kabul edilmişti), karşılığında "hepsini sırala"ya karşı top-K’da **16,6x kazanç** ve Spl’de olmayan yetenekler (comparer, heapify ctor, dequeue/enqueueDequeue, try* ailesi, serialize/JSON/asEnumerable, min-heap). Arity olçümle 4 olarak sabitlendi (binary her anlamlı senaryoda kaybediyor; 8/16 yalnız build-only yükte kazanıp dequeue’u zehirliyor). Kararlar + kanıtlar: `phases/F.28-priorityqueue.md` (PQ-K1..K8).
 
 **KAPANIŞ NOTU (F.28, 11.12.2026 — commit `6668032`, faz `phases/F.28-priorityqueue.md` KAPALI).** Madde 1.9 KAPANDI: `PriorityQueue` + `PriorityQueueInterface` kütüphaneye eklendi; erteleme kalktı, v1.0 kapsamında. **Motor:** .NET `PriorityQueue<TElement,TPriority>` kaynağının birebir portu — dizi-tabanlı quaternary (Arity=4) min-heap, MoveUp/MoveDown insertion-sort optimizasyonu (takas yerine kaydırma; düğüm yolun sonunda bir kez yazılır), Heapify O(n) toplu kurulum, `dequeueEnqueue`/`enqueueDequeue` tek sift-down (top-K'nın motoru). **1.6 ilkesine istisna GEREKMEDİ** — .NET de SplHeap kullanmıyor, saf PHP heap yazıyor; SPL'ye hiç dokunulmadı. **Kararlar PQ-K1..K8** (kullanıcı onayı 11.12): SoA iki paralel dizi / `CollectionInterface` UYGULAMAZ (K2 — .NET paritesi, `add(mixed)` anlamsız) / tek dışa aktarım sırası = dequeue sırası (K3 — .NET `UnorderedItems` alınmadı; eşit öncelikler arası sıra tanımlı değil) / varsayılan min-heap, yön comparer'dan (K5) / Arity=4 ölçümle sabitlendi (K7: binary her anlamlı senaryoda kaybediyor, 8/16 yalnız build-only kazanıp dequeue'u zehirliyor) / tek kod yolu, .NET'in Default/Custom çift kopyası taşınmadı (K8). **Kanıt:** POC-1 15 doğruluk testi PASS + POC-2 4 arity × 3 doğrulama = 12 PASS; `PriorityQueueTest` 68 test / 162 140 assertion; kapılar analyse 0 + flow 32/32 + phpunit 1859 / 321 579 (+69 test). **Bedel (dürüst kayıt):** native `\SplPriorityQueue`'a karşı 3,7× (enqueue) / 6,9× (tam tahliye) / 9,4× (karışık) — C vs userland; karşılığında "hepsini sırala"ya karşı top-K'da **16,6× kazanç** ve Spl'de olmayan yetenekler (comparer, gerçek min-heap, heapify ctor, dequeue/enqueueDequeue, try* ailesi, serialize/JSON/asEnumerable, generic tip akışı). Emsal bedel: Queue F.19-2'de SplQueue'a karşı 2,1× kabul edilmişti (madde 1.8 uygulama notu). **Kalan borç (F.29):** F.28'in kardeş taraması (hata defteri 91.3) eşitlik/hashing motorunda CANLI bug buldu — kapı `instanceof CollectionInterface` tabanlı olduğu için o arayüzü taşımayan `AsEnumerable` uygulayıcıları (`Grouping`, `RangeIterator`, `PriorityQueue`) düz-nesne yoluna düşüyor ve her örnek birbirine eşit sayılıyor. PQ'nun hatası değil, kapının hatası; `Grouping`/`RangeIterator` F.28'den beri böyle. Yayın öncesinde kapatılacak: bkz. madde 9.1d + `phases/F.29-esitlik-kapisi.md`.
+
+**ÇAPRAZ ATIF (19.12.2026, F.34):** PQ `CollectionType`'a case OLARAK
+EKLENMEDİ — `toCollection` terminal yüzeyinin dışında kalıyor; ölçüm ve
+gerekçe 2.17'nin REVİZYON notunda. Geçiş yolu: `new PriorityQueue($e,
+$comparer)`.
 
 [KAPANDI — eski "Sırada" listesi; tüm maddeler kapandı, temizlik 17.10.2026]
 - HashSet/OrderedSet: madde 1.3.
@@ -688,6 +693,9 @@ Arayüzde (EnumerableInterface) yalnızca: `toList(): ListInterface` (docblock: 
 
 - `CollectionType` BACKED ENUM (PHP ^8.5; string değil — typo sınıfı yok, IDE keşfi, PHPStan daraltma).
   [KARAR 18.12.2026 (kullanıcı): `PriorityQueue` `CollectionType`'a EKLENECEK —
+  (OK-YÖNLENDİRMESİ 19.12.2026: bu karar F.34 ölçümüyle RED ile kapandı;
+  aşağıdaki REVİZYON 19.12.2026 notu son sözdür — bu cümle tek başına
+  okunup uygulama yapılmaz. Eski metin append-only gereği duruyor.)
   ayrı faz F.34. Enum bugün 10 case taşıyor (ArrayList, LinkedList, Stack, Queue,
   HashSet, OrderedSet, SortedSet, Dictionary, OrderedDictionary, SortedDictionary);
   PQ case olmadığı için `toCollection()` PQ üretemiyor (F.28 kapanışında 2.17
@@ -823,6 +831,45 @@ Arayüzde (EnumerableInterface) yalnızca: `toList(): ListInterface` (docblock: 
 > ("ölü kod gerçek tüketici kazanır") bağlanacak kapıyı belirler — uygulama
 
 > öncesi o cümleyle çelişki probe'la denetlenmeli.
+
+> **REVİZYON 19.12.2026 (F.34, kullanıcı kararı — KARAR: PQ kapsam
+> DIŞI, `toCollection` 10 case'ta kalır).** 18.12'deki "PriorityQueue
+> EKLENECEK, ayrı faz F.34" notu uygulandı ve ölçüm RED ile
+> sonuçlandı. Üç engel; ikisi bu maddenin sözleşmesini bozuyor
+> (kanıt: `phases/F.34-collectiontype-priorityqueue.md` §Keşif +
+> `workspace/f34_probe.php`):
+>
+> 1. **Eleman tipi.** 10 case'ın TAMAMINDA akışın eleman tipi
+>    çıktıya birebir taşınıyor (ölçümde `['c','a','b']` → her tipte
+>    `c,a,b`). PQ ctor'u `iterable<array{0:TValue,1:TPriority}>`
+>    bekliyor; düz akışta `InvalidArgumentException`. Yani
+>    `toCollection(PQ)`, çağıranın akış eleman tipini ZORLA
+>    değiştirir — hiç yazılmamış ama 10/10 çalışan sözleşme
+>    istisnalı hale gelir.
+> 2. **Dönüş tipi BC değil.** PQ `CollectionInterface` uygulamıyor
+>    (PQ-K2 bilinçli). Case eklemek arayüz imzasını
+>    `CollectionInterface|PriorityQueue` yapmak zorunda; dönüş
+>    tipini GENİŞLETMEK geriye dönük uyumlu değil — yayından sonra
+>    `CollectionInterface $c = $e->toCollection($t)` yazan çağıran
+>    PQ dalında runtime TypeError alır.
+> 3. **Options.** `acceptsComparer()` yalnız Sorted* (enum docblock +
+>    README tablosu öyle diyor); PQ ctor'u comparer alıyor. Dahil et
+>    → "yalnız Sorted*" yalan olur. Hariç tut → `toCollection(PQ)`
+>    yalnız invariant ile üretir, invariant ICU ister (F.30),
+>    intl'siz makinede `NotSupportedException`.
+>
+> KAZANÇ KARŞILAŞTIRMASI: doğrudan ctor yolu
+> `new PriorityQueue($e, Comparer::ordinal())` bugün çalışıyor VE
+> comparer taşıyor — `toCollection(PQ)`'dan işlevsel olarak daha
+> yetenekli. Terminal yüzey bir şey katmıyor, iki sözleşme bozuyor.
+>
+> KURAL: `CollectionType`, `CollectionInterface` uygulayan tiplerin
+> enum'ı olmaya devam eder. PQ bir collection DEĞİLDİR (PQ-K2'nin
+> doğal sonucu); enum'a case olarak girmesi o kararı değiştirmez.
+> v1.1'de iki tipli terminal yüzeyi açılacaksa o günün sorusu case
+> eklemek değil, `toPriorityQueue(?ComparerInterface $comparer):
+> PriorityQueue<T,TPriority>` gibi AYRI bir metot — eleman tipi
+> dönüşümü (T → pair) o imzada açıkça görünür olur.
 
 ### 2.18 src'de SPL storage YASAK — İPTAL (21.10.2026; yerine 2.19: tip kaldırma)
 

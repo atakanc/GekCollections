@@ -1,15 +1,18 @@
 # OTURUM DEVRİ — GekCollections
 
-> Son güncelleme: 19.12.2026 (**F.33 KAPALI — 6/6 sınıfta iç yapı private**).
+> Son güncelleme: 19.12.2026 (**F.33 + F.34 KAPALI; sıradaki iş F.32**).
 > Bu dosya SABİT commit hash'i TAŞIMAZ (hata defteri 98): güncel HEAD ve son
 > commit'ler için tek kaynak `git log --oneline -3`.
-> Bugün: A seçeneği uygulandı (sabit HEAD'ler kaldırıldı, iş listesi onarıldı,
-> üç `.bak-*` silindi) → F.33 açıldı, keşfi ölçüldü, yedi commit ile kapandı.
-> F.33 özeti: 20 public iç alan `private` + DECISIONS 4.5 rename; kural
-> DECISIONS 4.14 oldu; 4.13'ün yanlış `madde 4.1` atfı REVİZYON'la düzeltildi;
-> hata defteri 104 eklendi (dördüncü kapı altı commit boyunca koşulmadı).
-> Kanıt: changelog 2026-12-19 OTURUM 2. **Başlamadan önce:**
-> `git log --oneline -3` + `composer check` + intl'siz phpunit (madde 104).
+> Bugün: A seçeneği (sabit HEAD'ler kaldırıldı, iş listesi onarıldı, üç
+> `.bak-*` silindi) → F.33 yedi commit ile kapandı → F.34 keşifle açıldı,
+> RED ile kapandı (kod değişmedi). F.33: 20 public iç alan `private` +
+> DECISIONS 4.5 rename, kural 4.14, hata defteri 104 (dördüncü kapı altı
+> commit atlandı). F.34: PQ `CollectionType`'a case OLARAK EKLENMEDİ —
+> 18.12'nin "EKLENECEK" kararı ölçümle geri alındı (eleman tipi + BC
+> dönüş tipi + options; DECISIONS 2.17 REVİZYON), hata defteri 105 (yokluk
+> iddiası reflection ile kurulur). Kanıt: changelog 2026-12-19 OTURUM 2-3.
+> **Başlamadan önce:** `git log --oneline -3` + `composer check` + intl'siz
+> phpunit (madde 104 — dört kapı, ilki değil).
 
 ## KUZEY YILDIZI — DECISIONS.md
 
@@ -29,10 +32,11 @@ dersi).
 - Git (lokal, `main`): HEAD ve son üç commit → `git log --oneline -3` (bu dosya
   bilinçli olarak sabit hash taşımıyor, hata defteri 98). Working tree temiz.
   Remote TANIMSIZ. TAG YOK (bilinçli — yayın anında atılır).
-- **TÜM FAZLAR KAPALI.** F.33 (iç yapı görünürlüğü, 19.12), F.30 (ext-intl),
-  F.29 (eşitlik kapısı), F.28 (G0..G7), F.27 (G0..G6c-4 + G6d borç),
-  F.21-F.25 (dondu), F.26 (F1+F2+F3 — F3 ReadOnly RED, DECISIONS 4.13).
-  AÇIK olan tek şey yeni iş fazları: F.32, F.34 (aşağıda §SIRADAKİ İŞ).
+- **TÜM FAZLAR KAPALI.** F.34 (PQ terminal yüzeyi — KARAR RED, 19.12),
+  F.33 (iç yapı görünürlüğü, 19.12), F.30 (ext-intl), F.29 (eşitlik
+  kapısı), F.28 (G0..G7), F.27 (G0..G6c-4 + G6d borç), F.21-F.25 (dondu),
+  F.26 (F1+F2+F3 — F3 ReadOnly RED, DECISIONS 4.13). AÇIK olan tek yeni iş
+  fazı: F.32 (aşağıda §SIRADAKİ İŞ).
 - ÇİFT KAPI DOĞRULANDI (intl'Lİ + intl'SİZ yeşil). Sayılar, INTL YÜZEY HARİTASI
   ve @requires envanteri burada DEĞİL (hata defteri 98: üreten kaynaktan okunur)
   → `changelog/2026-12-18.md` §5 + `phases/F.30-ext-intl-opsiyonel.md` (KAPALI).
@@ -59,35 +63,37 @@ dersi).
 
 > DECISIONS §9 ve §10 18.12.2026'da DONDURULDU: yeni açık iş buraya yazılır,
 > oraya değil. Üç ayrı iş listesi üç farklı şey söylüyordu (hata defteri 98).
-> SIRA İLKESİ: API yüzeyini değiştiren işler (F.33, F.34) stil işinden (F.32)
-> ve yayından (F.31) ÖNCE gelir — yayından sonra bu üçü sözleşme kırar.
+> SIRA İLKESİ (19.12.2026 onaylı, uygulandı): API yüzeyini değiştiren işler
+> stil işinden ve yayından ÖNCE gelir. F.33 (görünürlük) ve F.34 (terminal
+> yüzeyi) bu ilkeyle F.32/F.31'den önce bitti; F.32 (strict_types) API'yi
+> değiştirmez, F.31 (yayın) en son.
 
-1. **F.34 `CollectionType`'a `PriorityQueue` case'i** — SIRADAKİ İŞ, AÇIK.
-   PQ `CollectionInterface` uygulamıyor (PQ-K2) → `toCollection` dönüş tipi
-   ve `$options` sözleşmesi PQ için ayrıca tanımlanmalı. Faz:
-   `phases/F.34-collectiontype-priorityqueue.md`.
-2. **F.32 strict_types geriye dönük göçü** (DECISIONS 4.9 + 9.16): `src/`'de
-   51 dosyada eksik — 10 koleksiyon sınıfının tamamı + Contracts + Exceptions
-   + Iterators. Kör ekleme YASAK; dosya bazında + DÖRT kapı (madde 104). Faz
-   dosyası YOK — F.32 açılırken `phases/F.32-strict-types.md` yazılır.
-3. **F.31 YAYIN HAZIRLIĞI — EN SON, yayına çıkmadan hemen önce** (madde 9.10
+1. **F.32 strict_types geriye dönük göçü — SIRADAKİ İŞ** (DECISIONS 4.9 +
+   9.16): `src/`'de 51 dosyada eksik — 10 koleksiyon sınıfının tamamı +
+   Contracts + Exceptions + Iterators. Kör ekleme YASAK; dosya bazında +
+   DÖRT kapı (madde 104: ilki değil, hepsi). Faz dosyası YOK — F.32
+   açılırken `phases/F.32-strict-types.md` yazılır. RİSK NOTU:
+   strict_types davranış değiştirir (koersiyon), A/B gerekirse madde 83.
+2. **F.31 YAYIN HAZIRLIĞI — EN SON, yayına çıkmadan hemen önce** (madde 9.10
    "yayına hazır" tanımı): CHANGELOG.md (kök), CONTRIBUTING, SECURITY,
    `.github/workflows/ci.yml` (üçlü kapı + **intl'li/intl'siz matris** —
    yerel `-c nointl\php.ini` yöntemi CI'a), remote tanımlama + Packagist,
    yayın tag'i. EKLENDİ: DECISIONS §10 listesi README'ye karşı diff'lenip
    tüketilecek (43 maddenin 23'ünün README'de karşılığı yok, 18.12 ölçümü);
    dördüncü kapı (intl'siz phpunit) `composer check`'e bağlanacak.
-4. **F.26-F3 ReadOnly KAPANDI — RED** (18.12.2026, DECISIONS 4.13). ReadOnly
+3. **F.26-F3 ReadOnly KAPANDI — RED** (18.12.2026, DECISIONS 4.13). ReadOnly
    eklenmiyor; v1.1+ gündemi. Yayın öncesi API yüzeyi genişletilmiyor.
    F.33 ile birlikte `final` sınıf kararı da v1.1+'e ertelendi (4.14).
-5. **Async taşıma-kararı tartışması** — kod YOK (ana repoda 0 iz); harici
+4. **Async taşıma-kararı tartışması** — kod YOK (ana repoda 0 iz); harici
    prototip `C:\works\Projeler\Deneme-GekCollections` (61 dosya / 7132 satır,
    Fiber tabanlı, 0 test). v1.1+ gündemi; F.10 DONDU emsali.
 
-Kalıcı kalıplar `ERRORS.md` BÖLÜM A'da — **son: 104 FAZ DOSYASININ SAYDIĞI
-KAPI HER COMMIT'TE KOŞULUR** (F.33: dördüncü kapı altı commit atlandı),
-103 ARAÇLAR EOL DÖNÜŞTÜRMEZ (97/101'in (a) bendini geçersiz kılar),
-102 TOPLU DOĞRULAMA (7 madde geçersiz:
+Kalıcı kalıplar `ERRORS.md` BÖLÜM A'da — **son: 105 YOKLUK İDDİASI
+REFLECTION İLE KURULUR** (grep/IDE "go to implementations" bu depoda
+sistematik yanlış-negatif üretir: 1173 metodun 494'ünün gövdesi trait'te),
+104 FAZ DOSYASININ SAYDIĞI KAPI HER COMMIT'TE KOŞULUR (F.33: dördüncü
+kapı altı commit atlandı), 103 ARAÇLAR EOL DÖNÜŞTÜRMEZ (97/101'in (a)
+bendini geçersiz kılar), 102 TOPLU DOĞRULAMA (7 madde geçersiz:
 14, 15, 24, 39, 45, 60, 78), 101 EOL, 100 KAPI TEKRARI, 99 DECISIONS REPODA,
 98 SABİT SAYI BAYATLAR, 96 NUMARA ÇAKIŞMASI. Faz detayı changelog'da.
 

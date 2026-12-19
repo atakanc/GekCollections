@@ -1,7 +1,12 @@
 # F.34 — CollectionType'a PriorityQueue case'i
 
-Durum: AÇIK (18.12.2026 açıldı — kullanıcı kararı: ayrı faz). Kaynak: DECISIONS
-2.17 (terminal dönüş yüzeyi) + 1.9 (PQ-K1..K8) + F.28 kapanış eksiği.
+Durum: KAPALI (19.12.2026 — KARAR: RED, `PriorityQueue` `CollectionType`'a
+case OLARAK EKLENMEDİ). Kod değişmedi; kapanış doküman-only (DECISIONS 2.17
+REVİZYON + 1.9 çapraz atıf). Kaynak: DECISIONS 2.17 (terminal dönüş yüzeyi) +
+1.9 (PQ-K1..K8) + F.28 kapanış eksiği. 18.12'nin "EKLENECEK" kararı ölçümle
+geri alındı — üç engel, ikisi `toCollection`'ın çalışan sözleşmesini bozuyor
+(aşağıda §Keşif 1-3). Kullanıcı kararı 19.12.2026: callable-opsiyonlu (a)
+seçeneği de değerlendirildi ve reddedildi; gerekçe §Keşif 5 son paragraf.
 
 ## Sorun
 

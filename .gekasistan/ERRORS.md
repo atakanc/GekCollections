@@ -1232,6 +1232,49 @@ tuzağa düşülür.
        diyor. Üçlü kapı dördüncüyü kapsamıyor (hâlâ elle hatırlanıyor,
        F.31'de composer check'e bağlanacak açık iş).
 
+---
+
+105. **YOKLUK İDDİASI REFLECTION İLE KURULUR; GREP/ARAMA YER BULUR,
+     YOKLUĞU KANITLAMAZ (19.12.2026, F.34 keşfi + kullanıcı gözlemi):**
+
+     Olay: F.34 keşfinde `function toCollection` araması yapıldı, çıktı
+     bağlam korumasıyla kesildi, arayüz imzası görüldü ve gövde ayrıca
+     doğrulanmadı. Aynı oturumda kullanıcı IDE'in "go to implementations"
+     komutuyla aynı sonuca vardı: "toCollection hiç implemente edilmemiş".
+     İkisi de yanlıştı: gövde `EnumerableTraits/ConversionTrait.php`
+     satır 170-221'de. Neden görünmüyor: `Enumerable` 15 trait'e bölünmüş
+     (DECISIONS 4.7 önerisi, F.27'de uygulandı) ve 94 somut sınıftaki 1173
+     kendi-bildirimi metodun 494'ünün gövdesi başka dosyada
+     (`EnumerableChainTrait` 360, `ElementTrait` 24, `AggregationTrait` 21).
+
+     Yani bu depoda "metot sınıf dosyasında yok" İSTİSNA değil, VAR
+     OLANIN adı. Dosya-temelli arama bu projede sistematik olarak
+     yanlış-negatif üretir.
+
+     KALICI KURAL:
+     - Bir üyenin var/yok iddiası reflection ile kurulur:
+       `ReflectionClass::hasMethod()` / `getMethod()` +
+       `getDeclaringClass()->getName()` + `getFileName()`. Arama (grep,
+       Select-String, IDE) yalnız YER bulmak içindir; "bulamadım" cümlesi
+       "yok" demek değildir. Üretici: `workspace/f34_impl_audit.php`
+       (tüm Contracts arayüzleri × tüm uygulayıcı sınıflar, eksik: 0).
+     - Bu kural DEVELOPMENT_GUIDELINES §1'deki mevcut kuralın ("keşifte
+       arayüz uygulayıcısı sayımı = reflection implementsInterface, grep
+       değil — 13/10 envanter sayıları böyle doğrulanır") kapsam
+       genişletilmiş halidir: orada ÜYE SAYIMI, burada ÜYE VARLIĞI.
+       Aynı kök neden, aynı tedavi.
+     - Neden pahalı: yanlış-yokluk iddiası, yanlış-uygulama iddiasından
+       daha pahalıdır. F.34'te "gövde yok" denseydi faz iki gün erken
+       kapanır ve karar (PQ kapsam dışı) yanlış bir ön kabul üzerine
+       kurulurdu. Yokluk iddiası, varlık iddiasından daha sık
+       doğrulanmalıdır — 2026-12-18 OTURUM 2 §0'ın dersi aynı.
+     - PHP'nin kendi garantisi üç katmanlı ve LLM disiplinine bağlı
+       değil: (1) uygulanan arayüz metodu gövdesiz bırakılırsa sınıf
+       HİÇ yüklenemez (abstract method fatal), (2) PHPStan level 6
+       ignore'suz koşar, (3) kod tabanı `#[\Override]` kullanıyor —
+       arayüzde olmayan isim compile-time fatal. Bir iddiayı bu
+       garantilerden birine yaslamak, onu yeniden icat etmekten ucuz.
+
 ## BÖLÜM B — Doğrulanan buglar (karar değil, iş)
 
 > DECISIONS.md §6'dan 18.12.2026'da taşındı. Atıf biçimi: `bug 10`.
