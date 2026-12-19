@@ -72,7 +72,13 @@ ciddi bir dilimini tüketir ve kurallara uymaya çalışan ajan asıl işi kaç�
 
 - **`session_handover.md`:** 120 satır tavanı. Aşarsa taşan kısım changelog'a
   itilir. "Önceki:" yığını yoktur. Sayı/yol/istatistik KOPYALANMAZ, üreten
-  kaynağa atıf verilir (hata defteri 98).
+  kaynağa atıf verilir (hata defteri 98). Aynı kural **commit hash'leri** için
+  de geçerlidir (19.12.2026): HEAD, son commit'ler, tag hedefi KOPYALANMAZ —
+  üreten komut `git log --oneline -3` yazılır. Gerekçe ölçüldü: handover bir
+  oturum boyunca üç kez kendi hash'ini düzeltti ve her seferinde bayatladı;
+  düzeltme sırasında bir madde başlığı silindi (hata defteri 92 ihlali).
+  Elde tutulan tek meşru hash: bir fazın KAPANIŞ hash'i — o değişmez, çünkü
+  kapanan commit'in kendisi bir daha hareket etmez.
 - **`DECISIONS.md`:** append-only + madde içi REVİZYON/İPTAL notu; eski metin
   silinmez. Başlıktaki "Güncelleme:" tarih damgası HER düzenlemede yenilenir.
   **Madde tavanı 15 satır** — fazlası `phases/` dosyasına (18.12.2026 kuralı;
