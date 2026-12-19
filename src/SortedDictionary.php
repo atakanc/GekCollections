@@ -25,10 +25,10 @@ use Traversable;
  * MOTOR (F.12b K-1, kullanici onayli): `SortedSet` ile AYNI motor —
  * sirali native array + binary search (F.12 D-E). Iki paralel liste
  * (Struct-of-Arrays):
- *   _keys[i]   = i. anahtar (comparer sirasinda, gap'siz)
- *   _values[i] = ayni girdinin degeri (indeks-hizali)
- * INVARIANT: _keys daima sirali; count(_keys) === count(_values); her i
- * icin _keys[i] <-> _values[i] ayni girdi. Tum mutasyonlar TEK NOKTADAN
+ *   keys[i]   = i. anahtar (comparer sirasinda, gap'siz)
+ *   values[i] = ayni girdinin degeri (indeks-hizali)
+ * INVARIANT: keys daima sirali; count(keys) === count(values); her i
+ * icin keys[i] <-> values[i] ayni girdi. Tum mutasyonlar TEK NOKTADAN
  * (insertAt / removeAt / buildFromIterable) gecer — hiza invariant'i
  * disaridan kirilamaz.
  *
@@ -70,7 +70,7 @@ use Traversable;
  * GEZINTI (madde 4.10 + 4.12 Faz C, F.21-9b): SNAPSHOT uretici —
  * `getIterator()` govdesi koleksiyonda; her tuketim taze generator.
  * Snapshot mekanizmasi COW: deger tablosunun takma adi govdenin ILK
- * REWIND'inda alinir (`$values = $this->_values;`), anahtarlar foreach
+ * REWIND'inda alinir (`$values = $this->values;`), anahtarlar foreach
  * COW'u ile donar — mutasyon yoksa kopya YOK. Iterasyon sirasinda
  * yapisal degisiklik (ekleme/silme/clear) akisa YANSIMAZ (PHP native
  * array semantigi). Eski LIVE + version counter karari kaldirildi:
@@ -78,7 +78,7 @@ use Traversable;
  * (mevcut anahtarin degerini degistirme) zaten snapshot'i etkilemez.
  *
  * IKI-TABLO TUZAGI (OrderedDictionary `93888c9` emsali — SoA motoru):
- * deger CANLI okunursa (`$this->_values[$i]`) tur ici remove/clear silinen
+ * deger CANLI okunursa (`$this->values[$i]`) tur ici remove/clear silinen
  * slotta "undefined key" + NULL SIZINTISI uretir (F.21-9 probe P7/P8
  * kaniti: b→3 kaymasi, c→NULL). Takma ad bu yuzden govde basinda alinir.
  *
@@ -108,15 +108,15 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      * @var list<TKey>
      * @internal
      */
-    public array $_keys = [];
+    private array $keys = [];
 
     /**
-     * Motor: _keys ile indeks-hizali deger listesi.
+     * Motor: keys ile indeks-hizali deger listesi.
      *
      * @var list<TValue>
      * @internal
      */
-    public array $_values = [];
+    private array $values = [];
 
     /**
      * Siralama karsilastiricisi — 2.12 NULL-TEMSIL (F.21-9a): `null` =
@@ -169,7 +169,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #region utils
 
     /**
-     * Binary search cekirdegi (yalnizca _keys uzerinde; SortedSet'ten miras).
+     * Binary search cekirdegi (yalnizca keys uzerinde; SortedSet'ten miras).
      *
      * @param TKey $key
      * @return int Bulunduyse index (>=0); bulunamadiysa `-insertionPoint - 1`
@@ -179,7 +179,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     protected function findSlot(mixed $key): int
     {
         $comparer = $this->_comparer ?? Comparer::invariant();
-        $keys = $this->_keys;
+        $keys = $this->keys;
         $n = count($keys);
         $lo = 0;
         $hi = $n - 1;
@@ -200,7 +200,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
 
     /**
      * TEK-nokta ekleme (hiza invariant'inin koruyucusu). Cagiran, $pos'un
-     * _keys/_values icinde gecerli ekleme noktasi oldugunu garanti eder.
+     * keys/values icinde gecerli ekleme noktasi oldugunu garanti eder.
      *
      * NOT (hata defteri 51): array_splice'in 4. parametresi scalar kabul
      * eder AMA `null` = `[]` (HICBIR SEY EKLEMEZ) — scalar `null` insert
@@ -213,8 +213,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      */
     protected function insertAt(int $pos, mixed $key, mixed $value): void
     {
-        array_splice($this->_keys, $pos, 0, [$key]);
-        array_splice($this->_values, $pos, 0, [$value]);
+        array_splice($this->keys, $pos, 0, [$key]);
+        array_splice($this->values, $pos, 0, [$value]);
     }
 
     /**
@@ -225,8 +225,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      */
     protected function removeAt(int $index): void
     {
-        array_splice($this->_keys, $index, 1);
-        array_splice($this->_values, $index, 1);
+        array_splice($this->keys, $index, 1);
+        array_splice($this->values, $index, 1);
     }
 
     /**
@@ -268,8 +268,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
             $prev = $pair[0];
             $hasPrev = true;
         }
-        $this->_keys = $keys;
-        $this->_values = $values;
+        $this->keys = $keys;
+        $this->values = $values;
     }
 
     /**
@@ -310,7 +310,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
             }
             // LastWins: mevcut anahtarin degeri: sira/boyut degismez —
             // snapshot'i etkilemez (madde 4.10).
-            $this->_values[$slot] = $value;
+            $this->values[$slot] = $value;
             return false;
         }
         $this->insertAt(-$slot - 1, $key, $value);
@@ -360,7 +360,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
         }
         $slot = $this->findSlot($key);
         if ($slot >= 0) {
-            $value = $this->_values[$slot];
+            $value = $this->values[$slot];
             return true;
         }
         $value = null;
@@ -383,7 +383,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
             $outValues = null;
             return false;
         }
-        $outValues = $this->_values[$slot];
+        $outValues = $this->values[$slot];
         $this->removeAt($slot);
         return true;
     }
@@ -398,7 +398,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     public function containsValue(mixed $value, ?EqualityComparerInterface $comparer = null): bool
     {
         $comparer ??= EqualityComparer::Default();
-        foreach ($this->_values as $v) {
+        foreach ($this->values as $v) {
             if ($comparer->equalsObjects($v, $value)) {
                 return true;
             }
@@ -416,7 +416,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function count(): int
     {
-        return count($this->_keys);
+        return count($this->keys);
     }
 
     /**
@@ -438,11 +438,11 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
         // GeneratorIterator'in CANLI sayim closure'unde (kapi 1 findCount).
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
-                foreach ($this->_keys as $key) {
+                foreach ($this->keys as $key) {
                     yield $key;
                 }
             },
-            fn(): int => count($this->_keys)
+            fn(): int => count($this->keys)
         ));
     }
 
@@ -459,11 +459,11 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
         // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
-                foreach ($this->_values as $value) {
+                foreach ($this->values as $value) {
                     yield $value;
                 }
             },
-            fn(): int => count($this->_values)
+            fn(): int => count($this->values)
         ));
     }
 
@@ -557,16 +557,16 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
                 );
             }
         }
-        $keys = $this->_keys;
-        $values = $this->_values;
+        $keys = $this->keys;
+        $values = $this->values;
         $n = count($keys);
         if ($n === 0) {
             foreach ($pairs as $pair) {
                 $keys[] = $pair[0];
                 $values[] = $pair[1];
             }
-            $this->_keys = $keys;
-            $this->_values = $values;
+            $this->keys = $keys;
+            $this->values = $values;
             return;
         }
         // Iki-sirali-merge (iki imlec). Esitlik = ayni anahtar → D2 hatasi.
@@ -602,8 +602,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
             $newValues[] = $pairs[$j][1];
             $j++;
         }
-        $this->_keys = $newKeys;
-        $this->_values = $newValues;
+        $this->keys = $newKeys;
+        $this->values = $newValues;
     }
 
     /**
@@ -612,9 +612,9 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function clear(): void
     {
-        if (count($this->_keys) > 0) {
-            $this->_keys = [];
-            $this->_values = [];
+        if (count($this->keys) > 0) {
+            $this->keys = [];
+            $this->values = [];
         }
     }
 
@@ -691,7 +691,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      * IKI-TABLO COW: deger tablosunun takma adi govdenin ILK REWIND'inda
      * alinir — anahtarlar foreach COW'u ile donar. Mutasyon yoksa sifir
      * kopya; mutasyon aninda tek ayrisma (native foreach semantiginin
-     * birebir karsiligi, 4.10 snapshot). Naif govde (`$this->_values[$i]`
+     * birebir karsiligi, 4.10 snapshot). Naif govde (`$this->values[$i]`
      * canli okuma) tur ici remove/clear'da null sizdirir — P7/P8 kaniti.
      *
      * @return \Generator<TKey, TValue>
@@ -699,8 +699,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function getIterator(): Traversable
     {
-        $values = $this->_values;
-        foreach ($this->_keys as $i => $key) {
+        $values = $this->values;
+        foreach ($this->keys as $i => $key) {
             yield $key => $values[$i];
         }
     }
@@ -733,7 +733,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
             return null;
         }
         $slot = $this->findSlot($offset);
-        return $slot >= 0 ? $this->_values[$slot] : null;
+        return $slot >= 0 ? $this->values[$slot] : null;
     }
 
     /**
@@ -853,9 +853,9 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     public function toList(): ListInterface
     {
         $list = new ArrayList();
-        $n = count($this->_keys);
+        $n = count($this->keys);
         for ($i = 0; $i < $n; $i++) {
-            $list->add(new KeyValuePair($this->_keys[$i], $this->_values[$i]));
+            $list->add(new KeyValuePair($this->keys[$i], $this->values[$i]));
         }
         return $list;
     }
@@ -873,9 +873,9 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     public function toArray(): array
     {
         $result = [];
-        $n = count($this->_keys);
+        $n = count($this->keys);
         for ($i = 0; $i < $n; $i++) {
-            $result[] = [$this->_keys[$i], $this->_values[$i]];
+            $result[] = [$this->keys[$i], $this->values[$i]];
         }
         return $result;
     }

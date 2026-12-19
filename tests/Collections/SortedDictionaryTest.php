@@ -871,10 +871,12 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(1, $payload['v'], '3.6 versiyon etiketi');
         $this->assertSame([['a', 1], ['b', 2]], $payload['d'], 'd = sirali pair listesi (4.11)');
         $this->assertArrayNotHasKey('c', $payload, '3.9: default payloada hic yazilmaz');
-        // Eski varsayilan payload alanlari (ic yapi) payloada GIRMEZ:
-        $this->assertArrayNotHasKey('_keys', $payload);
-        $this->assertArrayNotHasKey('_values', $payload);
-        $this->assertArrayNotHasKey('_comparer', $payload);
+        // Eski varsayilan payload alanlari (ic yapi) payloada GIRMEZ.
+        // F.33 REVİZYONU: eskiden '_keys'/'_values'/'_comparer' tek tek
+        // aranıyor; DECISIONS 4.5 rename'i sonrası bu anahtar araması
+        // zayıflardı (çıktı 'keys' taşısa da test geçerdi). Yerine payload
+        // anahtar seti BİREBİR sabitlendi: ne eski ne yeni ad sızabilir.
+        $this->assertSame(['v', 'd'], array_keys($payload), 'payload anahtar seti birebir');
     }
 
     /** @requires extension intl */
