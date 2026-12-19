@@ -20,7 +20,9 @@ Yapı 2026-10-11'de tek dosyalık `REFACTOR-PLAN.md`'dan taşınarak kuruldu;
 - `DEVELOPMENT_GUIDELINES.md` — **NASIL ÇALIŞILIR.** §1 çalışma kararları, §2
   commit disiplini. 121 satır; her oturumda baştan okunabilir.
 - `ERRORS.md` — **NELERE ÇARPTIK.** Hata defteri. BÖLÜM A: tuzaklar ve araç
-  davranışları (103 madde). BÖLÜM B: doğrulanan buglar. BAŞTAN OKUNMAZ,
+  davranışları. BÖLÜM B: doğrulanan buglar. Madde sayısı burada YAZILMAZ
+  (hata defteri 98 — her yeni madde README'yi bayatlatıyordu): canlı sayım
+  `ERRORS.md` BÖLÜM A'nın en büyük numarası. BAŞTAN OKUNMAZ,
   ANAHTAR KELİMEYLE ARANIR. Aramadan önce baştaki İPTAL ÇİZELGESİ okunur —
   hangi madde hangi numarayla gölgelenmiş, orada. (18.12.2026 doğrulaması:
   101 maddenin 7'si geçersiz çıktı; eski madde gövdesi tek başına okununca

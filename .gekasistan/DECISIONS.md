@@ -1,6 +1,6 @@
 # GekCollections — Tasarım Kararları
 
-Güncelleme: 18.12.2026 (oturum 5: 4.13 ReadOnly RED eklendi, 2.17 PQ kararı F.34'e bağlandı, §6→ERRORS BÖLÜM B, §8 kaldırıldı, §9-§10 donduruldu, etiket sistemi KARAR/İPTAL/ÖNERİ; önceki: dokümantasyon tutarlılık denetimi: F.28-F.30 sonrasi yuzey/
+Güncelleme: 19.12.2026 (4.14 iç yapı görünürlüğü + 4.13 atıf REVİZYONU; oturum 5: 4.13 ReadOnly RED eklendi, 2.17 PQ kararı F.34'e bağlandı, §6→ERRORS BÖLÜM B, §8 kaldırıldı, §9-§10 donduruldu, etiket sistemi KARAR/İPTAL/ÖNERİ; önceki: dokümantasyon tutarlılık denetimi: F.28-F.30 sonrasi yuzey/
 dağılım düzeltmeleri + dosya tasındı; önceki: 25.10.2026 — 4.12 M6: Faz A fabrika modeli UYGULANDI `6a31299` + Faz B hiz paritesi OLULDU (ölçüm, commit yok); önceki: 24.10 F.21-4 HashSet `c0eb345` 2.24, F.21-3 Dictionary `e05eea8` 2.23, F.21-2 LinkedList `1506e69`)
 Referans rehberi: `C:\gekasistan\workspace\php-collection-guide.md` (genel PHP
 bilgisi; repo dışı, makineye özgü).
@@ -1793,6 +1793,26 @@ Yayından sonra (v1.1+) yeniden değerlendirilir. O günün üç sorusu
 `phases/F.26-kucuk-borclar.md` §F3'te kayıtlı. Sıralama notu: önce F.33 (iç
 yapı görünürlüğü, madde 4.1 + bug 13) — görünürlük sızıntısı varken readonly
 görünümün anlamı yok.
+
+[REVİZYON 19.12.2026 — F.33 keşfi: yukarıdaki `madde 4.1` atfı YANLIŞ. 4.1
+"Zorunlu arayüz seti" ve gövdesinde iç yapı sözü geçmiyor; kuralın gerçek
+yatağı 2.21 (iterator ayağı) + §9 F.21 kriter 2. Yazım hatası değil,
+atıf hatası: kural 4.14'te tek cümle olarak yazıldı.]
+### 4.14 İç yapı görünürlüğü: private — KARAR (19.12.2026; UYGULANDI F.33)
+
+Kural: koleksiyonun iç temsili (motor durumunu taşıyan her property)
+`private`dır; `public` ve `protected` iç yapı YASAK. Gerekçe: yazılabilir
+public alan, sınıfın kendi sözleşmesini (sıralı invariant, benzersizlik,
+slot/chain tutarlılığı) dil seviyesinde korumaz — 18.12 ölçümü:
+`$s->_items=['zzz','aaa']` sonrası `contains('a')` false, `min()` 'zzz',
+exception yok. Kalıp kaynağı F.28'de doğru yazılmış PriorityQueue.
+
+`private` src'yi kırmaz: PHP'de private alan class-scope, 40 çapraz-nesne
+erişiminin tamamı aynı sınıf içinde. protected bu projede işlevsiz (6
+sınıfın hiçbiri türetilmiş değil, hiçbiri trait kullanmıyor). KAPSAM DIŞI:
+`_comparer`/`_hasNullSlot` protected kaldı (zaten yazılamıyor + test
+kilidi, 2.12); `final` sınıf kararı ayrı iş (4.13 yayından önce yasak).
+Kanıt ve ölçüm: `phases/F.33-ic-yapi-gorunurlugu.md`.
 
 ## 5. Exceptionlar
 

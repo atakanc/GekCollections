@@ -1194,6 +1194,44 @@ tuzağa düşülür.
        (iki yönlü + araç adı tek tek) hâlâ geçerli — hatta bu maddenin hatası
        tam olarak o uyarının gerekçesini doğruluyor: tek yönlü probe yaptım.
 
+---
+
+104. **FAZ DOSYASININ SAYDIĞI KAPI HER COMMIT'TE KOŞULUR; YENİ TEST
+     KOMŞU TESTİN @requires KALIBINI DEVRALIR (19.12.2026, F.33 oturumu):**
+
+     Hata 1 — dördüncü kapı altı adım boyunca hiç koşulmadı. F.33 faz
+     dosyasının `## Kapı` bölümü açıkça "üçlü kapı + intl'siz phpunit"
+     yazıyordu; DEVELOPMENT_GUIDELINES §2 de intl yüzeyine dokunulduğunda
+     dördüncü kapıyı zorunlu kılıyor. Altı sınıf commit'inde yalnız
+     `composer check` (üçlü kapı) koşuldu. Yedinci adımda koşuldu ve
+     F.33-1'de benim yazdığım test Error verdi: SortedSet ctor 2.12
+     null-temsil için her koşulda `Comparer::invariant()` çağırıyor
+     (SortedSet.php:109), intl yoksa `NotSupportedException`. Yani
+     SortedSet nesnesi intl'siz ortamda HİÇ kurulamıyor — görünürlük
+     testi değil, nesne kurulumu patlıyor.
+
+     Hata 2 — aynı testte `@requires extension intl` yoktu. Dosyadaki her
+     SortedSet testi o kalıbı taşıyordu; yeni test yazarken komşuya
+     bakılmadı. Komşu kalıbını devralmak tembellik değil, dosyanın
+     sözleşmesini okumaktır: @requires'ı kaldırmak testi intl'siz kapıda
+     koşmaya zorlamak demek, yani hatayı gizlemek.
+
+     KALICI KURAL:
+     - Faz dosyası kaç kapı sayıyorsa her commit'te o kadar kapı koş.
+       "Dokunulan yüzey intl kapısına dokunmuyor" değerlendirmesi
+       yapılabilir ama koşuyu atlamak gerekçesi değildir: koş, gör,
+       sonra söyle. Erken koşmak en ucuzu — F.33-1'deki hata altıncı
+       adımda değil birincide yakalansaydı düzeltme tek testti.
+     - Yeni test, aynı dosyadaki komşu testin sınıf/üzey @requires
+       kalıbını devralır. Kaldırmadan önce komşunun neden taşıdığını oku.
+     - Bir koleksiyonun ctor'u hangi koşulda hangi arayüzü kuruyor,
+       test yazmadan önce ctor'un ilk satırından okunur: null-temsil
+       kararı okuma noktasında çözülse bile ctor normalize() çağırıyor.
+     - 100 ile çelişki YOK. 100 "kapının ZATEN YAPTIĞI kontrolü elle
+       tekrar etme" diyordu; bu madde "kapının YAPMADIĞI koşuyu atlama"
+       diyor. Üçlü kapı dördüncüyü kapsamıyor (hâlâ elle hatırlanıyor,
+       F.31'de composer check'e bağlanacak açık iş).
+
 ## BÖLÜM B — Doğrulanan buglar (karar değil, iş)
 
 > DECISIONS.md §6'dan 18.12.2026'da taşındı. Atıf biçimi: `bug 10`.

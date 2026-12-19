@@ -1,7 +1,12 @@
 # F.33 — İç yapı görünürlüğü (bug 13'ün kalan ayağı)
 
-Durum: AÇIK (18.12.2026 açıldı — kullanıcı kararı: ayrı faz). Kaynak: DECISIONS
-4.1 (iç yapı sızıntısı yasak) + `ERRORS.md` BÖLÜM B bug 13.
+Durum: KAPALI (19.12.2026 — F.33-1..F.33-7, yedi commit; `git log --oneline`de
+`F.33-` önekiyle). 6/6 sınıfta 20 public iç alan private + DECISIONS 4.5 rename.
+Kural DECISIONS 4.14 oldu. Kaynak: `ERRORS.md` BÖLÜM B bug 13 (a) ayağı +
+DECISIONS 2.21 / §9 F.21 kriter 2. AÇILIŞ NOTU: bu dosya kaynağı yanlışlıkla
+"DECISIONS 4.1" diye anıyordu; 4.1 zorunlu arayüz setidir, iç yapı kuralı
+değil — düzeltme REVİZYON olarak 4.13'e ve changelog 2026-12-19 §1'e yazıldı
+(gövde donar, kapanan fazın gövdesine düzeltme yazılmaz — README §4).
 
 ## Neden faz, neden şimdi değil
 
