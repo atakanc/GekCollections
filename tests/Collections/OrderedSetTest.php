@@ -863,12 +863,17 @@ final class OrderedSetTest extends TestCase
         $this->assertSame(1, $payload['v'], 'v etiketi (3.6)');
         $this->assertSame(['b', 'a', 'c'], $payload['d'], 'd = ekleme sirali liste');
         $this->assertArrayNotHasKey('c', $payload, 'default comparer yazilmaz (3.9)');
-        // 3.4: hash haritalari + sayac/slot durumu payload'a GIRMEZ
+        // 3.4: hash haritalari + sayac/slot durumu payload'a GIRMEZ.
+        // F.33 REVİZYONU: eskiden alan adlari ('_index', '_chains', ...) tek
+        // tek aranıyor; DECISIONS 4.5 rename'i (index/chains/nextSlot/count)
+        // sonrasi bu aramalar ZAYIFLARDI - cikti yeni adi tassa da gecerdi.
+        // Yerine payload anahtar seti BİREBİR sabitlendi: ne eski ne yeni ad
+        // sizabilir, yani kilit rename'den bagimsiz (bug 13'un (b) ayagi).
+        $this->assertSame(['v', 'd'], array_keys($payload), 'payload anahtar seti (3.4)');
         $raw = serialize($s);
-        $this->assertStringNotContainsString('_index', $raw);
-        $this->assertStringNotContainsString('_chains', $raw);
-        $this->assertStringNotContainsString('_nextSlot', $raw);
-        $this->assertStringNotContainsString('_count', $raw);
+        foreach (['slots', 'index', 'chains', 'nextSlot', 'count'] as $leak) {
+            $this->assertStringNotContainsString($leak, $raw, "ic alan adi sizdi: {$leak}");
+        }
     }
 
     public function testSerializeRoundTripKeepsOrderAndRebuildsHashes(): void

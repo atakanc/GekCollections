@@ -31,16 +31,16 @@ use Traversable;
  *
  * MOTOR (F.13 K-1, "hash index + slot native array"): uc tablo, hepsi PHP
  * native array (buyume C tarafinda, spike'siz):
- *   _slots[$slotKey]  = TValue              → SIRA KAYNAGI: PHP native
+ *   slots[$slotKey]  = TValue              → SIRA KAYNAGI: PHP native
  *     array'in KENDI insertion-order garantisi (`unset` kalanlarin sirasini
  *     KORUR — probe ile kanitli). Slot numaralari monoton artar, bosalan
  *     numaralar geri alinmaz (compaction YOK; cezasi olculdu, bkz. faz).
- *   _index[$hash]     = int (slotKey)       → TEKIL oge (cakismasiz hizli yol)
- *   _index[$hash]     = ChainSentinel       → o hash icin zincir var:
- *   _chains[$hash]    = list<slotKey>
+ *   index[$hash]     = int (slotKey)       → TEKIL oge (cakismasiz hizli yol)
+ *   index[$hash]     = ChainSentinel       → o hash icin zincir var:
+ *   chains[$hash]    = list<slotKey>
  *
  * Cakisma OLMAYAN yol (pratikte tum is yuku) SIFIR ek katman; zincir TEK
- * SLOTKEY'e duserse `_index`'e geri dusurulur (`settleChain`). Rehash/
+ * SLOTKEY'e duserse `index`'e geri dusurulur (`settleChain`). Rehash/
  * expand/load-factor/tombstone YOK (F.11 deseni).
  *
  * ESITLIK (K-2): `EqualityComparerInterface` (hash ailesi) — `ComparerInterface`
@@ -102,26 +102,26 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * @var array<int, TValue>
      * @internal
      */
-    public array $_slots = [];
+    private array $slots = [];
 
     /**
      * Cakisma index'i: hash → TEKIL slotKey VEYA `ChainSentinel` (o hash
-     * icin `_chains`'te zincir var — tespit her zaman `is_object` ile).
+     * icin `chains`'te zincir var — tespit her zaman `is_object` ile).
      *
      * @var array<int, int|ChainSentinel>
      * @internal
      */
-    public array $_index = [];
+    private array $index = [];
 
     /**
      * Cakisma zinciri: hash → slotKey listesi (gap'siz). Zincir hicbir
      * zaman bos/tekil KALMAZ: remove bos zinciri ikisinden de unset eder,
-     * tek slotKey'i `_index`'e geri dusurur.
+     * tek slotKey'i `index`'e geri dusurur.
      *
      * @var array<int, list<int>>
      * @internal
      */
-    public array $_chains = [];
+    private array $chains = [];
 
     /**
      * Monoton slot sayaci. HICBIR ZAMAN RESET EDILMEZ (clear dahil) —
@@ -132,13 +132,13 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * @var int
      * @internal
      */
-    public int $_nextSlot = 0;
+    private int $nextSlot = 0;
 
     /**
      * @var int
      * @internal
      */
-    public int $_count = 0;
+    private int $count = 0;
 
     /**
 
@@ -207,15 +207,15 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     {
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($item);
-        $slot = $this->_index[$hash] ?? null;
+        $slot = $this->index[$hash] ?? null;
         if ($slot === null) {
             return self::NOT_FOUND;
         }
         if (!$slot instanceof ChainSentinel) {
-            return $comparer->equalsObjects($this->_slots[$slot], $item) ? $slot : self::NOT_FOUND;
+            return $comparer->equalsObjects($this->slots[$slot], $item) ? $slot : self::NOT_FOUND;
         }
-        foreach ($this->_chains[$hash] as $slotKey) {
-            if ($comparer->equalsObjects($this->_slots[$slotKey], $item)) {
+        foreach ($this->chains[$hash] as $slotKey) {
+            if ($comparer->equalsObjects($this->slots[$slotKey], $item)) {
                 return $slotKey;
             }
         }
@@ -233,43 +233,43 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     {
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($item);
-        $slot = $this->_index[$hash] ?? null;
+        $slot = $this->index[$hash] ?? null;
         // HIZLI YOL: hash henuz bos.
         if ($slot === null) {
-            $slotKey = $this->_nextSlot++;
-            $this->_slots[$slotKey] = $item;
-            $this->_index[$hash] = $slotKey;
-            $this->_count++;
+            $slotKey = $this->nextSlot++;
+            $this->slots[$slotKey] = $item;
+            $this->index[$hash] = $slotKey;
+            $this->count++;
             return true;
         }
         if (!$slot instanceof ChainSentinel) {
-            if ($comparer->equalsObjects($this->_slots[$slot], $item)) {
+            if ($comparer->equalsObjects($this->slots[$slot], $item)) {
                 return false;
             }
             // Cakisma: tekil uye zincire tasinir (eski slot once — sira).
-            $slotKey = $this->_nextSlot++;
-            $this->_slots[$slotKey] = $item;
-            $this->_index[$hash] = ChainSentinel::get();
-            $this->_chains[$hash] = [$slot, $slotKey];
-            $this->_count++;
+            $slotKey = $this->nextSlot++;
+            $this->slots[$slotKey] = $item;
+            $this->index[$hash] = ChainSentinel::get();
+            $this->chains[$hash] = [$slot, $slotKey];
+            $this->count++;
             return true;
         }
         // ZINCIR yolu (nadirdir; crc64-cifti 100k'da 0 cakisma olcumu).
-        foreach ($this->_chains[$hash] as $existing) {
-            if ($comparer->equalsObjects($this->_slots[$existing], $item)) {
+        foreach ($this->chains[$hash] as $existing) {
+            if ($comparer->equalsObjects($this->slots[$existing], $item)) {
                 return false;
             }
         }
-        $slotKey = $this->_nextSlot++;
-        $this->_slots[$slotKey] = $item;
-        $this->_chains[$hash][] = $slotKey;
-        $this->_count++;
+        $slotKey = $this->nextSlot++;
+        $this->slots[$slotKey] = $item;
+        $this->chains[$hash][] = $slotKey;
+        $this->count++;
         return true;
     }
 
     /**
      * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
-     * unset; TEK SLOTKEY → `_index`'e geri dus (hizli yol yeniden);
+     * unset; TEK SLOTKEY → `index`'e geri dus (hizli yol yeniden);
      * 2+ → ayni kalsin (F.11 deseni).
      *
      * @param int        $hash
@@ -279,47 +279,47 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     {
         $n = count($chain);
         if ($n === 0) {
-            unset($this->_index[$hash], $this->_chains[$hash]);
+            unset($this->index[$hash], $this->chains[$hash]);
             return;
         }
         if ($n === 1) {
-            $this->_index[$hash] = $chain[0];
-            unset($this->_chains[$hash]);
+            $this->index[$hash] = $chain[0];
+            unset($this->chains[$hash]);
             return;
         }
-        $this->_chains[$hash] = $chain;
+        $this->chains[$hash] = $chain;
     }
 
     /**
      * Filtre sonrasi index/chains tablolarini sifirdan kurar (O(n)).
-     * `_slots` ANAHTARLARI (slotKey) KORUNARAK gelir → ekleme sirasi
-     * bozulmaz (K-6). `_nextSlot` ve `_count` korunur; versiyon artar.
+     * `slots` ANAHTARLARI (slotKey) KORUNARAK gelir → ekleme sirasi
+     * bozulmaz (K-6). `nextSlot` ve `count` korunur; versiyon artar.
      *
      * @param array<int, TValue> $slots
      */
     protected function rebuildLookup(array $slots): void
     {
-        $this->_slots = $slots;
-        $this->_index = [];
-        $this->_chains = [];
+        $this->slots = $slots;
+        $this->index = [];
+        $this->chains = [];
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         foreach ($slots as $slotKey => $item) {
             $hash = $item !== null
                 ? $comparer->getHashCodeObject($item)
                 : 0;
-            $slot = $this->_index[$hash] ?? null;
+            $slot = $this->index[$hash] ?? null;
             if ($slot === null) {
-                $this->_index[$hash] = $slotKey;
+                $this->index[$hash] = $slotKey;
                 continue;
             }
             if (!$slot instanceof ChainSentinel) {
-                $this->_index[$hash] = ChainSentinel::get();
-                $this->_chains[$hash] = [$slot, $slotKey];
+                $this->index[$hash] = ChainSentinel::get();
+                $this->chains[$hash] = [$slot, $slotKey];
                 continue;
             }
-            $this->_chains[$hash][] = $slotKey;
+            $this->chains[$hash][] = $slotKey;
         }
-        $this->_count = count($slots);
+        $this->count = count($slots);
     }
 
     /**
@@ -331,12 +331,12 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     protected function retain(callable $keep): void
     {
         $kept = [];
-        foreach ($this->_slots as $slotKey => $item) {
+        foreach ($this->slots as $slotKey => $item) {
             if ($keep($item)) {
                 $kept[$slotKey] = $item;
             }
         }
-        if (count($kept) === $this->_count) {
+        if (count($kept) === $this->count) {
             return;
         }
         $this->rebuildLookup($kept);
@@ -349,11 +349,11 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     protected function constructFrom(self $other): void
     {
         // PHP array COW: atama derin kopya gerektirmez (F.13 K-1).
-        $this->_slots = $other->_slots;
-        $this->_index = $other->_index;
-        $this->_chains = $other->_chains;
-        $this->_count = $other->_count;
-        $this->_nextSlot = $other->_nextSlot;
+        $this->slots = $other->slots;
+        $this->index = $other->index;
+        $this->chains = $other->chains;
+        $this->count = $other->count;
+        $this->nextSlot = $other->nextSlot;
     }
 
     /**
@@ -371,7 +371,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function isSubsetOfSetWithSameComparer(self $other): bool
     {
-        foreach ($this->_slots as $item) {
+        foreach ($this->slots as $item) {
             if (!$other->contains($item)) {
                 return false;
             }
@@ -403,7 +403,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function checkUniqueAndUnfoundElements(iterable $other, bool $returnIfUnfound): array
     {
-        if ($this->_count === 0) {
+        if ($this->count === 0) {
             $numElementsInOther = 0;
             /** @noinspection PhpLoopNeverIteratesInspection */
             foreach ($other as $ignored) {
@@ -448,7 +448,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
         foreach ($other as $item) {
             $keepSet->addIfNotPresent($item);
         }
-        if ($keepSet->_count === 0) {
+        if ($keepSet->count === 0) {
             $this->clear();
             return;
         }
@@ -510,7 +510,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     {
         $kept = [];
         $removed = 0;
-        foreach ($this->_slots as $slotKey => $item) {
+        foreach ($this->slots as $slotKey => $item) {
             if ($match($item)) {
                 $removed++;
             } else {
@@ -533,7 +533,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function count(): int
     {
-        return $this->_count;
+        return $this->count;
     }
 
     /**
@@ -587,27 +587,27 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     {
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $this->hashOf($item);
-        $slot = $this->_index[$hash] ?? null;
+        $slot = $this->index[$hash] ?? null;
         if ($slot === null) {
             return false;
         }
         if (!$slot instanceof ChainSentinel) {
-            if (!$comparer->equalsObjects($this->_slots[$slot], $item)) {
+            if (!$comparer->equalsObjects($this->slots[$slot], $item)) {
                 return false;
             }
-            unset($this->_slots[$slot]);
-            unset($this->_index[$hash]);
-            $this->_count--;
+            unset($this->slots[$slot]);
+            unset($this->index[$hash]);
+            $this->count--;
             return true;
         }
         // YERINDE silme (F.11 deseni): zincir REFERANS uzerinden mutasyon.
-        $chain = &$this->_chains[$hash];
+        $chain = &$this->chains[$hash];
         foreach ($chain as $i => $slotKey) {
-            if ($comparer->equalsObjects($this->_slots[$slotKey], $item)) {
-                unset($this->_slots[$slotKey]);
+            if ($comparer->equalsObjects($this->slots[$slotKey], $item)) {
+                unset($this->slots[$slotKey]);
                 unset($chain[$i]);
                 $chain = array_values($chain);
-                $this->_count--;
+                $this->count--;
                 $this->settleChain($hash, $chain);
                 return true;
             }
@@ -621,14 +621,14 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function clear(): void
     {
-        if ($this->_count === 0) {
+        if ($this->count === 0) {
             return;
         }
-        $this->_slots = [];
-        $this->_index = [];
-        $this->_chains = [];
-        $this->_count = 0;
-        // NOT (K-1): $_nextSlot SIFIRLANMAZ — monotonluk korunur.
+        $this->slots = [];
+        $this->index = [];
+        $this->chains = [];
+        $this->count = 0;
+        // NOT (K-1): $nextSlot SIFIRLANMAZ — monotonluk korunur.
     }
 
     /**
@@ -642,7 +642,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function toArray(): array
     {
-        return array_values($this->_slots);
+        return array_values($this->slots);
     }
 
     /**
@@ -695,7 +695,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function exceptWith(iterable $other): void
     {
-        if ($this->_count === 0) {
+        if ($this->count === 0) {
             return;
         }
         if ($other === $this) {
@@ -716,7 +716,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function intersectWith(iterable $other): void
     {
-        if ($this->_count === 0 || $other === $this) {
+        if ($this->count === 0 || $other === $this) {
             return;
         }
         if (is_array($other) && count($other) === 0) {
@@ -743,7 +743,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function symmetricExceptWith(iterable $other): void
     {
-        if ($this->_count === 0) {
+        if ($this->count === 0) {
             $this->unionWith($other);
             return;
         }
@@ -761,17 +761,17 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function isSubsetOf(iterable $other): bool
     {
-        if ($this->_count === 0 || $other === $this) {
+        if ($this->count === 0 || $other === $this) {
             return true;
         }
         if ($other instanceof self && self::equalityComparersAreEqual($this, $other)) {
-            if ($this->_count > $other->_count) {
+            if ($this->count > $other->count) {
                 return false;
             }
             return $this->isSubsetOfSetWithSameComparer($other);
         }
         [$uniqueFoundCount] = $this->checkUniqueAndUnfoundElements($other, false);
-        return $uniqueFoundCount === $this->_count;
+        return $uniqueFoundCount === $this->count;
     }
 
     /**
@@ -789,14 +789,14 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
                 return false;
             }
             if ($other instanceof self && self::equalityComparersAreEqual($this, $other)) {
-                if ($this->_count >= $other->_count) {
+                if ($this->count >= $other->count) {
                     return false;
                 }
                 return $this->isSubsetOfSetWithSameComparer($other);
             }
         }
         [$uniqueFoundCount, $unfoundCount] = $this->checkUniqueAndUnfoundElements($other, false);
-        return $uniqueFoundCount === $this->_count && $unfoundCount > 0;
+        return $uniqueFoundCount === $this->count && $unfoundCount > 0;
     }
 
     /**
@@ -815,7 +815,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
             }
             if ($other instanceof self
                 && self::equalityComparersAreEqual($this, $other)
-                && $other->_count > $this->_count) {
+                && $other->count > $this->count) {
                 return false;
             }
         }
@@ -834,7 +834,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function isProperSupersetOf(iterable $other): bool
     {
-        if ($this->_count === 0 || $other === $this) {
+        if ($this->count === 0 || $other === $this) {
             return false;
         }
         if ($other instanceof Countable) {
@@ -842,7 +842,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
                 return true;
             }
             if ($other instanceof self && self::equalityComparersAreEqual($this, $other)) {
-                if ($other->_count >= $this->_count) {
+                if ($other->count >= $this->count) {
                     return false;
                 }
                 return $other->isSubsetOfSetWithSameComparer($this);
@@ -855,7 +855,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
             }
         }
         [$uniqueFoundCount, $unfoundCount] = $this->checkUniqueAndUnfoundElements($other, true);
-        return $uniqueFoundCount < $this->_count && $unfoundCount === 0;
+        return $uniqueFoundCount < $this->count && $unfoundCount === 0;
     }
 
     /**
@@ -865,7 +865,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function overlaps(iterable $other): bool
     {
-        if ($this->_count === 0) {
+        if ($this->count === 0) {
             return false;
         }
         if ($other === $this) {
@@ -890,16 +890,16 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
             return true;
         }
         if ($other instanceof self && self::equalityComparersAreEqual($this, $other)) {
-            if ($this->_count !== $other->_count) {
+            if ($this->count !== $other->count) {
                 return false;
             }
             return $this->isSubsetOfSetWithSameComparer($other);
         }
-        if ($this->_count === 0 && $other instanceof Countable && $other->count() > 0) {
+        if ($this->count === 0 && $other instanceof Countable && $other->count() > 0) {
             return false;
         }
         [$uniqueFoundCount, $unfoundCount] = $this->checkUniqueAndUnfoundElements($other, true);
-        return $unfoundCount === 0 && $uniqueFoundCount === $this->_count;
+        return $unfoundCount === 0 && $uniqueFoundCount === $this->count;
     }
 
     #endregion SetInterface
@@ -922,14 +922,14 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * O(n) sikistirma kopyasi kalkinca 200k tam tur 19,96 → 7,50 ms (2,7x).
      *
      * K-4 uyumu: `yield $item` anahtari generator'in kendi 0,1,2... sayaci
-     * ile uretir — `_slots`'un SEYREK slotKey anahtari DISARI SIZMAZ.
+     * ile uretir — `slots`'un SEYREK slotKey anahtari DISARI SIZMAZ.
      *
      * @return \Generator<int, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        foreach ($this->_slots as $item) {
+        foreach ($this->slots as $item) {
             yield $item;
         }
     }
@@ -942,10 +942,10 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * Nesnenin serilestirilecek durumunu dondurur (F.21-6, HashSet
      * `c0eb345` kalibi).
      *
-     * Madde 3.4: hash haritalari (`_index`/`_chains`) SERILESTIRILMEZ —
+     * Madde 3.4: hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
      * payload yalnizca ekleme sirali oge listesini tasir; hash'ler
-     * `__unserialize`'da o anki comparer ile yeniden uretilir. `_nextSlot`
-     * ve `_count` da yazilmaz: `__unserialize` liste sifirdan kurulurken
+     * `__unserialize`'da o anki comparer ile yeniden uretilir. `nextSlot`
+     * ve `count` da yazilmaz: `__unserialize` liste sifirdan kurulurken
      * ikisini dogru kurar (eski varsayilan payload ikisini gomup bayat
      * degerleri geri yukluyordu).
      *
@@ -976,7 +976,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * Verilen veri dizisinden nesne durumunu geri yukler.
      *
      * Madde 3.8: payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
-     * dogrulamasiydi: `_count=-1` kabul ediliyor, `_count=9` + 3 slot
+     * dogrulamasiydi: `count=-1` kabul ediliyor, `count=9` + 3 slot
      * cabanlari sessiz cabuskiyordu (F.21-6 P-V1/P-V3 kaniti).
      *
      * Madde 3.4: her oge `addIfNotPresent` ile yeniden eklenir — hash
