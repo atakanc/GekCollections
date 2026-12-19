@@ -18,6 +18,7 @@ use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\SortedSet;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use ReflectionProperty;
 
 /**
@@ -1047,11 +1048,85 @@ final class SortedSetTest extends TestCase
     public function testJsonDoesNotLeakInternalStructure(): void
     {
         // F.21-8 probe P3 karsiti: {"_items":...,"_comparer":{}} sizintasi
-        // kalici olarak kapali.
+        // kalici olarak kapali. F.33: alan adi `items` oldu (prefix kalkti) ve
+        // gorunurluk private'a daraldi — kilit yalniz eski adi ararsa artik
+        // her durumda gecerli olurdu (zayiflardi), o yuzden prefix'siz hali de
+        // aranıyor. Doga anahtari `items`/`comparer` gecirecek tek bir JSON
+        // ciktisi yok: jsonSerialize list uretir (madde 4.2/4.11).
         $raw = json_encode(new SortedSet([1, 2], Comparer::ordinal()));
-        $this->assertStringNotContainsString('_items', $raw);
-        $this->assertStringNotContainsString('_comparer', $raw);
+        $this->assertStringNotContainsString('items', $raw);
+        $this->assertStringNotContainsString('comparer', $raw);
     }
+
+    #region F.33: iç yapı görünürlüğü (bug 13'ün (a) ayağı)
+
+    /**
+     * F.33 (19.12.2026) — bug 13'ün ölçülen hasarının kalıcı kilidi.
+     *
+     * 18.12 ölçümü: `$s->_items = ['zzz','aaa']` sonrası `contains('a')` false,
+     * `min()` 'zzz' — sıralı invariant SESSİZ bozuluyordu (exception yok).
+     * Alan artık private: yazma dil seviyesinde Error, motor sağlam kalıyor.
+     *
+     * NEDEN DİNAMİK İSİM: `$s->items = [...]` doğrudan yazılırsa PHPStan bu
+     * satırı statik yakalar ve `composer analyse` KIRMIZI olur (kapı kendi
+     * kilidini bozar). Dinamik isim statik analizin göremediği, runtime'da
+     * ise aynı `Error`'ı üreten tek yol — ölçüldü: `$p='items'; $s->$p=[...]`
+     * → "Cannot access private property" (f33_lock_probe.php B).
+     */
+    public function testInternalStructureIsPrivateAndNotWritable(): void
+    {
+        $ref = new ReflectionProperty(SortedSet::class, 'items');
+        $this->assertTrue($ref->isPrivate(), 'F.33: items private olmali (bug 13)');
+        $this->assertFalse($ref->isPublic(), 'F.33: items public OLAMAZ (bug 13)');
+
+        $s = new SortedSet(['c', 'a', 'b']);
+        $field = 'items';
+        try {
+        // PHPStan dinamik ismi statik goremez (olcumlu: ignore satiri
+        // olmadan da analyse yesil) - kapı ignore'suz kaliyor.
+            $s->{$field} = ['zzz', 'aaa'];
+            $this->fail('private alana disaridan yazma Error firlatmaliydi');
+        } catch (\Error $e) {
+            $this->assertStringContainsString('private property', $e->getMessage());
+        }
+
+        // Motor saglam kalmali: invariant sessizce bozulamaz.
+        $this->assertSame(['a', 'b', 'c'], $s->toArray());
+        $this->assertTrue($s->contains('a'));
+        $this->assertSame('a', $s->min());
+    }
+
+    /**
+     * F.33 — DECISIONS 4.5 rename kilidi: `_` prefix kalktı, ad `items`.
+     *
+     * Eski ad (`_items`) SINIFTA TANIMLI DEGIL. Bu, "eski ad motora ulasir mi"
+     * sorusunun asil cevabi: tanimli property olmayan ada yazma PHP 8.5'te
+     * yalnizca deprecated dinamik property uretir (motora degil, o nesneye
+     * eklenen cop bir alana gider) — yani invariant'a ulasmasi imkansiz.
+     *
+     * NEDEN YAZMA DENEMESI YOK: deneme PHP 8.5'te E_DEPRECATED uretiyor ve
+     * PHPUnit bunu "Deprecations: 1" olarak kapıya yasiyor (olculdu) — kapı
+     * kokusu. Ayni iddia tanim uzerinden, koku cikarmadan kilitleniyor.
+     * Sinif `#[\\AllowDynamicProperties]` de tasimiyor (asagidaki kontrol).
+     */
+    public function testLegacyUnderscoreNameIsNotADefinedProperty(): void
+    {
+        $defined = array_map(
+            static fn (ReflectionProperty $p): string => $p->getName(),
+            (new ReflectionClass(SortedSet::class))->getProperties()
+        );
+        $this->assertContains('items', $defined, 'F.33: yeni ad tanimli olmali');
+        $this->assertNotContains('_items', $defined, 'F.33: eski ad tanimli KALMAMALI');
+
+        // Dinamik property izni yoksa eski ada yazma motora ulasamaz.
+        $this->assertSame(
+            [],
+            (new ReflectionClass(SortedSet::class))->getAttributes(\AllowDynamicProperties::class),
+            'SortedSet dinamik property izni TASIMAMALI'
+        );
+    }
+
+    #endregion F.33: iç yapı görünürlüğü
 
     /** @requires extension intl */
     public function testJsonMatchesForeachOrder(): void

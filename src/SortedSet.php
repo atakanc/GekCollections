@@ -66,7 +66,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * @var list<TValue>
      * @internal
      */
-    public array $_items = [];
+    private array $items = [];
 
     /**
      * Siralama karsilastiricisi — 2.12 NULL-TEMSIL (F.21-8a): `null` =
@@ -129,7 +129,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     protected function findSlot(mixed $item): int
     {
         $comparer = $this->_comparer ?? Comparer::invariant();
-        $items = $this->_items;
+        $items = $this->items;
         $n = count($items);
         $lo = 0;
         $hi = $n - 1;
@@ -164,7 +164,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         // scalar kabul eder (tek eleman olarak eklenir) AMA `null` = `[]`
         // (HICBIR SEY EKLEMEZ) — scalar `null` insert SIFIRLATILIRDI.
         // Hep `[$item]` array gonder (null uye de dahi dogru).
-        array_splice($this->_items, -$slot - 1, 0, [$item]);
+        array_splice($this->items, -$slot - 1, 0, [$item]);
         return true;
     }
 
@@ -182,7 +182,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function addAllUnique(iterable $items): void
     {
-        $this->_items = $this->collectSortedUnique($items);
+        $this->items = $this->collectSortedUnique($items);
     }
 
     /**
@@ -235,7 +235,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function applyItems(array $items): void
     {
-        $this->_items = $items;
+        $this->items = $items;
     }
 
     /**
@@ -405,7 +405,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             $this->clear();
             return;
         }
-        $this->applyItems($this->intersectTwoSortedUnique($this->_items, $others));
+        $this->applyItems($this->intersectTwoSortedUnique($this->items, $others));
     }
 
     /**
@@ -425,7 +425,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         if (count($others) === 0) {
             return;
         }
-        $this->applyItems($this->symmetricDifferenceTwoSortedUnique($this->_items, $others));
+        $this->applyItems($this->symmetricDifferenceTwoSortedUnique($this->items, $others));
     }
 
     /**
@@ -510,7 +510,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     public function min(): mixed
     {
-        $items = $this->_items;
+        $items = $this->items;
         if (count($items) === 0) {
             throw new InvalidOperationException('The SortedSet is empty.');
         }
@@ -525,7 +525,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     public function max(): mixed
     {
-        $items = $this->_items;
+        $items = $this->items;
         $n = count($items);
         if ($n === 0) {
             throw new InvalidOperationException('The SortedSet is empty.');
@@ -542,11 +542,11 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     public function getByIndex(int $index): mixed
     {
-        $n = count($this->_items);
+        $n = count($this->items);
         if ($index < 0 || $index >= $n) {
             throw new ArgumentOutOfRangeException('Index was out of range.', argumentName: 'index');
         }
-        return $this->_items[$index];
+        return $this->items[$index];
     }
 
     /**
@@ -572,7 +572,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     public function removeWhere(callable $match): int
     {
-        $items = $this->_items;
+        $items = $this->items;
         $kept = [];
         $removed = 0;
         foreach ($items as $item) {
@@ -624,12 +624,12 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         // GeneratorIterator'in canli sayim closure'unde (kapi 1 findCount).
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
-                $items = array_reverse($this->_items);
+                $items = array_reverse($this->items);
                 foreach ($items as $item) {
                     yield $item;
                 }
             },
-            fn(): int => count($this->_items)
+            fn(): int => count($this->items)
         ));
     }
 
@@ -643,7 +643,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function count(): int
     {
-        return count($this->_items);
+        return count($this->items);
     }
 
     /**
@@ -682,11 +682,11 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         if ($others === []) {
             return;
         }
-        if ($this->_items === []) {
+        if ($this->items === []) {
             $this->applyItems($others);
             return;
         }
-        $this->applyItems($this->mergeTwoSortedUnique($this->_items, $others));
+        $this->applyItems($this->mergeTwoSortedUnique($this->items, $others));
     }
 
     /**
@@ -720,7 +720,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         if ($slot < 0) {
             return false;
         }
-        array_splice($this->_items, $slot, 1);
+        array_splice($this->items, $slot, 1);
         return true;
     }
 
@@ -730,15 +730,15 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function clear(): void
     {
-        if (count($this->_items) > 0) {
-            $this->_items = [];
+        if (count($this->items) > 0) {
+            $this->items = [];
         }
     }
 
     /**
      * Sirlama sirasindaki list (snapshot; evrensel cikis kapisi).
      *
-     * F.21-8b: `_items` TUM yazim yollarinda liste degismezini korur
+     * F.21-8b: `items` TUM yazim yollarinda liste degismezini korur
      * (splice/append/collectSortedUnique — probe P6/P6c: array_is_list
      * daima true), bu yuzden `array_values` sifir-is kopyasiydi; dogrudan
      * donus COW-anlik gorustur (cagiran mutate ederse PHP ayrilir —
@@ -749,7 +749,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function toArray(): array
     {
-        return $this->_items;
+        return $this->items;
     }
 
     /**
@@ -783,7 +783,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             return;
         }
         if ($other instanceof self && self::comparersAreEqual($this, $other)) {
-            $this->applyItems($this->mergeTwoSortedUnique($this->_items, $other->_items));
+            $this->applyItems($this->mergeTwoSortedUnique($this->items, $other->items));
             return;
         }
         // F.23 D-a (kullanici karari — ayni tur kapsami): genel yol da
@@ -797,11 +797,11 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         if ($others === []) {
             return;
         }
-        if ($this->_items === []) {
+        if ($this->items === []) {
             $this->applyItems($others);
             return;
         }
-        $this->applyItems($this->mergeTwoSortedUnique($this->_items, $others));
+        $this->applyItems($this->mergeTwoSortedUnique($this->items, $others));
     }
     /**
      * @param iterable<TValue> $other
@@ -821,7 +821,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             // F.21-8b: iki-imlec fark (O(n+m)) — union/intersect/symmetric
             // hizli yollarinin kardesi; eski halde m × O(n) remove idi
             // (n=100k, m=50k: 14.9 SN probe).
-            $this->applyItems($this->exceptTwoSortedUnique($this->_items, $other->_items));
+            $this->applyItems($this->exceptTwoSortedUnique($this->items, $other->items));
             return;
         }
         foreach ($other as $item) {
@@ -848,7 +848,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             return;
         }
         if ($other instanceof self && self::comparersAreEqual($this, $other)) {
-            $this->applyItems($this->intersectTwoSortedUnique($this->_items, $other->_items));
+            $this->applyItems($this->intersectTwoSortedUnique($this->items, $other->items));
             return;
         }
         $this->intersectWithIterable($other);
@@ -871,8 +871,8 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         }
         if ($other instanceof self && self::comparersAreEqual($this, $other)) {
             $this->applyItems($this->symmetricDifferenceTwoSortedUnique(
-                $this->_items,
-                $other->_items
+                $this->items,
+                $other->items
             ));
             return;
         }
@@ -1053,7 +1053,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         // (eski sinifin rewind'indaki property atamanin birebir karsiligi)
         // alir; mutasyon olana dek kopya YOK. SortedSetIterator sinifi
         // silindi; sayim kanali koleksiyonun kendi count()'u (Countable).
-        foreach ($this->_items as $item) {
+        foreach ($this->items as $item) {
             yield $item;
         }
     }
@@ -1082,7 +1082,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     {
         $payload = [
             'v' => self::SERIALIZATION_VERSION,
-            'd' => $this->_items,
+            'd' => $this->items,
         ];
         if ($this->_comparer !== null) {
             $payload['c'] = $this->_comparer;
