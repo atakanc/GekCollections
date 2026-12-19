@@ -795,23 +795,31 @@ class DictionaryTest extends TestCase
 
         // ({"_data":{"-1677663137295778237":["a",1]},"_chains":[],"_count":2}).
 
-        $d = new Dictionary(['a' => 1]);
+        // F.33 REVİZYONU: eskiden her ic alan adi tek tek aranıyor; DECISIONS
+
+        // 4.5 rename'i (data/chains/count) sonrasi bu aramalar ZAYIFLARDI —
+
+        // cikti 'data' tassa da test gecerdi. Yerine ciktinin SEKLİ kilitlendi:
+
+        // madde 4.11 gereci jsonSerialize list<array{0:key,1:value}> uretir,
+
+        // yani JSON objesi ASLA anahtar tasiyamaz. Ic alan adindan bagimsiz,
+
+        // rename'e dayanikli kilit (bug 13'un (b) ayagi).
+
+        $d = new Dictionary(['a' => 1, 'b' => 2]);
 
         $d->getKeys();
 
         $json = json_encode($d);
 
-        $this->assertStringNotContainsString('_data', $json);
+        $this->assertIsArray(json_decode($json, true));
 
-        $this->assertStringNotContainsString('_chains', $json);
+        $this->assertSame('[["a",1],["b",2]]', $json, '4.11: pair listesi, anahtar yok');
 
-        $this->assertStringNotContainsString('_count', $json);
+        // Negatif kontrol: hash uzayi da sizmamali (15+ haneli sayi yok).
 
-        $this->assertStringNotContainsString('_comparer', $json);
-
-        $this->assertStringNotContainsString('_keys', $json);
-
-        $this->assertStringNotContainsString('_values', $json);
+        $this->assertDoesNotMatchRegularExpression('/-?\\d{15,}/', $json, 'hash uzayi sizinti');
 
     }
 

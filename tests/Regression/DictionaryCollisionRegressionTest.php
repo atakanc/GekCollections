@@ -10,6 +10,7 @@ use Gek\Collections\EqualityComparer;
 use Gek\Collections\Dictionary;
 use Gek\Collections\Utils\ChainSentinel;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 /**
  * F.11-pre.3 (2026-10-07) — "ikili katman" motorunun collision katmani
@@ -43,10 +44,10 @@ final class DictionaryCollisionRegressionTest extends TestCase
             $d->addKeyValue("k$i", $i);
         }
         $this->assertSame($n, $d->count());
-        $this->assertCount(1, $d->_data, 'tek bucket bekleniyor');
-        $this->assertArrayHasKey(0, $d->_data);
-        $this->assertInstanceOf(ChainSentinel::class, $d->_data[0]);
-        $this->assertCount($n, $d->_chains[0]);
+        $this->assertCount(1, $this->dataOf($d), 'tek bucket bekleniyor');
+        $this->assertArrayHasKey(0, $this->dataOf($d));
+        $this->assertInstanceOf(ChainSentinel::class, $this->dataOf($d)[0]);
+        $this->assertCount($n, $this->chainsOf($d)[0]);
 
         // orta + kenar lookup
         foreach ([0, 1, intdiv($n, 2), $n - 2, $n - 1] as $probe) {
@@ -60,8 +61,8 @@ final class DictionaryCollisionRegressionTest extends TestCase
             $this->assertTrue($d->removeByKey("k$i"));
         }
         $this->assertSame(0, $d->count());
-        $this->assertArrayNotHasKey(0, $d->_data);
-        $this->assertArrayNotHasKey(0, $d->_chains);
+        $this->assertArrayNotHasKey(0, $this->dataOf($d));
+        $this->assertArrayNotHasKey(0, $this->chainsOf($d));
         $this->assertSame(0, iterator_count($d));
     }
 
@@ -70,13 +71,13 @@ final class DictionaryCollisionRegressionTest extends TestCase
         $d = $this->makeDict(fn() => 0); // tek bucket
         $d->addKeyValue('a', 1);
         $d->addKeyValue('b', 2);
-        $this->assertInstanceOf(ChainSentinel::class, $d->_data[0], 'iki oge → zincir');
+        $this->assertInstanceOf(ChainSentinel::class, $this->dataOf($d)[0], 'iki oge → zincir');
         $this->assertTrue($d->removeByKey('a'));
         // zincir tek ogeye dustu → hizli yola (tekil slot) geri
-        $this->assertArrayHasKey(0, $d->_data);
-        $this->assertIsArray($d->_data[0]);
-        $this->assertSame(['b', 2], $d->_data[0]);
-        $this->assertArrayNotHasKey(0, $d->_chains, 'tekil slot zincirde KALMAMALI');
+        $this->assertArrayHasKey(0, $this->dataOf($d));
+        $this->assertIsArray($this->dataOf($d)[0]);
+        $this->assertSame(['b', 2], $this->dataOf($d)[0]);
+        $this->assertArrayNotHasKey(0, $this->chainsOf($d), 'tekil slot zincirde KALMAMALI');
         $this->assertSame(2, $d['b']);
         $this->assertSame(1, $d->count());
     }
@@ -98,7 +99,7 @@ final class DictionaryCollisionRegressionTest extends TestCase
         $d['b'] = 99; // offsetSet = overwrite (zincir icinde)
         $this->assertSame(99, $d['b']);
         $this->assertSame(2, $d->count());
-        $this->assertCount(2, $d->_chains[0]);
+        $this->assertCount(2, $this->chainsOf($d)[0]);
     }
 
     public function testManyBucketsPartialCollision(): void
@@ -110,7 +111,7 @@ final class DictionaryCollisionRegressionTest extends TestCase
         }
         $this->assertSame(10000, $d->count());
         $sentinelBuckets = 0;
-        foreach ($d->_data as $slot) {
+        foreach ($this->dataOf($d) as $slot) {
             if (!is_array($slot)) {
                 $sentinelBuckets++;
             }
@@ -148,8 +149,8 @@ final class DictionaryCollisionRegressionTest extends TestCase
         $this->assertTrue($d->removeByKey('a'));
         $this->assertFalse($d->containsKey('a'));
         $this->assertSame(2, $d['b']); // b zincirden geri slot'a dustu
-        $this->assertIsArray($d->_data[0]);
-        $this->assertSame(['b', 2], $d->_data[0]);
+        $this->assertIsArray($this->dataOf($d)[0]);
+        $this->assertSame(['b', 2], $this->dataOf($d)[0]);
     }
 
     public function testIteratorCoversSingletonAndChains(): void
@@ -184,8 +185,8 @@ final class DictionaryCollisionRegressionTest extends TestCase
         for ($i = 0; $i < 50; $i++) {
             $d2->addKeyValue($i, $i);
         }
-        $this->assertInstanceOf(ChainSentinel::class, $d2->_data[2]);
-        $this->assertIsArray($d2->_data[1000]); // 't0' → tekil slot
+        $this->assertInstanceOf(ChainSentinel::class, $this->dataOf($d2)[2]);
+        $this->assertIsArray($this->dataOf($d2)[1000]); // 't0' → tekil slot
         $snap2 = [];
         foreach ($d2 as $k => $v) {
             $snap2[$k] = $v;
@@ -218,6 +219,41 @@ final class DictionaryCollisionRegressionTest extends TestCase
         $this->assertCount(20, $list);
     }
 
+    /**
+     * F.33 (19.12.2026) — iç temsil okuma kapıları.
+     *
+     * `Dictionary::$data` ve `::$chains` F.33 ile public'tan private'a
+     * daraldı (bug 13'ün (a) ayağı: yazılabilir public iç yapı invariant'ı
+     * sessiz bozabiliyordu). Bu test iç temsili OKUYOR çünkü çakışma
+     * katmanının dışa-davranışı başka gözlemlenemiyor: gerçek hash 100k'da
+     * 0 çakışma üretiyor, sentinel/zincir yolu normal API ile ayırt
+     * edilemiyor (dosya başındaki ARKA PLAN notu).
+     *
+     * Reflection bilinçli seçim: görünürlük kilidini gevşetmez (alan private
+     * kalıyor), testin okuma hakkını korur ve yazmaya hiçbir kapı açmaz.
+     *
+     * @return array<int, mixed>
+     */
+    private function dataOf(Dictionary $d): array
+    {
+        $ref = new ReflectionProperty(Dictionary::class, 'data');
+        $this->assertTrue($ref->isPrivate(), 'F.33: data private olmali (bug 13)');
+
+        return $ref->getValue($d);
+    }
+
+    /**
+     * F.33 — `Dictionary::$chains` okuyucusu; gerekçe dataOf() ile aynı.
+     *
+     * @return array<int, mixed>
+     */
+    private function chainsOf(Dictionary $d): array
+    {
+        $ref = new ReflectionProperty(Dictionary::class, 'chains');
+        $this->assertTrue($ref->isPrivate(), 'F.33: chains private olmali (bug 13)');
+
+        return $ref->getValue($d);
+    }
     /**
      * Zayif hash enjeksiyonu: custom EqualityComparer (kütüphanenin resmi
      * yolu — EqualHelper GIBI degil; hash uzayini daraltir, equals ===

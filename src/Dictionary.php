@@ -25,9 +25,9 @@ use Traversable;
  * MOTOR (F.11-pre.3, 2026-10-07): "native array backing + ikili katman".
  * PHP native array'in KENDISI asil hashtable (C tarafinda, modifiye
  * hashtable). Iki tablo:
- *   _data[$hash]   = [K, V]            → TEKIL oge (cakismasiz hizli yol)
- *   _data[$hash]   = ChainSentinel     → o hash icin zincir var:
- *   _chains[$hash] = [ [K1, V1], [K2, V2], ... ]
+ *   data[$hash]   = [K, V]            → TEKIL oge (cakismasiz hizli yol)
+ *   data[$hash]   = ChainSentinel     → o hash icin zincir var:
+ *   chains[$hash] = [ [K1, V1], [K2, V2], ... ]
  *
  * Cakisma OLMAYAN yol (pratikte tum is yuku — crc32-cifti 100k'da 0
  * cakisma olcumu) SIFIR ek katman: dogrudan [K, V] slot. Cakisma olan
@@ -80,29 +80,29 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
     /**
      * Ana tablo: hash → TEKIL oge `[key, value]` VEYA `ChainSentinel`
-     * (o hash icin `_chains`'de zincir var — tespit her zaman is_array
+     * (o hash icin `chains`'de zincir var — tespit her zaman is_array
      * ile; sentinel kimligi onemli degil).
      *
      * @var array<int, array{0: TKey, 1: TValue}|ChainSentinel>
      * @internal
      */
-    public array $_data = [];
+    private array $data = [];
 
     /**
      * Cakisma tablosu: hash → zincir (native list, gap'siz). Zincir hic
      * zaman bos/tekil KALMAZ: removeByKey bos zinciri ikisinden unset
-     * eder, tek ogeligi `_data`'ya geri dusurur.
+     * eder, tek ogeligi `data`'ya geri dusurur.
      *
      * @var array<int, array<int, array{0: TKey, 1: TValue}>>
      * @internal
      */
-    public array $_chains = [];
+    private array $chains = [];
 
     /**
      * @var int
      * @internal
      */
-    public int $_count = 0;
+    private int $count = 0;
 
     protected ?EqualityComparerInterface $_comparer = null;
 
@@ -139,7 +139,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function count(): int
     {
-        return $this->_count;
+        return $this->count;
     }
 
     /**
@@ -159,11 +159,11 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     {
         // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim kanali
         // GeneratorIterator'in CANLI sayim closure'ine tasindi (kapi 1:
-        // findCount her sorguda $this->_count'u yeniden okur).
+        // findCount her sorguda $this->count'u yeniden okur).
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
-                $data = $this->_data;
-                $chains = $this->_chains;
+                $data = $this->data;
+                $chains = $this->chains;
                 foreach ($data as $hash => $slot) {
                     if ($slot instanceof ChainSentinel) {
                         foreach ($chains[$hash] as $pair) {
@@ -174,7 +174,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
                     yield $slot[0];
                 }
             },
-            fn(): int => $this->_count
+            fn(): int => $this->count
         ));
     }
 
@@ -192,8 +192,8 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
-                $data = $this->_data;
-                $chains = $this->_chains;
+                $data = $this->data;
+                $chains = $this->chains;
                 foreach ($data as $hash => $slot) {
                     if ($slot instanceof ChainSentinel) {
                         foreach ($chains[$hash] as $pair) {
@@ -204,7 +204,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
                     yield $slot[1];
                 }
             },
-            fn(): int => $this->_count
+            fn(): int => $this->count
         ));
     }
 
@@ -274,9 +274,9 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function clear(): void
     {
-        $this->_data = [];
-        $this->_chains = [];
-        $this->_count = 0;
+        $this->data = [];
+        $this->chains = [];
+        $this->count = 0;
     }
 
     /**
@@ -367,12 +367,12 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($key);
-        $slot = $this->_data[$hash] ?? null;
+        $slot = $this->data[$hash] ?? null;
         if ($slot !== null && is_array($slot)) {
             if ($comparer->equalsObjects($slot[0], $key)) {
                 $value = $slot[1];
-                unset($this->_data[$hash]);
-                $this->_count--;
+                unset($this->data[$hash]);
+                $this->count--;
                 return true;
             }
             $value = null;
@@ -380,16 +380,16 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         if ($slot !== null) {
             // YERINDE silme (F.11-pre.5): zincir REFERANS uzerinden mutasyon;
-            // eski `$chain = $this->_chains[$hash]` deger kopyasi + sonrasindaki
+            // eski `$chain = $this->chains[$hash]` deger kopyasi + sonrasindaki
             // yeniden atama = her silmede COW zincir kopyasi idi (benchmark:
             // %100 cakisma zincirinde remove 12.2→7.0 ms — V2 taslaginin
             // yerinde mutasyonuyla birebir esit). Tek atama = array_values.
-            $chain = &$this->_chains[$hash];
+            $chain = &$this->chains[$hash];
             foreach ($chain as $i => $kvp) {
                 if ($comparer->equalsObjects($kvp[0], $key)) {
                     $value = $kvp[1];
                     unset($chain[$i]);
-                    $this->_count--;
+                    $this->count--;
                     $chain = array_values($chain);
                     $this->settleChain($hash, $chain);
                     return true;
@@ -422,8 +422,8 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getIterator(): Traversable
     {
-        $data = $this->_data;
-        $chains = $this->_chains;
+        $data = $this->data;
+        $chains = $this->chains;
         foreach ($data as $hash => $slot) {
             if (!$slot instanceof ChainSentinel) {
                 yield $slot[0] => $slot[1];
@@ -470,14 +470,14 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($offset);
-        $slot = $this->_data[$hash] ?? null;
+        $slot = $this->data[$hash] ?? null;
         if ($slot === null) {
             return null;
         }
         if (is_array($slot)) {
             return $comparer->equalsObjects($slot[0], $offset) ? $slot[1] : null;
         }
-        foreach ($this->_chains[$hash] as $kvp) {
+        foreach ($this->chains[$hash] as $kvp) {
             if ($comparer->equalsObjects($kvp[0], $offset)) {
                 return $kvp[1];
             }
@@ -574,14 +574,14 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($key);
-        $slot = $this->_data[$hash] ?? null;
+        $slot = $this->data[$hash] ?? null;
         if ($slot === null) {
             return false;
         }
         if (is_array($slot)) {
             return $comparer->equalsObjects($slot[0], $key);
         }
-        foreach ($this->_chains[$hash] as $kvp) {
+        foreach ($this->chains[$hash] as $kvp) {
             if ($comparer->equalsObjects($kvp[0], $key)) {
                 return true;
             }
@@ -599,12 +599,12 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     public function containsValue(mixed $value, ?EqualityComparerInterface $comparer = null): bool
     {
         $comparer ??= EqualityComparer::Default();
-        foreach ($this->_data as $slot) {
+        foreach ($this->data as $slot) {
             if (is_array($slot) && $comparer->equalsObjects($slot[1], $value)) {
                 return true;
             }
         }
-        foreach ($this->_chains as $chain) {
+        foreach ($this->chains as $chain) {
             foreach ($chain as $kvp) {
                 if ($comparer->equalsObjects($kvp[1], $value)) {
                     return true;
@@ -627,24 +627,24 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($key);
-        $slot = $this->_data[$hash] ?? null;
+        $slot = $this->data[$hash] ?? null;
         if ($slot === null) {
             return false;
         }
         if (is_array($slot)) {
             if ($comparer->equalsObjects($slot[0], $key)) {
-                unset($this->_data[$hash]);
-                $this->_count--;
+                unset($this->data[$hash]);
+                $this->count--;
                 return true;
             }
             return false;
         }
         // YERINDE silme (F.11-pre.5) — bkz. removeByKeyAndOutValue yorumu.
-        $chain = &$this->_chains[$hash];
+        $chain = &$this->chains[$hash];
         foreach ($chain as $i => $kvp) {
             if ($comparer->equalsObjects($kvp[0], $key)) {
                 unset($chain[$i]);
-                $this->_count--;
+                $this->count--;
                 $chain = array_values($chain);
                 $this->settleChain($hash, $chain);
                 return true;
@@ -666,7 +666,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($key);
-        $slot = $this->_data[$hash] ?? null;
+        $slot = $this->data[$hash] ?? null;
         if ($slot !== null && is_array($slot)) {
             if ($comparer->equalsObjects($slot[0], $key)) {
                 $value = $slot[1];
@@ -676,7 +676,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
             return false;
         }
         if ($slot !== null) {
-            foreach ($this->_chains[$hash] as $kvp) {
+            foreach ($this->chains[$hash] as $kvp) {
                 if ($comparer->equalsObjects($kvp[0], $key)) {
                     $value = $kvp[1];
                     return true;
@@ -700,9 +700,9 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         // birebir ayni sira (eski iki ayri dongu karisik yerlesimde zincir
         // ogelerini EN SONA tasiyarak foreach'tan ayrisiyordu — kesif P2c).
         $list = new ArrayList();
-        foreach ($this->_data as $hash => $slot) {
+        foreach ($this->data as $hash => $slot) {
             if ($slot instanceof ChainSentinel) {
-                foreach ($this->_chains[$hash] as $kvp) {
+                foreach ($this->chains[$hash] as $kvp) {
                     $list->add(new KeyValuePair($kvp[0], $kvp[1]));
                 }
                 continue;
@@ -735,9 +735,9 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         // sirasindan ayrisiyordu (kesif P2c: foreach a,b,c,d vs toArray
         // a,d,b,c). HashSet F.21-4 T-1 dersinin Dictionary karsiligi.
         $result = [];
-        foreach ($this->_data as $hash => $slot) {
+        foreach ($this->data as $hash => $slot) {
             if ($slot instanceof ChainSentinel) {
-                foreach ($this->_chains[$hash] as $pair) {
+                foreach ($this->chains[$hash] as $pair) {
                     // Motor slotlari zaten duz [key, value] listesi (COW kopya).
                     $result[] = $pair;
                 }
@@ -788,11 +788,11 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         $comparer = $this->_comparer ?? EqualityComparer::Default();
         $hash = $comparer->getHashCodeObject($key);
-        $slot = $this->_data[$hash] ?? null;
+        $slot = $this->data[$hash] ?? null;
         // HIZLI YOL: slot bos veya TEKIL.
         if ($slot === null) {
-            $this->_data[$hash] = [$key, $value];
-            $this->_count++;
+            $this->data[$hash] = [$key, $value];
+            $this->count++;
             return true;
         }
         if (is_array($slot)) {
@@ -801,21 +801,21 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
             }
             // Cakisma DEGIL (farkli anahtar, ayni hash): tekil slot zincire
             // tasinir (slot, sonra yeni oge).
-            $this->_data[$hash] = ChainSentinel::get();
-            $this->_chains[$hash] = [$slot, [$key, $value]];
-            $this->_count++;
+            $this->data[$hash] = ChainSentinel::get();
+            $this->chains[$hash] = [$slot, [$key, $value]];
+            $this->count++;
             return true;
         }
         // ZINCIR yolu (senaryoda nadir; crc32-cifti 100k'da 0 cakisma).
-        $chain = $this->_chains[$hash];
+        $chain = $this->chains[$hash];
         foreach ($chain as $i => $kvp) {
             if ($comparer->equalsObjects($kvp[0], $key)) {
                 return $this->resolveConflict($onConflict, $hash, $value, $i);
             }
         }
         $chain[] = [$key, $value];
-        $this->_chains[$hash] = $chain;
-        $this->_count++;
+        $this->chains[$hash] = $chain;
+        $this->count++;
         return true;
     }
 
@@ -839,20 +839,20 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
         }
         // LastWins: deger YERINDE guncellenir — sira/boyut degismez.
         if ($chainIndex === false) {
-            $slot = $this->_data[$hash];
+            $slot = $this->data[$hash];
             $slot[1] = $value;
-            $this->_data[$hash] = $slot;
+            $this->data[$hash] = $slot;
             return false;
         }
-        $chain = $this->_chains[$hash];
+        $chain = $this->chains[$hash];
         $chain[$chainIndex][1] = $value;
-        $this->_chains[$hash] = $chain;
+        $this->chains[$hash] = $chain;
         return false;
     }
 
     /**
      * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
-     * unset; TEK OGE → `_data`'ya geri dus (hizli yol yeniden); 2+ →
+     * unset; TEK OGE → `data`'ya geri dus (hizli yol yeniden); 2+ →
      * ayni kalsin.
      *
      * @param int                              $hash
@@ -862,16 +862,16 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     {
         $n = count($chain);
         if ($n === 0) {
-            unset($this->_data[$hash]);
-            unset($this->_chains[$hash]);
+            unset($this->data[$hash]);
+            unset($this->chains[$hash]);
             return;
         }
         if ($n === 1) {
-            $this->_data[$hash] = $chain[0];
-            unset($this->_chains[$hash]);
+            $this->data[$hash] = $chain[0];
+            unset($this->chains[$hash]);
             return;
         }
-        $this->_chains[$hash] = $chain;
+        $this->chains[$hash] = $chain;
     }
 
     #endregion utils
@@ -892,7 +892,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
      * pair listesini tasir; hash uzayi `__unserialize`'da secilen comparer ile
 
-     * yeniden uretilir. (Eski PHP varsayilan serilestirme `_data`'nin ham hash
+     * yeniden uretilir. (Eski PHP varsayilan serilestirme `data`'nin ham hash
 
      * anahtarlarini payload'a gomuyordu — comparer degisirse erisim kiriliyordu;
 
