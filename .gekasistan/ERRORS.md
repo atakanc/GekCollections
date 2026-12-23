@@ -1275,6 +1275,75 @@ tuzağa düşülür.
        arayüzde olmayan isim compile-time fatal. Bir iddiayı bu
        garantilerden birine yaslamak, onu yeniden icat etmekten ucuz.
 
+106. **STRICT_TYPES GÖÇÜNDE TEK SESSİZ KIRILMA NOKTASI: FLOAT DÖNDÜREN
+     MATEMATİK FONKSİYONU + TİPLİ DÖNÜŞ (F.32, 23.12.2026):**
+
+     `BitHelper::ToIntArrayLength(int $n): int` gövdesi `floor(...)`
+     döndürüyordu. Gevşek modda float, `: int` dönüş tipine SESSİZCE
+     sıkıştırılıyordu; `declare(strict_types=1)` aynı satırda `TypeError`
+     veriyor. Test buldu (`UtilsTest::testToIntArrayLength`, `assertSame` tam
+     tip bekliyor) — yani kapıların bulması için testin o satırı KESİN tiple
+     doğrulaması gerekiyordu; `assertEquals` olsa görünmezdi.
+
+     Kalıp: `floor` / `ceil` / `round` / `sqrt` / `log` / `pow` — hepsi float
+     döndürür, hiçbiri tipli bir dönüşle yan yana gelmemeli. Tedavi: `intdiv()`
+     + kalan kontrolü. Kuralın kaynağı DECISIONS DEĞİL, KOD: bu depoda
+     `ChunkIterator::findCount()` yorumu aynı tuzağı zaten anlatıyordu
+     ("`ceil()` float döndürür ve `?int` dönüş tipinde implicit çevirim
+     deprecation'i üretir") ve `intdiv` kullanıyordu. DERS: göç sırasında
+     bulunan her tuzak için önce kod tabanında emsal var mı diye bak — bu
+     depoda çoğu zaman var ve DECISIONS ona işaret etmiyor olabilir.
+
+     Neden PHPStan yakalamadı: level 6 + `treatPhpDocTypesAsCertain: false`.
+     Float→int örtük dönüşümü bu seviyede bildirilmiyor; level 8 de bildirmiyor
+     (ölçüldü — aynı dosyada level 8 yalnız `list<int>` uyumsuzluğu verdi). Yani
+     bu hata sınıfı SADECE runtime'da, yani testte görünür. Göçün asıl kanıtı
+     phpunit, analyse değil — DECISIONS 4.9'un uygulama protokolü madde 4 bunu
+     önceden söylüyordu, F.32 doğruladı.
+
+     Eşdeğerlik kanıtı (davranış değişmedi, tip düzeldi): `floor((n-1)/S + 1)`
+     ile `intdiv(n-1, S) + 1` PHP'de brute-force kıyaslandı; `n = 1..200000`
+     için `S = 64` ve `S = 32`de birebir aynı sonuç.
+
+107. **DOSYAYI BAYT DÜZEYİNDE KENDİN YÖNETME — EOL'U WORKTREE'DEN
+     TÜRETME, UTF-8'İ ELLE ENCODE ETME (23.12.2026, F.32 sırasında iki kez
+     ölçüldü):**
+
+     Aynı kök nedenin iki yüzü: bir dosyanın bayt akışını araç yerine elle
+     kurmaya çalışmak. İkisinde de bozulma ekranda görünmüyor.
+
+     (a) EOL'u worktree'den türetmek. F.32'de 51 dosyaya `declare` eklenirken
+     her dosyanın EOL'u "ilk satırında ne varsa" diye belirlendi. `git config
+     core.autocrlf` = `true` olduğu için worktree'deki bazı dosyalar CRLF,
+     index ise LF. Sonuç: 29 dosya KARMA EOL ve `git diff`'te her satır
+     değişmiş göründü — diff çıktısında `\r` görünmez, yani sessiz tahribat.
+     `git checkout -- src/` ile geri alındı, yeniden yazıldı.
+     DOĞRULAMA ARACI: `git ls-files --eol <path>` → `i/lf w/crlf` ayrımını
+     gösteren tek komut bu. Depo standardı LF olduğundan (madde 101 +
+     `.gitattributes` `*.php text eol=lf`) src/ yazarken soru "dosya hangi
+     EOL'da" DEĞİL, "hangi EOL'da OLMALI" — cevap her zaman LF. Commit sonrası
+     `git diff --numstat`'ın SADECE eklenen satırları göstermesi (50 dosyada
+     +2/-0) bu fazın asıl EOL kanıtı oldu.
+
+     (b) UTF-8'i elle encode etmek. Aynı fazda DECISIONS.md'nin başlık
+     damgası Python'da bayt dizisiyle (`b"G\xfcncelleme..."`) değiştirildi;
+     `\xfc` tek başına geçersiz UTF-8 devam baytı. Dosya 211 KB'lık tek satıra
+     düştü ve `decode()` patladı. `git checkout` ile geri alındı, `edit_file`
+     ile yeniden yapıldı.
+     KURAL: metin dosyasının içeriğini byte literal ile kurma; `edit_file` /
+     `edit_file_multiple` kullan (UTF-8 ve satırsonu sorumluluğunu üstleniyor
+     olanlar onlar). Bir dosyayı elle yazdıktan sonra tek satırlık doğrulama
+     zorunlu: `open(p, encoding="utf-8").read()` — geçersiz bayt varsa orada
+     ölüyor, sonraki oturumda değil. İkinci doğrulama: yazimdan ONCEKI ve
+     SONRAKI `CRLF/LF sayilari` — dosyanin kendi EOL'u neyse o kalmali
+     (ERRORS.md worktree'de LF, DECISIONS.md ve session_handover.md CRLF — yani
+     DEVELOPMENT_GUIDELINES §1'in "tek istisna `.gekasistan/` (CRLF)" cümlesi
+     dosya bazında doğru değil; doğru sorunun cevabı `git ls-files --eol`).
+
+     Neden pahalı: (a) fark edilmezse commit'e giren karma EOL sonraki her
+     diff'i okunamaz kılar; (b) fark edilmezse dosyanın tamamı çöp olur ve
+     append-only defterlerde tek satıra inmiş bir dosya geri yazılamaz.
+
 ## BÖLÜM B — Doğrulanan buglar (karar değil, iş)
 
 > DECISIONS.md §6'dan 18.12.2026'da taşındı. Atıf biçimi: `bug 10`.

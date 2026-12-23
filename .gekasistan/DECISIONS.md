@@ -1,6 +1,8 @@
 # GekCollections — Tasarım Kararları
 
-Güncelleme: 19.12.2026 (4.14 iç yapı görünürlüğü + 4.13 atıf REVİZYONU + 2.17 F.34 REVİZYONU (PQ kapsam dışı) + 1.9 çapraz atıf; oturum 5: 4.13 ReadOnly RED eklendi, 2.17 PQ kararı F.34'e bağlandı, §6→ERRORS BÖLÜM B, §8 kaldırıldı, §9-§10 donduruldu, etiket sistemi KARAR/İPTAL/ÖNERİ; önceki: dokümantasyon tutarlılık denetimi: F.28-F.30 sonrasi yuzey/
+Güncelleme: 23.12.2026 (4.9 UYGULAMA DURUMU REVİZYONU — F.32 KAPALI, `src/` 130/130
+strict_types, §9.16 atfı geçersiz, dış-yüzey BC-break düzeltmesi; önceki:
+19.12.2026 (4.14 iç yapı görünürlüğü + 4.13 atıf REVİZYONU + 2.17 F.34 REVİZYONU (PQ kapsam dışı) + 1.9 çapraz atıf; oturum 5: 4.13 ReadOnly RED eklendi, 2.17 PQ kararı F.34'e bağlandı, §6→ERRORS BÖLÜM B, §8 kaldırıldı, §9-§10 donduruldu, etiket sistemi KARAR/İPTAL/ÖNERİ; önceki: dokümantasyon tutarlılık denetimi: F.28-F.30 sonrasi yuzey/
 dağılım düzeltmeleri + dosya tasındı; önceki: 25.10.2026 — 4.12 M6: Faz A fabrika modeli UYGULANDI `6a31299` + Faz B hiz paritesi OLULDU (ölçüm, commit yok); önceki: 24.10 F.21-4 HashSet `c0eb345` 2.24, F.21-3 Dictionary `e05eea8` 2.23, F.21-2 LinkedList `1506e69`)
 Referans rehberi: `C:\gekasistan\workspace\php-collection-guide.md` (genel PHP
 bilgisi; repo dışı, makineye özgü).
@@ -1707,7 +1709,19 @@ use → const → static property → instance property → ctor → arayüz imp
 
 ### 4.9 strict_types=1 — KARAR (19.10.2026, kullanıcı kararı; UYGULAMA ayrı faz)
 
-**UYGULAMA DURUMU (ölçüm 18.12.2026 — karar GEÇERLİ, geriye dönük iş YAPILMAMIŞ):**
+**UYGULAMA DURUMU (REVİZYON 23.12.2026 — F.32 KAPALI, `src/` 130/130 strict):**
+51 eksik dosyanın tamamına `declare(strict_types=1)` eklendi; tek commit, tek
+davranış etkisi (`BitHelper::ToIntArrayLength` — `floor()` float döndürüyordu,
+strict modda `:int` dönüş tipinde `TypeError`; çözüm `intdiv`, emsal kod içinde
+`ChunkIterator::findCount`, kalıp hata defteri 106). Bu maddenin "§9.16" atfı
+GEÇERSİZ: §9 dondurulduğu için 9.16 madde olarak hiç yazılmadı — tek kaynak bu
+madde + `phases/F.32-strict-types.md`. Aşağıdaki "göçün riski davranış değil,
+mevcut gevşek çağrıların TypeError vermesidir" cümlesi YETERSİZDİ: strict mod
+tanımlı olan dosyanın ayarı olduğundan `declare` eklemek gevşek çağıran
+KULLANICI kodunu kırar — yani dış yüzeyde BC-break. Sonuç: bu göç v1.0.0'dan
+önce olmak zorundaydı. Kanıt: `phases/F.32-strict-types.md` + changelog 2026-12-23.
+
+**UYGULAMA DURUMU (ölçüm 18.12.2026 — BAYAT, F.32 ile kapandı; sayılar o günün):**
 `src/` 130 PHP dosyasının 51'inde `declare(strict_types=1)` YOK. Dağılım
 rastgele değil, göç yalnızca `Enumerables/` tarafında yapılmış:
 - `src/` kökü: 16/19 eksik — 10 koleksiyon sınıfının TAMAMI (ArrayList,
