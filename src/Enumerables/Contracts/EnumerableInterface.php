@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Enumerables\Contracts;
 
 use Countable;

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Gek\Collections\Utils;
 
 /**
@@ -69,7 +71,9 @@ final class BitHelper{
      * @return int
      */
     public static function ToIntArrayLength(int $n):int{
-        return $n > 0 ? floor((($n - 1) / self::IntSize + 1)) : 0;
+        // intdiv + 1: floor() float dondurur, strict_types=1 altinda `:int`
+        // return tipinde TypeError uretir (F.32). Kalip emsali: ChunkIterator.
+        return $n > 0 ? intdiv($n - 1, self::IntSize) + 1 : 0;
     }
 
 
