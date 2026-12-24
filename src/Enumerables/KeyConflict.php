@@ -5,36 +5,41 @@ declare(strict_types=1);
 namespace Gek\Collections\Enumerables;
 
 /**
- * Bir anahtar (key) zaten mevcutken aynı anahtarla yeni bir değer
- * yazılmaya çalışıldığında uygulanacak çakışma politikası.
+ * The key conflict policy applied when a new value is written under a key
+ * that already exists.
  *
- * Kullanım alanları: toArray, toDictionary, merge, appendKeyed,
- * prependKeyed, flip ve key üreten diğer terminal/birleştirme metodları.
+ * Used by: toArray, toDictionary, merge, appendKeyed, prependKeyed, flip
+ * and other key-producing terminal/merge methods.
  *
- * enum YENİ motorla birlikte gelir; terminal metodlarının
- * (toArray vb.) bu politikayı parametre olarak alması G6'daki sözleşme
- * göçünde yapılır.
+ * @api
+ */
+/*
+ * Gelistirici anlatti — KeyConflict (Türkçe).
+ *
+ * enum YENI motorla birlikte gelir; terminal metodlarinin
+ * (toArray vb.) bu politikayi parametre olarak almasi G6'daki sozlesme
+ * gocunde yapilacak.
  */
 enum KeyConflict
 {
     /**
-     * Mevcut (ilk gelen) değer korunur, yeni değer yok sayılır.
-     * Sessiz politika: veri kaybı yeni değer tarafında olur.
+     * The existing (first) value is kept; the new value is ignored.
+     * Silent policy: data loss happens on the new-value side.
      */
     case FirstWins;
 
     /**
-     * Yeni (son gelen) değer mevcut değerin üzerine yazar.
-     * Sessiz politika: veri kaybı eski değer tarafında olur.
-     * PHP'nin array_merge / "+" operatörü refleksine en yakın davranış.
+     * The new (last) value overwrites the existing one.
+     * Silent policy: data loss happens on the old-value side.
+     * Closest behaviour to PHP's array_merge / "+" operator reflex.
      */
     case LastWins;
 
     /**
-     * Çakışma durumunda istisna fırlatılır.
-     * En güvenli politika: "key bir kimliktir" modelinde aynı kimlikle
-     * iki kayıt tutarsızlıktır; sessiz geçilmek yerine hata verilir.
-     * Varsayılan önerilen değer budur.
+     * Throws on conflict.
+     * Safest policy: under the "a key is an identity" model, two records
+     * under the same identity are inconsistent; an error is raised instead
+     * of passing silently. This is the recommended default.
      */
     case Throw;
 }
