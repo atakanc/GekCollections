@@ -33,12 +33,14 @@ adim 4 archive tasima (20c2caa), adim 6 kok README atif temizligi
 (319fcd5), adim 5 .gekasistan/README.md tek sayfa indeks olarak yeniden
 yazildi (74 satir; CRLF korundu).
 
-Kalan acik islar (yeni oturumda oncelik sirasiyla):
-1. **tests/ faz kodu denetimi**: CONVENTIONS kural 2 "faz atfi serbesttir
-   ama isimli olmak zorundadir". F.<num> kodlari repoda tasinabilir;
-   tests/'deki ~X Faz atfinin isimli olup olmadigi orneklemeye tabi
-   tutulmadi — bilincli borc.
-2. **F.31 CI matrisi** (dorduncu kapi = intl'siz kosu, CONVENTIONS
+Oturum 24.12 (devam): faz kodu denetimi KAPANDI — 419 faz satiri orneslendi
+(365'i uc isimli kalip: #region etiketi, parantezli ad, iki-nokta; 54'u
+ekli/gecis kullanimi). CONVENTIONS'a olcum notu dusuldu. tests/'teki
+F.4/F.6/F.19/F.35/F.5a/F.5c kodlarinin arsivde dosyasi yok (F.1-4
+birlesik dosya) — bilincl borc, dokunulmadi.
+
+Kalan acik islar:
+1. **F.31 CI matrisi** (dorduncu kapi = intl'siz kosu, CONVENTIONS
    "dorduncu kapi" notunda acik is olarak kayitli).
 3. **DECISIONS 1.9 [ACILIS] etiketi**: heap/PQ karari acilis etiketi
    tasirdigindan README'ye "known gap at the time" olarak cevrildi;

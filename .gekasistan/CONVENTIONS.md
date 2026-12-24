@@ -23,6 +23,12 @@
 >    numaraları yeniden adlandırılabilmeli; kod yorumları buna bağlanamaz.
 >    Faz atfı serbesttir ama isimli olmak zorundadır: `F.27-G6c (motor göçü,
 >    terminal yüzey)` — çünkü arşiv silinmiyor, taşınıyor.
+>    **tests/ uygulaması (24.12.2026 örneklemesi, 419 faz satırı):** üç kalıp
+>    isimli sayılır — `#region`/`#endregion` etiketi, satır içi parantezli ad,
+>    `F.NN: anlatım` iki-nokta kalıbı. Dışlarındaki ~54 satır "F.NN ile"/"F.NN'un"
+>    gibi ekli/geçiş kullanımıdır; dokunulmadı, borç olarak kayıtlı. tests/
+>    arşiv repoda olduğundan bu atıflar ölü değil; kuralın kesinliği src/README
+>    (dağıtım) içindir, tests/'te örneklemeye tabidir.
 
 ---
 
