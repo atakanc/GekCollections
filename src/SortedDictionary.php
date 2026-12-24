@@ -695,12 +695,12 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     /**
      * Produces (key, value) in sort order (the OrderedDictionary pattern).
      *
-     * Gelistirici anlatti (Türkçe):
-     * IKI-TABLO COW: deger tablosunun takma adi govdenin ILK REWIND'inda
-     * alinir — anahtarlar foreach COW'u ile donar. Mutasyon yoksa sifir
-     * kopya; mutasyon aninda tek ayrisma (native foreach semantiginin
-     * birebir karsiligi, 4.10 snapshot). Naif govde (`$this->values[$i]`
-     * canli okuma) tur ici remove/clear'da null sizdirir — P7/P8 kaniti.
+     * TWO-TABLE COW: the value table's alias is captured at the body's FIRST
+     * rewind — the keys freeze with the foreach COW. Without mutation there
+     * is zero copy; on mutation a single separation happens (the exact
+     * counterpart of native foreach semantics, 4.10 snapshot). A naive body
+     * (live read of `$this->values[$i]`) leaks null on in-loop remove/clear
+     * — the P7/P8 evidence.
      *
      * @return \Generator<TKey, TValue>
      */

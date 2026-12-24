@@ -231,10 +231,6 @@ class StringEqualityComparer extends EqualityComparer
      * is built lazily on wake (same pattern:
      * Comparer::__serialize/__unserialize).
      *
-     * Gelistirici anlatti (Türkçe): Collator serileştirilemez bir nesnedir,
-     * bu yüzden payload yalnızca mode + (yalnizca MODE_CULTURE icin)
-     * COZUMLENMIS locale etiketi tasir; Collator uyanista tembel kurulur.
-     *
      * Locale'nin COZUMLENMIS hali yazilir, null degil: null "kurulum
      * anindaki platform varsayilani" demektir. Ham null yazilsaydi, bir
      * makinede 'tr' varsayilaniyla yazilmis payload baska bir makinede 'de'
