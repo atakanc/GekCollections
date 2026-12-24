@@ -129,6 +129,24 @@ kapıların henüz koşmadığı adımda anlamlı.
   edilmez: phpunit bir dosyayı parse edemezse zaten patlıyor, sayı düşüşü
   yalnız test silindiğinde sessiz kalır — onu `git diff --stat` gösteriyor.
 
+## Doccomment / anlatı ayrımı (24.12.2026'da kuruldu, PriorityQueue.php
+ile oturuldu, 40+ dosyada uygulandı)
+
+- **Doccomment (`/** ... */`) İNGİLİZCE yazılır.** IDE'nin gösterdiği
+  yönlendirme yüzeyi budur: tek cümle özet + `@param`/`@return`/`@throws`
+  sözleşmesi. Türkçe anlatı docblock'un içine GÖMÜLMEZ.
+- **Uzun Türkçe anlatı (`/* ... */`), dosya başına tek blok** olarak
+  docblock'un HEMEN ÜSTÜNE yazılır ("Gelistirici anlatti — <Sinif/metot>
+  (Türkçe)." başlığıyla). İçerik serbest: motor gerekçesi, ölçüm, emsal.
+- **Ardışık üç satırdan fazla `//` yorumu `/* ... */` bloğuna çevrilir**
+  (ekran okuyucuda rahat okunma kararı).
+- **TR karakter taraması false-positive üretir:** İngilizce cümle içindeki
+  'ı'/'İ'/'ç' ÖRNEKLERİ (Str.php, Comparer.php,
+  StringEqualityComparer.php) taramaya takılır. Ölçüt: TR karakteri + Türkçe
+  FONKSİYON kelimesi birlikte; yalnız karakter değil.
+- Bu kural 24.12.2026'da 40+ dosyada uygulandı; `tests/` KAPSAM DIŞI
+  (oradaki yorumlar geliştirici anlatısı, doccomment işi yalnız `src/`).
+
 ## Kod yazarken
 
 - Yeni metot/generik eklerken tip akışını probe ile doğrula; "PHPStan yeşil"
