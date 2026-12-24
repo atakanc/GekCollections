@@ -17,7 +17,31 @@ use JsonSerializable;
 use Traversable;
 
 /**
- * Benzersiz ogeler kumesi (hash tabanli). .NET HashSet<T> karsiligi.
+ * A set of unique elements (hash-based). The counterpart of .NET HashSet<T>.
+ *
+ * NULL MEMBER: `null` is NOT held in the main table — a separate
+ * `_hasNullSlot` flag tracks it. Null members are ALLOWED (OrderedSet K-5
+ * parity): the previous `?? null` empty-slot detection collided with them
+ * (add(null) incremented the count but contains(null) returned false, and
+ * a second add(null) reported a duplicate).
+ *
+ * TRAVERSAL KEY: iterating `data` yields `hash -> element` (see
+ * `getIterator()`). The keys are NOT part of the contract (documented in
+ * the README).
+ *
+ * TRAVERSAL: the producer body lives in the collection; every consumption
+ * produces a fresh generator (COW aliases at body start). The old
+ * `HashSetIterator` class + `createIterator()` wrapper were REMOVED (the
+ * second layer calling createIterator on rewind added a per-element
+ * dispatch — measured 13.58 -> 4.97 ms).
+ *
+ * @template TValue The type of the elements forming the set.
+ *
+ * @implements SetInterface<TValue>
+ * @implements IteratorAggregate<int, TValue>
+ */
+/*
+ * Gelistirici anlatti — HashSet (Türkçe).
  *
  * MOTOR: "native array backing + ikili katman" —
  * Dictionary motoru ile AYNI desen (kullanici karari: Dictionary'de
@@ -37,34 +61,18 @@ use Traversable;
  *     contains/remove/toArray/iterator object üyelerde sessizce
  *     basarisiz oluyordu (probe: f18_probe_object.php).
  *  2. `null` uye `data`'da TUTULMAZ → ayri `_hasNullSlot` bayragi.
- *     Eski hali `?? null` bos-slot tespitiyle carisiyordu: add(null)
- *     count artiriyor ama contains(null) false, ikinci add(null) duplicate.
- *     OrderedSet K-5 paritesi: null uye iZINLI.
  *
  * Cakisma OLMAYAN yol (pratikte tum is yuku — crc32-cifti 100k'da 0
  * cakisma olcumu) SIFIR ek katman. Zincir TEK OGEYE duserse `data`'ya
  * geri dusurulur (settleChain; hizli yol yeniden). Rehash/expand/
  * load-factor/tombstone YOK.
- *
- * GEZINTI ANAHTARI: `data` iterasyonu `hash → oge` verir (bkz.
- * `getIterator()`). Anahtarlar contract DEGILDIR (README'de belgeli).
- *
- * GEZINTI: uretici govde koleksiyonda;
- * her tuketim taze generator (govde basinda COW takma adlari). Eski
- * `HashSetIterator` sinifi + `createIterator()` sarmalayicisi SILINDI
- * (rewind'da createIterator cagiran ikinci katman eleman basi dispatch
- * ekliyordu — olcum 13,58 → 4,97 ms).
- *
- * @template TValue Kumeyi olusturan ogelerin turu.
- *
- * @implements SetInterface<TValue>
- * @implements IteratorAggregate<int, TValue>
  */
 class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * serileştirme formati surumu. Payload'da `v` etiketi
-     * ZORUNLU; taninmayan surum okunmaz (sessiz bozuk okuma yerine exception).
+     * Serialization format version. The `v` tag is MANDATORY in the
+     * payload; an unknown version is rejected (exception instead of a
+     * silent corrupted read).
      */
     private const SERIALIZATION_VERSION = 1;
 
@@ -72,14 +80,14 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region fields
 
     /**
-     * Ana tablo: hash → TEKIL oge (TValue) VEYA `ChainSentinel`
-     * (o hash icin `chains`'de zincir var).
+     * Main table: hash -> SINGLE element (TValue) OR `ChainSentinel`
+     * (a chain exists for that hash in `chains`).
      *
-     * tespit `$slot instanceof ChainSentinel` (eskiden `is_object`;
-     * object üyelerle cakisiyordu — bkz. sinif dokümani).
+     * Detection: `$slot instanceof ChainSentinel` (formerly `is_object`;
+     * that collided with object members — see the class docblock).
      *
-     * `null` UYE BURADA TUTULMAZ (bkz. $_hasNullSlot) — `?? null` bos-slot
-     * tespitiyle carismamasi icin.
+     * `null` members are NOT held HERE (see $_hasNullSlot) — to avoid
+     * colliding with the `?? null` empty-slot detection.
      *
      * NOTE (TValue tip akisi): PHPStan 2.x union'da `ChainSentinel`
      * (object) tasinca TValue'nin object oldugunu varsaymasin diye
@@ -166,9 +174,10 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Slot sorgusu (salt-okunur): slot degerini döndürür — `null` bos slot,
-     * `ChainSentinel` zincir var, digeri tekil uye. `null` UYE bu yola
-     * giremez (cagiranlar `_hasNullSlot` ile onden keser).
+     * Slot lookup (read-only): returns the slot value — `null` = empty
+     * slot, `ChainSentinel` = a chain exists, anything else = single
+     * member. `null` members cannot reach this path (callers short-circuit
+     * them via `_hasNullSlot`).
      *
      * @return TValue|ChainSentinel|null
      */
@@ -341,12 +350,14 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
         $unfoundCount = 0; // count of items in other not found in this
         $uniqueFoundCount = 0; // count of unique items in other found in this
 
-        // el yapimi `seenByHash` (hash → deger listesi, lineer
-        // dogrulama) KALDIRILDI. Benzersizlik sayaci artik gecici bir
-        // HashSet — `intersectWithIterable`'daki keep-set deseniyle ayni
-        // kalip; deger-benzersizligini equalsObjects ile motorun kendisi
-        // dogrular (zayif-hash comparer'da bile dogru; ayni comparer
-        // paylasilir, kopya maliyet yok).
+        /*
+         * el yapimi `seenByHash` (hash → deger listesi, lineer
+         * dogrulama) KALDIRILDI. Benzersizlik sayaci artik gecici bir
+         * HashSet — `intersectWithIterable`'daki keep-set deseniyle ayni
+         * kalip; deger-benzersizligini equalsObjects ile motorun kendisi
+         * dogrular (zayif-hash comparer'da bile dogru; ayni comparer
+         * paylasilir, kopya maliyet yok).
+         */
         $seen = new self();
         $seen->_comparer = $this->_comparer;
         foreach ($other as $itm) {
@@ -370,11 +381,13 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function symmetricExceptWithIterable(iterable $other): void
     {
-        // Deger tabanli akis (eski BitHelper slot-mark
-        // mekanizmasi entries-indeksli motorun kalinti idi; ikili katman
-        // motorda "slot indeksi" tanimsiz). Semantik (.NET SimmetricExceptWith):
-        // sonucu = (this ∪ other) \ (this ∩ other) → other'da yeni eklenenler
-        // KALIR, iki sette de olanlar SILINIR.
+        /*
+         * Deger tabanli akis (eski BitHelper slot-mark
+         * mekanizmasi entries-indeksli motorun kalinti idi; ikili katman
+         * motorda "slot indeksi" tanimsiz). Semantik (.NET SimmetricExceptWith):
+         * sonucu = (this ∪ other) \ (this ∩ other) → other'da yeni eklenenler
+         * KALIR, iki sette de olanlar SILINIR.
+         */
         $both = [];
         foreach ($other as $item) {
             if (!$this->addIfNotPresent($item)) {
@@ -410,11 +423,13 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function intersectWithIterable(iterable $other): void
     {
-        // other'in degerleri ayni comparer'la kisa bir keep-set'te toplanir,
-        // sonra tek geciste filtrele (eski BitHelper slot-mark
-        // mekanizmasi entries-indeksli motorun kalinti idi). keep-set,
-        // ayni hash'i paylasan FARKLI degerleri dogru ayirt eder (hash
-        // tek basina yetmez).
+        /*
+         * other'in degerleri ayni comparer'la kisa bir keep-set'te toplanir,
+         * sonra tek geciste filtrele (eski BitHelper slot-mark
+         * mekanizmasi entries-indeksli motorun kalinti idi). keep-set,
+         * ayni hash'i paylasan FARKLI degerleri dogru ayirt eder (hash
+         * tek basina yetmez).
+         */
         $keepSet = new self();
         $keepSet->_comparer = $this->_comparer;
         foreach ($other as $item) {
@@ -611,10 +626,12 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function contains(mixed $item): bool
     {
-        // findItemIndex kaldirildi (hash donduren araci
-        // soyutlamasi hicbir tuketicinin gercek ihtiyaci degildi; 0 alt
-        // sinif, public API sozlesmesi tasimiyordu). contains kendi bool
-        // govdesini tasir — tek probe, int sentinel kiyasi yok.
+        /*
+         * findItemIndex kaldirildi (hash donduren araci
+         * soyutlamasi hicbir tuketicinin gercek ihtiyaci degildi; 0 alt
+         * sinif, public API sozlesmesi tasimiyordu). contains kendi bool
+         * govdesini tasir — tek probe, int sentinel kiyasi yok.
+         */
         if ($item === null) {
             return $this->_hasNullSlot;
         }
@@ -636,16 +653,18 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        //
-        // KOLEKSIYONUN KENDISI verilir, getIterator()
-        // SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
-        // cAGRISini saklar → her terminal tuketimi taze generator ceker
-        // (OrderedDictionary 7b emsali). Sayim O(1) kanali: resolveCount uc-kapi
-        // Countable kapisi koleksiyonun kendi count()'sunu okur.
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         *   $set->asEnumerable()->distinct($set->getComparer())
+         *
+         * KOLEKSIYONUN KENDISI verilir, getIterator()
+         * SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
+         * cAGRISini saklar → her terminal tuketimi taze generator ceker
+         * (OrderedDictionary 7b emsali). Sayim O(1) kanali: resolveCount uc-kapi
+         * Countable kapisi koleksiyonun kendi count()'sunu okur.
+         */
         return new Enumerable($this);
     }
 
@@ -984,16 +1003,17 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region IteratorAggregate
 
     /**
-     * Temel gezinti jeneratori (uretici govde
-     * koleksiyonda; eski `HashSetIterator` sinifi + `createIterator()`
-     * sarmalayicisi SILINDI). Anahtar = hash kodu (contract DEGIL —
-     * README'de belgeli); deger = oge. `null` uye ayri bayrakta, gezintide
-     * en bastadir.
+     * The base traversal generator (producer body lives in the collection;
+     * the old `HashSetIterator` class + `createIterator()` wrapper were
+     * REMOVED). Key = hash code (NOT contract — documented in the README);
+     * value = element. `null` members live in a separate flag and are first
+     * in the traversal.
      *
-     * CANLI OKUMA: iki tablonun takma adi govde basinda (ilk
-     * rewind) alinir — tur ici remove/clear/add gezintiye gorunmez (Stack
-     * I-2/Queue emsali). Eski sarmalayici rewind'da createIterator cirdigi
-     * icin tuzağı gostermezdi; snapshot semantigi aynen korundu.
+     * LIVE READ: the aliases of the two tables are captured at body start
+     * (first rewind) — in-loop remove/clear/add is invisible to the running
+     * traversal (Stack I-2/Queue precedent). The old wrapper called
+     * createIterator on rewind, so it did not expose the trap; snapshot
+     * semantics are preserved as-is.
      *
      * @return \Generator<int, TValue>
      */
