@@ -13,27 +13,26 @@ use Gek\Collections\Exceptions\NotSupportedException;
  * (EqualityComparerInterface) ADAPTERI — getEqualityComparer adaptoru'un ilk uygulayicisi
  * (SortedSet).
  *
- * SortedSet/SortedDictionary siralama temelli koleksiyonlardir: esitlik
- * olcutleri `compare() === 0` (tek kademeli). Bu adapter, koleksiyonun
- * kendi comparer'ini EqualityComparerInterface bekleyen arayuzlere
- * (Enumerable per-call esitlik parametreleri, hash-olmayan tuketimler)
- * tasir.
+ * SortedSet/SortedDictionary are order-based collections: their equality
+ * measure is `compare() === 0` (single tier). This adapter carries the
+ * collection's own comparer to interfaces that expect an
+ * EqualityComparerInterface (Enumerable per-call equality parameters,
+ * non-hash consumers).
  *
- * NEDEN HASH ÜRETIMIYOR KESIN): compare() transitiftir ama
- * normalize edici olmak zorunda degildir; tutarli hash uretilemez. Tembel
- * hash konsa esit nesneler farkli bucket'a duser ve hash tabanli tuketici
- * (toCollection(CollectionType::HashSet)) SESSIZ veri kaybeder. Bu yuzden
- * getHashCodeObject()
- * NotSupportedException atar: adapter YALNIZ karsilastirma tabanli
- * operatörlerde gecerlidir, hash tabanlilarinda degil.
+ * WHY IT CANNOT PRODUCE HASHES AT ALL: compare() is transitive but not
+ * necessarily normalizing; no consistent hash can be derived. A lazy hash
+ * would drop equal objects into different buckets and a hash-based consumer
+ * (toCollection(CollectionType::HashSet)) would SILENTLY lose data. That is
+ * why getHashCodeObject() throws NotSupportedException: the adapter is valid
+ * ONLY in comparison-based operators, not in hash-based ones.
  *
- * KULLANIM KURALI (getter semantigiyle uyum): adapter property'de
- * TUTULMAZ, istek üzerine üretilir (`new ComparisonEqualityComparer($c)`) —
- * state koleksiyonda kalir, Enumerable'a bir sey tasinmaz.
+ * USAGE RULE (consistent with getter semantics): the adapter is NOT stored
+ * on the property; it is produced on demand
+ * (`new ComparisonEqualityComparer($c)`) — state stays on the collection,
+ * nothing moves to the Enumerable.
  *
- * SERILESTIRME: sarmalanan comparer nesne olarak tasinir —
- * CallableComparer kendi fail-fast'ini tasir; Comparer
- * serilestirilebilir).
+ * SERIALIZATION: the wrapped comparer travels as an object —
+ * CallableComparer carries its own fail-fast; Comparer is serializable.
  *
  * @api
  */
@@ -104,13 +103,13 @@ final class ComparisonEqualityComparer extends EqualityComparer
     }
 
     /**
-     * KESINLİKLE DESTEKLENMEZ: compare() transitiftir ama
-     * normalize edici degildir; tutarli hash üretilmez. Hash tabanli
-     * operatörlerde bu adapter KULLANILAMAZ.
+     * NOT SUPPORTED BY DESIGN: compare() is transitive but not normalizing;
+     * no consistent hash can be derived. This adapter CANNOT be used in
+     * hash-based operators.
      *
      * @param mixed $obj
      * @return int
-     * @throws NotSupportedException her zaman
+     * @throws NotSupportedException always
      */
     #[\Override]
     public function getHashCodeObject(mixed $obj): int
@@ -142,8 +141,8 @@ final class ComparisonEqualityComparer extends EqualityComparer
     }
 
     /**
-     * Kimlik hash'i: sarmalanan comparer'in kimliginden (spl_object_id —
-     * `equals`'in `===` olcüsüyle tutarli).
+     * Identity hash: derived from the wrapped comparer's identity
+     * (spl_object_id — consistent with `equals`' `===` measure).
      *
      * @return int
      */
