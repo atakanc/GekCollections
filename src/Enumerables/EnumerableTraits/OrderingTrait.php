@@ -13,7 +13,13 @@ use Gek\Collections\Enumerables\Iterators\ReverseIterator;
 use Gek\Collections\Enumerables\Iterators\ShuffleIterator;
 
 /**
- * Siralama (ordering) operatorleri (trait bolunmesi).
+ * Ordering operators (trait split).
+ *
+ * @template TValue The type of the elements flowing through the stream
+ *                  (declared by the using class).
+ */
+/*
+ * Gelistirici anlatti — OrderingTrait (Türkçe).
  *
  * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
@@ -23,13 +29,11 @@ use Gek\Collections\Enumerables\Iterators\ShuffleIterator;
  * tasinmaz (kopyanin OrderingTrait'inden bilincli sapma; OrderedEnumerable
  * montaji G6c-3a K1+K2 karari, thenBy kapisi $iterable instanceof
  * OrderedIterator).
- *
- * @template TValue Akista dolasan ogelerin turu (kullanan sinif bildirir).
  */
 trait OrderingTrait
 {
     /**
-     * Bir dizinin öğelerini artan düzende sıralar.
+     * Sorts the elements of a sequence in ascending order.
      *
      * @param ComparerInterface|(callable(TValue, TValue): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
@@ -41,10 +45,10 @@ trait OrderingTrait
     }
 
     /**
-     * Bir dizinin öğelerini azalan düzende sıralar.
+     * Sorts the elements of a sequence in descending order.
      *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer A comparer used to compare keys
+     * @return OrderedEnumerableInterface<TValue> An ordered enumerable of the sorted elements
      */
     #[\Override]
     public function orderDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
@@ -53,9 +57,10 @@ trait OrderingTrait
     }
 
     /**
-     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
+     * Sorts the elements of a sequence in ascending order by using a
+     * specified comparer.
      *
-     * (m1): seçici YALNIZCA ($value, $key) alır.
+     * The selector takes ($value, $key) only.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
@@ -68,9 +73,10 @@ trait OrderingTrait
     }
 
     /**
-     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
+     * Sorts the elements of a sequence in descending order by using a
+     * specified comparer.
      *
-     * (m1): seçici YALNIZCA ($value, $key) alır.
+     * The selector takes ($value, $key) only.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
@@ -83,10 +89,10 @@ trait OrderingTrait
     }
 
     /**
-     * Bir dizinin öğelerini abahtarına göre artan düzende sıralar.
+     * Sorts the elements of a sequence in ascending order by its keys.
      *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer A comparer used to compare keys
+     * @return OrderedEnumerableInterface<TValue> An ordered enumerable of the sorted elements
      */
     #[\Override]
     public function orderByKey(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
@@ -95,10 +101,10 @@ trait OrderingTrait
     }
 
     /**
-     * Bir dizinin öğelerini abahtarına göre azalan düzende sıralar.
+     * Sorts the elements of a sequence in descending order by its keys.
      *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer A comparer used to compare keys
+     * @return OrderedEnumerableInterface<TValue> An ordered enumerable of the sorted elements
      */
     #[\Override]
     public function orderByKeyDescending(callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
@@ -107,12 +113,13 @@ trait OrderingTrait
     }
 
     /**
-     * Bir dizideki öğelerin sırasını tersine çevirir.
+     * Inverts the order of the elements in a sequence.
      *
-     * motor YENI zincir dugumu (chain ReverseIterator); sayim
-     * devri COUNT_INHERIT olarak ESKI ile ayni.
+     * The engine is a new chain node (ReverseIterator); the counting
+     * contract stays COUNT_INHERIT, same as before.
      *
-     * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
+     * @return EnumerableInterface<TValue> A sequence of elements corresponding to
+     *         the elements of the source sequence in reverse order
      */
     #[\Override]
     public function reverse(): EnumerableInterface
@@ -123,11 +130,12 @@ trait OrderingTrait
     }
 
     /**
-     * Ogeleri rastgele sirada yayar (key korunur). Siralama zincirini DUSER.
+     * Randomly shuffles the elements of a sequence (keys are preserved).
+     * DROPS the ordering chain.
      *
-     * Motor ShuffleIterator (tamponlar, karistirir);
-     * sayim kisa yolu korunur, reversed override YOK (yon-bagli). PHP'nin
-     * varsayilan PRNG'si; kriptografik degil.
+     * Engine: ShuffleIterator (buffers, shuffles). The counting shortcut is
+     * preserved; no reversed override (direction-dependent). PHP's default
+     * PRNG; not cryptographic.
      *
      * @return EnumerableInterface<TValue>
      */
@@ -146,9 +154,11 @@ trait OrderingTrait
     #[\Override]
     public function sort(?callable $compareFn = null): EnumerableInterface
     {
-        // ESKI SortIterator (asort + array_reverse) KALKTI; sort*
-        // ailesi order* ALIAS'ina devreder (tek siralama motoru, key korur,
-        // stabil). .
+        /*
+         * ESKI SortIterator (asort + array_reverse) KALKTI; sort*
+         * ailesi order* ALIAS'ina devreder (tek siralama motoru, key korur,
+         * stabil).
+         */
         return $this->order($compareFn);
     }
 
@@ -159,8 +169,10 @@ trait OrderingTrait
     #[\Override]
     public function sortDesc(?callable $compareFn = null): EnumerableInterface
     {
-        // orderDescending alias'i (bkz. sort). ESKI array_reverse
-        // tie-bozma davranisi KALKTI; artik stabil (tie yon uygulamaz).
+        /*
+         * orderDescending alias'i (bkz. sort). ESKI array_reverse
+         * tie-bozma davranisi KALKTI; artik stabil (tie yon uygulamaz).
+         */
         return $this->orderDescending($compareFn);
     }
 
@@ -171,7 +183,7 @@ trait OrderingTrait
     #[\Override]
     public function sortKey(?callable $compareFn = null): EnumerableInterface
     {
-        // orderByKey alias'i (bkz. sort).
+        /* orderByKey alias'i (bkz. sort). */
         return $this->orderByKey($compareFn);
     }
 
@@ -182,7 +194,7 @@ trait OrderingTrait
     #[\Override]
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface
     {
-        // orderByKeyDescending alias'i (bkz. sort).
+        /* orderByKeyDescending alias'i (bkz. sort). */
         return $this->orderByKeyDescending($compareFn);
     }
 }
