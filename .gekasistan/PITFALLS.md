@@ -46,6 +46,22 @@ onarıcı" betiği çalıştırılsaydı tüm docblock'lar bozulurdu. Teşhis da
 veya Python betiğiyle (`mb_check_encoding` + bayt taraması); konsol çıktısı
 yalnız ipucu. 23.12.2026 doğrulandı.
 
+**Toplu metin dönüşümünde girinti kazası hiçbir kapı tarafından
+yakalanmaz.** 23.12.2026'da `re.sub(r"  +", " ", ...)` satırın TAMAMINA
+uygulandı; `     * ` → ` * ` yapan 86 satır üretti. PHPStan görmez
+(bosluk semantik değil), testler görmez, `git diff --stat` görmez.
+Yakalayan tek şey: `git diff` ile `git diff -w` satır sayılarını
+karşılaştırmak. Kural: boşluk daraltması yalnız yorum işaretçisinden
+SONRASINA uygulanır; her toplu dönüşüm sonrası bu eşitlik ölçülür.
+23.12.2026 doğrulandı (3b: 5820 == 5820; 3c'de aynı ölçüm yeniden koşularak
+uygulandı).
+
+**Regex case-insensitive koşulmazsa sessiz eksik temizlik üretir.**
+`(?:madde|DECISIONS)` kalıbı `re.I` olmadan koşunca "Madde 3.6:" (büyük M)
+74 satırı hiç eşleşmedi ve "kalan: 0" raporu yanlış çıktı. Doğrulama
+taraması daima case-insensitive; `atif_sil.py` `build()` içinde `re.IGNORECASE`
+ile sabitlendi. 23.12.2026 doğrulandı.
+
 **Bulk metin dönüşümünde `preg_replace` replacement string KULLANMA.**
 `preg_replace("/a/", "$1b", "aaa")` → `"bbb"` ölçüldü: `$1` arka referans
 olarak yorumlandı, boş yakalandı. `preg_replace_callback` kullan. Aynı aileden:

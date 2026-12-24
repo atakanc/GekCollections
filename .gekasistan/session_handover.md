@@ -1,95 +1,52 @@
 # OTURUM DEVRİ — GekCollections
 
+> Son güncelleme: 24.12.2026 (**3c'nin otomatik kısmı bitti, kapılar yeşil;
+> commit bekliyor**).
+>
+> Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
+> `git log --oneline -3`.
+
+# OTURUM DEVRİ — GekCollections
+
 > Son güncelleme: 23.12.2026 gecesi (**DOKÜMAN YAPISI GEÇİŞİ YARIM — aşağıda
 > "YARIM İŞ" bölümü, oradan devam edilecek**).
 >
 > Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
 > `git log --oneline -3`.
 
-## Neredeyiz — 3b BİTTİ, 3c'den devam
+## Neredeyiz — 3c otomatik kısım BİTTİ, commit bekliyor
 
-3b (src'den ölü atıfların silinmesi) **commit'lendi ve dört kapı üstünde
-koştu**: analyse 0 hata, flow:check 32 akış, intl'li 1930 test, intl'siz
-1875 test, 0 error 0 failure. Girinti kazası ölçümü: `git diff -- src` satır
-sayısı == `git diff -w -- src` sayısı (5820 == 5820), yani bosluk/girinti
-kazası yok. HEAD ve son commit'ler için `git log --oneline -3`.
+`atif_sil.py tests` (with_faz=False) koşumdan working tree durumu:
+18 dosyada +141/-141 satır; `tests/`-de `madde X.Y` / `DECISIONS X.Y`
+kalması script RED listesine düştü, sonra üç yetim parantez açışı ELLE
+düzeltildi (LinkedListTest, PriorityQueueTest, SortedSetTest — "(madde 60"
+gibi satır-sonu tasmaları). **Dört kapı YEŞİL**: analyse 0 hata,
+flow:check 32 akış, intl'li 1930 test, intl'siz 1875 test. Girinti kazası
+ölçümü: `git diff -- tests` == `git diff -w -- tests` (1081 == 1081).
 
-**İlk iş: 3c — `tests/`'den sayısal karar atıflarını sil.** Kural `src/`'den
-farklı: orada `madde X.Y` **ve** `F.NN` faz kodları silindi; `tests/`'de
-yalnız `madde X.Y` / `DECISIONS X.Y` silinecek, **faz kodları KALACAK**
-(arşiv silinmiyor, taşınıyor; repoyu klonlayan `phases/`i görebilir).
-Hazır araçlar `C:\gekasistan\workspace\` altında duruyor: `atif_sil.py`
-(içinde `with_faz` bayrağı var — `tests` için False), `madde_buyukM.py`
-(case-insensitive ikinci geçiş), `gercek_bozulma.py` (delta tabanlı kırılma
-taraması). Bu üçü 3b'de kullanıldı ve işe yaradı; yeniden yazma.
+**İlk iş: bu değişikliği commit'le** (ASCII mesaj, `git commit -F`, dört kapı
+commit öncesi yeniden koşulsuz commit ATILMAZ — koştu, kanıt yukarıda).
 
-3c'nin bilinen tuzakları (3b'de tek tek yaşandı, PITFALLS'a yazılmalı):
-- Regex **case-insensitive** koşulmazsa "Madde X.Y" (büyük M) sessizce
-  kaçıyor — 3b'de 74 satır böyle kaçtı ve ilk "kalan: 0" raporu yanlış oldu.
-- Satır içi bosluk daraltması (`re.sub(r"  +", " ", ...)`) **satır
-  başındaki girintiye uygulanırsa** girinti kazası üretir; hiçbir kapı
-  yakalamaz. Ölçüm: `git diff` == `git diff -w` satır sayısı.
-- Otomatik dönüşümün bırakığı yetimler ("X'dan beri" → "beri", "… yeni
-  yuzeyi") otomatik taramayla bulunamıyor, salt okuyarak görülüyor.
+## SIRADAKİ İŞ — adım 4 TAMAM, 5-6 bekliyor
 
-## Neden `src/`'den her sayısal atıf silindi
-
-Ölçüm: `git archive --format=tar HEAD` çıktısının tepesi
-`['LICENSE', 'README.md', 'composer.json', 'src']` — 139 dosya.
-`.gitattributes`'ta `/.gekasistan/ export-ignore` ve `/tests/ export-ignore`
-var. Yani **kullanıcının gördüğü dağıtımda doküman hiç yok**; `src/`'deki
-`madde 4.12` de `F.27-G2b` de kullanıcı için çözülemez.
-
-Kullanıcı kararı (23.12.2026, oturum alıntısı: *"yayına çıktığımızda kodu
-okuyan kullanıcılar için bu atıflar kafa karıştırıcı olacaktır. Kodun içinde
-atıfın gösterdiği açıklamayı dokümanlarda bulamıyorsak o atıfı silelim"* ve
-ardından *"faz kodları da silinsin"*).
-
-Kural böylece ikiye ayrıldı:
-- `src/` → `madde X.Y`, `DECISIONS X.Y` **ve** `F.NN` faz kodları silinir.
-- `tests/` → sayısal karar atıfları silinir, **faz kodları kalır** (arşiv
-  silinmiyor, taşınıyor; repoyu klonlayan `phases/`'i görebilir).
-
-## YARIM İŞ — doküman yapısı geçişi
-
-Yazılan iki dosya **commit'lendi**: `.gekasistan/CONVENTIONS.md` (160 satır,
-tek çalışma kuralı kaynağı) ve `.gekasistan/PITFALLS.md` (228 satır, 105
-maddelik eski hata defterinden süzülmüş 27 madde).
-
-Eski üç dosya **henüz yerinde duruyor ve henüz kimse onları silmedi**:
-`DECISIONS.md` (2083), `ERRORS.md` (1433), `DEVELOPMENT_GUIDELINES.md` (121).
-Yani şu an iki paralel yapı var; bu geçiş hali, kalıcı değil.
-
-Adım sırası ve durum:
-
-| adım | iş | durum |
-|---|---|---|
-| 1 | CONVENTIONS.md yaz | ✅ commit'li |
-| 2 | PITFALLS.md yaz | ✅ commit'li |
-| 3a | `src/`+`tests/` sayısal karar atıflarını isimli karsiliga çevir | ✅ commit'li (199 atıf) |
-| 3b | `src/`'den kalan ölü atıfları ve faz kodlarını sil | ✅ commit'li, dört kapı yeşil |
-| 3c | `tests/`'den sayısal karar atıflarını sil (faz kodları KALACAK) | ⏳ hiç başlamadı (~84 satır) |
-| 4 | `archive/` taşı: DECISIONS, ERRORS, DEVELOPMENT_GUIDELINES, phases/, changelog/ | ⏳ 3b+3c bitmeden yapılamaz |
-| 5 | yeni `session_handover.md` + `.gekasistan/README.md` (tek sayfa indeks) | ⏳ |
-| 6 | kök `README.md`'deki ölü DECISIONS atıflarını temizle (dağıtıma giriyor) | ⏳ |
-
-3b'nin 3c'den, 3c'nin 4'ten önce bitmesi gerekiyor: arşiv taşıması
-DECISIONS'ı yerinden edeceğini için, o dosyaya bakan ölü atıf kalmamalı.
-
-## Bu oturumda öğrenilen ve PITFALLS'a yazılması gereken iki şey
-
-**Toplu metin dönüşümünde girinti kazası hiçbir kapı tarafından yakalanmıyor.**
-İkinci script'te `re.sub(r"  +", " ", new)` satırın TAMAMINA uygulandı ve
-`     * ` → ` * ` yapan 86 satır üretti. PHPStan görmez (bosluk semantik
-değil), testler görmez, `git diff --stat` görmez. Yakalayan tek şey `git diff`
-ile `git diff -w` satır sayılarını karşılaştırmak. Düzeltme: bosluk
-daraltmasını yalnız yorum işaretçisinden SONRASINA uygula.
-
-**Regex'i case-sensitive yazmak sessiz eksik temizlik üretir.** `(?:madde|
-DECISIONS)` kalıbı `re.I` olmadan koştu; **"Madde 3.6:" (büyük M) 74 satırı
-hiç eşleşmedi** ve ilk "kalan: 0" raporum yanlış oldu. Doğrulama taraması
-case-insensitive yapılmalı. Aynı aileden: `Madde` ile başlayan satırların
-varlığı, taramanın `^` anchor'ı olmadığını da gösteriyor.
+1. **Adım 4 BİTTİ (commit'i bekliyor):** DECISIONS, ERRORS,
+   DEVELOPMENT_GUIDELINES, phases/, changelog/ → `.gekasistan/archive/`
+   taşındı (66 rename, `git status` R). `.gekasistan/README.md` +
+   `project_structure.md`'deki yol referansları archive/ onekli hale
+   getirildi. Dört kapı yeniden yeşil.
+2. **Adım 5:** `.gekasistan/README.md` tek sayfa indeks olarak yenilenebilir
+   (252 satır — 18.12. yapısına ait; rol haritası artık CONVENTIONS/PITFALLS'a
+   işaret etmiyor, eski üç dosya archive'ta). Kararı kullanıcı verecek:
+   indeksi yeni yapıya göre yeniden yazmak yerine olduğu gibi bırakmak da
+   meşru — archive zaten R haritasıyla kendini gösteriyor.
+3. **Adım 6:** kök `README.md`'de 10 yerde `DECISIONS X.Y` / `madde X`
+   atifi var (393, 753, 756, 803, 877, 1162. satırlar civarı). Bu dosya
+   dağıtıma giriyor → atıflar isimli karşılığa çevrilmeli (3a kalıbı).
+4. **tests/'de kalan 47 numerli karar atifi BİLİNÇLİ KORUNDU:** hepsi
+   `tests/Enumerables/` ve `tests/Regression/` altında; DECISIONS/ERRORS
+   artık `archive/`'da ama hâlâ repoda ve repoyu klonlayan bunları görüyor.
+   Kural "arşiv silinmiyor, taşınıyor" olduğu için bunlar ölü değil.
+   Silinmezse 3c'nin kapsamı genişler; karar kullanıcının.
 
 ## Kalıcı kararlar (bu oturumda alındı)
 

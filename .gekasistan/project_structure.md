@@ -57,10 +57,10 @@ composer check
   ailesinden hiçbir kalıntı yok.
 - Linux doğrulama: `Dockerfile` (`php:8.5-cli` + intl/mbstring); kanal
   dersleri `DEVELOPMENT_GUIDELINES.md` hata defteri **50 — "Docker `php:8.5-cli`
-  + intl" maddesi** + `changelog/2026-10-10.md`. Numara değil başlıkla anılır:
+  + intl" maddesi** + `archive/changelog/2026-10-10.md`. Numara değil başlıkla anılır:
   50/51/52 numaraları defterde ikişer kez kullanılmıştı (hata defteri 96).
 - **F.12 motor notu (D-E):** SortedSet = sıralı native array + binary search
-  (RB terk edildi; kanıt `phases/F.12-ordered-sorted.md` + benchmark). Churn
+  (RB terk edildi; kanıt `archive/phases/F.12-ordered-sorted.md` + benchmark). Churn
   senaryosu 833 µs/op (Win) / 1374 µs/op (Linux) — göreli kaçış valfi
   (3× native churn) ALTINDA: 2.28× (Win) / 1.97× (Linux); hata defteri 34(b)
   (mutlak değerler platformlar arası karşılaştırılmaz).
@@ -310,7 +310,7 @@ kilidi: set-op hızlı yolu + Value madde 2 + hash cmp etiketi).
 Sözleşme testleri: `tests/Collections/EqualityComparerContractTest.php`
 + `tests/Regression/ValueCollectionRegressionTest.php` +
 `tests/Utils/SequenceHelperTest.php`.
-> **F.15 silinenler (2026-10-13, `phases/F.15-inventory.md`):** `BoolArray`
+> **F.15 silinenler (2026-10-13, `archive/phases/F.15-inventory.md`):** `BoolArray`
 > (yarım iş, 0 metot — bit-tabanlı koleksiyon olarak ileride yeniden
 > ele alınacak), `Iterators/ArrayListIterator` (`ArrayList` zaten
 > `ListIterator` kullanıyor), `Spl/Heap` (`MaxHeap`/`MinHeap` bunu
@@ -318,7 +318,7 @@ Sözleşme testleri: `tests/Collections/EqualityComparerContractTest.php`
 > `HashTable`'ın prime-kova artığı; `ext-gmp` bağımlılığı da taşıyordu),
 > `Utils/Flag` (`.NET [Flags]` simülasyonu — pratik bulunmadı;
 > `EnumHelper::getFlag`/`getFlagCases` de kalktı).
-> **F.28 eklenenler (2026-12-11, `phases/F.28-priorityqueue.md`):** `PriorityQueue`
+> **F.28 eklenenler (2026-12-11, `archive/phases/F.28-priorityqueue.md`):** `PriorityQueue`
 > + `Contracts/PriorityQueueInterface` — yukaridaki `Spl/Heap` silinisiyle olusan
 > yetenek boslugu kapandi (DECISIONS madde 1.9 KAPANIŞ NOTU). Motor .NET
 > `PriorityQueue.cs` portu; **Spl/Heap'in geri gelmesi degil** — .NET de SplHeap
@@ -330,7 +330,7 @@ Sözleşme testleri: `tests/Collections/EqualityComparerContractTest.php`
 > (sıfır tüketici; sınıf-constant-enum döneminden kalma; LINQ kapısı
 > zaten `Enumerable::wrap(MyEnum::cases())` — EnumTrait planı RED).
 
-> **F.16 silinenler (2026-10-13, `phases/F.16-contains-item-removal.md`):**
+> **F.16 silinenler (2026-10-13, `archive/phases/F.16-contains-item-removal.md`):**
 > `Utils/CollectionTrait` — tek metodu `containsItem` idi; o metot
 > `CollectionInterface`den kalkınca trait de öldü (10 koleksiyondan `use`).
 > `ArrayList::containsItem` kendi implementasyonu da silindi.
@@ -339,9 +339,9 @@ Sözleşme testleri: `tests/Collections/EqualityComparerContractTest.php`
 > `RangeIterator::containsItem` (O(1) aralık optimizasyonu),
 > `Dictionary::containsValue`.
 
-> `HashTable` SİLİNDİ (F.11-pre, `phases/F.11-dictionary-hashset.md`):
+> `HashTable` SİLİNDİ (F.11-pre, `archive/phases/F.11-dictionary-hashset.md`):
 > non-generic sadakat (F.5b) sonrası tombstone-OOM bug'ı + 3× yavaşlık
 > nedeniyle tamamen kaldırıldı (class_alias bile yok).
 
 **Typed ailesi YOK** (F.2). Kullanıcı-taraflı tip koruması: kompozisyon +
-runtime guard (README'de örnek; detay `phases/F.1-4-foundations.md`).
+runtime guard (README'de örnek; detay `archive/phases/F.1-4-foundations.md`).
