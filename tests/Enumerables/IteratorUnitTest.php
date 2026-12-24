@@ -27,7 +27,7 @@ use PHPUnit\Framework\TestCase;
  * F.27-G3 test gocunden not: ESKI SortIterator (asort/ksort + array_reverse)
  * ve IterableSorter (ozel quickSort + SplFixedArray + KeyValuePair) KALKTI;
  * kilitleri SİLINMEDI — YENI OrderedIterator motoruna göçürüldü. Iki
- * yon degisikliği bilincli (kullanici karari 13.11, DECISIONS 2.28):
+ * yon degisikliği bilincli (kullanici karari 13.11):
  *  1) sortDesc tie davranisi: ESKI array_reverse tie grubunu da cevirmisti;
  *     YENI stabil (tie giris sirasi her yonde korunur) — kilit tersine
  *     cevrildi + pozitif kontrol asagida.

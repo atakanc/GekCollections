@@ -55,7 +55,7 @@ use Traversable;
  * CTOR COMPARER KURALI (D-C, Guidelines §1): ctor comparator'u INTERFACE
  * ONLY — closure/callable YASAK.
  *
- * GEZINTI (madde 4.10): SNAPSHOT iterator — foreach basladigi andaki
+ * GEZINTI: SNAPSHOT iterator — foreach basladigi andaki
  * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (basarili add /
  * remove / clear / removeWhere / set) iterasyona YANSIMAZ (PHP native
  * array semantigi). Eski LIVE + version counter karari kaldirildi:
@@ -76,7 +76,7 @@ use Traversable;
 class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * F.21-6 (madde 3.6): serilestirme formati surumu. Payload'da `v`
+     * F.21-6: serilestirme formati surumu. Payload'da `v`
      * etiketi ZORUNLU; taninmayan surum okunmaz (sessiz bozuk okuma
      * yerine exception).
      */
@@ -910,7 +910,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region IteratorAggregate
 
     /**
-     * SNAPSHOT gezinti (madde 4.10): foreach basladigi andaki görüntüyü
+     * SNAPSHOT gezinti: foreach basladigi andaki görüntüyü
      * gezer; yapisal degisiklik iterasyona yansimaz. Sira = EKLEME SIRASI;
      * `key()` = 0..n-1 (K-4).
      *
@@ -958,7 +958,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * 2.12 null-temsil sayesinde `_comparer === null` dogrudan okunur);
      * ozel comparer NESNENIN KENDISI olarak gomulur (ayri serialize
      * YASAK; `allowed_classes` filtresi boylece comparera da uygulanir).
-     * Closure comparer → PHP doğal fail-fast'i (madde 3.9).
+     * Closure comparer → PHP doğal fail-fast'i.
      *
      * @return array{v: int, d: list<TValue>, c?: EqualityComparerInterface}
      * @link https://wiki.php.net/rfc/custom_object_serialization
@@ -1030,7 +1030,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region JsonSerializable
 
     /**
-     * JSON'a gidecek veriyi dondurur (F.21-6, madde 3.3).
+     * JSON'a gidecek veriyi dondurur (F.21-6).
      *
      * Eski hali: `jsonSerialize` YOKTU → `json_encode` ic yapiyi sizdiriyordu
      * ({"_slots":[...],"_index":{...},"_nextSlot":3,...} — F.21-6 P-K7 kaniti).

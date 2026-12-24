@@ -13,7 +13,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 /**
  * Coklu-kritere (thenBy/thenByDescending) destekli siralanabilir akis.
  *
- * F.27-G6c-3 KOPYA MODELI (DECISIONS 2.29 G6c-3 KARARLARI K1 + K2):
+ * F.27-G6c-3 KOPYA MODELI (G6c-3 KARARLARI K1 + K2):
  * siralama durumu `_sortSpecs` listesinde degil, `iterable` alanindaki
  * `OrderedIterator` ornegindedir. `thenBy` kapisi artik `$iterable
  * instanceof OrderedIterator` kontroludur; `_sortSpecs`, `_baseFactory` ve

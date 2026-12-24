@@ -61,7 +61,7 @@ class EnumerableRegressionTest extends TestCase
     /**
      * Tarihce: toHashSet(), comparer'ı HashSet::__construct'un 3. parametresi
      * yerine 2. parametresine (int $capacity) gönderiyordu -> TypeError.
-     * F.25-K1 (madde 2.26): capacity kalktı. F.25-B (madde 2.17 revizyon):
+     * F.25-K1: capacity kalktı. F.25-B (.17 revizyon):
      * toHashSet kalktı; kilit aynı savı artık toCollection(CollectionType::
      * HashSet) üzerinden yaşatır (equalityComparer ctor'a doğru parametreden
      * ulaşır, sessiz veri kaybı yok).

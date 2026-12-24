@@ -211,7 +211,7 @@ final class EnumerableGroupingTest extends TestCase
 
     public function testElementSelectorReceivesValueAndKeyOnly(): void
     {
-        // DECISIONS 2.28 m1: secici YALNIZCA ($value, $key) alir. Iki
+        // Enumerable motor gocu sozlesmesi m1: secici YALNIZCA ($value, $key) alir. Iki
         // parametreyle yazilmis secici sorunsuz calismali (pozitif kontrol).
         $seen = [];
         Enumerable::wrap(['a' => 1, 'b' => 2])
@@ -530,7 +530,7 @@ final class EnumerableGroupingTest extends TestCase
     public function testLookupSharedEmptyStreamIsImmutableInPractice(): void
     {
         // Paylasim GUVENLI: Enumerable durumsuz — zincir operatoru yeni nesne
-        // uretir, paylasilan ornek degismez (madde 2.3).
+        // uretir, paylasilan ornek degismez.
         $lk = Lookup::Create([1], static fn($v) => $v);
         $miss = $lk['YOK'];
         $miss->append(99)->concat([100])->select(static fn($v) => $v)->toArray();
@@ -663,7 +663,7 @@ final class EnumerableGroupingTest extends TestCase
 
     public function testThreeParamKeySelectorNowThrows(): void
     {
-        // DECISIONS 2.28 m1'in BEKLENDIGI sozlesme kirilmasi: ESKI'de PHP
+        // Enumerable motor gocu sozlesmesi m1'in BEKLENDIGI sozlesme kirilmasi: ESKI'de PHP
         // fazla parametreyi yok sayardi; YENI motor 2-param cagirdigi icin
         // 3-param kullanici callable'i ArgumentCountError uretir.
         $this->expectException(\ArgumentCountError::class);

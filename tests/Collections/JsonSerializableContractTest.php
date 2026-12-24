@@ -15,7 +15,7 @@ use function json_decode;
 use function json_encode;
 
 /**
- * F.24 / DECISIONS madde 9.12 — JsonSerializable sozlesmesi SIMSIYE testi.
+ * F.24 / payload/json agacinda ic yapi sizintisi kilidi — JsonSerializable sozlesmesi SIMSIYE testi.
  *
  * Gecmiste bes tip JsonSerializable'i ATLAMISTI ve json_encode sesiz `{}`
  * uretiyordu (DECISIONS satir 951-962: "test olsaydi hic biriktirilmezdi").
@@ -25,7 +25,7 @@ use function json_encode;
  *      arasinda sira/sekil farki OLAMAZ).
  *   3) json_encode(ciktilarinda ic yapi sizintisi yok (9.12 kirmizi kosullari).
  *   4) Bos koleksiyon `[]` uretir — sesiz `{}` DEGIL (4.1 gerekcesi).
- *   5) Enumerable jsonlasamaz (madde 3.3): sesiz `{}` yerine NotSupportedException.
+ *   5) Enumerable jsonlasamaz: sesiz `{}` yerine NotSupportedException.
  *
  * Kullanimda KALAN NOT (kesif K7): json kiyaslarinda bayraklar sabittir
  * (JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION). Farkli bayrak,
@@ -51,7 +51,7 @@ final class JsonSerializableContractTest extends TestCase
             self::assertInstanceOf(
                 JsonSerializable::class,
                 $collection,
-                "{$name}: JsonSerializable uygulamıyor — json_encode sesiz {} uretirir (madde 4.1)."
+                "{$name}: JsonSerializable uygulamıyor — json_encode sesiz {} uretirir."
             );
             self::assertTrue($ref->hasMethod('jsonSerialize'), "{$name}: jsonSerialize() yok.");
             self::assertSame(
@@ -76,7 +76,7 @@ final class JsonSerializableContractTest extends TestCase
             self::assertSame(
                 $collection->toArray(),
                 $collection->jsonSerialize(),
-                "{$name}: jsonSerialize() ile toArray() ayni dizi degil (madde 4.2)."
+                "{$name}: jsonSerialize() ile toArray() ayni dizi degil."
             );
         }
     }
@@ -94,13 +94,13 @@ final class JsonSerializableContractTest extends TestCase
             self::assertSame(
                 json_encode($collection->toArray(), self::JSON_FLAGS),
                 json_encode($collection, self::JSON_FLAGS),
-                "{$name}: JSON ciktilari birebir ayni degil (madde 4.2)."
+                "{$name}: JSON ciktilari birebir ayni degil."
             );
         }
     }
 
     /**
-     * DECISIONS 9.12 kirmizi kosullari JSON ANAHTARLARINDA: `_` ile baslayan
+     * payload/json agacinda ic yapi sizintisi kilidi kirmizi kosullari JSON ANAHTARLARINDA: `_` ile baslayan
      * anahtar veya 15+ haneli sayisal anahtar (hash) gorulurse kirmizi.
      *
      * Tarama json_decode ANAHTARLARI uzerinden yapilir; degerler taranmaz —
@@ -117,7 +117,7 @@ final class JsonSerializableContractTest extends TestCase
             self::assertSame(
                 [],
                 CollectionContractSupport::scanKeysForLeaks($decoded, 'json'),
-                "{$name}: JSON cikisinda ic yapi anahtari sizdi (madde 9.12)."
+                "{$name}: JSON cikisinda ic yapi anahtari sizdi."
             );
         }
     }
@@ -136,7 +136,7 @@ final class JsonSerializableContractTest extends TestCase
             self::assertStringStartsWith(
                 '[',
                 $json,
-                "{$name}: JSON nesne olarak basladi — ic yapi sizintisi suphesi (madde 4.1/4.11)."
+                "{$name}: JSON nesne olarak basladi — ic yapi sizintisi suphesi."
             );
         }
     }
@@ -151,7 +151,7 @@ final class JsonSerializableContractTest extends TestCase
             self::assertSame(
                 '[]',
                 json_encode($factory(), self::JSON_FLAGS),
-                "{$name}: bos koleksiyon '[]' uretmedi (madde 4.1)."
+                "{$name}: bos koleksiyon '[]' uretmedi."
             );
         }
     }

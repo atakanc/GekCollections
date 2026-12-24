@@ -22,7 +22,7 @@ use stdClass;
 use Throwable;
 
 /**
- * F.20d (madde 2.16) — EC portunun sozlesme testleri. ec-lab/tests/run.php
+ * F.20d— EC portunun sozlesme testleri. ec-lab/tests/run.php
  * (P1–P15 + seed'li fuzz, 4719 kontrol) portudur; lab YESIL kapisi src'ye
  * tasmistir.
  *
@@ -581,7 +581,7 @@ final class EqualityComparerContractTest extends TestCase
 
     #endregion P14/P15: ihlal regresyon kilitleri
 
-    #region yuzey sozlesmesi (madde 2.16)
+    #region yuzey sozlesmesi
 
     public function testSurfaceSingletonsAndAlias(): void
     {
@@ -644,5 +644,5 @@ final class EqualityComparerContractTest extends TestCase
         );
     }
 
-    #endregion yuzey sozlesmesi (madde 2.16)
+    #endregion yuzey sozlesmesi
 }

@@ -16,7 +16,7 @@ use Traversable;
  *
  * G6a Entry sozlesmesiyle hizali: tuple `[$key, $value]` DIZISIDIR
  * (KeyValuePair DEGIL). Eski NormalizeKeysIterator'in KeyValuePair uretimi
- * KALKTI (madde 2.28 m2, K1 ile tutarli).
+ * KALKTI (m2, K1 ile tutarli).
  *
  * TERS-CEVIRME DESTEKLENIR: her girdi bagimsiz cevrilir, eleme yapilmaz;
  * child'i ters cevmek ayni sonucu (ters sirada tuple'lar) uretir.

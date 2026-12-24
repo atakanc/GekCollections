@@ -47,7 +47,7 @@ class Comparer implements ComparerInterface
     protected ?Collator $collator = null;
 
     /**
-     * Culture tag (F.21-8a, madde 3.9): the Collator itself is NOT
+     * Culture tag (F.21-8a): the Collator itself is NOT
      * serializable ("Serialization of 'Collator' is not allowed"), so the
      * tag is kept as the serializable source of truth and the Collator is
      * rebuilt on wake. `null` = platform default locale.
@@ -206,7 +206,7 @@ class Comparer implements ComparerInterface
     /**
      * Normalizes an ordering comparer input to a ComparerInterface instance.
      *
-     * Wrapping priority (DECISIONS 2.11 — order is load-bearing):
+     * Wrapping priority (— order is load-bearing):
      *   1. null            -> $default (the caller's fallback comparer).
      *   2. ComparerInterface -> returned AS-IS.
      *   3. callable        -> wrapped in CallableComparer.
@@ -309,7 +309,7 @@ class Comparer implements ComparerInterface
     #region Serialization
 
     /**
-     * F.21-8a (madde 3.9): Comparer ARTIK serilestirilebilir — kütüphanenin
+     * F.21-8a: Comparer ARTIK serilestirilebilir — kütüphanenin
      * kendi yüzeyi "özel karşılaştırıcı sınıfları serileştirilebilir olmalı"
      * şartını kendisi karşılamalı (önceki halde culture/invariant modlarında
      * `Serialization of 'Collator' is not allowed` patlıyordu; probe
@@ -336,7 +336,7 @@ class Comparer implements ComparerInterface
     }
 
     /**
-     * Payload doğrulaması (madde 3.8): mode 0/1/2 + culture null|string
+     * Payload doğrulaması: mode 0/1/2 + culture null|string
      * dışında ise InvalidArgumentException. MODE_CULTURE'da collator
      * yeniden kurulur; ordinal modlarda null kalır.
      *

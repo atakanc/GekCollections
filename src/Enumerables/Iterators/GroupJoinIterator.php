@@ -29,7 +29,7 @@ use Traversable;
  * icerigi tam gezinti ister; ESKI parite — sayim kisayolu YOK).
  * REVERSED: override YOK (join YON-BAGIMLIDIR).
  *
- * CALLABLE IMZASI (DECISIONS 2.28 m1): outerKeySelector/innerKeySelector
+ * CALLABLE IMZASI (m1): outerKeySelector/innerKeySelector
  * yalnizca ($value, $key); resultSelector ($outer, $grupAkisi).
  *
  * @template TKey

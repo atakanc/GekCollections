@@ -13,7 +13,7 @@ use Traversable;
  * $rejectMode = true iken kosulun TERSINI uygular (reject yuzeyi ayni
  * motoru kullanir; iki ayri sinif yerine tek motor + mod bayragi).
  *
- * SOZLESME (DECISIONS 2.28): yargini YALNIZCA ($value, $key) alir; ESKI
+ * SOZLESME: yargini YALNIZCA ($value, $key) alir; ESKI
  * motorun 3. arguman olarak gecirdigi parent/akis kaldirilmistir.
  *
  * findCount varsayilan null: eleme sayiyi kaybeder (COUNT_NONE karsiligi).

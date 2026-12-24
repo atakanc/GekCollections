@@ -9,7 +9,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 /**
  * FIFO kuyruk sozlesmesi.
  *
- * F.19-2 (DECISIONS 1.8): `QueueInterface` artik `CollectionInterface`'ten
+ * F.19-2: `QueueInterface` artik `CollectionInterface`'ten
  * turer. Eskiden bilincli olarak DARDI (yalnizca `enqueue`/`dequeue`/`peek`
  * + `asEnumerable`) cunku `Queue extends SplQueue` mirasinda
  * `SplDoublyLinkedList::add(int $index, mixed $value)` ile
@@ -27,7 +27,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
  *  - `remove` → kuyrugun ERISIM SIRASI yonunde (head'den tail'e) ilk esleseni
  *    cikarir; kalanlarin sirasi korunur. O(n).
  *
- * .NET PARITE NOTU (madde 10.23): `Queue<T>.Contains` .NET'te VARDIR (O(n));
+ * .NET PARITE NOTU: `Queue<T>.Contains` .NET'te VARDIR (O(n));
  * `Queue<T>.Remove` YOKTUR — `remove`, `CollectionInterface` sozlesmesini
  * karsilamak icin verilmis bilincli bir genislemedir.
  *

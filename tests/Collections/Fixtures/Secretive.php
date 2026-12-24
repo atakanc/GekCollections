@@ -7,7 +7,7 @@ namespace Gek\Collections\Tests\Collections\Fixtures;
 /**
  * Private property tasiyan nesne — Value/Ref ikisinde de gorulmez alan.
  *
- * ECI-LAB Fixtures portu (F.20d, madde 2.16): P8p/q kilitleri (private alan
+ * ECI-LAB Fixtures portu (F.20d): P8p/q kilitleri (private alan
  * esitlik ve hash disi) icindir.
  *
  * @internal Test fixture'i; kullaniciya karsi API sozlesmesi tasimaz.

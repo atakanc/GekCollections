@@ -31,7 +31,7 @@ trait FilteringTrait
     /**
      * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
      *
-     * F.27-G1 (DECISIONS 2.28): yargini YALNIZCA ($value, $key) alir; ESKI
+     * F.27-G1: yargini YALNIZCA ($value, $key) alir; ESKI
      * 3. arguman (akis) kaldirildi (kullanim olcumu 0). Motor YENI zincir
      * dugumu (chain WhereIterator); sayim COUNT_NONE (eleme sayiyi kaybeder)
      * olarak ESKI ile ayni.
@@ -49,7 +49,7 @@ trait FilteringTrait
     /**
      * Kosulu saglayan ogeleri DISLER (where'in negasyonu; key korunur).
      *
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Motor WhereIterator'in
+     * F.27-G6c-2c yeni yuzeyi (K7). Motor WhereIterator'in
      * rejectMode=true dalidir (iki ayri sinif yerine tek motor + mod bayragi).
      * Yargini YALNIZCA ($value, $key) alir (2.28 m1).
      *

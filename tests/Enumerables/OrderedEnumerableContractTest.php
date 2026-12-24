@@ -12,7 +12,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 use PHPUnit\Framework\TestCase;
 
 /**
- * F.27-G6c-3 K1 + K2 sozlesme kilitleri (DECISIONS 2.29 G6c-3 KARARLARI).
+ * F.27-G6c-3 K1 + K2 sozlesme kilitleri (G6c-3 KARARLARI).
  *
  * K1 — TIP DURUSTLUGU (newEnumerable override): `thenBy` yalnizca `order*`
  * ve `thenBy*` zincirinde cagrilabilir. Aradan gecen HER operator `thenBy`

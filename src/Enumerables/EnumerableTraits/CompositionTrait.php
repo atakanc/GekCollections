@@ -153,7 +153,7 @@ trait CompositionTrait
     /**
      * Kosullu zincirleme: kosul saglanirsa $then, degilse $else (lazy).
      *
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Kosul ve dallar akisin
+     * F.27-G6c-2c yeni yuzeyi (K7). Kosul ve dallar akisin
      * KENDISINI alir; kosul ILK tuketimde degerlendirilir ve yalnizca secilen
      * dal calisir (dallar yan etki tasiyabilir — secilmeyen HIC calismaz).
      *
@@ -183,7 +183,7 @@ trait CompositionTrait
     /**
      * Akisi bir callable'a ver, dondurdugu her seyi dondur (terminal).
      *
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Akisi tuketip tuketmemek
+     * F.27-G6c-2c yeni yuzeyi (K7). Akisi tuketip tuketmemek
      * callable'a baglidir; pipe kendisi dokunmaz (lazy zinciri bozmaz —
      * callable lazy akis dondururse sonuc da lazy'dir).
      *
@@ -200,7 +200,7 @@ trait CompositionTrait
     /**
      * Predicate'e gore iki akisa boler (terminal).
      *
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K6). KAYNAK TEK KEZ GEZILIR ve
+     * F.27-G6c-2c yeni yuzeyi (K6). KAYNAK TEK KEZ GEZILIR ve
      * tamponlanir (PartitionBuffer); donen iki akis bagimsiz ve yeniden-
      * tuketilebilirdir. Iki ayri where() yazmaktan farki budur: generator gibi
      * tek-tuketim kaynaklar iki kez gezilemez (probe kaniti — "iki where"

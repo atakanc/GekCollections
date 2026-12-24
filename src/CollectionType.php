@@ -8,15 +8,15 @@ namespace Gek\Collections;
  * toCollection() icin hedef koleksiyon tipi secici.
  *
  * EnumerableInterface::toCollection() bu enum degerine karsilik gelen somut
- * koleksiyon tipini uretir (madde 2.17, F.25). Her uye bir somut tipe karsilik
+ * koleksiyon tipini uretir (F.25). Her uye bir somut tipe karsilik
  * gelir; PHPStan conditional return sayesiyle cagri noktasi somut tipi statik
  * olarak gorur (runtime maliyeti sifirdir).
  *
  * options sozlesmesi (tip x opsiyon matrisi README'de):
- * - "comparer" (ComparerInterface|callable): yalniz Sorted* tipleri (madde 2.11)
+ * - "comparer" (ComparerInterface|callable): yalniz Sorted* tipleri
  * - "equalityComparer" (EqualityComparerInterface): yalniz hash tipleri
  * Bilinmeyen anahtar veya tipe ait olmayan anahtar -> InvalidArgumentException.
- * capacity options'a GIRMEZ (madde 2.26).
+ * capacity options'a GIRMEZ.
  */
 enum CollectionType: string
 {
@@ -52,7 +52,7 @@ enum CollectionType: string
 
     /**
      * Bu tipin kurucusu yapi-karsilastiricisi (ComparerInterface|callable)
-     * aliyor mu? options["comparer"] yalniz bu tiplerde gecerlidir (madde 2.11).
+     * aliyor mu? options["comparer"] yalniz bu tiplerde gecerlidir.
      */
     public function acceptsComparer(): bool
     {

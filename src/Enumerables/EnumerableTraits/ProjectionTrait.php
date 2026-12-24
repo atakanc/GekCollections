@@ -25,7 +25,7 @@ trait ProjectionTrait
     /**
      * Dizinin her bir öğesini yeni bir forma yansıtır.
      *
-     * F.27-G1 (DECISIONS 2.28): secici YALNIZCA ($value, $key) alir; ESKI
+     * F.27-G1: secici YALNIZCA ($value, $key) alir; ESKI
      * 3. arguman (akis) ve 2. secici (keySelectorFn) kaldirildi (kullanim
      * olcumu 0). Motor YENI zincir dugumu (chain SelectIterator); sayim
      * devri COUNT_INHERIT olarak ESKI ile ayni.
@@ -61,7 +61,7 @@ trait ProjectionTrait
     /**
      * Ic ice akislari duzlestirir; anahtarlar DUSER.
      *
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K5). selector ALMAZ — elemanlarin
+     * F.27-G6c-2c yeni yuzeyi (K5). selector ALMAZ — elemanlarin
      * kendisi iterable'dir; $depth kadar seviye acilir. selectMany'den farki:
      * selectMany bir selector ile TEK seviye acar, flatten selector olmaksizin
      * $depth seviye acar (farkli imza, farkli is).

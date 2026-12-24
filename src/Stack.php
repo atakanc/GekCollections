@@ -18,11 +18,11 @@ use Traversable;
 /**
  * LIFO yigin (dizi tabanli).
  *
- * SIRA SEMANTIGI (madde 4.2 ilkesi): bu sinifin TEK disa aktarim sirasi
+ * SIRA SEMANTIGI (ilkesi): bu sinifin TEK disa aktarim sirasi
  * LIFO'dur (tepe once). `foreach`, `asEnumerable()`, `toArray()` ve
  * `jsonSerialize()` dordunun hepsi ayni sirayi uretir — pop sirasi.
  * Depolama sirasi (push sirasi) disa sizmaz; ctor ile push zinciri ise
- * birebir esdegerdir (NET paritesi, madde 9.13).
+ * birebir esdegerdir (NET paritesi).
  *
  * @template TValue
  *
@@ -32,7 +32,7 @@ use Traversable;
 class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * Format surumu etiketi (madde 3.6). Payload semasi daha once kirildi,
+     * Format surumu etiketi. Payload semasi daha once kirildi,
      * yine kirilacak; versiyonsuz eski veri sessiz bozuk okunurdu.
      */
     private const SERIALIZATION_VERSION = 1;
@@ -128,7 +128,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
      * SIRA = `pop()` SIRASI (TEPE ONCE). `foreach` / `asEnumerable` ile
      * BIREBIR ayni siradir.
      *
-     * ILKE (madde 4.2, 18.10.2026 kullanici karari): bir koleksiyonda
+     * ILKE (18.10.2026 kullanici karari): bir koleksiyonda
      * `toArray()` ile `foreach` HICBIR ZAMAN farkli sira uretmez. Stack'te
      * erisim sirasi LIFO oldugu ici cikis kapisi da LIFO'dur.
      * .NET paritesi: `Stack<T>.ToArray()` kaynak yorumu — "Copies the Stack to
@@ -178,11 +178,11 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
      * tepesinden/basindan aramaya baslayacagina guvenilmez (F.18 Q-1 karari).
      * Sira duyarli sorgu: `asEnumerable()` zinciri (iterator LIFO siralar).
      *
-     * KARSILASTIRMA (madde 2.10/2.11): Stack'in YAPISAL karsilastiricisi
+     * KARSILASTIRMA: Stack'in YAPISAL karsilastiricisi
      * YOKTUR — varsayilan olarak `EqualityComparer::Default()` kullanilir
      * (`EquatableInterface` uyelerine saygilidir). Ozel esitlik OPERASYONEL
      * bir ihtiyactir ve per-call verilir; callable YASAK, arayuzun kendisi
-     * zorunludur (madde 2.11: esitlik iki ayaktir — equals + hash).
+     * zorunludur (esitlik iki ayaktir — equals + hash).
      *
      * @param TValue                     $item
      * @param EqualityComparerInterface|null $equalityComparer per-call; null ise default
@@ -210,7 +210,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
         // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir.
         //
-        // F.21-10b (madde 4.12): sarma DOGRUDAN koleksiyondur — `getIterator()`
+        // F.21-10b: sarma DOGRUDAN koleksiyondur — `getIterator()`
         // SONUCUNU sarmak uretecin tek kullanimlik olmasi yuzunden ikinci
         // tuketimi kirardi (M6 kusuru). Sayim O(1) kanali koleksiyonun kendi
         // Countable kapisindan gecer (tryGetNonEnumeratedCount kilidi testli).
@@ -254,7 +254,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * YON KURALI (F.21-10a, D4 — Queue madde 1.8 hizasi): yiginin KENDI
+     * YON KURALI (F.21-10a, D4 — Queue Queue/Stack hizalamasi hizasi): yiginin KENDI
      * ERISIM SIRASI yonunde (TEPE → dip) ILK esleseni cikarir; kalanlarin
      * sirasi korunur. O(n).
      *
@@ -285,7 +285,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     /**
      * Yigini LIFO sirasiyla (TEPE → dip) dolasir; yigini TUKETMEZ.
      *
-     * F.21-10b (madde 4.12): uretici govde KOLEKSIYONDA — her tuketim taze
+     * F.21-10b: uretici govde KOLEKSIYONDA — her tuketim taze
      * uretici alir (ayni ureticinin ikinci turu "already closed generator"
      * verir; tekrar gereken yerde taze `getIterator()`/`asEnumerable()`).
      * `StackIterator` sinifi ve `createIterator()` SILINDI.
@@ -293,7 +293,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
      * CANLI OKUMA TUZAGI (I-2, probe P15): govde `$this->_array`'i dogrudan
      * okursa tur ici `clear()`/`pop()` "Undefined array key" + NULL sizintisi
      * uretiyordu. Cozum: takma ad URETIM aninda alinir (COW) — mutasyon
-     * yoksa sifir kopya, mutasyon aninda tek ayrisma. Sozlesme (madde 4.10):
+     * yoksa sifir kopya, mutasyon aninda tek ayrisma. Sozlesme:
      * tur ici mutasyon bu tura YANSIMAZ, exception YOK.
      *
      * ANAHTAR SEMANTIGI (I-3): anahtar ureticinin kendi 0..n-1 sayacidir;
@@ -327,7 +327,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
      * payloada gomulu nesnenin `__wakeup`'u tetikleniyordu). Tek giris/
      * cikis kapisi `__serialize`/`__unserialize`.
      *
-     * Stack'te yapisal karsilastirici YOKTUR (madde 2.10) — payload sade:
+     * Stack'te yapisal karsilastirici YOKTUR— payload sade:
      * surum etiketi + depolama listesi (dip-once IC temsil; `toArray`/
      * foreach'in tepe-once sirasi DEĞIL — kurulum dogrudan ayni semayla
      * okur, round-trip sirasi birebir korunur).

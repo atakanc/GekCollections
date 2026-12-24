@@ -248,7 +248,7 @@ trait KeyingTrait
      * KALKTI; govde `values()`/`entries()` kompozisyonudur. Sayim kisa yolu
      * artik korunur (ESKI COUNT_NONE bilincli kirildi — values/entries
      * sayi korur). preserveOldKeys=true eski KeyValuePair uretimini KALKTI,
-     * G6a Entry tuple'ina gecti (madde 2.28 m2).
+     * G6a Entry tuple'ina gecti (m2).
      *
      * @param bool $preserveOldKeys
      * @return ($preserveOldKeys is true ? EnumerableInterface<array{0: mixed, 1: TValue}> : EnumerableInterface<TValue>)

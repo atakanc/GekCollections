@@ -8,7 +8,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 
 /**
  * Esitlik karsilastirici taban sinifi — iki HAZIR singleton uzerinden
- * secim yapilir (madde 2.16):
+ * secim yapilir:
  *
  *   EqualityComparer::reference()  → ReferenceEqualityComparer (kimlik +
  *                                    Equatable devri; kutuphanenin varsayilani)
@@ -16,7 +16,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
  *   EqualityComparer::Default()    → reference() alias'i (geriye donuk uyum)
  *
  * Koleksiyonlarin kendisi HICBIR karsilastirma arayuzu UYGULAMAZ; `==`/`===`
- * PHP dogalinda kalir. Icerik esitligi comparer uzerinden ISTENIR (madde 10.40).
+ * PHP dogalinda kalir. Icerik esitligi comparer uzerinden ISTENIR.
  *
  * Ozel karsilastirici yazmak icin bu sinifi turetin (equals/getHashCode
  * karsilastiricinin KENDI kimligini tasiir; varsayilan: sinif-esitligi).
@@ -24,7 +24,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 abstract class EqualityComparer implements EqualityComparerInterface
 {
     /**
-     * Varsayilan esitlik karsilastiricisi — `reference()` alias'i (madde 2.16).
+     * Varsayilan esitlik karsilastiricisi — `reference()` alias'i.
      */
     public static function Default(): ReferenceEqualityComparer
     {

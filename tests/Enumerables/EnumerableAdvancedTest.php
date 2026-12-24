@@ -380,7 +380,7 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testSequenceEqualSurfaceLock(): void
     {
-        // F.27-G6a (K5, madde 2.11 REV): esitlik tarafinda callable SERBEST.
+        // F.27-G6a (K5, callable'in ctor'da otomatik sarmalanmasi REV): esitlik tarafinda callable SERBEST.
         foreach ([EnumerableInterface::class, Enumerable::class] as $class) {
             $params = (new \ReflectionMethod($class, 'sequenceEqual'))->getParameters();
             $this->assertCount(3, $params, $class);
@@ -392,7 +392,7 @@ class EnumerableAdvancedTest extends TestCase
             $this->assertStringContainsString(
                 'callable',
                 (string) $params[1]->getType(),
-                $class . ': esitlik tarafinda callable SERBEST (madde 2.11 REV).'
+                $class . ': esitlik tarafinda callable SERBEST (REV).'
             );
             $this->assertFalse($params[2]->getDefaultValue(), $class);
         }
@@ -498,7 +498,7 @@ class EnumerableAdvancedTest extends TestCase
 
     public function testCastWithCallable(): void
     {
-        // YON DEGISTI (madde 2.28 yuzey daralmas1): callable hedef KALKTI
+        // YON DEGISTI (yuzey daralmas1): callable hedef KALKTI
         // (imza string) — TypeError. Ozel donusumun evi select (asagida).
         $this->expectException(\TypeError::class);
         Enumerable::wrap([1, 2, 3])->cast(fn($v) => $v * 10);
@@ -731,7 +731,7 @@ class EnumerableAdvancedTest extends TestCase
 
     /**
      * F.27-G6b: preserveOldKeys=true ESKI KeyValuePair uretimini KALKTI,
-     * G6a Entry tuple'ina gecti (madde 2.28 m2). ESKI kilit KeyValuePair
+     * G6a Entry tuple'ina gecti (m2). ESKI kilit KeyValuePair
      * alanlarini okuyordu; yon degisti, tersine cevrildi + pozitif kontrol.
      */
     public function testNormalizeKeysPreserveOldKeysYieldsEntryTuple(): void
@@ -907,7 +907,7 @@ class EnumerableAdvancedTest extends TestCase
     public function testToList(): void
     {
         // F.25-B gocu: toArrayList kalkti; ayni iddia toList uzerinden
-        // yasiyor (madde 2.17 revizyon — kilidin yonu cevrildi, silinmedi).
+        // yasiyor (revizyon — kilidin yonu cevrildi, silinmedi).
         $al = Enumerable::wrap([1, 2, 3])->toList();
         $this->assertInstanceOf(\Gek\Collections\ArrayList::class, $al);
         $this->assertSame([1, 2, 3], $al->toArray());
@@ -963,10 +963,10 @@ class EnumerableAdvancedTest extends TestCase
     // ---- F.26-F1: Grouping yuzey kilidi (debug_backtrace + Iterator RED) --
 
     /**
-     * Madde 7.1 tedavisi + madde 4.1/4.12: Grouping'de magic uclus ve
+     * Madde 7.1 tedavisi +: Grouping'de magic uclus ve
      * InternalAccessPerms beyaz-listesi OLMAMALI (debug_backtrace anti-pattern'i
      * silindi; Lookup'un tum erisimi public getter/setter uzerinden) ve sinif
-     * Iterator DEGIL IteratorAggregate uygulamali (generator govde, madde 4.12).
+     * Iterator DEGIL IteratorAggregate uygulamali (generator govde).
      */
     public function testGroupingSurfaceLocks(): void
     {
@@ -974,7 +974,7 @@ class EnumerableAdvancedTest extends TestCase
 
         // Magic uclus + whitelist YOK (olu kod geri gelmesin)
         foreach (['__get', '__set', '__call'] as $magic) {
-            $this->assertFalse($rc->hasMethod($magic), "Grouping::{$magic}() OLMAMALI (madde 7.1)");
+            $this->assertFalse($rc->hasMethod($magic), "Grouping::{$magic}() OLMAMALI");
         }
         $this->assertFalse(
             array_key_exists('InternalAccessPerms', $rc->getConstants()),
@@ -984,11 +984,11 @@ class EnumerableAdvancedTest extends TestCase
         // Iterator DEGIL, IteratorAggregate (madde 4.1 + 4.12)
         $this->assertFalse(
             $rc->implementsInterface(\Iterator::class),
-            'Grouping Iterator UYGULAMAMALI (madde 4.1)'
+            'Grouping Iterator UYGULAMAMALI'
         );
         $this->assertTrue(
             $rc->implementsInterface(\IteratorAggregate::class),
-            'Grouping IteratorAggregate uygulamali (madde 4.12)'
+            'Grouping IteratorAggregate uygulamali'
         );
 
         // Gezinti durumu alani YOK (Iterator state'i self'te yasardi)

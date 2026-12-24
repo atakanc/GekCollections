@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Her ogeyi bir alt akisa yansitir ve alt akislari tek akista duzlestirir.
  *
- * F.27-G6c-3b-2 goc (DECISIONS 2.29 G6c-3 KARARLARI): ESKI `OuterIterator`
+ * F.27-G6c-3b-2 goc (G6c-3 KARARLARI): ESKI `OuterIterator`
  * tabanli surum (Iterator ctor + `rewind()` icinde `createTempIterator()`
  * kurulumu + `getInnerIterator()`) KALKTI; zincir sozlemesine gecildi
  * (`EnumerableChainInterface` + generator govde). Kazanimlar:
@@ -20,7 +20,7 @@ use Traversable;
  *    tuketici kanitiyla);
  *  - `findCount()`/`reversed()` kisayol sorgularina katilim.
  *
- * CALLABLE SOZLEMESI (DECISIONS 2.28 m1): secici YALNIZCA ($value, $key)
+ * CALLABLE SOZLEMESI (m1): secici YALNIZCA ($value, $key)
  * alir. ESKI motor ucuncu arguman olarak parent iterator'i geciriyordu;
  * src+tests+tools taramasi sifir tuketici gosterdigi icin kaldirildi.
  *

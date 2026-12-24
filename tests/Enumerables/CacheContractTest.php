@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * F.27-G6c-3b-6 — cache() hedef model + CachedIterator zincir dugumu kilidi.
  *
- * Kopya model (DECISIONS 2.29 G6c-3b-6): closure + `$shared` memoize numarasi
+ * Kopya model (G6c-3b-6): closure + `$shared` memoize numarasi
  * KALKTI; CachedIterator bir EnumerableChainInterface dugumudur ve paylasilan
  * ornek `$iterable` alaninin kendisidir. Cache durumu sozlesmesi:
  *  - SON-URETICILER (count/entryAt/rangeIterator/reversedCopy): cache yoksa
@@ -169,7 +169,7 @@ final class CacheContractTest extends TestCase
 
     #endregion son-ureticiler
 
-    #region anahtar tipi korunumu (madde 4.12 + kopya depolama karari)
+    #region anahtar tipi korunumu (kopya depolama karari)
 
     public function testCachePreservesObjectKeys(): void
     {

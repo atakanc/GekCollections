@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * F.29 — Esitlik/hashing kapisi: AsEnumerable uygulayicilarinin (Grouping,
  * RangeIterator, PriorityQueue) koleksiyon-dalina alinmasi regresyon kilitleri.
  *
- * CANLI BUG (F.28 G7 kardes taramasi, madde 91.3): kapı `instanceof
+ * CANLI BUG (F.28 G7 kardes taramasi): kapı `instanceof
  * CollectionInterface` tabanliydi; o arayuzu tasimayan AsEnumerable
  * uygulayicilari duz-nesne yoluna dusuyordu → get_object_vars private'lari
  * gormez → HER ORNEK BIRBIRINE ESIT (ve hash'leri esit).
@@ -165,7 +165,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
     /** @requires extension intl */
     public function testPriorityQueueRespectsDequeueOrder(): void
     {
-        // dequeue sirasi farkli → false (madde 4.2: tek disa-aktarim sirasi).
+        // dequeue sirasi farkli → false (tek disa-aktarim sirasi).
         $ab = $this->pq([['a', 1], ['b', 2]]); // foreach: a, b
         $ba = $this->pq([['b', 1], ['a', 2]]); // foreach: b, a
         $this->assertFalse($this->val->equalsObjects($ab, $ba));
@@ -192,7 +192,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
 
     #endregion KARAR 4 — PQ: oncelik esitlige GIRMEZ, dequeue sirasi GIRER
 
-    #region KARAR 3 — PQ yapisal comparer ayagi (madde 2.2 'comparer kimliktir')
+    #region KARAR 3 — PQ yapisal comparer ayagi ('comparer kimliktir')
 
     /** @requires extension intl */
     public function testPriorityQueueDefaultComparerIsEqual(): void
@@ -239,7 +239,7 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
         );
     }
 
-    #endregion KARAR 3 — PQ yapisal comparer ayagi (madde 2.2 'comparer kimliktir')
+    #endregion KARAR 3 — PQ yapisal comparer ayagi ('comparer kimliktir')
 
     #region KARAR 5 — Grouping: KEY esitlige GIRER
 

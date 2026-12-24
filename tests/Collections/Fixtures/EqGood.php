@@ -9,7 +9,7 @@ use Gek\Collections\Contracts\EquatableInterface;
 /**
  * Sozlesmeye UYAN Equatable: esit olabilecegi her nesneyle ayni hash.
  *
- * ECI-LAB Fixtures portu (F.20d, madde 2.16): P4 (esitlik ⇒ hash esitligi)
+ * ECI-LAB Fixtures portu (F.20d): P4 (esitlik ⇒ hash esitligi)
  * ve P7c/d (Equatable delegasyonu) kilitleri icindir.
  *
  * @internal Test fixture'i; kullaniciya karsi API sozlesmesi tasimaz.

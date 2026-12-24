@@ -564,7 +564,7 @@ final class OrderedSetTest extends TestCase
 
     #endregion __clone
 
-    #region iterator (madde 4.10: SNAPSHOT semantigi)
+    #region iterator (SNAPSHOT semantigi)
 
     public function testIteratorYieldsInsertionOrderWithIndexKeys(): void
     {
@@ -660,7 +660,7 @@ final class OrderedSetTest extends TestCase
     public function testNestedForeachIndependentIterators(): void
     {
         // PHP internal array pointer'i KIRILMAMALI; her iterator kendi
-        // rewind anindaki snapshoti gezer (madde 4.10)
+        // rewind anindaki snapshoti gezer
         $outer = new OrderedSet([1, 2]);
         $inner = new OrderedSet([10, 20]);
         $rows = [];
@@ -852,7 +852,7 @@ final class OrderedSetTest extends TestCase
 
     #endregion F.21-6: 2.12 + object uye
 
-    #region F.21-6: serialize sozlesmesi (madde 3.2/3.4/3.6/3.8/3.9)
+    #region F.21-6: serialize sozlesmesi
 
     public function testSerializePayloadShapeAndVersion(): void
     {
@@ -865,7 +865,7 @@ final class OrderedSetTest extends TestCase
         $this->assertArrayNotHasKey('c', $payload, 'default comparer yazilmaz (3.9)');
         // 3.4: hash haritalari + sayac/slot durumu payload'a GIRMEZ.
         // F.33 REVİZYONU: eskiden alan adlari ('_index', '_chains', ...) tek
-        // tek aranıyor; DECISIONS 4.5 rename'i (index/chains/nextSlot/count)
+        // tek aranıyor; isimlendirme sozlesmesi rename'i (index/chains/nextSlot/count)
         // sonrasi bu aramalar ZAYIFLARDI - cikti yeni adi tassa da gecerdi.
         // Yerine payload anahtar seti BİREBİR sabitlendi: ne eski ne yeni ad
         // sizabilir, yani kilit rename'den bagimsiz (bug 13'un (b) ayagi).
@@ -990,7 +990,7 @@ final class OrderedSetTest extends TestCase
 
     #endregion F.21-6: serialize sozlesmesi
 
-    #region F.21-6: JsonSerializable (madde 3.3)
+    #region F.21-6: JsonSerializable
 
     public function testJsonSerializeIsInsertionOrderList(): void
     {
@@ -1019,7 +1019,7 @@ final class OrderedSetTest extends TestCase
 
     /**
      * Serilestirilebilir zayif-hash comparer (anonim sinif serilestirilemez
-     * — madde 3.9 fail-fast'i; zincir round-trip testi icin adlandirilmis
+     * — karsilastirici serilestirme kurali fail-fast'i; zincir round-trip testi icin adlandirilmis
      * fixture dosyasi kullanilir).
      */
     private function serializableWeakHashComparer(): EqualityComparerInterface

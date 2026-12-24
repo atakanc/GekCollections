@@ -484,7 +484,7 @@ final class OrderedDictionaryTest extends TestCase
 
     #endregion asEnumerable
 
-    #region iterator (madde 4.10: SNAPSHOT semantigi)
+    #region iterator (SNAPSHOT semantigi)
 
     public function testIteratorYieldsInsertionOrderWithRealKeys(): void
     {
@@ -825,7 +825,7 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertInstanceOf(\IteratorAggregate::class, $d);
         $this->assertInstanceOf(\Countable::class, $d);
         $this->assertInstanceOf(AsEnumerableInterface::class, $d);
-        // F.21-7a: JsonSerializable (madde 3.3/4.1)
+        // F.21-7a: JsonSerializable
         $this->assertInstanceOf(\JsonSerializable::class, $d);
     }
 
@@ -878,7 +878,7 @@ final class OrderedDictionaryTest extends TestCase
 
     #endregion F.21-7a: 2.12 + object anahtar
 
-    #region F.21-7a: serialize sozlesmesi (madde 3.2/3.4/3.6/3.8/3.9)
+    #region F.21-7a: serialize sozlesmesi
 
     public function testSerializePayloadShapeAndVersion(): void
     {
@@ -890,7 +890,7 @@ final class OrderedDictionaryTest extends TestCase
         $this->assertSame([['b', 2], ['a', 1], ['c', 3]], $payload['d'], 'd = ekleme sirali pair listesi (4.11)');
         $this->assertArrayNotHasKey('c', $payload, 'default comparer yazilmaz (3.9)');
         // 3.4: hash haritalari + slot/sayac durumu payload'a GIRMEZ.
-        // F.33 REVİZYONU: alan-adi aramalari DECISIONS 4.5 rename'i
+        // F.33 REVİZYONU: alan-adi aramalari isimlendirme sozlesmesi rename'i
         // (slotKeys/slotValues/index/chains/nextSlot/count) sonrasi
         // ZAYIFLARDI - cikti yeni adi tassa da gecerdi. Payload anahtar
         // seti BIREBIR sabitlendi + bes rename goren alan adi ve comparer

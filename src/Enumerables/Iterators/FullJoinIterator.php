@@ -41,7 +41,7 @@ use Traversable;
  *
  * SAYIM: findCount varsayilan null. REVERSED: override YOK (yon-bagimli).
  *
- * CALLABLE IMZASI (DECISIONS 2.28 m1): seciciler yalnizca ($value, $key);
+ * CALLABLE IMZASI (m1): seciciler yalnizca ($value, $key);
  * resultSelector ($outer|null, $inner|null).
  *
  * @template TKey

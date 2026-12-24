@@ -95,7 +95,7 @@ interface DictionaryInterface extends CollectionInterface, ArrayAccess
     /**
      * Her girdiyi (anahtar, deger) KeyValuePair olarak sirali listeler.
      *
-     * KVP sozlesmesi (madde 2.5/4.11): KeyValuePair, `add()` girdisi ve
+     * KVP sozlesmesi: KeyValuePair, `add()` girdisi ve
      * `toList()` cikisi olarak yasamaya devam eder; `toArray()` kapisindan gecmez.
      *
      * @return ListInterface<KeyValuePair<TKey, TValue>>

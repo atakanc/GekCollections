@@ -27,7 +27,7 @@ use ReflectionMethod;
  */
 class FlowSurfaceTest extends TestCase
 {
-    #region yuzey kilidi (arayuz + somut paritesi, madde 6.1 kalibi)
+    #region yuzey kilidi (arayuz + somut paritesi, bug 1 kalibi: kapinin yetenek bazli kontrolu kalibi)
 
     /** @return array<string, array{0: string, 1: int}> */
     public static function surfaceProvider(): array

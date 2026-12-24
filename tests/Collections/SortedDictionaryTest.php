@@ -130,7 +130,7 @@ final class SortedDictionaryTest extends TestCase
     /** @requires extension intl */
     public function testConstructWithInvokableComparerNotWrapped(): void
     {
-        // SARMALAMA ÖNCELİĞİ (madde 2.11): hem ComparerInterface uygulayan
+        // SARMALAMA ÖNCELİĞİ: hem ComparerInterface uygulayan
         // hem __invoke tasiyan nesne callable DA sayilir; instanceof kontrolü
         // once kazanir → nesne OLDUGU GIBI alinir, sarilmaz.
         $comparer = new class implements ComparerInterface {
@@ -561,7 +561,7 @@ final class SortedDictionaryTest extends TestCase
 
     #endregion asEnumerable
 
-    #region iterator (madde 4.10: SNAPSHOT semantigi)
+    #region iterator (SNAPSHOT semantigi)
 
     /** @requires extension intl */
     public function testIteratorYieldsSortedOrderWithRealKeys(): void
@@ -884,7 +884,7 @@ final class SortedDictionaryTest extends TestCase
         $this->assertArrayNotHasKey('c', $payload, '3.9: default payloada hic yazilmaz');
         // Eski varsayilan payload alanlari (ic yapi) payloada GIRMEZ.
         // F.33 REVİZYONU: eskiden '_keys'/'_values'/'_comparer' tek tek
-        // aranıyor; DECISIONS 4.5 rename'i sonrası bu anahtar araması
+        // aranıyor; isimlendirme sozlesmesi rename'i sonrası bu anahtar araması
         // zayıflardı (çıktı 'keys' taşısa da test geçerdi). Yerine payload
         // anahtar seti BİREBİR sabitlendi: ne eski ne yeni ad sızabilir.
         $this->assertSame(['v', 'd'], array_keys($payload), 'payload anahtar seti birebir');

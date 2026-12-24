@@ -28,7 +28,7 @@ use Gek\Collections\SortedSet;
  *    hashKey() maskeleri ayri fazda kalkiyor, bkz. F.20d).
  *  - Esitlik => hash esitligi tek yonlu garantidir; tersi garanti degildir
  *    (cakisma zincirde equals ile cozulur).
- *  - Closure/resource HICBIR yolda serialize edilmez (madde 10.42).
+ *  - Closure/resource HICBIR yolda serialize edilmez.
  *  - Sabit hash'ler: null/true/false/NaN/float-sifir — tek sayilar,
  *    birbirinden ve 0'dan farkli (P12 kilidi).
  *
@@ -336,9 +336,9 @@ final class HashEngine
     }
 
     /**
-     * Yapisal karsilastirici okuyucu — madde 2.2 dagiliminin kod karsiligi
+     * Yapisal karsilastirici okuyucu — ctor'da tek karsilastirici dagiliminin kod karsiligi
      * (ctor'dan karsilastirici alan ALTI tip; arayuzde getComparer YOK,
-     * madde 2.12 Liskov — somut sinifla daraltma sart, method_exists PHPStan
+     * karsilastirici getter'lari arayuzlerde yok + null-temsil Liskov — somut sinifla daraltma sart, method_exists PHPStan
      * tip daraltmasi yapmaz). Yeni karsilastirici-alan tip eklenirse bu
      * match VE 2.2 dagilim tablosu birlikte guncellenir.
      *
@@ -358,7 +358,7 @@ final class HashEngine
             $c instanceof SortedDictionary,
             // F.29 madde 3: PriorityQueue'nin getComparer() yüzeyi VAR (K4).
             // Queue/Stack'e BILINCLI olarak eklenmedi — yuzeyleri yok
-            // (madde 2.10). Default'u Comparer::invariant() SINGLETON'dir
+            // Default'u Comparer::invariant() SINGLETON'dir
             // (probe F.29: iki varsayilan PQ ayni instance) → cmp etiketi
             // (spl_object_id) iki varsayilan PQ'da esit kalir, "esit =>
             // esit hash" kirilmaz.

@@ -13,7 +13,7 @@ use ReflectionClass;
 
 /**
  * F.27-G6c-2a (K8) — toLookup yuzeyi: Lookup::Create terminali
- * (DECISIONS 2.28 G6c-2 K8; baseline probe g6c2a_probe TL1-TL14).
+ * (G6c-2 K8; baseline probe g6c2a_probe TL1-TL14).
  */
 class ToLookupTest extends TestCase
 {
@@ -170,7 +170,7 @@ class ToLookupTest extends TestCase
     }
 
     /**
-     * Reflection imza kilidi (madde 2.26 kalibi): arayuz + govde paritesi.
+     * Reflection imza kilidi (kalibi): arayuz + govde paritesi.
      */
     public function testSignatureLock(): void
     {

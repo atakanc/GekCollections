@@ -86,7 +86,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region fields
 
     /**
-     * F.27-G6c-3 kernel modeli (DECISIONS 2.29 G6c-3 KARARLARI): akisin
+     * F.27-G6c-3 kernel modeli (G6c-3 KARARLARI): akisin
      * KAYNAGI. ESKI fabrika modeli (`_factory` Closure) KALKTI; hedef model
      * kaynagi `iterable` olarak tasir ve her tuketim `toIterator()` uzerinden
      * taze bir Iterator cagirir → rewindable zincir yapisal olarak gelir.
@@ -130,7 +130,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         if ($source instanceof \Closure) {
             // Factory deseni: Closure TEK KULLANIMLIK generator uretir.
             // GeneratorIterator her tuketimde factory'yi yeniden cagirdigi
-            // icin akis yeniden-tuketilebilir kalir (madde 4.12).
+            // icin akis yeniden-tuketilebilir kalir.
             $this->iterable = new GeneratorIterator($source);
             return;
         }
@@ -154,7 +154,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region statics
 
     /**
-     * F.27-G6c-3b HEDEF MODEL (DECISIONS 2.29 G6c-3 KARARLARI, etut bulgusu 3):
+     * F.27-G6c-3b HEDEF MODEL (G6c-3 KARARLARI, etut bulgusu 3):
      * 6 dalli tip agaci artik iterator FABRIKASI degil, dogrudan `$iterable`
      * KAYNAGINI uretir. ESKI `factoryOf` sarmalayicisi her kaynagi (dizi dahil)
      * bir Closure/GeneratorIterator'a cevirdigi icin `$this->iterable`'daki
@@ -188,7 +188,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
         }
         if (is_object($iterable)) {
             // Traversable olmayan gezilebilir nesne: taze ureten factory.
-            // Closure, ctor'da GeneratorIterator'a sarilir (madde 4.12).
+            // Closure, ctor'da GeneratorIterator'a sarilir.
             return new self(static function () use ($iterable): \Generator {
                 foreach ($iterable as $k => $v) {
                     yield $k => $v;
@@ -206,7 +206,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Kaynagi bir Iterator'a cevirir (array / IteratorAggregate / Iterator).
      *
-     * F.27-G6c-3 kernel modeli (DECISIONS 2.29 G6c-3 KARARLARI): akis
+     * F.27-G6c-3 kernel modeli (G6c-3 KARARLARI): akis
      * kaynagi `iterable` olarak tasinir; her tuketim bu kapidan taze bir
      * Iterator gecerir. ESKI `_factory` Closure zincirinin yerini alir.
      *
@@ -236,7 +236,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Sayim kanalinin TEK noktasi (F.27-G6c-3b-5, DECISIONS 2.29 G6c-3b-5).
+     * Sayim kanalinin TEK noktasi (F.27-G6c-3b-5, motor govde gocu sozlesmesi G6c-3b-5).
      *
      * ESKI `_countFn` alani + `countFactoryOf` fabrikasi KALKTI; sayim artik
      * kaynagin TIPINDEN aninda cozulur (uc-kapi, ILK-ESESEN-KAZANIR):
@@ -359,7 +359,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      *
      * `yield from` hem array hem IteratorAggregate hem Iterator ile calisir,
      * govdede `return` yoktur ve her cagri kaynagi bastan gezen TAZE bir
-     * generator uretir (yeniden-tuketilebilirlik, madde 4.12).
+     * generator uretir (yeniden-tuketilebilirlik).
      *
      * @link https://php.net/manual/en/iteratoraggregate.getiterator.php
      */
@@ -376,10 +376,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     #endregion EnumerableInterface
 
-    #region Serialization (madde 3.3)
+    #region Serialization
 
     /**
-     * Enumerable serileştirilemez (madde 3.3).
+     * Enumerable serileştirilemez.
      *
      * Bir akış bir hesaplama tarifi, veri değildir (.NET IEnumerable ile aynı
      * gerekçe). Fail-fast: PHP'nin kendi "Serialization of 'Closure' is not
@@ -396,10 +396,10 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Enumerable JSON'a dönüştürülemez (madde 3.3).
+     * Enumerable JSON'a dönüştürülemez.
      *
      * JsonSerializable uygulanırdı ama burada tek amaç sessiz `{}` üretmeyi
-     * engellemek: DECISIONS 4.1'in "JsonSerializable atlanırsa json_encode
+     * engellemek: zorunlu arayuz seti'in "JsonSerializable atlanırsa json_encode
      * sessiz {} üretir" gerekçesi Enumerable için geçerli değildir — akış veri
      * olmadığı için hata vermesi gerekir.
      *

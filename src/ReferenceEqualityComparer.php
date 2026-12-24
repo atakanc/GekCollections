@@ -19,11 +19,11 @@ use Gek\Collections\Utils\HashEngine;
  *    ise kullaniciya delege. Eski B1 (tek yonlu) esitligi asimetrik kiliyordu
  *    (probe 20.10: EqObj vs plain true, tersi false) — hash sozlesmesini de
  *    kırıyordu.
- *  - Hash: tam aralik int, maske yok (madde 2.16). Nesne => spl_object_id.
+ *  - Hash: tam aralik int, maske yok. Nesne => spl_object_id.
  *  - 0.0 / -0.0: === esit => TEK hash (eski Default'ta CANLI BUG: (string)
  *    temsilleri '-0'/'0' farkli hash → Dictionary/HashSet'te çift anahtar).
  *
- * KULLANICI SOZLESMESI (madde 10.40): Equatable.equals() yalnizca
+ * KULLANICI SOZLESMESI: Equatable.equals() yalnizca
  * getHashCode() ile tutarli oldugu nesneler icin true donebilir; aksi halde
  * "esit ama farkli hash" kirilmasi kullanicinin kendi ihlalidir (.NET
  * Equals/GetHashCode sozlesmesinin aynisi).
@@ -42,7 +42,7 @@ final class ReferenceEqualityComparer extends EqualityComparer
     #[\Override]
     public function equalsObjects(mixed $x, mixed $y): bool
     {
-        // B2: simetrik Equatable devri (madde 2.16).
+        // B2: simetrik Equatable devri.
         if ($x instanceof EquatableInterface) {
             return $x->equals($y);
         }

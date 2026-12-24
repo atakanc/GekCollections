@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
 /**
- * DECISIONS madde 6.1 (BUG 1) kilidi — `orderBy` / `orderByDescending`
+ * bug 1 kalibi: kapinin yetenek bazli kontrolu (BUG 1) kilidi — `orderBy` / `orderByDescending`
  * metotlarinin ikinci parametresi (`$comparer`) varsayilanli olmali.
  *
  * Bug'in koku davranista DEGIL imzadaydi: govdedeki
@@ -113,14 +113,14 @@ final class OrderByDefaultComparerTest extends TestCase
 
     #endregion davranis: tek argumanla cagrilabilirlik
 
-    #region varsayilanin cozumu (per-call CMP — madde 2.3 STATELESS)
+    #region varsayilanin cozumu (per-call CMP — Enumerable stateless karari STATELESS)
 
     /**
      * per-call CMP'nin orderBy'ya aktarildigi olcumu, varsayilanin string'lerde
      * ne yaptigindan BAGIMSIZ olmali (`Comparer::Default()` culture-aware
      * davranabiliyor). Bu yuzden karsit kanit yontemi kullaniliyor: per-call'a
      * tam TERS yonlu comparer veriliyor; iki cikisin ayrismasi, yonun
-     * per-call'dan geldigini kanitlar (madde 2.3: ctor karsilastirici TASIMAZ).
+     * per-call'dan geldigini kanitlar (ctor karsilastirici TASIMAZ).
       * @requires extension intl
      */
     public function testOrderByUsesPerCallComparerDirection(): void

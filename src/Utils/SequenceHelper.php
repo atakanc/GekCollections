@@ -15,7 +15,7 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
  *    "Value gozunde koleksiyon, kendi foreach sirasiyla bir PHP dizisidir".
  *    Oge/key esitligi callback'e birakilir — Value'nin stack'li ozinelemeli
  *    eq'su buradan gecer (motor esitlik SEMANTIGI bilmez).
- *  - Enumerable::sequenceEqual (madde 2.17, F.25-C): motoru sameSequence
+ *  - Enumerable::sequenceEqual (F.25-C): motoru sameSequence
  *    kapi kapisindan tuketir; bagimlilik yonu akis -> kapi -> motor.
  *    `sameSequence()` karsilastirici-secimli kapidir (null -> ===);
  *    walk ham motor olarak dogrudan da kullanilabilir (Value dalı).
@@ -103,7 +103,7 @@ final class SequenceHelper
         ?\Closure $countA = null,
         ?\Closure $countB = null
     ): bool {
-        // F.27-G6a (K5, madde 2.11 REVİZYONU): $eq callable kabul eder;
+        // F.27-G6a (K5, callable'in ctor'da otomatik sarmalanmasi REVİZYONU): $eq callable kabul eder;
         // callable ise `($a, $b): bool` (lineer tarama; hash tasimaz).
         if ($eq === null) {
             $eqItem = static fn(

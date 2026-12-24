@@ -81,7 +81,7 @@ trait GenerationTrait
 
     /**
      * Sonsuz akis uretir (statik factory; lazy). F.27-G6c-2b yeni yuzeyi
-     * (DECISIONS 2.28 G6c-2 K3; kopya sozlesmesi korunur).
+     * (G6c-2 K3; kopya sozlesmesi korunur).
      *
      * $generator bir INDEKS-FONKSIYONUDUR: ($index) alir, o indeksin DEGERINI
      * dondurur. Verilmezse $index'in kendisi deger olur (0,1,2,...).

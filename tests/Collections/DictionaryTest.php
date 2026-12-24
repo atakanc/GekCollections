@@ -278,7 +278,7 @@ class DictionaryTest extends TestCase
 
     public function testCapacityParameterRemoved(): void
     {
-        // F.25-K1 (madde 2.26): capacity ctor'dan kalkti — F.11'de "bilgi amaci"na
+        // F.25-K1: capacity ctor'dan kalkti — F.11'de "bilgi amaci"na
         // dusmus, bucket devriyle etkisizlesmisti (4a REVIZE). Yuzey kilidi: parametre
         // listesi [enumerable, comparer] + POZITIF kontrol (comparer 2. sirada calisiyor)
         // + negatif int artik TypeError (parametre hic yok).
@@ -321,7 +321,7 @@ class DictionaryTest extends TestCase
     }
 
 
-    #region F.21-3: serilestirme sozlesmesi (madde 3.2/3.4/3.6/3.8/3.9)
+    #region F.21-3: serilestirme sozlesmesi
 
 
 
@@ -461,7 +461,7 @@ class DictionaryTest extends TestCase
 
         // Madde 3.9: ozel comparer nesne olarak tasinir; hash'ler onunla
 
-        // yeniden uretilir (madde 3.4 ile tutarllik bedavaya gelir).
+        // yeniden uretilir (ile tutarllik bedavaya gelir).
 
         $comparer = new F21DictCaseInsensitiveComparer();
 
@@ -801,7 +801,7 @@ class DictionaryTest extends TestCase
 
         // cikti 'data' tassa da test gecerdi. Yerine ciktinin SEKLİ kilitlendi:
 
-        // madde 4.11 gereci jsonSerialize list<array{0:key,1:value}> uretir,
+        // sozluk toArray semasi (pair listesi) gereci jsonSerialize list<array{0:key,1:value}> uretir,
 
         // yani JSON objesi ASLA anahtar tasiyamaz. Ic alan adindan bagimsiz,
 
@@ -1119,7 +1119,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Kesif P2c (madde 4.2): karisik yerlesimde (tekil + sentinel bucket)
+        // Kesif P2c: karisik yerlesimde (tekil + sentinel bucket)
 
         // foreach = toArray = toList = json = getKeys = getValues.
 

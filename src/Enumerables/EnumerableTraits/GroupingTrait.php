@@ -28,7 +28,7 @@ trait GroupingTrait
     /**
      * Bir dizinin öğelerini belirtilen bir tuş seçici işlevine göre gruplandırır ve her gruptan ve anahtarından bir sonuç değeri oluşturur. Anahtar değerler, belirtilen bir karşılaştırıcı kullanılarak karşılaştırılır ve her grubun öğeleri, belirtilen bir işlev kullanılarak tahmin edilir.
      *
-     * F.27-G5a (DECISIONS 2.28 m1 + KE karari):
+     * F.27-G5a (m1 + KE karari):
      *  - callable'lar YALNIZCA ($value, $key) alir (3. parametre kaldirildi).
      *  - $elementSelector NULL ISE oge'nin kendisi gruba eklenir (motor
      *    karsilar; ESKI `fn($i) => $i` sarmalayicisi kalkti).

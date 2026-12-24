@@ -63,7 +63,7 @@ use Traversable;
 class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * F.21-4 (madde 3.6): serileştirme formati surumu. Payload'da `v` etiketi
+     * F.21-4: serileştirme formati surumu. Payload'da `v` etiketi
      * ZORUNLU; taninmayan surum okunmaz (sessiz bozuk okuma yerine exception).
      */
     private const SERIALIZATION_VERSION = 1;
@@ -130,7 +130,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
     public function __construct(?iterable $collection = null, ?EqualityComparerInterface $comparer = null)
     {
         // Madde 2.12: default ctor'da DEGIL, okuma noktasinda cozulur.
-        // "null = default" tek kaynak; madde 3.9 serilestirme kurali buradan cikar.
+        // "null = default" tek kaynak; karsilastirici serilestirme kurali serilestirme kurali buradan cikar.
         $this->_comparer = $comparer;
 
         if ($collection === null) {
@@ -656,7 +656,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      * iterator'i anahtar olarak hash kodunu uretir (bkz. `getIterator()`) ve
      * bu degerler array icinde anlam tasimaz.
      *
-     * F.21-4 (madde 4.2 ucuncu kural): sira getIterator ile BIREBIR ayni
+     * F.21-4 (ucuncu kural): sira getIterator ile BIREBIR ayni
      * olmali — tek ic ice dongu. Eski iki ayri dongu (`data` tekilleri, sonra
      * `chains` zincirleri) zincire tasinan ogeyi `toArray`'da EN SONA, foreach'te
      * kendi hash konumuna koyuyordu; cakisma ureten comparer'da iki kapidan farkli
@@ -990,7 +990,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      * README'de belgeli); deger = oge. `null` uye ayri bayrakta, gezintide
      * en bastadir.
      *
-     * CANLI OKUMA (madde 4.10): iki tablonun takma adi govde basinda (ilk
+     * CANLI OKUMA: iki tablonun takma adi govde basinda (ilk
      * rewind) alinir — tur ici remove/clear/add gezintiye gorunmez (Stack
      * I-2/Queue emsali). Eski sarmalayici rewind'da createIterator cirdigi
      * icin tuzağı gostermezdi; snapshot semantigi aynen korundu.
@@ -1032,7 +1032,7 @@ class HashSet implements SetInterface, IteratorAggregate, JsonSerializable
      * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
      *
      * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz); ozel
-     * comparer nesnenin KENDISI olarak gomulur (ayri serialize YASAK — madde 3.8;
+     * comparer nesnenin KENDISI olarak gomulur (ayri serialize YASAK;
      * allowed_classes filtresi boylece comparera da uygulanir). Eski `cmp` alani
      * sinif adini STRING olarak gomuyordu ve `__unserialize`'da `new $cmp()` ile
      * cozuluyordu: allowed_classes'i baypas ediyordu (F.21-4 K4 kaniti — istenmeyen

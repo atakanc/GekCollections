@@ -20,7 +20,7 @@ use Traversable;
 /**
  * Cift baglantili dugum listesi (halka).
  *
- * Iterasyon CANLIDIR (madde 4.10 revizyonu): foreach, halkadaki o anki
+ * Iterasyon CANLIDIR (revizyonu): foreach, halkadaki o anki
  * dugumleri gezer; tur ici mutasyon exception uretmez ve gezinmeyi bozmaz.
  * Tur ici `remove`, silinen dugumun baglanti referanslarini korudugu icin
  * tur silinen dugumun uzerinden TAMAMLANIR (F.21-2 S5 tamiri). Sonsuz tur
@@ -38,7 +38,7 @@ use Traversable;
 class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * Serileştirme formatı sürümü (madde 3.6). `v` etiketi olmayan veya
+     * Serileştirme formatı sürümü. `v` etiketi olmayan veya
      * farklı sürüm taşıyan payload'lar BİLİNÇLİ olarak okunmaz.
      */
     private const SERIALIZATION_VERSION = 1;
@@ -325,7 +325,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      */
     public function reversed(): EnumerableInterface
     {
-        // F.22 E-2 (madde 4.12): closure uretici + CANLI sayim (SortedSet
+        // F.22 E-2: closure uretici + CANLI sayim (SortedSet
         // `reverse` `486e13a` emsali) — `LinkedListIterator` sinifi silindi.
         // Halka sondan-basa canli gezilir; bitis kontrolu uretim anindaki
         // BASLANGIC dugumu referansina baglidir (F.21-2 I-3 — tur sirasinda
@@ -470,8 +470,8 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getIterator(): Traversable
     {
-        // F.22 E-2 (madde 4.12): uretici govde koleksiyonda —
-        // `LinkedListIterator` sinifi silindi. Iterasyon CANLIDIR (madde 4.10
+        // F.22 E-2: uretici govde koleksiyonda —
+        // `LinkedListIterator` sinifi silindi. Iterasyon CANLIDIR
         // revizyonu): govde halkadaki dugumleri canli tarar; bitis kontrolu
         // `getFirst()` cagrisina degil, uretim anindaki BASLANGIC dugumu
         // referansina baglidir (F.21-2 I-3). Tur ici `remove`, silinen dugumun
@@ -577,7 +577,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
             }
         }
         // detach: next/prev KORUNUR — canli iterasyon silinen dugumun
-        // uzerinden yoluna devam eder (madde 4.10 revizyonu, F.21-2 S5).
+        // uzerinden yoluna devam eder (revizyonu, F.21-2 S5).
         $node->detach();
         $this->count--;
     }

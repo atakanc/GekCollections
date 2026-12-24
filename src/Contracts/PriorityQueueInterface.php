@@ -11,7 +11,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 /**
  * Öncelik kuyrugu sozlesmesi (min-heap).
  *
- * F.28 (DECISIONS madde 1.9 REVİZYON): kutuphanenin resmi PriorityQueue
+ * F.28 (REVİZYON): kutuphanenin resmi PriorityQueue
  * sozlesmesi. Motor, .NET `PriorityQueue<TElement,TPriority>` kaynaginin
  * (System.Collections.PriorityQueue.cs) birebir portudur: dizi-tabanli
  * quaternary (Arity=4) min-heap; SPL miras ALINMAZ (madde 1.6 temiz kalir —

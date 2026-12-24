@@ -101,7 +101,7 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
      * Grubun ogelerini erisim sirasiyla, ANAHTARSIZ uretir (PHP 0,1,2...).
      *
      * Madde 4.12: generator govde koleksiyonun icinde yasir; her tuketim
-     * taze uretec (Iterator yerine IteratorAggregate — madde 4.1). Grup
+     * taze uretec (Iterator yerine IteratorAggregate). Grup
      * anahtari akista TASINMAZ; lazimsa getKey(). Bu, Lookup'un
      * getIterator kalibiyla bilincli olarak aynidir.
      *

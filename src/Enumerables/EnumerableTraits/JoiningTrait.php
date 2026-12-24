@@ -31,7 +31,7 @@ trait JoiningTrait
     /**
      * Eşleşen anahtarlara dayalı olarak iki dizinin öğelerini ilişkilendirir. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
      *
-     * F.27-G5b (DECISIONS 2.28 m1): seciciler YALNIZCA ($value, $key) alir;
+     * F.27-G5b (m1): seciciler YALNIZCA ($value, $key) alir;
      * resultSelector ($outer, $inner). KAE: key DUSER. Eslesmeyen dis oge
      * hicbir sey uretmez. Motor durum tasimaz (her tuketimde taze Lookup).
      *
@@ -60,7 +60,7 @@ trait JoiningTrait
     /**
      * Anahtar eşitliğe dayalı olarak iki dizinin öğelerini ilişkilendirir ve sonuçları gruplandırır. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
      *
-     * F.27-G5b (DECISIONS 2.28 m1): seciciler YALNIZCA ($value, $key) alir;
+     * F.27-G5b (m1): seciciler YALNIZCA ($value, $key) alir;
      * resultSelector ($outer, $grupAkisi). KAE: key DUSER. Her dis oge BIR
      * KEZ uretilir (cardinal carpim YOK); eslesmeyende resultSelector'a BOS
      * akis gecer. Motor durum tasimaz (her tuketimde taze Lookup).

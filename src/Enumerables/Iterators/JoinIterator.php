@@ -30,7 +30,7 @@ use Traversable;
  * sayiyi ongorulemez. REVERSED: override YOK (join YON-BAGIMLIDIR; child'i
  * ters cevmek ayni satirlari uretmez).
  *
- * CALLABLE IMZASI (DECISIONS 2.28 m1): outerKeySelector/innerKeySelector
+ * CALLABLE IMZASI (m1): outerKeySelector/innerKeySelector
  * yalnizca ($value, $key); resultSelector ($outer, $inner).
  *
  * @template TKey

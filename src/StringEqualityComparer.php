@@ -162,7 +162,7 @@ class StringEqualityComparer extends EqualityComparer
             return EqualityComparer::Default()->getHashCodeObject($obj);
         }
 
-        // F.20d (madde 2.16): hash uretimi HashEngine::hashString'e baglandi —
+        // F.20d: hash uretimi HashEngine::hashString'e baglandi —
         // ordinal modun hash'i Reference'in string hash'iyle BIREBIR ayni
         // (karsilikli delegasyon sozlesmesi). 63-bit maske KALKTI: HashEngine
         // tam aralik int donerur; maske 0 ile PHP_INT_MIN'i ayni slot'a

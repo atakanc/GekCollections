@@ -22,7 +22,7 @@ use function str_contains;
 use function unserialize;
 
 /**
- * F.24 / DECISIONS madde 9.12 — Serilestirme sozlesmesi SIMSIYE testi.
+ * F.24 / payload/json agacinda ic yapi sizintisi kilidi — Serilestirme sozlesmesi SIMSIYE testi.
  *
  * 10 koleksiyon tipini DONGUYLE gecer. Tip-bazli derin testler (DictionaryTest,
  * SortedSetTest, ...) zaten ~140 vaka tasiyor; bu dosyanin isi onlari TEKRAR
@@ -95,7 +95,7 @@ final class SerializationContractTest extends TestCase
             foreach (['__serialize', '__unserialize'] as $method) {
                 self::assertTrue(
                     $ref->hasMethod($method),
-                    "{$name}: {$method}() tanimli degil (madde 3.2)."
+                    "{$name}: {$method}() tanimli degil."
                 );
                 self::assertTrue(
                     $ref->getMethod($method)->isPublic(),
@@ -122,7 +122,7 @@ final class SerializationContractTest extends TestCase
             self::assertArrayNotHasKey(
                 'Serializable',
                 $interfaces,
-                "{$name}: deprecated Serializable arayuzu var (madde 3.1)."
+                "{$name}: deprecated Serializable arayuzu var."
             );
         }
     }
@@ -145,13 +145,13 @@ final class SerializationContractTest extends TestCase
                 "{$name}: varsayilan karsilastiriciyla payload yalnizca v + d tasir (3.6/3.9), "
                 . 'bulunan: ' . CollectionContractSupport::payloadKeyNames($payload)
             );
-            self::assertSame(1, $payload['v'], "{$name}: surum etiketi 1 olmali (madde 3.6).");
+            self::assertSame(1, $payload['v'], "{$name}: surum etiketi 1 olmali.");
             self::assertIsArray($payload['d'], "{$name}: 'd' veri alani dizi olmali.");
         }
     }
 
     /**
-     * Madde 3.4 + DECISIONS 9.12: payload AGACINDA ic property adi (`_...`) veya
+     * Madde 3.4 +: payload AGACINDA ic property adi (`_...`) veya
      * 15+ haneli sayisal anahtar (hash) bulunamaz.
       * @requires extension intl
      */
@@ -168,7 +168,7 @@ final class SerializationContractTest extends TestCase
 
     /**
      * Ayni dedektorler HAM serialize metninde: alt cizgili property adi ve
-     * 15+ haneli tamsayi anahtari serialize akisina giremez (madde 3.4/3.6).
+     * 15+ haneli tamsayi anahtari serialize akisina giremez.
       * @requires extension intl
      */
     public function testSerializedStringHasNoInternalLeaks(): void
@@ -178,7 +178,7 @@ final class SerializationContractTest extends TestCase
 
             self::assertTrue(
                 str_contains($raw, 's:1:"v";') && str_contains($raw, 's:1:"d";'),
-                "{$name}: serialize metninde v/d etiketleri gorunmuyor (madde 3.6)."
+                "{$name}: serialize metninde v/d etiketleri gorunmuyor."
             );
             self::assertDoesNotMatchRegularExpression(
                 '/s:\d+:"_[A-Za-z_]";/',
@@ -188,7 +188,7 @@ final class SerializationContractTest extends TestCase
             self::assertDoesNotMatchRegularExpression(
                 '/i:\d{15,};/',
                 $raw,
-                "{$name}: serialize metninde 15+ haneli tamsayi var (hash sizintisi, madde 3.4)."
+                "{$name}: serialize metninde 15+ haneli tamsayi var (hash sizintisi)."
             );
         }
     }
@@ -203,7 +203,7 @@ final class SerializationContractTest extends TestCase
             self::assertArrayNotHasKey(
                 'c',
                 $factory()->__serialize(),
-                "{$name}: varsayilan karsilastirici payload'a yazilmis (madde 3.9)."
+                "{$name}: varsayilan karsilastirici payload'a yazilmis."
             );
         }
     }
@@ -260,7 +260,7 @@ final class SerializationContractTest extends TestCase
 
             try {
                 $collection->__unserialize($payload);
-                self::fail("{$name}: bozuk payload ('{$payloadName}') reddedilmedi (madde 3.8).");
+                self::fail("{$name}: bozuk payload ('{$payloadName}') reddedilmedi.");
             } catch (InvalidArgumentException $exception) {
                 // Iki mesaj ailesi gecerli: "Invalid serialized ..." (alan
                 // hatasi) ve "Unsupported serialized ... format version ..."

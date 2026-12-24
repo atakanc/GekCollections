@@ -238,7 +238,7 @@ class ArrayListTest extends TestCase
 
     public function testIndexOutOfRangeReturnsNull(): void
     {
-        // *OrNull ailesi sozlesmesi (madde 4.5): aralik disi -> NULL, exception YOK.
+        // *OrNull ailesi sozlesmesi: aralik disi -> NULL, exception YOK.
         $list = new ArrayList([10, 20, 30]);
         $this->assertNull($list->index(3));   // size'a esit: disari
         $this->assertNull($list->index(-1));  // negatif: disari
@@ -257,7 +257,7 @@ class ArrayListTest extends TestCase
 
     public function testIndexTracksMutations(): void
     {
-        // index CANLI erisimdir (iterator snapshot degil, madde 4.10).
+        // index CANLI erisimdir (iterator snapshot degil).
         $list = new ArrayList([10, 20, 30]);
         $list->insert(0, 5);
         $this->assertSame(10, $list->index(1));
@@ -430,15 +430,15 @@ class ArrayListTest extends TestCase
         // tasiyiciligi). Tek kapisi __serialize/__unserialize.
         $this->assertFalse(
             is_subclass_of(ArrayList::class, \Serializable::class),
-            'ArrayList artik Serializable uygulamamali (madde 3.1).'
+            'ArrayList artik Serializable uygulamamali.'
         );
         $this->assertFalse(
             method_exists(ArrayList::class, 'serialize'),
-            'Serializable::serialize() metodu kaldirilmali (madde 3.1).'
+            'Serializable::serialize() metodu kaldirilmali.'
         );
         $this->assertFalse(
             method_exists(ArrayList::class, 'unserialize'),
-            'Serializable::unserialize() metodu kaldirilmali (madde 3.1).'
+            'Serializable::unserialize() metodu kaldirilmali.'
         );
     }
 
@@ -792,7 +792,7 @@ class ArrayListTest extends TestCase
         $list->sort(Comparer::ordinal());
         $this->assertSame([1, 2, 3], $list->toArray());
 
-        // callable girdisi (madde 2.11: siralamada serbest) — ters siralama
+        // callable girdisi (siralamada serbest) — ters siralama
         $list = new ArrayList([1, 2, 3]);
         $list->sort(fn($a, $b) => $b <=> $a);
         $this->assertSame([3, 2, 1], $list->toArray());
@@ -873,7 +873,7 @@ class ArrayListTest extends TestCase
 
     public function testListIteratorClassRemoved(): void
     {
-        // F.22 E-2 (madde 4.12): ListIterator sinifi SILINDI — uretici govde
+        // F.22 E-2: ListIterator sinifi SILINDI — uretici govde
         // koleksiyonda yasar (E-1 `5cc086d` emsali). Yuzey kayiplari
         // (Countable/ArrayAccess/SeekableIterator/ReversedCopyInterface)
         // kullanici karari 26.10.

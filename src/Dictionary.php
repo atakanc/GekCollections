@@ -73,7 +73,7 @@ use Traversable;
 class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * Serilestirme formati surumu (madde 3.6). `v` etiketi olmayan veya
+     * Serilestirme formati surumu. `v` etiketi olmayan veya
      * farkli surum tasiyan payload'lar BILINCLI olarak okunmaz.
      */
     private const SERIALIZATION_VERSION = 1;
@@ -147,7 +147,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     /**
      * Sozlukteki anahtarlari tembel (lazy) bir akis olarak dondurur.
      *
-     * F.22 E-1 (madde 4.12 M6 Faz C): closure uretici govde + `countFn`
+     * F.22 E-1 (M6 Faz C): closure uretici govde + `countFn`
      * sayim kanali (OrderedDictionary `93888c9` kalibi; eski
      * DictionaryIterator OnlyKeys modu paritesi: current = GERCEK anahtar,
      * key = ureticinin kendi 0..n-1 sayaci). CACHE YOK (K-6 hiza): her
@@ -235,9 +235,9 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Sozluge bir `KeyValuePair` ekler (madde 2.5).
+     * Sozluge bir `KeyValuePair` ekler.
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair` kabul
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair` kabul
      * edilir; ham `[k, v]` dizisi veya tekil deger REDDEDILIR. Neden: ham
      * dizi, value'su dizi olan bir girdiden TIP seviyesinde ayirt edilemez
      * (madde 2.5 belirsizlik ornegi). Runtime'da `mixed` kalir (LSP —
@@ -282,7 +282,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Tam cift sorgusu (madde 2.5, X semantigi): yalnizca `KeyValuePair`
+     * Tam cift sorgusu (X semantigi): yalnizca `KeyValuePair`
      * kabul eder ve aranan SEY anahtar-deger ILISKISININ KENDISIDIR — hem
      * anahtar hem deger eslesmelidir.
      *
@@ -293,11 +293,11 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
      * Esitlik kademeleri:
      *   - Anahtar: koleksiyonun KENDI comparer'i (ctor'daki EQ; `tryGetValue`).
      *   - Deger:   varsayilan `EqualityComparer` (`containsValue` ile tutarli;
-     *              madde 2.2 dipnot 2 — deger esitligi siralama/key disi bir
+     *              ctor'da tek karsilastirici dipnot 2 — deger esitligi siralama/key disi bir
      *              boyuttur). Ozel deger esitligi gereken yer:
      *              `asEnumerable()->containsItem($v, $eq)`.
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair`; ham
      * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
      * PHPStan icin bu docblock'tadir.
      *
@@ -318,7 +318,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Tam cift silme (madde 2.5, X semantigi): yalnizca `KeyValuePair` kabul
+     * Tam cift silme (X semantigi): yalnizca `KeyValuePair` kabul
      * eder; eslesme anahtar + deger birlikte saglanirsa gir silinir. Anahtar
      * var ama deger farkliysa HICBIR SEY silinmez ve `false` doner.
      *
@@ -327,7 +327,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
      * Esitlik kademeleri `contains()` ile ayni (anahtar: kendi comparer;
      * deger: varsayilan `EqualityComparer`).
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair`; ham
      * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
      * PHPStan icin bu docblock'tadir.
      *
@@ -409,14 +409,14 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
      *
      * IKI-TABLO COW (OrderedDictionary 7b kalibi): her iki tablonun takma
      * adi govde basinda (ilk rewind) alinir. Eski sinif-iterator yalnizca
-     * bucket listesini dondurup slotlari CANLI okuyordu (madde 4.10
+     * bucket listesini dondurup slotlari CANLI okuyordu
      * ihlali — Stack I-2/Queue emsali; kesif P2: tur ici clear() → ["a"],
      * tur ici removeByKey → silinen ogge tur ortasinda kayboluyordu).
      * Tur ici remove/clear/insert `$data`/`$chains` goruntusunu
      * degistirmez. Mutasyon YOKSA takma adlar gercek kopya URETMEZ
      * (refcount artisi kadar maliyet).
      *
-     * SIRA (madde 4.2): bucket sirasi + zincir sirasi tek ic ice gecis —
+     * SIRA: bucket sirasi + zincir sirasi tek ic ice gecis —
      * toArray/toList/jsonSerialize ile birebir ayni tek kaynak.
      *
      * @return \Generator<TKey, TValue>
@@ -698,7 +698,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toList(): ListInterface
     {
-        // F.22 E-1 (madde 4.2): tek ic ice gecis — getIterator/toArray ile
+        // F.22 E-1: tek ic ice gecis — getIterator/toArray ile
         // birebir ayni sira (eski iki ayri dongu karisik yerlesimde zincir
         // ogelerini EN SONA tasiyarak foreach'tan ayrisiyordu — kesif P2c).
         $list = new ArrayList();
@@ -731,7 +731,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toArray(): array
     {
-        // F.22 E-1 (madde 4.2 ucuncu kural): getIterator ile BIREBIR ayni
+        // F.22 E-1 (ucuncu kural): getIterator ile BIREBIR ayni
         // tek ic ice gecis — karisik yerlesimde (tekil + sentinel bucket)
         // eski iki ayri dongu zincir ogelerini EN SONA tasir ve foreach
         // sirasindan ayrisiyordu (kesif P2c: foreach a,b,c,d vs toArray

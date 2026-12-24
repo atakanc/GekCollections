@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
 /**
- * F.28 — PriorityQueue: quaternary min-heap (madde 1.9 REVİZYONU).
+ * F.28 — PriorityQueue: quaternary min-heap (REVİZYONU).
  *
  * Motor .NET `PriorityQueue<TElement,TPriority>` portudur; testler üç ayak:
  *  1) HEAP DOGRULUGU (invariant + brute-force altın model) — algoritma kilidi.
@@ -581,7 +581,7 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testCallableComparerIsWrapped(): void
     {
-        // madde 2.11: SIRALAMA tarafinda ctor callable SERBEST → CallableComparer.
+        // SIRALAMA tarafinda ctor callable SERBEST → CallableComparer.
         $q = new PriorityQueue(
             [['a', 1], ['b', 3], ['c', 2]],
             static fn(mixed $x, mixed $y): int => $y <=> $x
@@ -623,7 +623,7 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testForeachToArrayJsonShareOneOrder(): void
     {
-        // madde 4.2: foreach == toArray == asEnumerable == jsonSerialize.
+        // foreach == toArray == asEnumerable == jsonSerialize.
         $q = new PriorityQueue([['a', 3], ['b', 1], ['c', 2]]);
 
         $foreach = [];
@@ -674,7 +674,7 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testInLoopMutationDoesNotAffectCurrentTour(): void
     {
-        // madde 4.10 (COW takma ad): tur ici mutasyon bu tura YANSIMAZ,
+        // iterasyon sirasinda mutasyon: canli gorunum (COW takma ad): tur ici mutasyon bu tura YANSIMAZ,
         // exception YOK. Queue/Stack I-2 probe'unun PriorityQueue karsiligi.
         $q = new PriorityQueue([['a', 1], ['b', 2], ['c', 3]]);
         $seen = [];
@@ -751,7 +751,7 @@ final class PriorityQueueTest extends TestCase
         foreach ($e as $v) {
             $second[] = $v;
         }
-        self::assertSame($first, $second, 'cift tuketim paritesi (madde 4.12).');
+        self::assertSame($first, $second, 'cift tuketim paritesi.');
         self::assertSame(['b', 'c', 'a'], $first);
     }
 
@@ -829,7 +829,7 @@ final class PriorityQueueTest extends TestCase
 
         $restored = unserialize(serialize($q));
         // Comparer::__unserialize taze nesne uretir — singleton kimligi
-        // round-trip'te KORUNMAZ (bilincli kirilma, madde 3.9 belge notu).
+        // round-trip'te KORUNMAZ (bilincli kirilma, karsilastirici serilestirme kurali belge notu).
         // Bu yuzden kimlik degil DAVRANIS dogrulanir: invariant'da 'a'(97)
         // ile 'B'(66) siralamasi ICU kolasyonuna gore -1; ordinal'da 1.
         self::assertInstanceOf(ComparerInterface::class, $restored->getComparer());
@@ -840,7 +840,7 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testCallableComparerRejectsSerialization(): void
     {
-        // madde 2.11: callable ile kurulan kuyruk serilestirilemez.
+        // callable ile kurulan kuyruk serilestirilemez.
         $q = new PriorityQueue(
             [['a', 1]],
             static fn(mixed $x, mixed $y): int => $x <=> $y
@@ -930,14 +930,14 @@ final class PriorityQueueTest extends TestCase
         self::assertTrue($ref->implementsInterface(\JsonSerializable::class));
         self::assertTrue($ref->implementsInterface(\Gek\Collections\Enumerables\Contracts\AsEnumerableInterface::class));
 
-        // SPL miras YOK (madde 1.6) — parent SplHeap/SplPriorityQueue olmamali.
+        // SPL miras YOK— parent SplHeap/SplPriorityQueue olmamali.
         self::assertFalse(
             is_subclass_of(PriorityQueue::class, \SplPriorityQueue::class, true),
-            'SplPriorityQueue miras alinamaz (madde 1.6).'
+            'SplPriorityQueue miras alinamaz.'
         );
         self::assertFalse(
             is_subclass_of(PriorityQueue::class, \SplHeap::class, true),
-            'SplHeap miras alinamaz (madde 1.6).'
+            'SplHeap miras alinamaz.'
         );
         self::assertFalse($ref->getParentClass(), 'Sinifin parent\'i olmamali.');
 
@@ -945,7 +945,7 @@ final class PriorityQueueTest extends TestCase
         // anlamsiz — Queue emsali).
         self::assertFalse($ref->implementsInterface(\ArrayAccess::class));
 
-        // Iterator DEGIL, IteratorAggregate (madde 4.1).
+        // Iterator DEGIL, IteratorAggregate.
         self::assertFalse($ref->implementsInterface(\Iterator::class));
 
         // Motor sabitleri: quaternary (PQ-K7).

@@ -10,7 +10,7 @@ use Gek\Collections\Tests\Enumerables\Fixtures\CountChannelFakeEnumerable;
 use PHPUnit\Framework\TestCase;
 
 /**
- * F.27-G6c-3b-5 — sayim kanali uc-kapi kilidi (DECISIONS 2.29 G6c-3b-5).
+ * F.27-G6c-3b-5 — sayim kanali uc-kapi kilidi (G6c-3b-5).
  *
  * resolveCount() sirasi (ILK-ESESEN-KAZANIR + DUR kurali):
  *   1. EnumerableChainInterface -> findCount()

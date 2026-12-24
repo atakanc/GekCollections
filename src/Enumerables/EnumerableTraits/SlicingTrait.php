@@ -81,7 +81,7 @@ trait SlicingTrait
      * F.27-G2b yeni yuzeyi: `takeUntil(fn) == takeWhile(not fn)`. Ayni
      * TakeWhileIterator motoru negasyon sarmalayicisiyla kullanilir; ayri
      * motor gereksiz. Ilk-oge-esik semantigi takeWhile ile birebirdir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
+     * Callable 2-parametre sozlesmesi: ($value, $key) (m1).
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
@@ -144,7 +144,7 @@ trait SlicingTrait
      *
      * F.27-G2b yeni yuzeyi: `skipUntil(fn) == skipWhile(not fn)`. Ayni
      * SkipWhileIterator motoru negasyon sarmalayicisiyla kullanilir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
+     * Callable 2-parametre sozlesmesi: ($value, $key) (m1).
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>

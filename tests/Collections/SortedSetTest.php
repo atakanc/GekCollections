@@ -119,7 +119,7 @@ final class SortedSetTest extends TestCase
     /** @requires extension intl */
     public function testConstructWithInvokableComparerNotWrapped(): void
     {
-        // SARMALAMA ÖNCELİĞİ (madde 2.11): hem ComparerInterface uygulayan
+        // SARMALAMA ÖNCELİĞİ: hem ComparerInterface uygulayan
         // hem __invoke tasiyan nesne callable DA sayilir; instanceof kontrolü
         // once kazanir → nesne OLDUGU GIBI alinir, sarilmaz.
         $comparer = new class implements ComparerInterface {
@@ -711,7 +711,7 @@ final class SortedSetTest extends TestCase
 
     #endregion __clone bagimsizligi
 
-    #region iterator (madde 4.10: SNAPSHOT semantigi)
+    #region iterator (SNAPSHOT semantigi)
 
     /** @requires extension intl */
     public function testIteratorYieldsSortedOrderWithKeys(): void
@@ -787,7 +787,7 @@ final class SortedSetTest extends TestCase
     public function testNestedForecastsIndependentIterators(): void
     {
         // iki foreach = iki bagimsiz iterator ornegi; her biri kendi rewind
-        // anindaki snapshoti gezer (madde 4.10).
+        // anindaki snapshoti gezer.
         $outer = new SortedSet([1, 2, 3]);
         $inner = new SortedSet([10, 20, 30]);
         $rows = [];
@@ -935,7 +935,7 @@ final class SortedSetTest extends TestCase
 
     #endregion F.21-8a: 2.12 null-temsil (comparer)
 
-    #region F.21-8a: serialize sozlesmesi (madde 3.2/3.6/3.8/3.9)
+    #region F.21-8a: serialize sozlesmesi
 
     /** @requires extension intl */
     public function testSerializeDefaultSetPayloadShape(): void
@@ -1062,7 +1062,7 @@ final class SortedSetTest extends TestCase
 
     #endregion F.21-8a: serialize sozlesmesi
 
-    #region F.21-8a: JsonSerializable (madde 3.3)
+    #region F.21-8a: JsonSerializable
 
     /** @requires extension intl */
     public function testJsonSerializeIsListSemantics(): void
@@ -1086,7 +1086,7 @@ final class SortedSetTest extends TestCase
         // gorunurluk private'a daraldi — kilit yalniz eski adi ararsa artik
         // her durumda gecerli olurdu (zayiflardi), o yuzden prefix'siz hali de
         // aranıyor. Doga anahtari `items`/`comparer` gecirecek tek bir JSON
-        // ciktisi yok: jsonSerialize list uretir (madde 4.2/4.11).
+        // ciktisi yok: jsonSerialize list uretir.
         $raw = json_encode(new SortedSet([1, 2], Comparer::ordinal()));
         $this->assertStringNotContainsString('items', $raw);
         $this->assertStringNotContainsString('comparer', $raw);
@@ -1138,7 +1138,7 @@ final class SortedSetTest extends TestCase
     }
 
     /**
-     * F.33 — DECISIONS 4.5 rename kilidi: `_` prefix kalktı, ad `items`.
+     * F.33 — isimlendirme sozlesmesi rename kilidi: `_` prefix kalktı, ad `items`.
      *
      * Eski ad (`_items`) SINIFTA TANIMLI DEGIL. Bu, "eski ad motora ulasir mi"
      * sorusunun asil cevabi: tanimli property olmayan ada yazma PHP 8.5'te
@@ -1183,7 +1183,7 @@ final class SortedSetTest extends TestCase
 
     #endregion F.21-8a: JsonSerializable
 
-    #region F.21-8a: getEqualityComparer (madde 2.4 ilk uygulayici)
+    #region F.21-8a: getEqualityComparer (ilk uygulayici)
 
     /** @requires extension intl */
     public function testGetEqualityComparerCompareEquality(): void
@@ -1221,7 +1221,7 @@ final class SortedSetTest extends TestCase
     /** @requires extension intl */
     public function testEqualityComparerIdentitySemantics(): void
     {
-        // equals: ayni sinif + sarmalanan comparer === (madde 2.16 CMP tarafi).
+        // equals: ayni sinif + sarmalanan comparer === (CMP tarafi).
         $set = new SortedSet([1]);
         $a = $set->getEqualityComparer();
         $b = $set->getEqualityComparer();
@@ -1259,7 +1259,7 @@ final class SortedSetTest extends TestCase
         $eq->__unserialize(['c' => new \stdClass()]);
     }
 
-    #endregion F.21-8a: getEqualityComparer (madde 2.4 ilk uygulayici)
+    #endregion F.21-8a: getEqualityComparer (ilk uygulayici)
 
     #region F.21-8b: reverse (.NET Reverse paritesi)
 
@@ -1281,7 +1281,7 @@ final class SortedSetTest extends TestCase
     public function testReverseSnapshotSemantics(): void
     {
         // Ilk rewind'da array_reverse kopyasi alinir; sonraki mutasyon
-        // yansimaz (madde 4.10 foreach paritesi).
+        // yansimaz (foreach paritesi).
         $s = new SortedSet([1, 2, 3]);
         $rev = $s->reverse();
         $it = $rev->getIterator();

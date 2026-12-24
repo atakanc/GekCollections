@@ -251,7 +251,7 @@ final class ValueCollectionRegressionTest extends TestCase
         $s2 = new SortedSet([1, 2, 3], Comparer::invariant());
         $this->assertFalse(
             $this->val->equalsObjects($s1, $s2),
-            'Farkli comparer instance → false (madde 2.2 "comparer kimliktir").'
+            'Farkli comparer instance → false ("comparer kimliktir").'
         );
     }
 
@@ -450,7 +450,7 @@ final class ValueCollectionRegressionTest extends TestCase
         $this->assertNotNull(HashEngine::structuralComparerOf(new SortedSet()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new SortedDictionary()));
         // F.29 madde 3: PriorityQueue'nin getComparer() yuzeyi VAR (K4) — CMP
-        // tarafi. Queue/Stack BILINCLI olarak null (madde 2.10, yuzey yok).
+        // tarafi. Queue/Stack BILINCLI olarak null (yuzey yok).
         $this->assertNotNull(HashEngine::structuralComparerOf(new \Gek\Collections\PriorityQueue()));
         $this->assertNull(HashEngine::structuralComparerOf(new ArrayList()));
         $this->assertNull(HashEngine::structuralComparerOf(new LinkedList()));

@@ -89,7 +89,7 @@ final class LinkedListNode
     /**
      * Dugumu listeden ayirir: yalniz `list` temizlenir. `value`, `next` ve
      * `prev` KORUNUR:
-     * - `next`/`prev`: canli iterasyon (madde 4.10 revizyonu) silinen
+     * - `next`/`prev`: canli iterasyon (revizyonu) silinen
      *   dugumun uzerinden yoluna devam edebilsin diye (F.21-2 S5 tamiri:
      *   eski `invalidate()` zinciri kirdigi icin tur sessizce kirpiyordi).
      * - `value`: .NET paritesi (`Remove` sonrasi `Value` durur) ve dugumun

@@ -134,7 +134,7 @@ class StackTest extends TestCase
     public function testToArrayIsPopOrder(): void
     {
         $s = new Stack([1, 2, 3]);
-        // toArray() = pop sirasi (TEPE ONCE) — foreach ile birebir ayni (madde 4.2).
+        // toArray() = pop sirasi (TEPE ONCE) — foreach ile birebir ayni.
         // .NET paritesi: Stack<T>.ToArray() "in the same order Pop would return".
         $this->assertSame([3, 2, 1], $s->toArray());
     }
@@ -142,7 +142,7 @@ class StackTest extends TestCase
     public function testToArrayMatchesForeachAndEnumerable(): void
     {
         // ILKE KILIDI: toArray, foreach ve asEnumerable HICBIR ZAMAN farkli
-        // sira uretmez (madde 4.2, 18.10.2026 kullanici karari).
+        // sira uretmez (18.10.2026 kullanici karari).
         $s = new Stack(['a', 'b', 'c']);
 
         $viaForeach = [];
@@ -197,7 +197,7 @@ class StackTest extends TestCase
     {
         $s = new Stack([1, 2, 3]);
         // JSON cikisi = toArray() = pop sirasi (tepe once). Ayni koleksiyonun
-        // iki disa aktarim kapisi arasinda sira farki yoktur (madde 4.2).
+        // iki disa aktarim kapisi arasinda sira farki yoktur.
         $this->assertSame('[3,2,1]', json_encode($s));
     }
 
@@ -210,7 +210,7 @@ class StackTest extends TestCase
         $this->assertSame(3, $restored->peek());
     }
 
-    #region F.21-10a: serialize sozlesmesi (madde 3.1/3.6/3.8)
+    #region F.21-10a: serialize sozlesmesi
 
     public function testSerializableSurfaceRemoved(): void
     {
@@ -340,7 +340,7 @@ class StackTest extends TestCase
 
     public function testRemoveFollowsAccessOrder(): void
     {
-        // D4 YON KURALI (Queue madde 1.8 hizasi): erisim sirasi yonunde
+        // D4 YON KURALI (Queue Queue/Stack hizalamasi hizasi): erisim sirasi yonunde
         // (TEPE → dip) ILK eslesen silinir. Depolama [a,b,c,b]; tepeye en
         // yakin 'b' (son eleman) silinir → kalan tepe-once [c,b,a].
         $s = new Stack(['a', 'b', 'c', 'b']);
@@ -370,13 +370,13 @@ class StackTest extends TestCase
     {
         $this->assertFalse(
             (new \ReflectionClass(Stack::class))->hasMethod('__clone'),
-            'Stack COW ile zaten bagimsiz; __clone gereksiz (madde 2.23).'
+            'Stack COW ile zaten bagimsiz; __clone gereksiz.'
         );
     }
 
     #endregion F.21-10a clone
 
-    #region F.21-10b: Faz C (madde 4.12) — uretici govde + yuzey kilitleri
+    #region F.21-10b: Faz C— uretici govde + yuzey kilitleri
 
     public function testGetIteratorFreshGeneratorAndSurfaceRemoved(): void
     {
@@ -420,7 +420,7 @@ class StackTest extends TestCase
 
     public function testIteratorSnapshotDuringPop(): void
     {
-        // I-2 kilidi (madde 4.10): tur ici pop — snapshot, exception YOK,
+        // I-2 kilidi: tur ici pop — snapshot, exception YOK,
         // NULL sizintisi YOK (eski: govde CANLI okuyordu).
         $s = new Stack([1, 2, 3, 4, 5]);
         $out = [];

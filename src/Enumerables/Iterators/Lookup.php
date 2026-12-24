@@ -39,7 +39,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
      * Eslesmeyen anahtarlar icin PAYLASILAN bos akis (bkz. offsetGet).
      *
      * NEDEN PAYLASILIR (F.27-G5a, KC karari):
-     *  - `Enumerable` DURUMSUZDIR (madde 2.3): olculdu, zincir operatorleri
+     *  - `Enumerable` DURUMSUZDIR: olculdu, zincir operatorleri
      *    paylasilan ornegi DEGISTIRMIYOR; herhangi bir operator yeni nesne
      *    uretiyor, kaynak ornek aynen kaliyor.
      *  - groupJoin gibi "her dis oge icin bir grup sor" desenlerinde bos akis
@@ -286,7 +286,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
      * kendisinde cozulur; cagiranin `fn($i) => $i` kimlik sarmalayicisi
      * gectirmesi gerekmez (F.27-G5a: ESKI GroupedIterator sarmalayicisi kalkti).
      *
-     * CALLABLE IMZASI (DECISIONS 2.28 m1): keySelector/elementSelector
+     * CALLABLE IMZASI (m1): keySelector/elementSelector
      * yalnizca ($value, $key) alir; ESKI 3. parametre (akis) kaldirildi.
      *
      * @template SValue
@@ -311,7 +311,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
      * HIC ALMAZ (join eslesmesi null anahtarla HIC yapilmaz — .NET paritesi;
      * fullJoin bu dalin disidir, bkz. FullJoinIterator sinif notu).
      *
-     * CALLABLE IMZASI (DECISIONS 2.28 m1, F.27-G5b KB devri): keySelector
+     * CALLABLE IMZASI (m1, F.27-G5b KB devri): keySelector
      * yalnizca ($value, $key) alir; ESKI 3. parametre (akis) kaldirildi.
      *
      * @template SValue

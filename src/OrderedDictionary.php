@@ -103,7 +103,7 @@ use Traversable;
 class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * Serileştirme format sürümü (madde 3.6). `v` etiketi olmayan payload
+     * Serileştirme format sürümü. `v` etiketi olmayan payload
      * OKUNMAZ — sessiz bozuk okuma yerine `InvalidArgumentException`.
      */
     private const SERIALIZATION_VERSION = 1;
@@ -706,7 +706,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * Anahtarlari EKLEME SIRASIYLA tembel (lazy) akis olarak dondurur.
      * CACHE YOK (K-6): her cagrida taze Enumerable.
      *
-     * F.21-7b (madde 4.12 M6 Faz C): uretici = koleksiyon govdeli closure
+     * F.21-7b (M6 Faz C): uretici = koleksiyon govdeli closure
      * (her tuketimde taze generator); sayim O(1) kanali `countFn` ile
      * tasinir — generator Countable olamaz, eski iterator'un CANLI sayim
      * sozlesmesinin (koleksiyonun guncel boyutu) karsiligidir.
@@ -777,9 +777,9 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     }
 
     /**
-     * Sozluge bir `KeyValuePair` ekler (madde 2.5).
+     * Sozluge bir `KeyValuePair` ekler.
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair` kabul
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair` kabul
      * edilir; ham `[k, v]` dizisi veya tekil deger REDDEDILIR. Runtime'da
      * `mixed` kalir (LSP — `CollectionInterface::add(mixed)` daraltilamaz);
      * tip bildirimi yalnizca PHPStan icin bu docblock'tadir.
@@ -831,7 +831,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     }
 
     /**
-     * Tam cift sorgusu (madde 2.5, X semantigi — Dictionary paritesi):
+     * Tam cift sorgusu (X semantigi — Dictionary paritesi):
      * yalnizca `KeyValuePair` kabul eder; aranan SEY anahtar-deger
      * ILISKISININ KENDISIDIR — hem anahtar hem deger eslesmelidir.
      *
@@ -843,7 +843,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      *   - Deger:   varsayilan `EqualityComparer` (`containsValue` ile tutarli;
      *              madde 2.2 dipnot 2).
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair`; ham
      * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
      * PHPStan icin bu docblock'tadir.
      *
@@ -864,14 +864,14 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     }
 
     /**
-     * Tam cift silme (madde 2.5, X semantigi — Dictionary paritesi):
+     * Tam cift silme (X semantigi — Dictionary paritesi):
      * yalnizca `KeyValuePair` kabul eder; eslesme anahtar + deger birlikte
      * saglanirsa gir silinir. Anahtar var ama deger farkliysa HICBIR SEY
      * silinmez ve `false` doner. Anahtar bazli silme icin `removeByKey()`.
      *
      * Esitlik kademeleri `contains()` ile ayni.
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair`; ham
      * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
      * PHPStan icin bu docblock'tadir.
      *
@@ -896,7 +896,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
 
     /**
      * Ekleme sirasiyla `[$gercekAnahtar => $deger]` üreten taze generator
-     * (F.21-7b, madde 4.12 Faz C: uretici govde koleksiyonda).
+     * (F.21-7b, uretici govdesi koleksiyonda, self-Iterator yok Faz C: uretici govde koleksiyonda).
      *
      * IKI-TABLO TUZAGI: deger tablosunun COW takma adi uretim aninda
      * alinir. Tur ici remove/clear `slotValues`'i degistirirse `$values`
@@ -1075,7 +1075,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * KORUNAMAZ (object/float anahtar); her girdi `[$key, $value]` ikilisi
      * olarak ekleme sirasiyla (0,1,2,...) int anahtarli diziye donusturulur
      * (F.20d-2a: kutuphane tipi KVP bu kapidan gecmez; KVP yalnizca `add()`
-     * girdisinde ve `toList()` cikisinda — madde 2.5). EKLEME SIRASI korunur.
+     * girdisinde ve `toList()` cikisinda). EKLEME SIRASI korunur.
      *
      * @return list<array{0: TKey, 1: TValue}>
      */

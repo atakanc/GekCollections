@@ -10,7 +10,7 @@ use Gek\Collections\Exceptions\NotSupportedException;
 /**
  * Adapts a plain PHP callable to ComparerInterface.
  *
- * Rationale (DECISIONS 2.11): ComparerInterface has a single method
+ * Rationale: ComparerInterface has a single method
  * (compare) and maps one-to-one onto a callable, so a callable can stand in
  * for a comparer wherever ORDERING (not equality) is decided. Equality is
  * two-legged (equals + hash) and a callable carries no hash, so callables

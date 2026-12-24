@@ -13,12 +13,12 @@ use Traversable;
 /**
  * Akisi tamponlayip yeniden-tuketilebilir hale getiren motor (cache::cache()).
  *
- * F.27-G6c-3b-6: kopya model (DECISIONS 2.29 G6c-3b-6). ESKI model bir
+ * F.27-G6c-3b-6: kopya model (G6c-3b-6). ESKI model bir
  * `OuterIterator` sarmalayicisiydi ve Enumerable tarafinda closure + `$shared`
  * memoize numarasiyla kuruluyordu. Yeni model bir ZINCIR DUGUMUDUR
  * (EnumerableChainInterface): child'i dogrudan tasir, `getIterator()` her
  * tuketimde tamponu akitir; paylasilan ornek artik `$iterable` alaninin
- * kendisidir (madde 4.12 kazanimi, closure/memoize numarasi KALKTI).
+ * kendisidir (kazanimi, closure/memoize numarasi KALKTI).
  *
  * DEPOLAMA BICIMI: `$cached` bir `list<array{0:key,1:value}>`. Anahtarlar
  * ayri tutulur cunku PHP dizisi object/double gibi anahtarlari int|string'e

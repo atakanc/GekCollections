@@ -94,7 +94,7 @@ final class EnumerableComparerTest extends TestCase
 
     #endregion helpers
 
-    #region yuzey + durum kilitleri (madde 2.3)
+    #region yuzey + durum kilitleri
 
     /**
      * MADDE 2.3 yuzey kilidi: ureticiler karsilastirici parametresi ALMAZ.
@@ -105,7 +105,7 @@ final class EnumerableComparerTest extends TestCase
         // F.27-G6c-3b-5: ctor TEK parametre — yalniz kaynak (kopya paritesi;
         // dahili sayim fabrikasi `countFn` KALKTI, sayim resolveCount uc-
         // kapiyla kaynagin tipinden cozulur). KARSILASTIRICI parametresi
-        // hâlâ YOK (madde 2.3 kilidi) — pozitif kontrol: parametre adi.
+        // hâlâ YOK (kilidi) — pozitif kontrol: parametre adi.
         $ctorParams = (new ReflectionMethod(Enumerable::class, '__construct'))->getParameters();
         $this->assertCount(1, $ctorParams, 'Enumerable::__construct yalniz kaynak parametresi tasimali');
         $this->assertSame('source', $ctorParams[0]->getName(), 'tek parametre source olmali (countFn geri gelmesin)');
@@ -128,11 +128,11 @@ final class EnumerableComparerTest extends TestCase
 
         $this->assertFalse(
             $reflection->hasProperty('_equalityComparer'),
-            'Enumerable: _equalityComparer ALANI OLMAMALI (madde 2.3 STATELESS)'
+            'Enumerable: _equalityComparer ALANI OLMAMALI (STATELESS)'
         );
         $this->assertFalse(
             $reflection->hasProperty('_comparer'),
-            'Enumerable: _comparer ALANI OLMAMALI (madde 2.3 STATELESS)'
+            'Enumerable: _comparer ALANI OLMAMALI (STATELESS)'
         );
     }
 
@@ -161,7 +161,7 @@ final class EnumerableComparerTest extends TestCase
             $this->assertSame(
                 0,
                 (new ReflectionMethod($class, 'asEnumerable'))->getNumberOfParameters(),
-                "{$class}: asEnumerable() parametresiz olmali (madde 2.3)"
+                "{$class}: asEnumerable() parametresiz olmali"
             );
         }
     }

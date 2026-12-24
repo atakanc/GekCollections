@@ -18,12 +18,12 @@ class HashSetTest extends TestCase
     public function testConstruct(){
         $hs = new HashSet();
         $this->assertEquals(0,$hs->count());
-        // F.21-4 (madde 2.12): varsayilan ctor'da SAKLANMAZ — ic temsil null
+        // F.21-4: varsayilan ctor'da SAKLANMAZ — ic temsil null
         // kalir, varsayilan okuma noktasinda cozulur ("null = default" tek
         // kaynak; madde 3.9 serilestirme kurali buradan cikar).
         $ref = new ReflectionClass($hs);
         $ecProp = $ref->getProperty("_comparer");
-        $this->assertNull($ecProp->getValue($hs), 'F.21-4: varsayilan comparer ctor\'da SAKLANMAMALI (madde 2.12: null = default)');
+        $this->assertNull($ecProp->getValue($hs), 'F.21-4: varsayilan comparer ctor\'da SAKLANMAMALI (null = default)');
         $this->assertSame(EqualityComparer::reference(), $hs->getComparer(), 'getComparer() varsayilani okuma noktasinda cozer');
 
         $ecCls = new class implements EqualityComparerInterface{
@@ -611,12 +611,12 @@ class HashSetTest extends TestCase
 
 
     // ---------------------------------------------------------------
-    // F.21-4 — sirа sozlesmesi (madde 4.2), serialize sozlesmesi
-    // (madde 3.1/3.6/3.8/3.9), clone, yuzey kilitleri
+    // F.21-4 — sirа sozlesmesi, serialize sozlesmesi
+    // clone, yuzey kilitleri
     // ---------------------------------------------------------------
 
     /**
-     * T-1 kilidi (madde 4.2 ucuncu kural): tekil + zincir KARISIK tabloda
+     * T-1 kilidi (ucuncu kural): tekil + zincir KARISIK tabloda
      * toArray() ile foreach AYNI sirayi uretmelidir. Eski iki-dongu govde
      * zincire tasinan ogeyi toArray'da EN SONA koyuyordu (probe M3:
      * foreach 1,1001,2 / toArray 2,1,1001).
@@ -635,7 +635,7 @@ class HashSetTest extends TestCase
         $this->assertSame(
             $hs->toArray(),
             json_decode(json_encode($hs), true),
-            'jsonSerialize ciktisi toArray ile birebir ayni olmali (madde 4.2)'
+            'jsonSerialize ciktisi toArray ile birebir ayni olmali'
         );
 
         // TEKIL + ZINCIR karisik vaka — ihlalin GERCEK kosulu (M1/M3 kaniti):
@@ -700,8 +700,8 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 3.9): ozel comparer nesnenin KENDISI olarak gomulur
-     * (sinif adi string DEGIL — madde 3.8 allowed_classes sozlesmesi).
+     * Kriter 6: ozel comparer nesnenin KENDISI olarak gomulur
+     * (sinif adi string DEGIL — bozuk payload reddi allowed_classes sozlesmesi).
      */
     public function testSerializeEmbedsCustomComparerAsObject(): void
     {
@@ -713,7 +713,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 3.4): round-trip hash'leri yeniden uretir — zincirli
+     * Kriter 6: round-trip hash'leri yeniden uretir — zincirli
      * tabloda contains/count/toArray saglam kalmali.
      */
     public function testSerializeRoundTripRebuildsChains(): void
@@ -749,7 +749,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 2.16 + 2d-2b): default round-trip singleton KIMLIGINI
+     * Kriter 6 (2d-2b): default round-trip singleton KIMLIGINI
      * korumali — `new ReferenceEqualityComparer()` uretimi `===` hizli yolunu
      * kirdigi icin regresyon kilidi.
      */
@@ -760,7 +760,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 3.9): ctor parametreli ozel comparer NESNE olarak
+     * Kriter 6: ctor parametreli ozel comparer NESNE olarak
      * tasinir — eski `new $cmp()` kalibi parametreleri sessizce varsayilana
      * dusuruyordu (F.21-4 K3 kaniti).
      */
@@ -770,7 +770,7 @@ class HashSetTest extends TestCase
         $hs = new HashSet([2, 4, 6], comparer: $cmp);
         $rt = unserialize(serialize($hs));
         // PHP serialize nesneleri DERIN kopyalar — ayni instance beklenemez
-        // (madde 3.5 kopya semantigi). Sozlesme: ayni SINIF + parametreler
+        // (kopya semantigi). Sozlesme: ayni SINIF + parametreler
         // korunur (eski `new $cmp()` kalibi parametreleri sifirliyordu).
         $this->assertInstanceOf(F21HashSetTwoBucketComparer::class, $rt->getComparer());
         $this->assertSame($hs->toArray(), $rt->toArray());
@@ -781,7 +781,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 3.8): bozuk payload reddi — bes senaryo, hepsi
+     * Kriter 6: bozuk payload reddi — bes senaryo, hepsi
      * InvalidArgumentException; ham PHP Warning + sessiz bos set YASAK.
      */
     public function testUnserializeRejectsMalformedPayloads(): void
@@ -807,7 +807,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 3.8 guvenlik): 'c' alanindaki SINIF ADI STRING'i artik
+     * Kriter 6 (guvenlik): 'c' alanindaki SINIF ADI STRING'i artik
      * hicbir sinif insa etmez — eski `new $cmp()` gadget yolu kapali.
      */
     public function testUnserializeNeverInstantiatesComparerByName(): void
@@ -818,7 +818,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 3.9): 'c' null gelirse default'a duser (Dictionary
+     * Kriter 6: 'c' null gelirse default'a duser (Dictionary
      * e05eea8 kalibiyla ayni sozlesme).
      */
     public function testUnserializeAcceptsNullComparerMeaningDefault(): void
@@ -852,18 +852,18 @@ class HashSetTest extends TestCase
      */
     public function testSurfaceLocks(): void
     {
-        $this->assertFalse(is_subclass_of(HashSet::class, Serializable::class), 'Serializable birakilmali (madde 3.1)');
-        $this->assertFalse(method_exists(HashSet::class, 'serialize'), 'serialize() metodu kalkmali (madde 3.1)');
-        $this->assertFalse(method_exists(HashSet::class, 'unserialize'), 'unserialize() metodu kalkmali (madde 3.1)');
+        $this->assertFalse(is_subclass_of(HashSet::class, Serializable::class), 'Serializable birakilmali');
+        $this->assertFalse(method_exists(HashSet::class, 'serialize'), 'serialize() metodu kalkmali');
+        $this->assertFalse(method_exists(HashSet::class, 'unserialize'), 'unserialize() metodu kalkmali');
         $this->assertFalse(method_exists(HashSet::class, 'ensureCapacity'), 'ensureCapacity kalkmali (2.20 RED emsali)');
         $params = [];
         foreach ((new ReflectionMethod(HashSet::class, '__construct'))->getParameters() as $p) {
             $params[] = $p->getName();
         }
-        // F.25-K1 (madde 2.26): capacity ctor'dan KALKTI — karar 4a REVIZE (parametre
+        // F.25-K1: capacity ctor'dan KALKTI — karar 4a REVIZE (parametre
         // F.11'den beri etkisizdi). Yuzey kilidi tersine dondu: liste [collection,
         // comparer] + POZITIF kontrol (comparer 2. sirada) + negatif int TypeError.
-        $this->assertSame(['collection', 'comparer'], $params, 'capacity ctor parametresi kalkmali (F.25-K1, madde 2.26)');
+        $this->assertSame(['collection', 'comparer'], $params, 'capacity ctor parametresi kalkmali (F.25-K1)');
         $cmpLock = EqualityComparer::reference();
         $this->assertSame($cmpLock, (new HashSet(null, $cmpLock))->getComparer(), 'pozitif kontrol: comparer 2. parametre');
         // F.22 E-1 yuzey kilitleri: HashSetIterator + createIterator KALKTI;

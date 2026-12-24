@@ -10,7 +10,7 @@ use Gek\Collections\Contracts\EquatableInterface;
 /**
  * Anahtar-deger ikilisi (LINQ `includeKey` sonuclari, dictionary ogeleri).
  *
- * DEGER TIPI (DECISIONS madde 2.6): degistirilemez. Kurucu bir kez kurar;
+ * DEGER TIPI: degistirilemez. Kurucu bir kez kurar;
  * "degistir" gibi gorunen her sey YENI bir ornek uretir (`withKey`,
  * `withValue`). Eski `setKey`/`setValue` mutasyon metotlari KALDIRILDI.
  *

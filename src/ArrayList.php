@@ -29,7 +29,7 @@ use Traversable;
 class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * Serilestirme format surumu (madde 3.6). Payload'a `v` anahtariyla
+     * Serilestirme format surumu. Payload'a `v` anahtariyla
      * yazilir; semada kirma olan her degisiklikte artirilir ve
      * `__unserialize` tanimadiyi surumu sessiz okumaz.
      */
@@ -89,7 +89,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        // F.22 E-2 (madde 4.12 M6): Enumerable'e KOLEKSIYONUN KENDISI verilir
+        // F.22 E-2 (M6): Enumerable'e KOLEKSIYONUN KENDISI verilir
         // (getIterator() SONUCU degil) — fabrika modeli her tuketimde taze
         // uretir; iterator ornegi sabitleme (durum paylasimi) kusuru kapandi.
         return new Enumerable($this);
@@ -165,7 +165,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Retrieve an external iterator (F.22 E-2 / madde 4.12: uretici govde).
+     * Retrieve an external iterator (F.22 E-2: uretici govde koleksiyonda).
      *
      * @return Traversable<int, TValue>
      */
@@ -174,7 +174,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     {
         // Faz C kalibi (E-1 emsali `5cc086d`): govde koleksiyonda yasar;
         // `ListIterator` sinifi silindi. COW takma adi govdenin ilk
-        // calismasinda alinir (madde 4.10) — tur ici mutasyon iterasyona
+        // calismasinda alinir— tur ici mutasyon iterasyona
         // YANSIMAZ (PHP native array semantigi). Index tabanli govde
         // karisik yerlesim tuzaigina kapali (0..n-1 sabit, E-1 4.2 dersi).
         //
@@ -462,7 +462,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     /**
      * Ogenin listeki SON esitliginin indeksini dondurur; yoksa -1.
      * Eşitlik olcusu indexOf ile ayni kaynaktir: EqualityComparer::Default()
-     * (EquatableInterface uyelerine saygili — madde 2.10).
+     * (EquatableInterface uyelerine saygili).
      *
      * .NET karsiligi: LastIndexOf(T) / LastIndexOf(T, int) / LastIndexOf(T, int, int).
      *
@@ -565,7 +565,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
      * Her ogeye $action'i cagrir: $action($item, $index, $list).
      *
      * Dikkat (.NET farki): List<T>.ForEach mutasyonu _version ile yakalayıp
-     * exception atar; bizde madde 4.10 geregi mutasyon yakalama/exception
+     * exception atar; bizde iterasyon sirasinda mutasyon: canli gorunum geregi mutasyon yakalama/exception
      * YOKTUR. PHP foreach by-value (COW) semantigi geregi eylemin listeye
      * EKLEDIGI ogeler bu iterasyona YANSIMAZ (probe 23.10: [1,2] + add(99) →
      * yalniz [1,2] gorulur); ekleme dongu bitince canli listede durur.
@@ -846,7 +846,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Listeyi PHP native array'e cevirir (evrensel cikis kapisi, madde 4.2).
+     * Listeyi PHP native array'e cevirir (evrensel cikis kapisi).
      *
      * Cikti her zaman `list<TValue>`: icerideki depolama alaninin list
      * invariant'i dogrudan tasidigi icin ek donusum yapilmaz (B-10,

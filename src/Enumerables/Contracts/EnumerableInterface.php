@@ -48,7 +48,7 @@ interface EnumerableInterface extends Countable
 /**
      * Biriktirici islevi uygular (terminal).
      *
-     * F.27-G6a sozlesme gocui (K4, DECISIONS 2.28 m1): accumulator DEGER
+     * F.27-G6a sozlesme gocui (K4, Enumerable motor gocu sozlesmesi m1): accumulator DEGER
      * dondurur - `($acc, $value, $key)` alir, yeni accumulator DEGERINI
      * dondurur. ESKI referans-mutasyon (`&$acc`) kaldirildi (.NET paritesi).
      * BOS AKIS (K4b): $start verilmisse bos akista resultFn($start) doner;
@@ -325,7 +325,7 @@ interface EnumerableInterface extends Countable
     /**
      * Bos akis uretir (statik factory).
      *
-     * F.27-G6c-2a (K2, DECISIONS 2.28 G6c-2): ad normalizasyonu - ESKI
+     * F.27-G6c-2a (K2, Enumerable motor gocu sozlesmesi G6c-2): ad normalizasyonu - ESKI
      * sermaye `Empty()` camelCase `empty()` oldu (madde 4.5; v0.x BC
      * serbesti). wrap([])'den kisa ve sezgisel; Lookup::$emptyStream
      * paylasimi birinci sinif tuketicidir.
@@ -416,7 +416,7 @@ interface EnumerableInterface extends Countable
     /**
      * keySelector'a gore gruplar (grup anahtari akis anahtari olur).
      *
-     * F.27-G5a sozlesme gocui (DECISIONS 2.28 m1 + KE karari):
+     * F.27-G5a sozlesme gocui (m1 + KE karari):
      *  - keySelector/elementSelector YALNIZCA ($value, $key) alir.
      *  - $elementSelector null ise OGE'NIN KENDISI gruba eklenir.
      *  - resultSelector ($key, $grouping) alir; akisin ANAHTARI her durumda
@@ -469,7 +469,7 @@ interface EnumerableInterface extends Countable
      * Her dis oge icin BIR KEZ calisir; resultSelector'a eslesen inner'larin
      * grubunu verir (eslesmeyende bos grup); keyler DUSER.
      *
-     * F.27-G5b sozlesme gocui (DECISIONS 2.28 m1): seciciler YALNIZCA
+     * F.27-G5b sozlesme gocui (m1): seciciler YALNIZCA
      * ($value, $key) alir. resultSelector'un ikinci parametresi bir AKISTIR,
      * tek deger degil: eslesme yoksa bos akis, varsa o anahtarin ogeleri.
      * groupJoin cardinal carpim URETMEZ — dis akisla birebir ayni uzunlukta
@@ -510,7 +510,7 @@ interface EnumerableInterface extends Countable
      * Eslesen anahtarlara gore iki akisi iliskilendirir (inner join).
      * Eslesmeyen dis oge hicbir sey uretmez; keyler DUSER.
      *
-     * F.27-G5b sozlesme gocui (DECISIONS 2.28 m1): seciciler YALNIZCA
+     * F.27-G5b sozlesme gocui (m1): seciciler YALNIZCA
      * ($value, $key) alir; resultSelector ($outer, $inner). NULL anahtar
      * eslesme icin HICBIR ZAMAN kullanilmaz (.NET paritesi). Sira: outer'in
      * giris sirasi; eslesen her ic oge icin bir satir (cardinal carpim).
@@ -958,7 +958,7 @@ interface EnumerableInterface extends Countable
     /**
      * Dizinin her bir öğesini yeni bir forma yansıtır.
      *
-     * F.27-G1 (DECISIONS 2.28): seçici YALNIZCA ($value, $key) alır; ESKI
+     * F.27-G1: seçici YALNIZCA ($value, $key) alır; ESKI
      * 3. argüman (akış/parent) ve 2. seçici (keySelectorFn) kaldırıldı
      * (kullanım ölçümü 0). Anahtarlar aynen korunur.
      *
@@ -979,7 +979,7 @@ interface EnumerableInterface extends Countable
 
     /**
      * Ic ice akislari duzlestirir; anahtarlar DUSER.
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K5). selector ALMAZ — elemanlarin
+     * F.27-G6c-2c yeni yuzeyi (K5). selector ALMAZ — elemanlarin
      * kendisi iterable'dir; $depth kadar seviye acilir (selectMany selector ile
      * TEK seviye acar; flatten selector'suz cok seviye).
      *
@@ -990,7 +990,7 @@ interface EnumerableInterface extends Countable
 
     /**
      * Iki akisi ERISIM SIRASIYLA deger bazinda karsilastirir (LINQ
-     * SequenceEqual semantigi; madde 2.17, F.25-C).
+     * SequenceEqual semantigi; F.25-C).
      *
      * compareKeys = true (LINQ'dan BILINCLI genisleme; madde 1.8 remove
      * emsali): pozisyon bazinda ANAHTAR ayagi da esitlik kosuluna girer —
@@ -1208,7 +1208,7 @@ devre). Sayim kisayolu
     /**
      * Benzersiz degerlerden kume uretir (terminal).
      *
-     * F.27-G6c-2a (K1, DECISIONS 2.28 G6c-2): F.25-B kaldirmasi REVIZE -
+     * F.27-G6c-2a (K1, Enumerable motor gocu sozlesmesi G6c-2): F.25-B kaldirmasi REVIZE -
      * toList/toDictionary ile ayni sinifta, sik kullanilan terminal;
      * .NET HashSet<T> karsiligi. toArrayList GELMIYOR: toList zaten
      * ArrayList uretir (ikinci ad gereksiz asimetri).
@@ -1230,7 +1230,7 @@ devre). Sayim kisayolu
     /**
      * Akistan degerleri koruyan bir liste uretir (anahtarlar DUSER).
      *
-     * Donmus karar (madde 2.17 revizyon, F.25): anahtarlar dusurulur,
+     * Donmus karar (revizyon, F.25): anahtarlar dusurulur,
      * preserveKeys YOK. Anahtari korumak isteyen `select` ile KVP uretip
      * `toDictionary` kullanir. Somut tip ArrayList'tir (docblock ile daralir).
      *
@@ -1239,13 +1239,13 @@ devre). Sayim kisayolu
     public function toList(): ListInterface;
 
     /**
-     * Istenen koleksiyon tipini uretir (madde 2.17, F.25).
+     * Istenen koleksiyon tipini uretir (F.25).
      *
      * options sozlesmesi (tip x opsiyon matrisi README'de):
-     *  - "comparer" (ComparerInterface|callable): yalniz Sorted* tipleri (madde 2.11)
+     *  - "comparer" (ComparerInterface|callable): yalniz Sorted* tipleri
      *  - "equalityComparer" (EqualityComparerInterface): yalniz hash tipleri
      * Bilinmeyen anahtar veya tipe ait olmayan anahtar -> InvalidArgumentException.
-     * capacity options'a GIRMEZ (madde 2.26).
+     * capacity options'a GIRMEZ.
      *
      * PHPStan conditional return: cagri noktasi somut tipi statik olarak gorur.
      *
@@ -1286,7 +1286,7 @@ devre). Sayim kisayolu
     /**
      * Belirtilen bir  seçici işlevine göre iki dizinin küme birleşimini üretir.
      *
-     * F.27-G4 (DECISIONS 2.28 m1): keySelector YALNIZCA ($value, $key) alır;
+     * F.27-G4 (m1): keySelector YALNIZCA ($value, $key) alır;
      * ikinci akış da selector'dan geçer (motor sozlesmesi — SetTrait
      * docblock'unun uclu genellemesinden farkli olarak unionBy'da ikinci
      * akışa DA selector uygulanır, .NET UnionBy paritesi).
@@ -1304,7 +1304,7 @@ devre). Sayim kisayolu
     /**
      * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
      *
-     * F.27-G1 (DECISIONS 2.28): yargıç YALNIZCA ($value, $key) alır; ESKI
+     * F.27-G1: yargıç YALNIZCA ($value, $key) alır; ESKI
      * 3. argüman (akış/parent) kaldırıldı (kullanım ölçümü 0).
      *
      * @param (callable(TValue, mixed): bool) $fn
@@ -1314,7 +1314,7 @@ devre). Sayim kisayolu
 
     /**
      * Kosulu saglayan ogeleri DISLER (where'in negasyonu; key korunur).
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7).
+     * F.27-G6c-2c yeni yuzeyi (K7).
      *
      * @param (callable(TValue, mixed): bool) $predicate
      * @return EnumerableInterface<TValue>
@@ -1564,7 +1564,7 @@ devre). Sayim kisayolu
 
     /**
      * Kosullu zincirleme: kosul saglanirsa $then, degilse $else (lazy).
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). Kosul ve dallar akisin
+     * F.27-G6c-2c yeni yuzeyi (K7). Kosul ve dallar akisin
      * KENDISINI alir; kosul ILK tuketimde degerlendirilir, yalnizca secilen
      * dal calisir.
      *
@@ -1577,7 +1577,7 @@ devre). Sayim kisayolu
 
     /**
      * Akisi bir callable'a ver, dondurdugu her seyi dondur (terminal).
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7).
+     * F.27-G6c-2c yeni yuzeyi (K7).
      *
      * @template TResult
      * @param (callable(EnumerableInterface<TValue>): TResult) $fn
@@ -1587,7 +1587,7 @@ devre). Sayim kisayolu
 
     /**
      * Predicate'e gore iki akisa boler (terminal).
-     * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K6). Kaynak TEK KEZ gezilir ve
+     * F.27-G6c-2c yeni yuzeyi (K6). Kaynak TEK KEZ gezilir ve
      * tamponlanir; donen iki akis bagimsiz ve yeniden-tuketilebilirdir.
      * Anahtarlar KORUNUR (duplicate ve object/float anahtarlar dahil).
      *

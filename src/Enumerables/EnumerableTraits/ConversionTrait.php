@@ -149,7 +149,7 @@ trait ConversionTrait
     }
 
     /**
-     * Istenen koleksiyon tipini uretir (madde 2.17, F.25).
+     * Istenen koleksiyon tipini uretir (F.25).
      *
      * @param CollectionType $type
      * @param array{comparer?: ComparerInterface|callable, equalityComparer?: EqualityComparerInterface}|null $options

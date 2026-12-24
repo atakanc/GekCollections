@@ -14,7 +14,7 @@ use ReflectionNamedType;
 
 /**
  * CallableComparer + Comparer::createFromCallable + Comparer::normalize
- * (DECISIONS 2.11).
+ *.
  */
 class CallableComparerTest extends TestCase
 {
@@ -124,7 +124,7 @@ class CallableComparerTest extends TestCase
         $this->assertSame(1, $dual->compareCalls);
     }
 
-    // ---- __serialize: fail-fast kilidi (madde 3.9) -----------------------
+    // ---- __serialize: fail-fast kilidi-----------------------
 
     public function testSerializeThrows(): void
     {

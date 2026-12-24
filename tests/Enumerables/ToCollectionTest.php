@@ -80,7 +80,7 @@ class ToCollectionTest extends TestCase
     }
 
     /**
-     * Enum backed tipi kilidi: string backed (madde 2.17 — typo sinifi yok).
+     * Enum backed tipi kilidi: string backed (— typo sinifi yok).
      */
     public function testCollectionTypeIsStringBacked(): void
     {
@@ -246,7 +246,7 @@ class ToCollectionTest extends TestCase
     }
 
     /**
-     * capacity options'a GIRMEZ (madde 2.26) — bilinmeyen anahtar sayilir.
+     * capacity options'a GIRMEZ— bilinmeyen anahtar sayilir.
      */
     public function testCapacityOptionThrows(): void
     {
@@ -293,7 +293,7 @@ class ToCollectionTest extends TestCase
         $this->assertSame(self::ITEMS, $e->toCollection(CollectionType::ArrayList)->toArray());
         $this->assertSame(self::ITEMS, $e->toCollection(CollectionType::LinkedList)->toArray());
         $this->assertSame(self::ITEMS, $e->toCollection(CollectionType::Queue)->toArray());
-        // Stack LIFO: toArray = pop sirasi (madde 4.2)
+        // Stack LIFO: toArray = pop sirasi
         $this->assertSame(['c', 'a', 'b'], $e->toCollection(CollectionType::Stack)->toArray());
     }
 
@@ -313,7 +313,7 @@ class ToCollectionTest extends TestCase
     public function testDictionaryFromValuesUsesPositionalKeys(): void
     {
         // Enumerable degerleri KVP tasimaz; Dictionary ctor degerleri
-        // (anahtar, deger) ikilisine cevirir (madde 4.2 paritesi)
+        // (anahtar, deger) ikilisine cevirir (paritesi)
         $d = (new Enumerable(self::ITEMS))->toCollection(CollectionType::Dictionary);
 
         $this->assertSame([[0, 'b'], [1, 'a'], [2, 'c']], $d->toArray());
@@ -382,7 +382,7 @@ class ToCollectionTest extends TestCase
     }
 
     // ------------------------------------------------------------------
-    // Reflection imza kilidi (madde 2.26 kalibi)
+    // Reflection imza kilidi (kalibi)
     // ------------------------------------------------------------------
 
     public function testToCollectionSignatureLock(): void
@@ -404,7 +404,7 @@ class ToCollectionTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * Yuzey kilidi REVIZE (F.27-G6c-2a K1, DECISIONS 2.28 G6c-2): toHashSet
+     * Yuzey kilidi REVIZE (F.27-G6c-2a K1, Enumerable motor gocu sozlesmesi G6c-2): toHashSet
      * arayuze + govdeye DONDU (toList/toDictionary ile ayni sinif, .NET
      * HashSet<T> karsiligi); toArrayList GELMIYOR (toList zaten ArrayList
      * uretir - ikinci ad gereksiz asimetri). Kilit yon degistirdi, SILINMEDI
@@ -436,7 +436,7 @@ class ToCollectionTest extends TestCase
             $e->toHashSet()->toArray(),
             'toHashSet, toCollection(HashSet) ile parite olmali.'
         );
-        // Imza kilidi (madde 2.26 kalibi): tek parametre, varsayilani null.
+        // Imza kilidi (kalibi): tek parametre, varsayilani null.
         $m = (new ReflectionClass(Enumerable::class))->getMethod('toHashSet');
         $params = array_map(static fn($p) => $p->getName(), $m->getParameters());
         $this->assertSame(['equalityComparer'], $params);

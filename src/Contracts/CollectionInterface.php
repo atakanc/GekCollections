@@ -63,7 +63,7 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
     /**
      * Ogenin koleksiyonda var olup olmadigini kontrol eder.
      *
-     * KARSILASTIRMA KAYNAGI (madde 2.2 dagilimi, 18.10.2026):
+     * KARSILASTIRMA KAYNAGI (dagilimi, 18.10.2026):
      *  - Yapisal karsilastiriciyi GERCEKTEN tasiyan tipler (Dictionary,
      *    HashSet, OrderedSet, OrderedDictionary) kendi ctor comparer'ini
      *    kullanir; verilmediyse `EqualityComparer::Default()`.

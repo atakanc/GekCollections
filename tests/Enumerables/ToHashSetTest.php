@@ -13,7 +13,7 @@ use ReflectionClass;
 
 /**
  * F.27-G6c-2a (K1) — toHashSet yuzeyi: toCollection(HashSet) paritesi
- * (DECISIONS 2.28 G6c-2 K1; baseline probe g6c2a_probe TH1-TH12).
+ * (G6c-2 K1; baseline probe g6c2a_probe TH1-TH12).
  *
  * Kalip notlari: dongude expectException YOK; koleksiyon karsilastirmasi
  * assertSame(a->toArray(), b->toArray()).
@@ -102,7 +102,7 @@ class ToHashSetTest extends TestCase
     }
 
     /**
-     * Varsayilan EC identity: ayni nesne iki kez → 1 kayit (madde 2.16).
+     * Varsayilan EC identity: ayni nesne iki kez → 1 kayit.
      */
     public function testObjectIdentityDefaultComparer(): void
     {
@@ -115,7 +115,7 @@ class ToHashSetTest extends TestCase
     }
 
     /**
-     * callable EC kabul EDILMEZ (madde 2.11 — hash hedefi, arayuz zorunlu).
+     * callable EC kabul EDILMEZ (— hash hedefi, arayuz zorunlu).
      * Tip seviyesi kilit: TypeError (mesaj bagimiligi YOK, madde 83).
      */
     public function testCallableEqualityComparerThrowsTypeError(): void
@@ -131,7 +131,7 @@ class ToHashSetTest extends TestCase
     }
 
     /**
-     * Reflection imza kilidi (madde 2.26 kalibi): arayuz + govde paritesi.
+     * Reflection imza kilidi (kalibi): arayuz + govde paritesi.
      */
     public function testSignatureLock(): void
     {

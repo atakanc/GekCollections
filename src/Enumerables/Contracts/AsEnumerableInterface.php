@@ -19,7 +19,7 @@ namespace Gek\Collections\Enumerables\Contracts;
  * uygulayan siniflara suni `getIterator(): Traversable { return $this; }`
  * eklenmesini dayatirdi. Bu arayuz o karara karismaz.
  * (Tarihsel not: Spl\* sarmalayici ailesi bu gerekcenin asil sahibiydi;
- * 18.10.2026'da kaldirildi — DECISIONS 1.1. Gerekce genel haliyle gecerli.)
+ * 18.10.2026'da kaldirildi. Gerekce genel haliyle gecerli.)
  *
  * @template TValue Bu koleksiyonun tasidigi/uretecegi ogelerin turu.
  *

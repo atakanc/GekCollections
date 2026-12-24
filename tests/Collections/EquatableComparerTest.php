@@ -31,12 +31,12 @@ use Throwable;
  * F.18 — koleksiyonlarda native karsilastirma yerine comparer.
  *
  * KAPSIDIGI kararlar:
- *  - Q-4 = B2 (madde 2.16): `ReferenceEqualityComparer` `EquatableInterface`'e
+ *  - Q-4 = B2: `ReferenceEqualityComparer` `EquatableInterface`'e
  *    saygilidir (`equalsObjects` + `getHashCodeObject` BIRLIKTE delege eder,
  *    SIMETRIK); olmayan nesnelerde kimlik/hizli yollar AYNEN kalir.
  *  - Madde 2.3 (STATELESS): koleksiyonun ctor comparer'i `asEnumerable()`
  *    zincirine KENDILIGINDEN miraslanmaz; tasimam istersen acikca gecir
- *  - Madde 2 [DECISIONS 2.10 ile DEGISTI]: ArrayList/LinkedList/
+ *  - Madde 2 [yapisal/operasyonel karsilastirma ayrimi ile DEGISTI]: ArrayList/LinkedList/
  *    Stack/Queue ctor'unda karsilastirici YOK. Yuzeyin YOKLUGU kilitli (asagida).
  *  - Madde 3/4/5: `ArrayList::indexOf`, `LinkedList::find/findLast` varsayilan
  *    comparer'i kullanir. (F.20: FixedArrayList'in indexOf testi tip ile kalkti.)
@@ -415,7 +415,7 @@ final class EquatableComparerTest extends TestCase
     }
 
     /**
-     * DECISIONS 2.10 + 2.12 KILIDI: yapisal karsilastirici yuzeyi 6 tipte
+     * yapisal/operasyonel karsilastirma ayrimi ve karsilastirici getter'lari arayuzlerde yok + null-temsil KILIDI: yapisal karsilastirici yuzeyi 6 tipte
      * (Dictionary, HashSet, OrderedSet, OrderedDictionary, SortedSet,
      * SortedDictionary). Dort tip (ArrayList, LinkedList, Stack, Queue) ctor'da
      * karsilastirici ALMAZ ve getComparer() TASIMAZ — cunku esitlik semantikleri
@@ -425,7 +425,7 @@ final class EquatableComparerTest extends TestCase
      * kaldirildi — 12 → 10 koleksiyon tipi.]
      *
      * Eski test `testCtorComparerIsStoredAndExposed` bu yuzeyi VAR sayiyordu;
-     * DECISIONS 2.10 ile yuzey kalktigi icin test TERSINE cevrildi: artik bu
+     * yapisal/operasyonel karsilastirma ayrimi ile yuzey kalktigi icin test TERSINE cevrildi: artik bu
      * yuzeyin YOKLUGU kilitlenir ki geri gelmesin.
      */
     public function testDefaultOnlyTypesExposeNoComparerSurface(): void
@@ -441,7 +441,7 @@ final class EquatableComparerTest extends TestCase
             );
             $this->assertFalse(
                 $ref->hasProperty('_comparer'),
-                "{$class}: _comparer ALANI OLMAMALI (madde 2.10 — tasiyici degisken olduruldu)"
+                "{$class}: _comparer ALANI OLMAMALI (— tasiyici degisken olduruldu)"
             );
 
             $ctor = $ref->getConstructor();
@@ -450,7 +450,7 @@ final class EquatableComparerTest extends TestCase
                 $this->assertStringNotContainsString(
                     'EqualityComparerInterface',
                     (string) $param->getType(),
-                    "{$class} ctor: EqualityComparerInterface parametresi OLMAMALI (madde 2.10)"
+                    "{$class} ctor: EqualityComparerInterface parametresi OLMAMALI"
                 );
             }
         }
@@ -523,10 +523,10 @@ final class EquatableComparerTest extends TestCase
     }
 
     /**
-     * KARSIT KANIT: ctor comparer'i zincire SIZMAZ (madde 2.3 STATELESS).
+     * KARSIT KANIT: ctor comparer'i zincire SIZMAZ (STATELESS).
      *
      * AYIRT EDICI KURULUM: ctor'a varsayilandan FARKLI semantik verilir — saf
-     * KIMLIK. Varsayilan EC ise EquatableInterface'e saygilidir (madde 2.16 B2),
+     * KIMLIK. Varsayilan EC ise EquatableInterface'e saygilidir (B2),
      * yani deger-esit money nesnelerini ESIT sayar.
      *   - ctor kimligi zincire sizarsa → iki ayri instance AYRI sayilir (2)
      *   - sizmadigi icin varsayilan deger-esitligi gecerli → 1
@@ -561,9 +561,9 @@ final class EquatableComparerTest extends TestCase
     }
 
     /**
-     * per-call karsilastirici varsayilani ezer (madde 2.3: tek yol).
+     * per-call karsilastirici varsayilani ezer (tek yol).
      *
-     * ctor KIMLIK; varsayilan EC ise Equatable-deger (madde 2.16). Zincir
+     * ctor KIMLIK; varsayilan EC ise Equatable-deger. Zincir
      * varsayilanla kosarsa deger-esitlik gecerli → 1. per-call KIMLIK verilirse
      * iki ayri instance ayrilir → 2.
      */
@@ -604,7 +604,7 @@ final class EquatableComparerTest extends TestCase
             $ss->asEnumerable()->order()->toArray(),
             'SortedSet ctor CMP sizmaz'
         );
-        // max: ctor CMP sizmadigi icin varsayilan yerlesik karsilastirma (madde 2.3 onayi).
+        // max: ctor CMP sizmadigi icin varsayilan yerlesik karsilastirma (onayi).
         $this->assertSame(3, $ss->asEnumerable()->max(), 'max varsayilan yerlesik');
         $this->assertSame(
             [1, 2, 3],

@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  * Queue: QueueInterface + FIFO (enqueue/dequeue/peek).
  *
  * F.5a: dizi tabanli `array_shift` surumu silindi (O(n) dequeue).
- * F.19-2 (DECISIONS 1.8): sinif composition'a gecti — `extends SplQueue`
+ * F.19-2: sinif composition'a gecti — `extends SplQueue`
  * birakildi, kendi storage + head index geldi (dequeue O(1) amortize).
  * Arayuz artik `CollectionInterface`'ten turer: add/addRange/contains/remove
  * MEVCUT (onceki "DAR arayuz" karari LSP duvarinin kaldirilmasiyla gectersiz
@@ -146,19 +146,19 @@ class QueueTest extends TestCase
         $this->assertSame(6, $en->sum());
     }
 
-    // ---- F.19-2: composition + CollectionInterface sozlesmeleri (DECISIONS 1.8) ----
+    // ---- F.19-2: composition + CollectionInterface sozlesmeleri----
 
     public function testCompositionSurface(): void
     {
         $q = new Queue();
 
-        // Mirasla gelen yuzeyler KALKTI (DECISIONS 1.8 dort ihlal)
+        // Mirasla gelen yuzeyler KALKTI (dort ihlal)
         $this->assertNotInstanceOf(\SplQueue::class, $q);
         $this->assertNotInstanceOf(\SplDoublyLinkedList::class, $q);
         $this->assertNotInstanceOf(\Iterator::class, $q);
         $this->assertNotInstanceOf(\ArrayAccess::class, $q);
 
-        // Zorunlu set (DECISIONS 4.1) + yeni arayuz hiyerarsisi (madde 1.8)
+        // Zorunlu set+ yeni arayuz hiyerarsisi
         $this->assertInstanceOf(QueueInterface::class, $q);
         $this->assertInstanceOf(\Gek\Collections\Contracts\CollectionInterface::class, $q);
         $this->assertInstanceOf(\Countable::class, $q);
@@ -194,7 +194,7 @@ class QueueTest extends TestCase
 
     public function testRemoveFollowsAccessDirection(): void
     {
-        // YON KURALI (madde 1.8): dequeue tarafi (head) yonunde ILK eslesen.
+        // YON KURALI: dequeue tarafi (head) yonunde ILK eslesen.
         $a = 'a';
         $q = new Queue([$a, 'b', $a]);
 
@@ -223,7 +223,7 @@ class QueueTest extends TestCase
     {
         $q = new Queue([1, 2, 3]);
         $this->assertSame([1, 2, 3], $q->jsonSerialize());
-        // DECISIONS 4.1 gerekcesi: JsonSerializable yoksa json_encode sessiz {} uretirir.
+        // zorunlu arayuz seti gerekcesi: JsonSerializable yoksa json_encode sessiz {} uretirir.
         $this->assertSame('[1,2,3]', json_encode($q));
     }
 
@@ -286,7 +286,7 @@ class QueueTest extends TestCase
         $this->assertSame(['yeniden'], $q->toArray());
     }
 
-    #region F.21-11a: serialize sozlesmesi (madde 3.2/3.6/3.8)
+    #region F.21-11a: serialize sozlesmesi
 
     public function testSerializePayloadSchemaIsFifoLiveList(): void
     {
@@ -422,7 +422,7 @@ class QueueTest extends TestCase
 
     public function testContainsAndRemoveRespectEquatableMembers(): void
     {
-        // D3 semantiK kilidi: equalsObjects'un Equatable devri (madde 2.16)
+        // D3 semantiK kilidi: equalsObjects'un Equatable devri
         // contains/remove akislarinda GECERLI — cagri kapisi equalsObjects
         // oldugunun gozlemlenebilir kaniti (F.18 Q-4=B1 kalici semantigi).
         $x = new F21QueueEquatable(5);
@@ -455,13 +455,13 @@ class QueueTest extends TestCase
     {
         $this->assertFalse(
             (new \ReflectionClass(Queue::class))->hasMethod('__clone'),
-            'Queue COW ile zaten bagimsiz; __clone gereksiz (madde 2.23).'
+            'Queue COW ile zaten bagimsiz; __clone gereksiz.'
         );
     }
 
     #endregion F.21-11a clone
 
-    #region F.21-11b: iterator COW sozlesmesi (madde 4.10, D2)
+    #region F.21-11b: iterator COW sozlesmesi (D2)
 
     public function testMidLoopDequeueDoesNotAffectCurrentTour(): void
     {
@@ -526,7 +526,7 @@ class QueueTest extends TestCase
 
     public function testMidLoopEnqueueIsNotSeen(): void
     {
-        // Tur ici enqueue da bu tura YANSIMAZ (madde 4.10 sozlesmesi).
+        // Tur ici enqueue da bu tura YANSIMAZ (sozlesmesi).
         $q = new Queue([1, 2, 3]);
         $out = [];
         foreach ($q as $v) {

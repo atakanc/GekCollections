@@ -13,9 +13,9 @@ use Gek\Collections\Utils\HashEngine;
 use Gek\Collections\Utils\SequenceHelper;
 
 /**
- * VALUE esitlik karsilastirici — madde 2.16'nin yeni tipi
+ * VALUE esitlik karsilastirici — iki hazir comparer: reference/value'nin yeni tipi
  * (EqualityComparer::value()). Icerik esitligi comparer uzerinden ISTENIR;
- * koleksiyonlarin kendisi Equatable DEGILDIR (madde 10.40).
+ * koleksiyonlarin kendisi Equatable DEGILDIR.
  *
  * Sozlesme:
  *  - Scalar: === (strict). 1 ile '1' ESIT DEGIL; 0.0 ile -0.0 ESIT (===).
@@ -49,7 +49,7 @@ use Gek\Collections\Utils\SequenceHelper;
  *    arayuzu tasimayan yetenekli tipleri (Grouping, RangeIterator,
  *    PriorityQueue) sessizce disari birakirdi; duz-nesne yolunda
  *    get_object_vars private'lari gormez → HER ORNEK BIRBIRINE ESIT
- *    (CANLI BUG; F.28 G7 kardes taramasi, madde 91.3). Kapı YETENEK bazli
+ *    (CANLI BUG; F.28 G7 kardes taramasi). Kapı YETENEK bazli
  *    secilmelidir. Emsal: ayni bug 22.10'da ArrayList icin tanimlanmis,
  *    tedavisi kapıyı CollectionInterface'e sabitlemisti.
  *  - DISA-VERILMIS SOZLESME ILKESI (F.29): esitlik, tipin disa verdigi
@@ -290,7 +290,7 @@ final class ValueEqualityComparer extends EqualityComparer
      * CMP tarafi: === (iki CallableComparer sinifca ayni ama farkli closure
      * tasiyabilir; SortedSet::comparersAreEqual kalibi).
      * Yan sonuc BILINCLI: ayni icerikli ama baska comparer instance'iyla
-     * kurulmus Sorted* false — madde 2.2 "comparer kimliktir".
+     * kurulmus Sorted* false — ctor'da tek karsilastirici "comparer kimliktir".
      */
     private function structuralComparerIsEqual(object $x, object $y): bool
     {

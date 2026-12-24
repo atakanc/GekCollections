@@ -10,7 +10,7 @@ use Gek\Collections\Exceptions\NotSupportedException;
 
 /**
  * Karsilastirici (ComparerInterface) -> esitlik karsilastirici
- * (EqualityComparerInterface) ADAPTERI — madde 2.4'un ilk uygulayicisi
+ * (EqualityComparerInterface) ADAPTERI — getEqualityComparer adaptoru'un ilk uygulayicisi
  * (F.21-8a, SortedSet).
  *
  * SortedSet/SortedDictionary siralama temelli koleksiyonlardir: esitlik
@@ -27,7 +27,7 @@ use Gek\Collections\Exceptions\NotSupportedException;
  * NotSupportedException atar: adapter YALNIZ karsilastirma tabanli
  * operatörlerde gecerlidir, hash tabanlilarinda degil.
  *
- * KULLANIM KURALI (madde 2.12 getter semantigiyle uyum): adapter property'de
+ * KULLANIM KURALI (getter semantigiyle uyum): adapter property'de
  * TUTULMAZ, istek üzerine üretilir (`new ComparisonEqualityComparer($c)`) —
  * state koleksiyonda kalir, Enumerable'a bir sey tasinmaz.
  *
@@ -80,7 +80,7 @@ final class ComparisonEqualityComparer extends EqualityComparer
     #region EqualityComparerInterface
 
     /**
-     * Karsilastirma esitligi: `compare($x, $y) === 0` (madde 2.4).
+     * Karsilastirma esitligi: `compare($x, $y) === 0`.
      *
      * @param mixed $x
      * @param mixed $y
@@ -104,7 +104,7 @@ final class ComparisonEqualityComparer extends EqualityComparer
     }
 
     /**
-     * KESINLİKLE DESTEKLENMEZ (madde 2.4): compare() transitiftir ama
+     * KESINLİKLE DESTEKLENMEZ: compare() transitiftir ama
      * normalize edici degildir; tutarli hash üretilmez. Hash tabanli
      * operatörlerde bu adapter KULLANILAMAZ.
      *
@@ -127,7 +127,7 @@ final class ComparisonEqualityComparer extends EqualityComparer
     #region identity
 
     /**
-     * Adapter esitligi: ayni sinif + sarmalanan comparer `===` (madde 2.16
+     * Adapter esitligi: ayni sinif + sarmalanan comparer `===`
      * REVIZYON: CMP tarafi kimlik karsilastirmasi). Taban sinifin
      * sinif-esitligi hereketi YETERSIZDIR: farkli comparer'lari saran iki
      * adapter farkli esitlik semantigi tasir.

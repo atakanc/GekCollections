@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
  *
  * F.21-2 (24.10): node 7.1 yuzeyi (public property + link/detach), canli
  * iterasyon (madde 4.10 revizyonu), __clone (madde 11), serialize sozlesmesi
- * (madde 3.1/3.6/3.8), yuzey daraltmasi (firstOrNull/lastOrNull/sortKey/
+ *, yuzey daraltmasi (firstOrNull/lastOrNull/sortKey/
  * sortKeyDesc/reverse kalkti; reverse → reversed).
  */
 class LinkedListTest extends TestCase
@@ -321,7 +321,7 @@ class LinkedListTest extends TestCase
         $this->assertSame(6, $en->sum());
     }
 
-    #region F.21-2 — canli iterasyon (madde 4.10 revizyonu)
+    #region F.21-2 — canli iterasyon (revizyonu)
 
     public function testLiveIterationSeesAddDuringLoop(): void
     {
@@ -428,14 +428,14 @@ class LinkedListTest extends TestCase
 
     #endregion
 
-    #region F.21-2 — serialize sozlesmesi (madde 3.1/3.6/3.8)
+    #region F.21-2 — serialize sozlesmesi
 
     public function testSerializableInterfaceRemoved(): void
     {
         $ll = new LinkedList();
         $this->assertFalse(
             is_subclass_of($ll, \Serializable::class),
-            'Serializable kaldirilmali (madde 3.1).'
+            'Serializable kaldirilmali.'
         );
         $this->assertFalse(method_exists($ll, 'serialize'));
         $this->assertFalse(method_exists($ll, 'unserialize'));
@@ -479,7 +479,7 @@ class LinkedListTest extends TestCase
         foreach (['__get', '__set', '__call', '__isset'] as $magic) {
             $this->assertFalse(
                 $rc->hasMethod($magic),
-                "magic $magic kaldirilmali (madde 7.1)."
+                "magic $magic kaldirilmali."
             );
         }
         foreach (['getValue', 'setValue', 'getList', 'getNext', 'getPrev', 'invalidate'] as $old) {
@@ -547,7 +547,7 @@ class LinkedListTest extends TestCase
     public function testIteratorSurfaceLocks(): void
     {
         // 2.21: sahte-OuterIterator kalkti. F.22 E-2: LinkedListIterator sinifi
-        // SILINDI (madde 4.12 uretici govde) — Countable yuzeyi de yapisal dustu
+        // SILINDI (uretici govde) — Countable yuzeyi de yapisal dustu
         // (kullanici karari 26.10); sayim kanali artik koleksiyonun canli
         // count()'udur (countFn).
         $this->assertFalse(
@@ -645,7 +645,7 @@ class LinkedListTest extends TestCase
 
     public function testReversedLiveRingSemantics(): void
     {
-        // CANLI semantik paritesi (madde 4.10 revizyonu): ters akis da halkayi
+        // CANLI semantik paritesi (revizyonu): ters akis da halkayi
         // canli tarar — tur ici addFirst ters akista gorunur (ileri akista
         // addLast gorunmesinin kardeşi). Baslangic dugumu referansi bitisi
         // kurar (F.21-2 I-3).

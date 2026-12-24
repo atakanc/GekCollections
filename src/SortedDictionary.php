@@ -50,21 +50,21 @@ use Traversable;
  * DIKKAT: buyuk/kucuk harf ordinal'de SIRALAMAYI degistirir ('B' < 'a');
  * alfabetik sira isteyen `Comparer::invariant()` veya `culture()` verir.
  *
- * SERILESTIRME (F.21-9a, madde 3.2/3.6/3.8/3.9): payload
+ * SERILESTIRME (F.21-9a): payload
  * `['v' => 1, 'd' => sirali pair listesi]` + opsiyonel `'c'` comparer
  * NESNESI; kurulus sort-once (buildFromIterable) — bozuk payload motor
  * degismezlerini (hiza, siralama, benzersizlik) bozamaz; sirasi bozuk
  * payload ONARILIR (F.21-9 probe E: eski varsayilan yuklemede binary
  * search SESSIZ kiriliradi). Comparer serilestirilebilir (F.21-8a: mode +
  * culture etiketi; Collator uyanista yeniden kurulur); CallableComparer
- * fail-fast'ini kendi tasir (madde 2.11).
+ * fail-fast'ini kendi tasir.
  *
  * CTOR COMPARER KURALI (madde 2.11 — D-C'nin daraltilmis hali, DECISIONS):
  * siralama tarafinda ctor `ComparerInterface|callable` kabul eder; gelen
  * callable otomatik CallableComparer'a sarilir (sarmalama onceligi: once
  * instanceof ComparerInterface, sonra is_callable). Callable ile kurulan
  * koleksiyon SERILESTIRILEMEZ (CallableComparer::__serialize ->
- * NotSupportedException, madde 3.9); serilestirme gerektiren kullanim
+ * NotSupportedException); serilestirme gerektiren kullanim
  * icin adlandirilmis ComparerInterface sinifi yazin.
  *
  * NULL ANAHTAR (K-7 / D3): sozlukte anahtar null OLAMAZ (SortedSet'in
@@ -128,7 +128,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      * Siralama karsilastiricisi — 2.12 NULL-TEMSIL (F.21-9a): `null` =
      * varsayilan (`Comparer::ordinal()`, F.35). Deger ctor'da degil HER OKUMA
      * NOKTASINDA `?? Comparer::ordinal()` ile cozulur; boylece "null =
-     * default" tek kaynak olur ve madde 3.9'un serilestirme kurali dogal
+     * default" tek kaynak olur ve karsilastirici serilestirme kurali'un serilestirme kurali dogal
      * cikar (default payload'a hic yazilmaz). Uc kardesiyle (Dictionary/
      * HashSet/OrderedSet) + SortedSet 8a ile hizali: protected + varsayilan
      * null.
@@ -317,7 +317,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
                 );
             }
             // LastWins: mevcut anahtarin degeri: sira/boyut degismez —
-            // snapshot'i etkilemez (madde 4.10).
+            // snapshot'i etkilemez.
             $this->values[$slot] = $value;
             return false;
         }
@@ -431,7 +431,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      * Anahtarlari SIRALAMA SIRASIYLA tembel (lazy) akis olarak dondurur.
      * CACHE YOK (K-5): her cagrida taze Enumerable.
      *
-     * F.21-9b (madde 4.12 Faz C, OrderedDictionary `93888c9` kalibi):
+     * F.21-9b (Faz C, OrderedDictionary `93888c9` kalibi):
      * koleksiyon govdeli closure uretici + `countFn` — sayim O(1) kanali
      * (generator Countable olamaz; eski iterator'in Countable'ini countFn
      * devralir). Anahtar semantigi paritesi: key = ureticinin 0..n-1
@@ -489,7 +489,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
         //
-        // F.21-9b (madde 4.12 M6 Faz C, OrderedSet `ecdb76b` kalibi):
+        // F.21-9b (M6 Faz C, OrderedSet `ecdb76b` kalibi):
         // KOLEKSIYONUN KENDISI verilir, getIterator() SONUCU DEGIL — fabrika
         // IteratorAggregate dalinda getIterator() cagrisini saklar, her
         // tuketimde taze generator ceker (generator govdeyle SONUC sabitleme
@@ -499,9 +499,9 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Sozluge bir `KeyValuePair` ekler (madde 2.5).
+     * Sozluge bir `KeyValuePair` ekler.
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair` kabul
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair` kabul
      * edilir; ham `[k, v]` dizisi veya tekil deger REDDEDILIR. Runtime'da
      * `mixed` kalir (LSP — `CollectionInterface::add(mixed)` daraltilamaz);
      * tip bildirimi yalnizca PHPStan icin bu docblock'tadir.
@@ -627,7 +627,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Tam cift sorgusu (madde 2.5, X semantigi — Dictionary paritesi):
+     * Tam cift sorgusu (X semantigi — Dictionary paritesi):
      * yalnizca `KeyValuePair` kabul eder; aranan SEY anahtar-deger
      * ILISKISININ KENDISIDIR — hem anahtar hem deger eslesmelidir.
      *
@@ -638,10 +638,10 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      *   - Anahtar: koleksiyonun KENDI comparer'i (ctor'daki CMP; `tryGetValue`
      *              — `compare() === 0`).
      *   - Deger:   varsayilan `EqualityComparer` (`containsValue` ile tutarli;
-     *              madde 2.2 dipnot 2 — deger esitligi siralama/key disi bir
+     *              ctor'da tek karsilastirici dipnot 2 — deger esitligi siralama/key disi bir
      *              boyuttur).
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair`; ham
      * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
      * PHPStan icin bu docblock'tadir.
      *
@@ -662,14 +662,14 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Tam cift silme (madde 2.5, X semantigi — Dictionary paritesi):
+     * Tam cift silme (X semantigi — Dictionary paritesi):
      * yalnizca `KeyValuePair` kabul eder; eslesme anahtar + deger birlikte
      * saglanirsa gir silinir. Anahtar var ama deger farkliysa HICBIR SEY
      * silinmez ve `false` doner. Anahtar bazli silme icin `removeByKey()`.
      *
      * Esitlik kademeleri `contains()` ile ayni.
      *
-     * Girdi tipi sozlesmesi (madde 2.5, A1): yalnizca `KeyValuePair`; ham
+     * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair`; ham
      * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
      * PHPStan icin bu docblock'tadir.
      *
@@ -873,7 +873,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      * KORUNAMAZ (object/float anahtar); her girdi `[$key, $value]` ikilisi
      * olarak sirali (0,1,2,...) int anahtarli diziye donusturulur (F.20d-2a:
      * kutuphane tipi KVP bu kapidan gecmez; KVP yalnizca `add()` girdisinde
-     * ve `toList()` cikisinda — madde 2.5). SIRALAMA SIRASI korunur.
+     * ve `toList()` cikisinda). SIRALAMA SIRASI korunur.
      *
      * @return list<array{0: TKey, 1: TValue}>
      */
@@ -893,7 +893,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #region Serialization
 
     /**
-     * Nesnenin serilestirilecek durumunu dondurur (F.21-9a, madde 3.2;
+     * Nesnenin serilestirilecek durumunu dondurur (F.21-9a;
      * SortedSet `eab191d` kalibi).
      *
      * Payload = sirali pair listesi (4.11 semasi — `toArray` ile ayni kapi)
@@ -919,7 +919,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Verilen veri dizisinden nesne durumunu geri yukler (madde 3.8
+     * Verilen veri dizisinden nesne durumunu geri yukler
      * payload dogrulamasi ZORUNLU).
      *
      * Kurulus sort-once (`buildFromIterable`): payload sirasina guvenilmez —
@@ -997,7 +997,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #region JsonSerializable
 
     /**
-     * JSON'a gidecek veriyi dondurur (F.21-9a, madde 3.3).
+     * JSON'a gidecek veriyi dondurur (F.21-9a).
      *
      * Eski hali: `jsonSerialize` YOKTU → `json_encode` ic yapiyi sizdiriyordu
      * ({"_keys":[...],"_values":[...],"_comparer":{}} — F.21-9 probe P3

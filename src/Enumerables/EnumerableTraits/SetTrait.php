@@ -114,7 +114,7 @@ trait SetTrait
      *
      * @template TKey
      * @param iterable<mixed> $second
-     * @param (callable(TValue, mixed): TKey) $keySelector F.27-G4 (DECISIONS 2.28 m1): tek-akis callable YALNIZCA ($value, $key) alir.
+     * @param (callable(TValue, mixed): TKey) $keySelector F.27-G4 (m1): tek-akis callable YALNIZCA ($value, $key) alir.
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */

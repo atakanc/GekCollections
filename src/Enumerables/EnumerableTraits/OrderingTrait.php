@@ -55,7 +55,7 @@ trait OrderingTrait
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
      *
-     * F.27-G3 (DECISIONS 2.28 m1): seçici YALNIZCA ($value, $key) alır.
+     * F.27-G3 (m1): seçici YALNIZCA ($value, $key) alır.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
@@ -70,7 +70,7 @@ trait OrderingTrait
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
      *
-     * F.27-G3 (DECISIONS 2.28 m1): seçici YALNIZCA ($value, $key) alır.
+     * F.27-G3 (m1): seçici YALNIZCA ($value, $key) alır.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer

@@ -56,7 +56,7 @@ final class ToArrayContractTest extends TestCase
         $stack->push(3);
 
         // Stack::toArray semasi = erisim sirasi (pop/LIFO, tepe once).
-        // ILKE (madde 4.2): toArray ile foreach ayni sirayi uretir; Stack'in
+        // ILKE: toArray ile foreach ayni sirayi uretir; Stack'in
         // erisim sirasi LIFO oldugu icin cikis kapisi da LIFO'dur.
         // .NET paritesi: Stack<T>.ToArray() "in the same order Pop would return".
         $this->assertSame([3, 2, 1], $stack->toArray());

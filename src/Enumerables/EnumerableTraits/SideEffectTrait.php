@@ -26,7 +26,7 @@ trait SideEffectTrait
      * action hic calismaz; peek() cagrisi tek basina HICBIR sey yapmaz
      * (LINQ deferred execution). Anahtarlar ve sayim kisa yolu korunur.
      * each ile karistirmayin: each terminaldir, cagri aninda tuketir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (DECISIONS 2.28 m1).
+     * Callable 2-parametre sozlesmesi: ($value, $key) (m1).
      *
      * @param (callable(TValue, mixed): void) $action
      * @return EnumerableInterface<TValue>
@@ -44,7 +44,7 @@ trait SideEffectTrait
      * non-terminaldir (akis tuketilene kadar action calismaz, zincir
      * devam eder); each cagri aninda akisin TAMAMINI tuketir ve HICBIR
      * sey dondurmez. Callable 2-parametre sozlesmesi: ($value, $key)
-     * (DECISIONS 2.28 m1).
+     * (m1).
      *
      * @param (callable(TValue, mixed): void) $action
      * @return void

@@ -452,7 +452,7 @@ class ComparerTest extends TestCase
         foreach (['setKey', 'setValue'] as $mutator) {
             $this->assertFalse(
                 method_exists(KeyValuePair::class, $mutator),
-                "KeyValuePair::{$mutator}() kaldirildi (madde 2.6); geri eklenmemeli."
+                "KeyValuePair::{$mutator}() kaldirildi; geri eklenmemeli."
             );
         }
     }

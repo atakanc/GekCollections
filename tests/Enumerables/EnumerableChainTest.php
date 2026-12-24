@@ -306,7 +306,7 @@ class EnumerableChainTest extends TestCase
 
     public function testSelectSignatureIsSingleSelector(): void
     {
-        // DECISIONS 2.28: select 2. parametresini (keySelectorFn) kaybetti.
+        // select 2. parametresini (keySelectorFn) kaybetti.
         // Kilit: imzada YALNIZ $selectorFn olmali; yanlis geri degisim yakalanir.
         $rm = new ReflectionMethod(Enumerable::class, 'select');
         $this->assertSame(1, $rm->getNumberOfParameters());
@@ -721,7 +721,7 @@ class EnumerableChainTest extends TestCase
 
             return false;
         })->toArray();
-        $this->assertSame(2, $arity, 'takeUntil predicate 2 arguman (DECISIONS 2.28 m1)');
+        $this->assertSame(2, $arity, 'takeUntil predicate 2 arguman (m1)');
     }
 
     public function testSkipUntilCallableReceivesExactlyTwoArguments(): void
@@ -732,7 +732,7 @@ class EnumerableChainTest extends TestCase
 
             return true;
         })->toArray();
-        $this->assertSame(2, $arity, 'skipUntil predicate 2 arguman (DECISIONS 2.28 m1)');
+        $this->assertSame(2, $arity, 'skipUntil predicate 2 arguman (m1)');
     }
 
     public function testTakeUntilSkipUntilFindCountIsNull(): void

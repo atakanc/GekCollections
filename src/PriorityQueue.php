@@ -17,11 +17,11 @@ use Traversable;
 /**
  * Öncelik kuyrugu (min-heap) — kutuphanenin RESMI PriorityQueue sinifi.
  *
- * MOTOR (F.28, DECISIONS madde 1.9 REVİZYONU): .NET
+ * MOTOR (F.28, PriorityQueue kapasite karari REVİZYONU): .NET
  * `PriorityQueue<TElement,TPriority>` kaynaginin (System.Collections.
  * PriorityQueue.cs) birebir portudur — dizi-tabanli **quaternary (Arity=4)
  * min-heap**. .NET de SplHeap KULLANMAZ (depolama duz dizi); bu yuzden bu
- * sinif madde 1.6'ya ("SPL sinifi miras alinmaz") **istisna degildir** —
+ * sinif SPL sinifi miras alma yasagi'ya ("SPL sinifi miras alinmaz") **istisna degildir** —
  * SPL'ye hic dokunulmaz.
  *
  * NEDEN 4-DALLI (PQ-K7, olcumle secildi — phases/F.28-priorityqueue.md §4.2):
@@ -45,13 +45,13 @@ use Traversable;
  *
  * ERISIM SIRASI (PQ-K3): bu tipin TEK disa aktarim sirasi DEQUEUE SIRASIDIR
  * (oncelik artan). `foreach`, `asEnumerable()`, `toArray()` ve
- * `jsonSerialize()` dordunun hepsi ayni sirayi uretir (madde 4.2). .NET
+ * `jsonSerialize()` dordunun hepsi ayni sirayi uretir. .NET
  * `UnorderedItems` (heap dizilimi) BILINCLI OLARAK ALINMADI. Eşit oncelikli
  * ogeler arasindaki sıra TANIMLI DEGILDIR (heap siralamasi kararli degildir;
  * .NET de garanti vermez).
  *
  * ITERASYON kuyrugu TUKETMEZ. Iterator uretim ani COW takma adlarini alir
- * (madde 4.10): tur ici mutasyon bu tura YANSIMAZ, exception YOK.
+ *: tur ici mutasyon bu tura YANSIMAZ, exception YOK.
  *
  * ONCELIK YONU (PQ-K5): varsayilan MIN-heap (.NET paritesi). Max-heap ayri
  * sinif DEGIL — yonu kullanicinin verdigi `ComparerInterface` belirler.
@@ -79,7 +79,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region constants
 
     /**
-     * Format surumu etiketi (madde 3.6). Payload semasi kirilgan; versiyonsuz
+     * Format surumu etiketi. Payload semasi kirilgan; versiyonsuz
      * eski veri sessiz bozuk okunurdu.
      */
     private const SERIALIZATION_VERSION = 1;
@@ -419,7 +419,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
      * kuyrugu TUKETMEZ.
      *
      * SIRA (PQ-K3): `foreach` / `asEnumerable` / `jsonSerialize` ile birebir
-     * ayni siradir (madde 4.2). Eşit oncelikler arasindaki sıra TANIMLI
+     * ayni siradir. Eşit oncelikler arasindaki sıra TANIMLI
      * DEGILDIR.
      *
      * MALIYET: O(n log n) — sirali disa-aktarim bir kerelik kapidir; ic islem
@@ -463,7 +463,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
      * DEGER semantigi: foreach yalnizca ONGEYI verir (oncelik dusurulur) —
      * Queue/Stack paritesi. Ikili (element, oncelik) erisimi: `toArray()`.
      *
-     * CANLI OKUMA TUZAGI (madde 4.10, Queue/Stack I-2 emsali): govde
+     * CANLI OKUMA TUZAGI (Queue/Stack I-2 emsali): govde
      * `$this->elements`'i CANLI okursa tur ici `clear()`/`dequeue()` "Undefined
      * array key" + NULL sizintisi uretir. Cozum: sirali gorunum URETIM aninda
      * alinir (COW takma ad) — mutasyon yoksa sifir kopya, mutasyon aninda tek

@@ -56,8 +56,8 @@ final class CollectionContractSupport
     ];
 
     /**
-     * Payload'da serbest olan anahtarlar: v (surum, madde 3.6), d (veri),
-     * c (ozel karsilastirici, madde 3.9). Baska hicbir anahtar OLAMAZ.
+     * Payload'da serbest olan anahtarlar: v (surum), d (veri),
+     * c (ozel karsilastirici). Baska hicbir anahtar OLAMAZ.
      */
     public const ALLOWED_PAYLOAD_KEYS = ['v', 'd', 'c'];
 
@@ -161,9 +161,9 @@ final class CollectionContractSupport
     }
 
     /**
-     * DECISIONS madde 9.12 kirmizi kosullari — payload/json agacinda:
+     * payload/json agacinda ic yapi sizintisi kilidi kirmizi kosullari — payload/json agacinda:
      *   1) `_` ile basan anahtar (ic property sizintisi),
-     *   2) 15+ haneli sayisal anahtar (hash sizintisi, madde 3.4).
+     *   2) 15+ haneli sayisal anahtar (hash sizintisi).
      *
      * @return list<string> bos dizi = TEMIZ; her eleman bir ihlal tarifi
      */

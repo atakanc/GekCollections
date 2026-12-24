@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Bir yarginin her ogesini yeni bir degere donusturur (select motoru).
  *
- * SOZLESME (DECISIONS 2.28): yargini YALNIZCA ($value, $key) alir; ESKI
+ * SOZLESME: yargini YALNIZCA ($value, $key) alir; ESKI
  * motorun 3. arguman olarak gecirdigi parent/akis ve 2. secici olarak
  * keySelectorFn kaldirilmistir (kullanim olcumu: 0). Anahtarlar aynen
  * korunur.

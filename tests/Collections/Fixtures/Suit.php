@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Gek\Collections\Tests\Collections\Fixtures;
 
 /**
- * Enum fixture'i — enum case hash/esitlik yollari (F.20d, madde 2.16).
+ * Enum fixture'i — enum case hash/esitlik yollari (F.20d).
  *
  * ECI-LAB Fixtures portu; P8k + enum hash kilitleri icindir.
  *

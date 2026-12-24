@@ -13,7 +13,7 @@ use ReflectionClass;
 use stdClass;
 
 /**
- * F.20d-1b (madde 2.16) — tam aralik hash regresyon kilitleri.
+ * F.20d-1b— tam aralik hash regresyon kilitleri.
  *
  * KALDIRILANLAR: uc hash motorundaki (HashSet / OrderedSet /
  * OrderedDictionary) `hashKey()` + `HASH_KEY_MASK` (63-bit) ve HashSet'in
@@ -237,7 +237,7 @@ final class FullRangeHashRegressionTest extends TestCase
 
     #endregion OrderedDictionary — tam aralik anahtarlar
 
-    #region yuzey temizligi kilitleri (madde 2.10 kalibi: YOKLUK kilitlenir)
+    #region yuzey temizligi kilitleri (kalibi: YOKLUK kilitlenir)
 
     public function testHashSetEngineSurfaceIsCleanedUp(): void
     {

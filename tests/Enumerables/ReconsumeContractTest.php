@@ -66,7 +66,7 @@ use Throwable;
  * CacheContractTest yalniz cache() yuzeyini kapsiyordu; bu dosya
  * ENUMERABLE'IN GENELINI kapsar. Uc bolum daha: asEnumerable donus tipi
  * kilidi (K1-A, G6c-3c envanteri) + serilestirme muhafizlari keisif
- * kilidi (madde 3.3, F.24 discover kalibi).
+ * kilidi (F.24 discover kalibi).
   * @requires extension intl
  */
 final class ReconsumeContractTest extends TestCase
@@ -144,7 +144,7 @@ final class ReconsumeContractTest extends TestCase
         $a = self::drain($e);
         $b = self::drain($e);
         self::assertSame($a, $b, 'Closure-factory 2x ayni icerigi uretmeli.');
-        self::assertSame(2, $calls, 'Factory her tuketimde YENIDEN cagrilir (madde 4.12).');
+        self::assertSame(2, $calls, 'Factory her tuketimde YENIDEN cagrilir.');
     }
 
     public function testEmptyArrayDoubleConsumption(): void
@@ -233,7 +233,7 @@ final class ReconsumeContractTest extends TestCase
                 $n++;
             }
         }
-        self::assertSame(9, $n, 'Ic ice tuketim 3x3=9 uretmeli (madde 4.12).');
+        self::assertSame(9, $n, 'Ic ice tuketim 3x3=9 uretmeli.');
     }
 
     public function testNestedIterationChainSource(): void
@@ -516,7 +516,7 @@ final class ReconsumeContractTest extends TestCase
 
     #endregion 8) asEnumerable donus tipi kilidi
 
-    #region 9) Serilestirme muhafizlari keisif kilidi (madde 3.3)
+    #region 9) Serilestirme muhafizlari keisif kilidi
 
     /**
      * Enumerable sinifinin kendisi muhafizlari KENDI bildirimiyle tasir
@@ -528,15 +528,15 @@ final class ReconsumeContractTest extends TestCase
 
         self::assertTrue(
             $ref->hasMethod('__serialize'),
-            'Enumerable::__serialize() tanimli olmali (madde 3.3).'
+            'Enumerable::__serialize() tanimli olmali.'
         );
         self::assertTrue(
             $ref->hasMethod('jsonSerialize'),
-            'Enumerable::jsonSerialize() tanimli olmali (madde 3.3).'
+            'Enumerable::jsonSerialize() tanimli olmali.'
         );
         self::assertTrue(
             $ref->implementsInterface(JsonSerializable::class),
-            'Enumerable JsonSerializable uygulamali (madde 3.3).'
+            'Enumerable JsonSerializable uygulamali.'
         );
         self::assertSame(
             Enumerable::class,
@@ -572,14 +572,14 @@ final class ReconsumeContractTest extends TestCase
                 self::catchType(static function () use ($instance): void {
                     serialize($instance);
                 }),
-                "{$fqcn}: serialize() NotSupportedException atmali (madde 3.3)."
+                "{$fqcn}: serialize() NotSupportedException atmali."
             );
             self::assertSame(
                 NotSupportedException::class,
                 self::catchType(static function () use ($instance): void {
                     json_encode($instance);
                 }),
-                "{$fqcn}: json_encode() NotSupportedException atmali (madde 3.3)."
+                "{$fqcn}: json_encode() NotSupportedException atmali."
             );
         }
     }
