@@ -38,9 +38,9 @@ use JsonSerializable;
 use Traversable;
 
 /**
- * LINQ akis motorunun somut implementasyonu. Tembel (lazy); kaynagi sarmalar.
+ * Concrete implementation of the LINQ query engine. Lazy; wraps the source.
  *
- * @template TValue Akista dolasan ogelerin turu.
+ * @template TValue The type of the elements flowing through the stream.
  *
  * @implements EnumerableInterface<TValue>
  * @implements IteratorAggregate<array-key, TValue>
@@ -86,14 +86,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region fields
 
     /**
-     * kernel modeli (G6c-3 KARARLARI): akisin
-     * KAYNAGI. ESKI fabrika modeli (`_factory` Closure) KALKTI; hedef model
-     * kaynagi `iterable` olarak tasir ve her tuketim `toIterator()` uzerinden
-     * taze bir Iterator cagirir → rewindable zincir yapisal olarak gelir.
+     * The SOURCE of the stream (kernel model). Every consumption goes
+     * through `toIterator()`, which produces a fresh Iterator each time, so
+     * the rewindable chain holds structurally.
      *
-     * KORUNUYOR: IteratorAggregate'de getIterator()'in SONUCU
-     * degil KENDISI saklanir; koleksiyonlarin uretici govdesi generator
-     * dondurse de her tuketim taze uretir (count()+toArray() kalibi saglam).
+     * For IteratorAggregate sources the aggregate ITSELF is stored, not the
+     * RESULT of getIterator(); even when a collection's producer body returns
+     * a generator, every consumption produces a fresh one (the
+     * count()+toArray() pattern stays sound).
      *
      * @var iterable<array-key, TValue>
      */
@@ -105,9 +105,13 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     /**
      * @param iterable<array-key, TValue>|\Closure():Iterator<array-key, TValue> $source
-     *        Kaynak: Iterator, IteratorAggregate, dizi, generator veya
-     *        (dahili) iterator fabrikasi. IteratorAggregate'de getIterator()
-     *        SONUCU degil kendisi saklanir; her tuketimde yeniden cagrilir.
+     *        Source: Iterator, IteratorAggregate, array, generator or an
+     *        (inner) iterator factory. For IteratorAggregate the aggregate
+     *        ITSELF is stored, not the RESULT of getIterator(); it is
+     *        re-invoked on every consumption.
+     */
+    /*
+     * Gelistirici anlatti — ctor FINAL notu (Türkçe).
      *
      * FINAL: `newEnumerable()` / `newOrderedEnumerable()` / `thenBy()`
      * `new static(...)` ile ayni tek parametreli imzaya guvenir. Alt sinif
@@ -117,12 +121,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     final public function __construct(iterable|\Closure $source)
     {
-        // Zincir duzlestirme: Enumerable'i sarmalamak yerine kaynagini devral.
-        // sayim artik alanda TASINMAZ; count() /
-        // tryGetNonEnumeratedCount() uc-kapiyla $this->iterable uzerinden
-        // cozer. Bu yuzden duzlestirme sayim kisayolunu da otomatik devralir
-        // (ayni iterable -> ayni kapi; ESKI `_countFn` kopyalama adimi
-        // gereksizlesti).
+        /*
+         * Zincir duzlestirme: Enumerable'i sarmalamak yerine kaynagini devral.
+         * sayim artik alanda TASINMAZ; count() /
+         * tryGetNonEnumeratedCount() uc-kapiyla $this->iterable uzerinden
+         * cozer. Bu yuzden duzlestirme sayim kisayolunu da otomatik devralir
+         * (ayni iterable -> ayni kapi; ESKI `_countFn` kopyalama adimi
+         * gereksizlesti).
+         */
         if ($source instanceof self) {
             $this->iterable = $source->iterable;
             return;
@@ -139,31 +145,29 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     #endregion ctor
 
-    // KOPRU YIKIMI: derive/deriveCount + COUNT_* sabitleri
-    // SILINDI. Son kullanicilari aile 4 (group/join) govde gocuydu; artik
-    // hicbir metot kopru ureteci kullanmiyor (canli tarama kaniti: etut §5).
-    // Sayim devri haritasinin yerine motor findCount()/inheritCount()/
-    // sourceCount (K-A/K-N) gecti. `_countFn` alani ve
-    // `countFactoryOf` fabrikasi SILINDI; sayim artik resolveCount() uc-
-    // kapiyla (chain findCount / EnumerableInterface tryGet / is_countable)
-    // kaynagin tipinden aninda cozulur. KOPRU YIKIMI:
-    // factoryOf/iteratorize adacigi da SILINDI — wrap() nesne dali kendi
-    // closure'unu dogrudan kuruyor; kopru ureteci KALMADI.
+    /*
+     * KOPRU YIKIMI: derive/deriveCount + COUNT_* sabitleri
+     * SILINDI. Son kullanicilari aile 4 (group/join) govde gocuydu; artik
+     * hicbir metot kopru ureteci kullanmiyor (canli tarama kaniti: etut §5).
+     * Sayim devri haritasinin yerine motor findCount()/inheritCount()/
+     * sourceCount (K-A/K-N) gecti. `_countFn` alani ve
+     * `countFactoryOf` fabrikasi SILINDI; sayim artik resolveCount() uc-
+     * kapiyla (chain findCount / EnumerableInterface tryGet / is_countable)
+     * kaynagin tipinden aninda cozulur. KOPRU YIKIMI:
+     * factoryOf/iteratorize adacigi da SILINDI — wrap() nesne dali kendi
+     * closure'unu dogrudan kuruyor; kopru ureteci KALMADI.
+     */
 
 
     #region statics
 
     /**
-     * HEDEF MODEL (G6c-3 KARARLARI, etut bulgusu 3):
-     * 6 dalli tip agaci artik iterator FABRIKASI degil, dogrudan `$iterable`
-     * KAYNAGINI uretir. ESKI `factoryOf` sarmalayicisi her kaynagi (dizi dahil)
-     * bir Closure/GeneratorIterator'a cevirdigi icin `$this->iterable`'daki
-     * TIP BILGISINI siliyordu. Kayip iki sey:
-     *   - sayim kisayolu: dizi -> GeneratorIterator (Countable degil, findCount
-     *     null) → sayim kanali NULL;
-     *   - motorlarin TIP-TANILI hizli yollari (TakeLastIterator B4 seekable).
-     * Yeni modelde dizi dizi, koleksiyon koleksiyon olarak kalir → sayim O(1)
-     * kanali ve hizli yollar gorunur kalir.
+     * Wraps a value into an Enumerable.
+     *
+     * The type tree produces the `$iterable` SOURCE directly, not an iterator
+     * factory. Arrays stay arrays and collections stay collections, so the
+     * O(1) counting channel and the type-aware engine fast paths remain
+     * visible.
      *
      * @template WValue
      * @param iterable<WValue>|WValue $iterable
@@ -204,15 +208,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region utils
 
     /**
-     * Kaynagi bir Iterator'a cevirir (array / IteratorAggregate / Iterator).
+     * Converts the source to an Iterator (array / IteratorAggregate / Iterator).
      *
-     * kernel modeli (G6c-3 KARARLARI): akis
-     * kaynagi `iterable` olarak tasinir; her tuketim bu kapidan taze bir
-     * Iterator gecerir. ESKI `_factory` Closure zincirinin yerini alir.
-     *
-     * SIRASI KORUNDU: IteratorAggregate dali birincidir. Bir nesne hem
-     * Iterator hem IteratorAggregate uygulayabilir; dal sirasi boyle bir
-     * kaynakta davranisi belirler, o yuzden mevcut sira degismedi.
+     * Branch order preserved: the IteratorAggregate branch is first. An object
+     * may implement both Iterator and IteratorAggregate; the branch order
+     * determines the behaviour for such a source, so the existing order is
+     * unchanged.
      */
     protected function toIterator(): Iterator
     {
@@ -236,26 +237,25 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Sayim kanalinin TEK noktasi (motor govde gocu sozlesmesi G6c-3b-5).
+     * The SINGLE point of the counting channel. The count is resolved from
+     * the source TYPE, three gates, first match wins:
+     *   1. EnumerableChainInterface (chain node) -> findCount().
+     *   2. EnumerableInterface (the library's/user's stream class;
+     *      Enumerable/OrderedEnumerable ctor chain-flattening does NOT fall
+     *      into this gate, so a user's own class cannot trigger a wrong
+     *      shortcut) -> tryGetNonEnumeratedCount().
+     *   3. is_countable (array / Countable collection) -> LIVE count().
      *
-     * ESKI `_countFn` alani + `countFactoryOf` fabrikasi KALKTI; sayim artik
-     * kaynagin TIPINDEN aninda cozulur (uc-kapi, ILK-ESESEN-KAZANIR):
-     *   1. EnumerableChainInterface (zincir dugumu) -> findCount().
-     *   2. EnumerableInterface (kullanicinin/kutuphanenin akis sinifi;
-     *      Enumerable/OrderedEnumerable ctor zincir duzlestirmesiyle buraya
-     *      DUSMEZ, kullanici kendi sinifini yazarsa yanlis kisayol tetiklenmez)
-     *      -> tryGetNonEnumeratedCount().
-     *   3. is_countable (dizi / Countable koleksiyon) -> CANLI count().
+     * STALL RULE: if a gate matches but CANNOT produce a count (findCount
+     * null / tryGet false), it does NOT fall through to the next gate; it
+     * returns null and the consumer performs a full traversal. No imaginary
+     * shortcut is invented when "the engine does not know the count".
      *
-     * DUR KURALI (K-A/K-O paritesi): bir kapi eslesip sayim URETEMEZSE
-     * (findCount null / tryGet false) sonraki kapuya DUSULMEZ; null doner ve
-     * tuketici tam gezintiye iner. "Motor sayimi bilmiyor" iken is_countable'a
-     * dusecek hayali bir kisayol icat edilmez.
+     * LIVENESS: the gates do not CACHE the count; it is re-read on every
+     * query, so the count stays current for mutable collections/Countable
+     * sources.
      *
-     * CANLILIK: kapilar sayimi KAYDETMEZ, her sorguda yeniden okur; mutable
-     * koleksiyon/Countable kaynakta sayim guncel kalir.
-     *
-     * @return int|null sayim ya da notr (null -> tuketici tam gezer)
+     * @return int|null the count, or neutral (null -> the consumer traverses fully)
      */
     protected function resolveCount(): ?int
     {
@@ -274,15 +274,15 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Yeni bir akis ornegi uretir (operatorlerin ortak fabrikasi).
+     * Produces a new stream instance (the common factory of operators).
      *
-     * Late static binding: alt siniflar kendi turlerini korur;
-     * OrderedEnumerable'da override ile aradan gecen her operator turu
-     * dusurur (K1 — .NET IOrderedEnumerable paritesi).
+     * Late static binding: subclasses keep their own type; in
+     * OrderedEnumerable an override drops the type for every operator that
+     * passes through (.NET IOrderedEnumerable parity).
      *
-     * DONUS TIPI `static` DEGIL `EnumerableInterface`: `static` bildirimi
-     * alt sinifin "bu operator benim turumu SURDURMUYOR" demesini imkansiz
-     * kilardi. Varsayilan davranis yine `new static`.
+     * Return type is `EnumerableInterface`, NOT `static`: a `static`
+     * declaration made it impossible for a subclass to say "this operator
+     * does NOT continue my type". The default behaviour is still `new static`.
      *
      * @param iterable<array-key, TValue>|\Closure $source
      *
@@ -311,11 +311,13 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      */
     protected function newTypedEnumerable(iterable|\Closure $source): EnumerableInterface
     {
-        // `new self` (new static DEGIL): self = metodun tanimlandigi sinif
-        // (Enumerable), calisma sinifindan bagimsiz. ESKI `derive` da `new self`
-        // kullaniyordu — boylece OrderedEnumerable uzerinden gecen tip-deristiren
-        // operator (select/selectMany/entries/mapWithKeys) de `thenBy` yetkisini
-        // dusurur (K1, tek nokta; OrderedEnumerable override gerekmez).
+        /*
+         * `new self` (new static DEGIL): self = metodun tanimlandigi sinif
+         * (Enumerable), calisma sinifindan bagimsiz. ESKI `derive` da `new self`
+         * kullaniyordu — boylece OrderedEnumerable uzerinden gecen tip-deristiren
+         * operator (select/selectMany/entries/mapWithKeys) de `thenBy` yetkisini
+         * dusurur (K1, tek nokta; OrderedEnumerable override gerekmez).
+         */
         return new self($source);
     }
 
@@ -379,13 +381,13 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region Serialization
 
     /**
-     * Enumerable serileştirilemez.
+     * An Enumerable is not serializable.
      *
-     * Bir akış bir hesaplama tarifi, veri değildir (.NET IEnumerable ile aynı
-     * gerekçe). Fail-fast: PHP'nin kendi "Serialization of 'Closure' is not
-     * allowed" hatasına güvenmek kullanıcıya ne yapacağını söylemez.
+     * A stream is a computation recipe, not data (same rationale as .NET
+     * IEnumerable). Fail-fast: relying on PHP's own "Serialization of
+     * 'Closure' is not allowed" error does not tell the user what to do.
      *
-     * @throws NotSupportedException Her zaman; materyalize etmek için toArray().
+     * @throws NotSupportedException Always; materialize it with toArray().
      */
     public function __serialize(): array
     {
@@ -396,14 +398,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Enumerable JSON'a dönüştürülemez.
+     * An Enumerable cannot be JSON-encoded.
      *
-     * JsonSerializable uygulanırdı ama burada tek amaç sessiz `{}` üretmeyi
-     * engellemek: zorunlu arayuz seti'in "JsonSerializable atlanırsa json_encode
-     * sessiz {} üretir" gerekçesi Enumerable için geçerli değildir — akış veri
-     * olmadığı için hata vermesi gerekir.
+     * JsonSerializable is implemented, but the sole purpose here is to
+     * prevent a silent `{}`: the mandatory interface set's "skipping
+     * JsonSerializable makes json_encode emit a silent {}" rationale does
+     * not apply to Enumerable — a stream is not data, so it must throw.
      *
-     * @throws NotSupportedException Her zaman; materyalize etmek için toArray().
+     * @throws NotSupportedException Always; materialize it with toArray().
      */
     public function jsonSerialize(): mixed
     {
