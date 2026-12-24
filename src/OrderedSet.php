@@ -21,12 +21,13 @@ use Traversable;
 /**
  * Ekleme sirasini koruyan, benzersiz ogeler kumesi.
  *
- * PORT NOTU:.NET karsiligi YOKTUR — bu sinif bir port degil,
- * komsu dillerin "ekleme sirasi koruyan set"lerinin (Java `LinkedHashSet`,
- * Python 3.7+ `dict`/`set`, JS `Set`) kütüphane muadilidir. API yuzeyi
- * `HashSet` ile birebir aynidir (`SetInterface` tam); TEK fark GEZINTI
- * SIRASIDIR: HashSet kova/hash sirasini verirken (sozlesme degil),
- * OrderedSet EKLEME SIRASINI sozlesme olarak verir.
+ * A set of unique elements that preserves INSERTION ORDER. There is NO .NET
+ * counterpart — this class is not a port but the library's counterpart of
+ * the "insertion-order-preserving set" of neighbouring languages (Java
+ * `LinkedHashSet`, Python 3.7+ `dict`/`set`, JS `Set`). The API surface is
+ * identical to `HashSet` (`SetInterface` in full); the ONLY difference is
+ * TRAVERSAL ORDER: HashSet yields bucket/hash order (not contract),
+ * OrderedSet yields INSERTION ORDER as contract.
  *
  * AD CARPISMASI (K-10): `OrderedEnumerable` (LINQ SIRALAMA tarafi — `thenBy`
  * ailesi, kullanici tarafinda dogrudan kullanimi olmayan ic tip) ile
@@ -55,12 +56,10 @@ use Traversable;
  * CTOR COMPARER KURALI (D-C, Guidelines §1): ctor comparator'u INTERFACE
  * ONLY — closure/callable YASAK.
  *
- * GEZINTI: SNAPSHOT iterator — foreach basladigi andaki
- * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (basarili add /
- * remove / clear / removeWhere / set) iterasyona YANSIMAZ (PHP native
- * array semantigi). Eski LIVE + version counter karari kaldirildi:
- * `_version` property'si PHP `==` esitligini bozuyordu.
- * Iterasyon = EKLEME SIRASI; `key()` = 0..n-1 indis.
+ * TRAVERSAL: SNAPSHOT iterator — foreach walks the view captured when it
+ * started; in-loop structural change (successful add / remove / clear /
+ * removeWhere / set) does NOT affect the running iteration (PHP native
+ * array semantics). Iteration = INSERTION ORDER; `key()` = 0..n-1 index.
  *
  * SET OPERASYONLARI SIRASI (K-6, "ilk gorulme sirasi"): unionWith → mevcut
  * uyeler KONUMLARINI KORUR, yenileri `other` sirasiyla SONA eklenir;
@@ -459,14 +458,16 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * .NET SymmetricExceptWith semantigi: sonuc = (this ∪ other) \ (this ∩ other).
-     * K-6 sirasi: ortak uyeler SILINIR, other'da olan yeniler SONA eklenir.
+     * .NET SymmetricExceptWith semantics: result = (this ∪ other) \
+     * (this ∩ other). Order: common members are REMOVED, new ones from
+     * `other` are appended at the END.
      *
-     * DUP TUZAGI (bilincli koruma): `other` ayni degerden IKI kez icerirse
-     * ikinci gorunum "zaten mevcut" olur — bu "ortak uye" DEGIL, bu islemde
-     * eklenen bir uye demektir ve SİLINMEMELIDIR. Bu yuzen `other` bir
-     * benzersizlik koruyucusundan gecirilir (HashSet'in yolundaki
-     * latent davranis farki burada tekrarlanmaz; test ile kilitli).
+     * DUP TRAP (deliberate protection): if `other` contains the same value
+     * TWICE, the second occurrence looks "already present" — but it is NOT
+     * a common member; it is a member added by this operation and MUST NOT
+     * be removed. Therefore `other` is passed through a uniqueness keeper
+     * (the latent behavioural difference in HashSet's path is not repeated
+     * here; locked by a test).
      *
      * @param iterable<TValue> $other
      */
@@ -654,20 +655,22 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        //
-        // KOLEKSIYONUN KENDISI verilir, getIterator()
-        // SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
-        // getIterator() cAGRISini saklar → her terminal tuketimi taze generator
-        // ceker (count()+toArray() kalibi yapisal dogru). Eski halde
-        // getIterator() SONUCU sabitleniyordu; generator govdeyle ikinci
-        // tuketim "already closed generator" olurdu (probe A kaniti).
-        // Sayim O(1) kanali korunur: resolveCount uc-kapi Countable kapisi
-        // koleksiyonun kendi count()'sunu okur (OrderedSetIterator'in
-        // Countable'si tuketici degildi).
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         *   $set->asEnumerable()->distinct($set->getComparer())
+         *
+         * KOLEKSIYONUN KENDISI verilir, getIterator()
+         * SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
+         * getIterator() cAGRISini saklar → her terminal tuketimi taze generator
+         * ceker (count()+toArray() kalibi yapisal dogru). Eski halde
+         * getIterator() SONUCU sabitleniyordu; generator govdeyle ikinci
+         * tuketim "already closed generator" olurdu (probe A kaniti).
+         * Sayim O(1) kanali korunur: resolveCount uc-kapi Countable kapisi
+         * koleksiyonun kendi count()'sunu okur (OrderedSetIterator'in
+         * Countable'si tuketici degildi).
+         */
         return new Enumerable($this);
     }
 
@@ -910,22 +913,19 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region IteratorAggregate
 
     /**
-     * SNAPSHOT gezinti: foreach basladigi andaki görüntüyü
-     * gezer; yapisal degisiklik iterasyona yansimaz. Sira = EKLEME SIRASI;
-     * `key()` = 0..n-1 (K-4).
+     * SNAPSHOT traversal: foreach walks the view captured when it started;
+     * structural change does not affect the running iteration. Order =
+     * INSERTION ORDER; `key()` = 0..n-1.
      *
-     * uretici govde KOLEKSIYONDA (4.12 kurali).
-     * Her tuketim (foreach, Enumerable zinciri, iterator_to_array) TAZE
-     * generator alir. Snapshot semantigi: govde-ici `foreach` by-value oldugu
-     * icin PHP COW goruntu uretir — tur ici add/remove/clear iterasyona
-     * YANSIMAZ (eski OrderedSetIterator::rewind'daki `array_values` kopyasiyla
-     * ayni sozlesme; probe + test kilitli).
+     * The producer body lives IN THE COLLECTION. Every consumption (foreach,
+     * Enumerable chain, iterator_to_array) takes a FRESH generator. Snapshot
+     * semantics: the in-body `foreach` is by-value, so PHP produces a COW
+     * view — in-loop add/remove/clear does NOT affect the running iteration
+     * (same contract as the old OrderedSetIterator::rewind `array_values`
+     * copy; probe + test locked).
      *
-     * Eski `OrderedSetIterator` sinifi KALKTI: rewind'daki `array_values`
-     * O(n) sikistirma kopyasi kalkinca 200k tam tur 19,96 → 7,50 ms (2,7x).
-     *
-     * K-4 uyumu: `yield $item` anahtari generator'in kendi 0,1,2... sayaci
-     * ile uretir — `slots`'un SEYREK slotKey anahtari DISARI SIZMAZ.
+     * K-4 conformance: `yield $item`'s key comes from the generator's own
+     * 0,1,2... counter — the SPARSE slotKey of `slots` does NOT leak out.
      *
      * @return \Generator<int, TValue>
      */
@@ -942,23 +942,22 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region Serialization
 
     /**
-     * Nesnenin serilestirilecek durumunu dondurur (HashSet
-     * `c0eb345` kalibi).
+     * Returns the state to be serialized (HashSet pattern).
      *
-     * Hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
-     * payload yalnizca ekleme sirali oge listesini tasir; hash'ler
-     * `__unserialize`'da o anki comparer ile yeniden uretilir. `nextSlot`
-     * ve `count` da yazilmaz: `__unserialize` liste sifirdan kurulurken
-     * ikisini dogru kurar (eski varsayilan payload ikisini gomup bayat
-     * degerleri geri yukluyordu).
+     * The hash maps (`index`/`chains`) are NOT serialized — the payload
+     * carries only the insertion-ordered element list; the hashes are rebuilt
+     * in `__unserialize` with the comparer in effect at that moment.
+     * `nextSlot` and `count` are not written either: `__unserialize`
+     * rebuilds both correctly while rebuilding the list from scratch.
      *
-     * Format versiyon etiketi (`v`) ZORUNLU.
+     * The format version tag (`v`) is MANDATORY.
      *
-     * Default comparer serilestirilmez (alan hic yazilmaz —
-     * 2.12 null-temsil sayesinde `_comparer === null` dogrudan okunur);
-     * ozel comparer NESNENIN KENDISI olarak gomulur (ayri serialize
-     * YASAK; `allowed_classes` filtresi boylece comparera da uygulanir).
-     * Closure comparer → PHP doğal fail-fast'i.
+     * The default comparer is not serialized (the field is never written —
+     * thanks to the null representation, `_comparer === null` is read
+     * directly); a custom comparer is embedded AS THE OBJECT ITSELF (separate
+     * serialization is FORBIDDEN; the `allowed_classes` filter therefore
+     * applies to the comparer as well). Closure comparer -> PHP's own
+     * fail-fast.
      *
      * @return array{v: int, d: list<TValue>, c?: EqualityComparerInterface}
      * @link https://wiki.php.net/rfc/custom_object_serialization
