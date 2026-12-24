@@ -19,7 +19,13 @@ use Gek\Collections\Enumerables\Iterators\UnionIterator;
 use Gek\Collections\Enumerables\Iterators\ZipIterator;
 
 /**
- * Kume + birlesme (set/merge) operatorleri (trait bolunmesi).
+ * Set + merge operators (trait split).
+ *
+ * @template TValue The type of the elements flowing through the stream
+ *                  (declared by the using class).
+ */
+/*
+ * Gelistirici anlatti — SetTrait (Türkçe).
  *
  * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
@@ -27,17 +33,14 @@ use Gek\Collections\Enumerables\Iterators\ZipIterator;
  * SAYIM KANALI (K-N sourceCount, K-O merge): concat = toplam, zip = min,
  * merge = null (buildMap KURULUMDA O(n) gezinti + cakisma Throw erken atmasi
  * = LAZY ihlali; kopru COUNT_NONE idi → null parite).
- *
- * @template TValue Akista dolasan ogelerin turu (kullanan sinif bildirir).
  */
 trait SetTrait
 {
     /**
-     * Iki akisi uca uca ekler; anahtarlar DUSER, TEKILLIK YOKTUR
-     * (sozlesme gocui: ESKI anahtar-koruma birakildi, akis
-     * 0,1,2... yeniden indekslenir; anahtarli birlesme isteyen merge
-     * kullanir). Sayim kisa yolu (karar 7): iki kaynak da sayilabilirse
-     * TOPLAM.
+     * Appends one stream end-to-end to another; keys are DROPPED, there is
+     * NO uniqueness (the stream is re-indexed 0,1,2...; use merge for a
+     * keyed merge). Counting shortcut: the SUM when both sources are
+     * countable.
      *
      * @param iterable<TValue> $second
      * @return EnumerableInterface<TValue>
@@ -52,10 +55,11 @@ trait SetTrait
     }
 
     /**
-     * Belirtilen dizileri ilk diziyle birleştirir.
+     * Concatenates the specified sequences with the first one.
      *
-     * @param iterable<TValue> ...$others İlk diziyle birleştirilecek diziler.
-     * @return EnumerableInterface<TValue> Dizilerin birleştirilmiş öğelerini içeren bir \Gek\Collections\Enumerables\Enumerable
+     * @param iterable<TValue> ...$others The sequences to concatenate.
+     * @return EnumerableInterface<TValue> An enumerable containing the
+     *         concatenated elements
      */
     #[\Override]
     public function concatAll(iterable ...$others): EnumerableInterface
@@ -68,16 +72,17 @@ trait SetTrait
     }
 
     /**
-     * ANAHTAR-KORUYAN birlesme; cakisma politikalidir.
+     * KEY-PRESERVING merge; conflict-policy aware.
      *
-     * concat/union'dan farki: anahtar korunur ve cakisma KeyConflict ile
-     * cozulur. Tam-buffering yapar (politikanin anlamli olmasi icin mevcut
-     * anahtarlar gorulmelidir); karsiliginda findCount sayiyi KESIN bilir.
-     * Sayim fabrikasi KURULMAZ (karar 7): tam-buffering sayimi cift-is
-     * uretiririrdi, sayim O(n)'e duser (sonuc yine dogru).
+     * Difference from concat/union: keys are preserved and conflicts are
+     * resolved with KeyConflict. It fully buffers (existing keys must be
+     * visible for the policy to be meaningful); in return findCount knows
+     * the count EXACTLY. No counting factory is built: full buffering would
+     * make counting double work, dropping it to O(n) (the result stays
+     * correct).
      *
      * @param iterable<TValue>                   $other
-     * @param EqualityComparerInterface|null     $equalityComparer callable KABUL ETMEZ
+     * @param EqualityComparerInterface|null     $equalityComparer callable is NOT accepted
      * @param KeyConflict                        $onConflict
      * @return EnumerableInterface<TValue>
      */
@@ -96,7 +101,8 @@ trait SetTrait
     }
 
     /**
-     * Verilen dizi ile küme birleşimini içeren \Gek\Collections\Enumerables\Enumerable oluşturur.
+     * Produces the set union of two sequences using the specified
+     * equality comparer.
      *
      * @param iterable<TValue> $second
      * @param EqualityComparerInterface|null $comparer
@@ -110,11 +116,13 @@ trait SetTrait
     }
 
     /**
-     * Belirtilen bir  seçici işlevine göre iki dizinin küme birleşimini üretir.
+     * Produces the set union of two sequences according to a specified
+     * key selector function.
      *
      * @template TKey
      * @param iterable<mixed> $second
-     * @param (callable(TValue, mixed): TKey) $keySelector (m1): tek-akis callable YALNIZCA ($value, $key) alir.
+     * @param (callable(TValue, mixed): TKey) $keySelector The single-stream
+     *        callable takes ($value, $key) only.
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
@@ -126,7 +134,8 @@ trait SetTrait
     }
 
     /**
-     * Değerleri karşılaştırmak için belirtilen EqualityComparer kullanarak iki dizinin küme kesişimini üretir .
+     * Produces the set intersection of two sequences by using the specified
+     * equality comparer.
      *
      * @param iterable<TValue> $second
      * @param EqualityComparerInterface|null $comparer
@@ -140,7 +149,8 @@ trait SetTrait
     }
 
     /**
-     * Belirtilen bir tuş seçici işlevine göre iki dizinin küme kesişimini üretir.
+     * Produces the set intersection of two sequences according to a
+     * specified key selector function.
      *
      * @template TKey
      * @param iterable<mixed> $second
@@ -156,7 +166,8 @@ trait SetTrait
     }
 
     /**
-     * Değerleri karşılaştırmak için belirtilen EqualityComparer öğesini kullanarak iki dizinin  küme farkını üretir.
+     * Produces the set difference of two sequences by using the specified
+     * equality comparer.
      *
      * @param iterable<TValue> $second
      * @param EqualityComparerInterface|null $comparer
@@ -171,7 +182,8 @@ trait SetTrait
     }
 
     /**
-     * Belirli bir  seçici işlevine göre iki dizinin küme farkını üretir.
+     * Produces the set difference of two sequences according to a specified
+     * key selector function.
      *
      * @template TKey
      * @param iterable<mixed> $second
@@ -187,7 +199,8 @@ trait SetTrait
     }
 
     /**
-     * Sonuçların bir dizisini üreterek, iki ya da üç dizinin karşılık gelen öğelerine belirtilen bir işlevi uygular.
+     * Applies a function to the corresponding elements of two or three
+     * sequences, producing a sequence of the results.
      *
      * @template TSecond
      * @template TThird = mixed
@@ -200,11 +213,13 @@ trait SetTrait
     #[\Override]
     public function zip(iterable $second, ?iterable $third = null, ?callable $resultSelector = null): EnumerableInterface
     {
-        // ZipIterator dogrudan; sayim motor
-        // findCount'unda (K-N sourceCount: min). Ikinci/ucuncu kaynak ham
-        // iterable — motor her tuketimde yeniden gezer (generator ikinci
-        // kaynakta ikinci tuketim throw; baseline paritesi korunur).
-        // Tip-deristiren: resultSelector TResult uretir -> newTypedEnumerable.
+        /*
+         * ZipIterator dogrudan; sayim motor
+         * findCount'unda (K-N sourceCount: min). Ikinci/ucuncu kaynak ham
+         * iterable — motor her tuketimde yeniden gezer (generator ikinci
+         * kaynakta ikinci tuketim throw; baseline paritesi korunur).
+         * Tip-deristiren: resultSelector TResult uretir -> newTypedEnumerable.
+         */
         return $this->newTypedEnumerable(new ZipIterator($this->iterable, $second, $third, $resultSelector));
     }
 }
