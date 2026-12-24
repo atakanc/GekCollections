@@ -158,25 +158,27 @@ class Comparer implements ComparerInterface
      * Invariant (root 'und') culture comparer: stable ordering that does
      * not depend on the platform's default locale.
      *
-     * SINGLETON: the cached instance is load-bearing identity —
-     * the set-operation fast path (`comparersAreEqual`: `===`) and Value
-     * equality (CMP tarafi `===`) compare
-     * comparers by identity, so a fresh instance per call would make two
-     * identically-configured Sorted* collections unequal. Collator is
-     * protected with no setters, so the shared instance carries no mutation
-     * surface.
+     * SINGLETON: the cached instance is load-bearing identity — the
+     * set-operation fast path (`comparersAreEqual`: `===`) and Value equality
+     * (CMP side `===`) compare comparers by identity, so a fresh instance per
+     * call would make two identically-configured Sorted* collections unequal.
+     * Collator is protected with no setters, so the shared instance carries no
+     * mutation surface.
+     *
+     * NOTE: although 'und' looks fixed, ordering may still change with the ICU
+     * version. Use ordinal() for fully platform-independent determinism; use
+     * invariant()/culture() for alphabetic (case-insensitive) order.
+     *
+     * @return self
+     * @api
+     */
+    /*
+     * Gelistirici anlatti — invariant() (Türkçe).
      *
      * (kullanici karari 23.12.2026): bu metod bir zamanlar
      * SortedSet/SortedDictionary/PriorityQueue'nun VARSAYILANIYDI; varsayilan
      * artik ordinal(). invariant() hâlâ ICU 'und' kolasyonunu ister, yani
      * ext-intl gerektirir — 'und' etiketi bir ICU soz vermesidir.
-     *
-     * NOT: 'und' sabit gorunse de siralama ICU surumuyle degisebilir. Tam
-     * platform-bagimsiz determinizm isteyen ordinal() kullanir; alfabetik
-     * (case-insensitive) sira isteyen invariant()/culture() verir.
-     *
-     * @return self
-     * @api
      */
     public static function invariant(): self
     {
@@ -309,23 +311,29 @@ class Comparer implements ComparerInterface
     #region Serialization
 
     /**
-     * Comparer ARTIK serilestirilebilir — kütüphanenin
-     * kendi yüzeyi "özel karşılaştırıcı sınıfları serileştirilebilir olmalı"
-     * şartını kendisi karşılamalı (önceki halde culture/invariant modlarında
-     * `Serialization of 'Collator' is not allowed` patlıyordu; probe
-     * f21_probe_collator.php).
+     * Serializes the comparer as mode + culture tag. The Collator itself is
+     * NOT serializable ("Serialization of 'Collator' is not allowed"), so the
+     * serializable source of truth is the tag; the Collator is rebuilt on
+     * wake.
      *
-     * Collator serileştirilemez nesne olduğundan payload mode + culture
-     * ETİKETİ taşır; Collator uyanışta etiketten yeniden kurulur.
-     *
-     * BİLİNÇLİ KIRILMA: `Comparer::invariant()` singleton kimliği round-trip
-     * sonrası korunmaz (uyanan nesne taze örnektir) — Sorted* hızlı yolu
-     * (`comparersAreEqual`: `===`) düşer, DOĞRULUK etkilenmez. Varsayılan
-     * koleksiyonlar bu yoldan geçmez: 2.12 null-temsil sayesinde default
-     * comparer payload'a HİÇ yazılmaz.
+     * KNOWN BREAK: the `Comparer::invariant()` singleton identity is NOT
+     * preserved across a round trip (the woken object is a fresh instance) —
+     * the Sorted* fast path (`comparersAreEqual`: `===`) falls back to the
+     * comparison path; CORRECTNESS is unaffected. Default collections do not
+     * go through this path: thanks to the null-representation rule, the
+     * default comparer is never written to the payload.
      *
      * @return array{m: int, c: string|null}
      * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    /*
+     * Gelistirici anlatti — __serialize (Türkçe).
+     *
+     * Comparer ARTIK serilestirilebilir — kütüphanenin kendi yüzeyi
+     * "özel karşılaştırıcı sınıfları serileştirilebilir olmalı" şartını
+     * kendisi karşılamalıydı (önceki halde culture/invariant modlarında
+     * `Serialization of 'Collator' is not allowed` patlıyordu; probe
+     * f21_probe_collator.php).
      */
     public function __serialize(): array
     {
@@ -336,9 +344,9 @@ class Comparer implements ComparerInterface
     }
 
     /**
-     * Payload doğrulaması: mode 0/1/2 + culture null|string
-     * dışında ise InvalidArgumentException. MODE_CULTURE'da collator
-     * yeniden kurulur; ordinal modlarda null kalır.
+     * Payload validation: mode must be 0/1/2 and culture must be
+     * null|string, otherwise InvalidArgumentException. In MODE_CULTURE the
+     * collator is rebuilt on wake; in ordinal modes it stays null.
      *
      * @param array<string, mixed> $data
      * @return void
@@ -360,10 +368,12 @@ class Comparer implements ComparerInterface
         }
         $this->mode = $data['m'];
         $this->culture = $data['c'];
-        // the Collator is rebuilt LAZILY (collator()), not here — so a
-        // payload written on an intl machine can be read on one without intl;
-        // the NotSupportedException surfaces on first string comparison
-        // instead of during unserialize.
+        /*
+         * the Collator is rebuilt LAZILY (collator()), not here — so a
+         * payload written on an intl machine can be read on one without intl;
+         * the NotSupportedException surfaces on first string comparison
+         * instead of during unserialize.
+         */
         $this->collator = null;
     }
 
@@ -386,17 +396,20 @@ class Comparer implements ComparerInterface
     #endregion Serialization
 
     /**
-     * Kütüphanenin VARAYILAN sıralayıcısı: ordinal (bayt sırası).
+     * The library's DEFAULT comparer: ordinal (byte order).
+     *
+     * Result: `Default()` does NOT require intl. Callers who want a
+     * culture-aware default pass `culture()` or `invariant()` explicitly.
+     *
+     * @return self the ordinal singleton (assertSame identity)
+     * @api
+     */
+    /*
+     * Gelistirici anlatti — Default() (Türkçe).
      *
      * (kullanıcı kararı 23.12.2026): bu metod eskiden `culture()`'e
      * devrediyordu (platform varsayılan locale, ICU). Varsayılan sıralama
      * ordinal'a alındı — gerekçe Comparer::ordinal() docblock'unda.
-     *
-     * Sonuç: `Default()` intl GEREKTIRMEZ. Culture-aware varsayılan isteyen
-     * açıkça `culture()` veya `invariant()` verir.
-     *
-     * @return self ordinal singleton'ı (assertSame ile ayni kimlik)
-     * @api
      */
     public static function Default():self{
         return self::ordinal();
