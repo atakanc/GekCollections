@@ -82,10 +82,12 @@ final class WhenIterator implements EnumerableChainInterface
         $this->condition = $condition;
         $this->then      = $then;
         $this->else      = $else;
-        // Child BAGLANMAZ (kopyadan bilincli sapma): EnumerableInterface ana
-        // repoda statik olarak iterable degil (yukaridaki DAL DONUSU notu) ve
-        // bu motor zincir sorgularina child uzerinden katki saglamiyor —
-        // findCount/reversed varsayilan null, dallar tembel (secim tuketimde).
+        /*
+         * Child BAGLANMAZ (kopyadan bilincli sapma): EnumerableInterface ana
+         * repoda statik olarak iterable degil (yukaridaki DAL DONUSU notu) ve
+         * bu motor zincir sorgularina child uzerinden katki saglamiyor —
+         * findCount/reversed varsayilan null, dallar tembel (secim tuketimde).
+         */
     }
 
     #endregion ctor

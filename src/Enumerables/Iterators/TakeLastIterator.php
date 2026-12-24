@@ -103,11 +103,13 @@ final class TakeLastIterator implements EnumerableChainInterface
 
         $child = $this->childIterable;
 
-        // Yol 0: DIZI native dilimi (B4'un dizi karsiligi) ---
-        // Hedef modelde dizi child sarmalanmadan yasar (wrap artik dizi ->
-        // GeneratorIterator cevmiyor). ArrayIterator'a cevirip seek etmek
-        // yerine native array_slice: C dilimi, seek dongusunden de hizli.
-        // preserve_keys=true — seek yolu da anahtar koruyordu.
+        /*
+         * Yol 0: DIZI native dilimi (B4'un dizi karsiligi) ---
+         * Hedef modelde dizi child sarmalanmadan yasar (wrap artik dizi ->
+         * GeneratorIterator cevmiyor). ArrayIterator'a cevirip seek etmek
+         * yerine native array_slice: C dilimi, seek dongusunden de hizli.
+         * preserve_keys=true — seek yolu da anahtar koruyordu.
+         */
         if (is_array($child)) {
             if ($this->count >= count($child)) {
                 yield from $child;

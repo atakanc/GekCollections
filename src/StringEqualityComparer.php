@@ -58,15 +58,17 @@ class StringEqualityComparer extends EqualityComparer
         $this->collator = null;
 
         if ($mode === self::MODE_CULTURE) {
-            // culture-aware equality is ICU-backed. The constructor is
-            // private and the only MODE_CULTURE entry point is cultureAware(),
-            // so an eager guard here is enough — ordinal()/ordinalIgnoreCase()
-            // never touch intl.
-            //
-            // Guard eager, Collator LAZY (ayni bolus: Comparer::__construct +
-            // Comparer::collator). Eager guard "culture etiketi ICU var diye
-            // bir soz vermedir" sozlesmesini korur; lazy kurulum ise
-            // __unserialize'in intl'siz makinede de calismasini saglar.
+            /*
+             * culture-aware equality is ICU-backed. The constructor is
+             * private and the only MODE_CULTURE entry point is cultureAware(),
+             * so an eager guard here is enough — ordinal()/ordinalIgnoreCase()
+             * never touch intl.
+             * 
+             * Guard eager, Collator LAZY (ayni bolus: Comparer::__construct +
+             * Comparer::collator). Eager guard "culture etiketi ICU var diye
+             * bir soz vermedir" sozlesmesini korur; lazy kurulum ise
+             * __unserialize'in intl'siz makinede de calismasini saglar.
+             */
             IntlSupport::requireIntl('Culture-aware string equality');
         }
     }
@@ -153,20 +155,24 @@ class StringEqualityComparer extends EqualityComparer
     public function getHashCodeObject(mixed $obj): int
     {
         if (!is_string($obj)) {
-            // Non-strings: delegate to the standard hash (consistent with
-            // ReferenceEqualityComparer for non-string values —
-            // identity hizli yollari dahil: int = deger, object =
-            // spl_object_id). Inline kopya DEGIL: oncesi inline
-            // ifadede int tip-hash XOR'u kaldi (42 -> typeHash^42) ve
-            // Default'in identity yoluyla tutarsizlasti.
+            /*
+             * Non-strings: delegate to the standard hash (consistent with
+             * ReferenceEqualityComparer for non-string values —
+             * identity hizli yollari dahil: int = deger, object =
+             * spl_object_id). Inline kopya DEGIL: oncesi inline
+             * ifadede int tip-hash XOR'u kaldi (42 -> typeHash^42) ve
+             * Default'in identity yoluyla tutarsizlasti.
+             */
             return EqualityComparer::Default()->getHashCodeObject($obj);
         }
 
-        // hash uretimi HashEngine::hashString'e baglandi —
-        // ordinal modun hash'i Reference'in string hash'iyle BIREBIR ayni
-        // (karsilikli delegasyon sozlesmesi). 63-bit maske KALKTI: HashEngine
-        // tam aralik int donerur; maske 0 ile PHP_INT_MIN'i ayni slot'a
-        // dusuruyordu (yapısal cakisma, probe Q4).
+        /*
+         * hash uretimi HashEngine::hashString'e baglandi —
+         * ordinal modun hash'i Reference'in string hash'iyle BIREBIR ayni
+         * (karsilikli delegasyon sozlesmesi). 63-bit maske KALKTI: HashEngine
+         * tam aralik int donerur; maske 0 ile PHP_INT_MIN'i ayni slot'a
+         * dusuruyordu (yapısal cakisma, probe Q4).
+         */
         return match ($this->mode) {
             // Raw byte hash — same as ReferenceEqualityComparer for strings.
             self::MODE_ORDINAL =>

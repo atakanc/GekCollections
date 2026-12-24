@@ -92,14 +92,16 @@ final class OrderedIterator implements EnumerableChainInterface
     ) {
         $this->setChildIterator($source);
         $this->keySelector = $keySelector;
-        // SOZLESMENIN TEK KAPISI (v1 orderedLayers yorumundan insa anina
-        // tasindi): callable, CallableComparer'a burada sarilir. Iki sey
-        // icin zorunlu: (1) Savunma - CallableComparer ctor'u iki
-        // parametreli olmayan callable'i reddeder; tek parametreli callable
-        // karsilastirma sirasinda ArgumentCountError atardi, hata simdi
-        // insa aninda. (2) Cagri tutarliligi - karsilastirma `$comparer($a,
-        // $b)` der; ComparerInterface __invoke tasir. ComparerInterface
-        // zaten geliyorsa normalize onu AYNEN gecirir.
+        /*
+         * SOZLESMENIN TEK KAPISI (v1 orderedLayers yorumundan insa anina
+         * tasindi): callable, CallableComparer'a burada sarilir. Iki sey
+         * icin zorunlu: (1) Savunma - CallableComparer ctor'u iki
+         * parametreli olmayan callable'i reddeder; tek parametreli callable
+         * karsilastirma sirasinda ArgumentCountError atardi, hata simdi
+         * insa aninda. (2) Cagri tutarliligi - karsilastirma `$comparer($a,
+         * $b)` der; ComparerInterface __invoke tasir. ComparerInterface
+         * zaten geliyorsa normalize onu AYNEN gecirir.
+         */
         $this->comparer = Comparer::normalize($comparer, Comparer::ordinal());
         $this->descending = $descending;
     }
@@ -168,20 +170,22 @@ final class OrderedIterator implements EnumerableChainInterface
     {
         $layers = $this->orderedLayers();
 
-        // ---- B1 KAPANIŞI: reverse-trick karari ---------------------------
-        // TimSort (usort) azalan karsilastirmada belirgin yavas (mikro-probe
-        // 13.11, workspace/g3_b1_probe3.php: n=50k benzersiz anahtar, azalan
-        // cmp 34,4 ms / artan cmp + tieDESC 26,1 ms). Girdiyi ters cevirmek
-        // cozum DEGIL: azalan girdi + artan cmp de 27 ms (g3_b1_probe2 C) -
-        // kazanc karsilastirmanin KENDISINDEN, girdi yonunden degil.
-        //
-        // KIMLIK (tum katmanlar azalan ise gecerli):
-        //   stable-sort(S, -c_asc) = reverse(stable-sort-tieDesc(S, c_asc))
-        // TIE kaniti: tum katmanlar esitse tie-break DESC (i2-i1) kullanilir;
-        // cikis ters alininca tie'ler orijinal girise doner => stabil azalan
-        // (probe3 dogruluk testi gecti). KARIŞIK katmanlarda kimlik GECERSIZ
-        // (butun-karsilastirma negasyonu katman-yonlu negasyona esit degil)
-        // -> trick uygulanmaz, katman-yonlu karsilastirma oldugu gibi kalir.
+        /*
+         * ---- B1 KAPANIŞI: reverse-trick karari ---------------------------
+         * TimSort (usort) azalan karsilastirmada belirgin yavas (mikro-probe
+         * 13.11, workspace/g3_b1_probe3.php: n=50k benzersiz anahtar, azalan
+         * cmp 34,4 ms / artan cmp + tieDESC 26,1 ms). Girdiyi ters cevirmek
+         * cozum DEGIL: azalan girdi + artan cmp de 27 ms (g3_b1_probe2 C) -
+         * kazanc karsilastirmanin KENDISINDEN, girdi yonunden degil.
+         * 
+         * KIMLIK (tum katmanlar azalan ise gecerli):
+         * stable-sort(S, -c_asc) = reverse(stable-sort-tieDesc(S, c_asc))
+         * TIE kaniti: tum katmanlar esitse tie-break DESC (i2-i1) kullanilir;
+         * cikis ters alininca tie'ler orijinal girise doner => stabil azalan
+         * (probe3 dogruluk testi gecti). KARIŞIK katmanlarda kimlik GECERSIZ
+         * (butun-karsilastirma negasyonu katman-yonlu negasyona esit degil)
+         * -> trick uygulanmaz, katman-yonlu karsilastirma oldugu gibi kalir.
+         */
         $allDesc = true;
         foreach ($layers as $layer) {
             if ($layer[2] === false) {
@@ -199,17 +203,19 @@ final class OrderedIterator implements EnumerableChainInterface
             unset($layer);
         }
 
-        // ---- B3 KAPANIŞI: SplFixedArray tampon ----------------------------
-        // Uc tampon modeli olculdu (ayri surec probe, workspace/
-        // g3_b3_models.php, 13.11, n=50k): pair-buffer (oge basi native
-        // [key,value] dizisi) 20 MB; SoA (iki native list) 14 MB; SPL
-        // (SplFixedArray key+deger) 10 MB. Kazanan SPL: sabit boyutlu
-        // contiguous slot dizisi, hash-bucket yuku YOK (16 B/slot). Kalici
-        // ders: "native array hafiftir" varsayimi PHP'de DOGRU DEGIL -
-        // sabit boyutlu tamponlarda SplFixedArray once secenektir (Aday A/B
-        // olcumu). Buyume: 2x kapasite (setSize korur),
-        // sonlama gercek sayiya sabitlenir. map NATIF kalir: usort yalniz
-        // native array siralar (probe SPL 90 ms / map native).
+        /*
+         * ---- B3 KAPANIŞI: SplFixedArray tampon ----------------------------
+         * Uc tampon modeli olculdu (ayri surec probe, workspace/
+         * g3_b3_models.php, 13.11, n=50k): pair-buffer (oge basi native
+         * [key,value] dizisi) 20 MB; SoA (iki native list) 14 MB; SPL
+         * (SplFixedArray key+deger) 10 MB. Kazanan SPL: sabit boyutlu
+         * contiguous slot dizisi, hash-bucket yuku YOK (16 B/slot). Kalici
+         * ders: "native array hafiftir" varsayimi PHP'de DOGRU DEGIL -
+         * sabit boyutlu tamponlarda SplFixedArray once secenektir (Aday A/B
+         * olcumu). Buyume: 2x kapasite (setSize korur),
+         * sonlama gercek sayiya sabitlenir. map NATIF kalir: usort yalniz
+         * native array siralar (probe SPL 90 ms / map native).
+         */
         $capacity = 8;
         /** @var SplFixedArray<mixed> $entryKeys */
         $entryKeys = new SplFixedArray($capacity);
@@ -236,19 +242,21 @@ final class OrderedIterator implements EnumerableChainInterface
             $entryValues->setSize($count);
         }
 
-        // ANAHTARLAR ONEHDEN (katman basina 0..n-1). Semantik ESKI
-        // IterableSorter::computeKeys ile BIREBIR: selector YOKSA degerin
-        // kendisi, VARSA $selector($deger, $anahtar).
-        //
-        // HIBRIT MODEL (B3 probe devami, g3_b3_hybrid.php): layerKeys
-        // NATIF dizi - sicak karsilastirma dongusu native okur (SPL okuma
-        // maliyeti usort icinde O(n log n) kez odenmez); tampon (entry*)
-        // SPL'de kalir (bellek). Olcum: hibrit 84,9 ms / 12 MB (pair 92,7 /
-        // 20; soa 85,0 / 14; saf spl 90,2 / 10) - hiz + bellek dengesi.
-        //
-        // NEDEN ONEHDEN: selector karsilastirma icinde cagrilmazsa cagri
-        // sayisi O(n log n)'den O(n)'e duser. Olculdu (n=20000, 2 katman):
-        // onceden 40 000 selector cagrisi, karsilastirma icinde 1 104 216.
+        /*
+         * ANAHTARLAR ONEHDEN (katman basina 0..n-1). Semantik ESKI
+         * IterableSorter::computeKeys ile BIREBIR: selector YOKSA degerin
+         * kendisi, VARSA $selector($deger, $anahtar).
+         * 
+         * HIBRIT MODEL (B3 probe devami, g3_b3_hybrid.php): layerKeys
+         * NATIF dizi - sicak karsilastirma dongusu native okur (SPL okuma
+         * maliyeti usort icinde O(n log n) kez odenmez); tampon (entry*)
+         * SPL'de kalir (bellek). Olcum: hibrit 84,9 ms / 12 MB (pair 92,7 /
+         * 20; soa 85,0 / 14; saf spl 90,2 / 10) - hiz + bellek dengesi.
+         * 
+         * NEDEN ONEHDEN: selector karsilastirma icinde cagrilmazsa cagri
+         * sayisi O(n log n)'den O(n)'e duser. Olculdu (n=20000, 2 katman):
+         * onceden 40 000 selector cagrisi, karsilastirma icinde 1 104 216.
+         */
         $keySets = [];
         foreach ($layers as [$selector, $comp, $desc]) {
             $layerKeys = [];
@@ -264,17 +272,19 @@ final class OrderedIterator implements EnumerableChainInterface
             $keySets[] = [$layerKeys, $comp, $desc];
         }
 
-        // KARSILASTIRMA: soldan sag oncelik. Ilk sifir-olmayan sonuc kazanir
-        // ve `descending` YALNIZ o katmana uygulanir (esitlikte sonraki
-        // katmana gecilir) - ESKI compareKeys semantigi. (allDesc yolunda
-        // tum $desc'ler false'a cevrilmisti; yon trick'e devredildi.)
-        //
-        // SON HALKA tie-break: karsilastirmayi TOTAL ORDER yapar, sonuc
-        // siralama algoritmasindan BAGIMSIZ deterministik kalir (stabilite
-        // sozlesmesinin gercek garantisi). Normal yolda $i1-$i2 (giris
-        // sirasi korunur); allDesc yolunda $i2-$i1 - cikis ters alinacagi
-        // icin ters-tie, stabil azalan sonucun giris-sira tie'sina donusur
-        // (B1 kimliginin tie ayagi).
+        /*
+         * KARSILASTIRMA: soldan sag oncelik. Ilk sifir-olmayan sonuc kazanir
+         * ve `descending` YALNIZ o katmana uygulanir (esitlikte sonraki
+         * katmana gecilir) - ESKI compareKeys semantigi. (allDesc yolunda
+         * tum $desc'ler false'a cevrilmisti; yon trick'e devredildi.)
+         * 
+         * SON HALKA tie-break: karsilastirmayi TOTAL ORDER yapar, sonuc
+         * siralama algoritmasindan BAGIMSIZ deterministik kalir (stabilite
+         * sozlesmesinin gercek garantisi). Normal yolda $i1-$i2 (giris
+         * sirasi korunur); allDesc yolunda $i2-$i1 - cikis ters alinacagi
+         * icin ters-tie, stabil azalan sonucun giris-sira tie'sina donusur
+         * (B1 kimliginin tie ayagi).
+         */
         $depth = count($keySets);
         $map   = range(0, $count - 1);
         usort($map, static function (int $i1, int $i2) use ($keySets, $depth, $allDesc): int {

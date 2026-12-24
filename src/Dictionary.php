@@ -219,18 +219,20 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        //
-        // KOLEKSIYONUN KENDISI verilir, getIterator()
-        // SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
-        // cAGRISini saklar → her terminal tuketimi taze generator ceker
-        // (count()+toArray() kalibi yapisal dogru; SONUC sabitleme "already
-        // closed generator" olurdu — OrderedDictionary 7b emsali). Sayim
-        // O(1) kanali: resolveCount uc-kapi Countable kapisi koleksiyonun kendi
-        // count()'sunu okur.
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         * $set->asEnumerable()->distinct($set->getComparer())
+         * 
+         * KOLEKSIYONUN KENDISI verilir, getIterator()
+         * SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
+         * cAGRISini saklar → her terminal tuketimi taze generator ceker
+         * (count()+toArray() kalibi yapisal dogru; SONUC sabitleme "already
+         * closed generator" olurdu — OrderedDictionary 7b emsali). Sayim
+         * O(1) kanali: resolveCount uc-kapi Countable kapisi koleksiyonun kendi
+         * count()'sunu okur.
+         */
         return new Enumerable($this);
     }
 
@@ -381,11 +383,13 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
             return false;
         }
         if ($slot !== null) {
-            // YERINDE silme: zincir REFERANS uzerinden mutasyon;
-            // eski `$chain = $this->chains[$hash]` deger kopyasi + sonrasindaki
-            // yeniden atama = her silmede COW zincir kopyasi idi (benchmark:
-            // %100 cakisma zincirinde remove 12.2→7.0 ms — V2 taslaginin
-            // yerinde mutasyonuyla birebir esit). Tek atama = array_values.
+            /*
+             * YERINDE silme: zincir REFERANS uzerinden mutasyon;
+             * eski `$chain = $this->chains[$hash]` deger kopyasi + sonrasindaki
+             * yeniden atama = her silmede COW zincir kopyasi idi (benchmark:
+             * %100 cakisma zincirinde remove 12.2→7.0 ms — V2 taslaginin
+             * yerinde mutasyonuyla birebir esit). Tek atama = array_values.
+             */
             $chain = &$this->chains[$hash];
             foreach ($chain as $i => $kvp) {
                 if ($comparer->equalsObjects($kvp[0], $key)) {
@@ -731,11 +735,13 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toArray(): array
     {
-        // (ucuncu kural): getIterator ile BIREBIR ayni
-        // tek ic ice gecis — karisik yerlesimde (tekil + sentinel bucket)
-        // eski iki ayri dongu zincir ogelerini EN SONA tasir ve foreach
-        // sirasindan ayrisiyordu (kesif P2c: foreach a,b,c,d vs toArray
-        // a,d,b,c). HashSet T-1 dersinin Dictionary karsiligi.
+        /*
+         * (ucuncu kural): getIterator ile BIREBIR ayni
+         * tek ic ice gecis — karisik yerlesimde (tekil + sentinel bucket)
+         * eski iki ayri dongu zincir ogelerini EN SONA tasir ve foreach
+         * sirasindan ayrisiyordu (kesif P2c: foreach a,b,c,d vs toArray
+         * a,d,b,c). HashSet T-1 dersinin Dictionary karsiligi.
+         */
         $result = [];
         foreach ($this->data as $hash => $slot) {
             if ($slot instanceof ChainSentinel) {

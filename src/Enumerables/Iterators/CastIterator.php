@@ -124,10 +124,12 @@ final class CastIterator implements EnumerableChainInterface
      */
     private function buildClassCoercion(string $type): \Closure
     {
-        // ONEMLI: class_exists() enum'lar icin de TRUE dondurur. Enum'dan
-        // `new` ile uretilemez (constructor'i korumalidir), bu yuzden enum
-        // ayrica reddedilmelidir; aksi halde hata yapi kurulurken degil, ilk
-        // degerde TypeError olarak patlar.
+        /*
+         * ONEMLI: class_exists() enum'lar icin de TRUE dondurur. Enum'dan
+         * `new` ile uretilemez (constructor'i korumalidir), bu yuzden enum
+         * ayrica reddedilmelidir; aksi halde hata yapi kurulurken degil, ilk
+         * degerde TypeError olarak patlar.
+         */
         if (!class_exists($type) || enum_exists($type)) {
             throw new InvalidArgumentException(
                 sprintf('Cannot coerce values to "%s": not a coercible target type.', $type),

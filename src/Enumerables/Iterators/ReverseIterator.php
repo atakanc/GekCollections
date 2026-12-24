@@ -75,11 +75,13 @@ class ReverseIterator implements EnumerableChainInterface
         if ($child === null) {
             return;
         }
-        // (B4 genellemesi, motor govde gocu sozlesmesi G6c-3b-1): hedef
-        // modelde dizi child sarmalanmadan motora ulasir. Dizi icin native
-        // dilim — tampon dongusu + IteratorIterator sarmasi gerekmez;
-        // preserveKeys=true anahtarlari korur (ESKI derive yolu Iterator
-        // gecirdigi icin bu dal hic gerekmisti).
+        /*
+         * (B4 genellemesi, motor govde gocu sozlesmesi G6c-3b-1): hedef
+         * modelde dizi child sarmalanmadan motora ulasir. Dizi icin native
+         * dilim — tampon dongusu + IteratorIterator sarmasi gerekmez;
+         * preserveKeys=true anahtarlari korur (ESKI derive yolu Iterator
+         * gecirdigi icin bu dal hic gerekmisti).
+         */
         if (is_array($child)) {
             yield from array_reverse($child, true);
             return;

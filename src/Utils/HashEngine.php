@@ -315,11 +315,13 @@ final class HashEngine
             // cakisma uretir, zararsiz — 10.41).
             $h = self::mix($h, self::hashString('cmp:' . spl_object_id($cmp)));
         }
-        // ELEMANLAR orderSensitive=false: dis sekans rolling (koleksiyon
-        // esitligi pozisyonel), ama her ELEMAN Value esitligiyle ayni
-        // semantikle hash'lenmeli — Value'da ic ice dizi sira-bagimsiz (XOR).
-        // true gecilirse iki esit koleksiyon (icinde dizi iceren) farkli
-        // hash alir: 'esit => hash esit' kirilir (inceleme bulgusu 22.10).
+        /*
+         * ELEMANLAR orderSensitive=false: dis sekans rolling (koleksiyon
+         * esitligi pozisyonel), ama her ELEMAN Value esitligiyle ayni
+         * semantikle hash'lenmeli — Value'da ic ice dizi sira-bagimsiz (XOR).
+         * true gecilirse iki esit koleksiyon (icinde dizi iceren) farkli
+         * hash alir: 'esit => hash esit' kirilir (inceleme bulgusu 22.10).
+         */
         if ($c instanceof DictionaryInterface) {
             // (k,v) iki ayakli — anahtar object tasiyabilir, hashValue halleder.
             foreach ($c as $k => $v) {
@@ -356,12 +358,14 @@ final class HashEngine
             // CMP tarafi — getComparer(): ComparerInterface
             $c instanceof SortedSet,
             $c instanceof SortedDictionary,
-            // PriorityQueue'nin getComparer() yüzeyi VAR (K4).
-            // Queue/Stack'e BILINCLI olarak eklenmedi — yuzeyleri yok
-            // Default'u Comparer::invariant() SINGLETON'dir
-            // (probe iki varsayilan PQ ayni instance) → cmp etiketi
-            // (spl_object_id) iki varsayilan PQ'da esit kalir, "esit =>
-            // esit hash" kirilmaz.
+            /*
+             * PriorityQueue'nin getComparer() yüzeyi VAR (K4).
+             * Queue/Stack'e BILINCLI olarak eklenmedi — yuzeyleri yok
+             * Default'u Comparer::invariant() SINGLETON'dir
+             * (probe iki varsayilan PQ ayni instance) → cmp etiketi
+             * (spl_object_id) iki varsayilan PQ'da esit kalir, "esit =>
+             * esit hash" kirilmaz.
+             */
             $c instanceof PriorityQueue => $c->getComparer(),
             default => null,
         };
@@ -412,15 +416,17 @@ final class HashEngine
             if ($depth >= self::MAX_DEPTH) {
                 return self::DEPTH_STOP;
             }
-            // Koleksiyon dali: Value gozunde foreach sirasiyla
-            // dizi — duz-nesne yolu storage'i gormez ve yanlis hash uretirdi
-            // (public $data kova-yapisi sizintisi, probe 22.10). \Traversable
-            // sarti ValueEqualityComparer::eq'deki koleksiyon daliyla AYNI —
-            // esitlik ve hash ayni kosulla dallanir (senkron kilidi).
-            // KAPI AsEnumerableInterface (CollectionInterface DEGIL) —
-            // Grouping/RangeIterator/PriorityQueue da bu daldan gecmeli;
-            // aksi hâlde esitlik ve hash AYNI KAPIYI paylasir ama ikisi de
-            // kirik olurdu (hep-esit + hep-esit-hash).
+            /*
+             * Koleksiyon dali: Value gozunde foreach sirasiyla
+             * dizi — duz-nesne yolu storage'i gormez ve yanlis hash uretirdi
+             * (public $data kova-yapisi sizintisi, probe 22.10). \Traversable
+             * sarti ValueEqualityComparer::eq'deki koleksiyon daliyla AYNI —
+             * esitlik ve hash ayni kosulla dallanir (senkron kilidi).
+             * KAPI AsEnumerableInterface (CollectionInterface DEGIL) —
+             * Grouping/RangeIterator/PriorityQueue da bu daldan gecmeli;
+             * aksi hâlde esitlik ve hash AYNI KAPIYI paylasir ama ikisi de
+             * kirik olurdu (hep-esit + hep-esit-hash).
+             */
             if ($v instanceof AsEnumerableInterface && $v instanceof \Traversable) {
                 return self::hashCollection($v, $identityObjects, $depth);
             }

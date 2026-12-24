@@ -88,11 +88,13 @@ trait FilteringTrait
     #[\Override]
     public function ofType(string|callable $typeName): EnumerableInterface
     {
-        // parser OfTypeIterator icinden TypeExpressionParser'a
-        // tasindi (cast strict modu ayni grameri kullanir).
-        // motor artik
-        // dogrudan kurulur → gecersiz tip ifadesi KURULUMDA atar (ESKI: ilk
-        // tuketimde). cast ile simetri + fail-fast; gecerli girdide fark yok.
+        /*
+         * parser OfTypeIterator icinden TypeExpressionParser'a
+         * tasindi (cast strict modu ayni grameri kullanir).
+         * motor artik
+         * dogrudan kurulur → gecersiz tip ifadesi KURULUMDA atar (ESKI: ilk
+         * tuketimde). cast ile simetri + fail-fast; gecerli girdide fark yok.
+         */
         return $this->newEnumerable(new OfTypeIterator($this->iterable, $typeName));
     }
 
@@ -114,10 +116,12 @@ trait FilteringTrait
     #[\Override]
     public function cast(string $type, bool $coerce = false): EnumerableInterface
     {
-        // eager dogrulama ayri satir GEREKTIRMEZ —
-        // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor;
-        // CastIterator ctor'u gecersiz hedefte ayni mesajla ayni anda atar.
-        // Sayim devri COUNT_INHERIT -> CastIterator::findCount() = inheritCount.
+        /*
+         * eager dogrulama ayri satir GEREKTIRMEZ —
+         * motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor;
+         * CastIterator ctor'u gecersiz hedefte ayni mesajla ayni anda atar.
+         * Sayim devri COUNT_INHERIT -> CastIterator::findCount() = inheritCount.
+         */
         return $this->newEnumerable(new CastIterator($this->iterable, $type, $coerce));
     }
 

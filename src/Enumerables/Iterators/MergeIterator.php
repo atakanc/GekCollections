@@ -95,12 +95,14 @@ final class MergeIterator implements EnumerableChainInterface
     #[\Override]
     public function findCount(): ?int
     {
-        // K-O: sayim KAPALI (null). buildMap() tam-buffering
-        // oldugu icin sayimi "kesin" bilse de bu sayim KURULUMDA (ctor
-        // resolveCount kapi 1 -> findCount) O(n) tam gezinti + cakisma Throw'un
-        // erken atmasi demekti (LAZY ihlali; probe g6c3b3_lazy_probe). Kopru
-        // modeli de COUNT_NONE idi (baseline try=false parite); hedef modelde
-        // null ile hem LAZY korunur hem throw-zamanlamasi tuketimde kalir.
+        /*
+         * K-O: sayim KAPALI (null). buildMap() tam-buffering
+         * oldugu icin sayimi "kesin" bilse de bu sayim KURULUMDA (ctor
+         * resolveCount kapi 1 -> findCount) O(n) tam gezinti + cakisma Throw'un
+         * erken atmasi demekti (LAZY ihlali; probe g6c3b3_lazy_probe). Kopru
+         * modeli de COUNT_NONE idi (baseline try=false parite); hedef modelde
+         * null ile hem LAZY korunur hem throw-zamanlamasi tuketimde kalir.
+         */
         return null;
     }
 

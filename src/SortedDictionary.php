@@ -157,13 +157,15 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      */
     public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
-        // 2.12 null-temsil (SortedSet `eab191d` kalibi): varsayilan
-        // (null) VE acikca verilen `Comparer::ordinal()` (singleton ayni
-        // kimlik) null'a indirgenir; "null = default" tek
-        // kaynak. 'te varsayilan invariant()'dan ordinal'a gectigi icin
-        // indirgenecek kimlik de ordinal'dir.
-        // Callable sarmalama onceligi korunur once instanceof,
-        // sonra is_callable).
+        /*
+         * 2.12 null-temsil (SortedSet `eab191d` kalibi): varsayilan
+         * (null) VE acikca verilen `Comparer::ordinal()` (singleton ayni
+         * kimlik) null'a indirgenir; "null = default" tek
+         * kaynak. 'te varsayilan invariant()'dan ordinal'a gectigi icin
+         * indirgenecek kimlik de ordinal'dir.
+         * Callable sarmalama onceligi korunur once instanceof,
+         * sonra is_callable).
+         */
         $normalized = Comparer::normalize($comparer, Comparer::ordinal());
         $this->_comparer = $normalized === Comparer::ordinal() ? null : $normalized;
         if ($items === null) {
@@ -484,17 +486,19 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        //
-        // (M6 Faz C, OrderedSet `ecdb76b` kalibi):
-        // KOLEKSIYONUN KENDISI verilir, getIterator() SONUCU DEGIL — fabrika
-        // IteratorAggregate dalinda getIterator() cagrisini saklar, her
-        // tuketimde taze generator ceker (generator govdeyle SONUC sabitleme
-        // "already closed generator" olurdu); sayim O(1) kanali koleksiyonun
-        // kendi Countable kapisi.
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         * $set->asEnumerable()->distinct($set->getComparer())
+         * 
+         * (M6 Faz C, OrderedSet `ecdb76b` kalibi):
+         * KOLEKSIYONUN KENDISI verilir, getIterator() SONUCU DEGIL — fabrika
+         * IteratorAggregate dalinda getIterator() cagrisini saklar, her
+         * tuketimde taze generator ceker (generator govdeyle SONUC sabitleme
+         * "already closed generator" olurdu); sayim O(1) kanali koleksiyonun
+         * kendi Countable kapisi.
+         */
         return new Enumerable($this);
     }
 

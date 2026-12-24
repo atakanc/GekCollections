@@ -36,12 +36,14 @@ use IteratorAggregate;
  */
 interface EnumerableChainInterface extends IteratorAggregate
 {
-    // BAGLANTI METOTLARI TIP-AGNOSTIKTIR (`mixed` deger tipi).
-    // Child akisin eleman tipi bu sozlesmenin PARCASI DEGIL: dugum cagirmasina
-    // tip gectigini varsaymaz, sorgulamaz. Bu yuzden `iterable<array-key, mixed>`.
-    // @template TKey/TValue SINIFIN kendi akis tipi (IteratorAggregate sozlesmesi);
-    // baglanti metotlarina tasimaz. Olculdu: trait tarafiyla BIREBIR ayni etiket
-    // olmali, yoksa somut sinifta LSP covariance ihlali dogar.
+    /*
+     * BAGLANTI METOTLARI TIP-AGNOSTIKTIR (`mixed` deger tipi).
+     * Child akisin eleman tipi bu sozlesmenin PARCASI DEGIL: dugum cagirmasina
+     * tip gectigini varsaymaz, sorgulamaz. Bu yuzden `iterable<array-key, mixed>`.
+     * @template TKey/TValue SINIFIN kendi akis tipi (IteratorAggregate sozlesmesi);
+     * baglanti metotlarina tasimaz. Olculdu: trait tarafiyla BIREBIR ayni etiket
+     * olmali, yoksa somut sinifta LSP covariance ihlali dogar.
+     */
 
     /** @return iterable<array-key, mixed>|null */
     public function getChildIterator(): ?iterable;

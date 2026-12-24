@@ -55,17 +55,21 @@ trait ConversionTrait
         if (!$preserveKeys) {
             return iterator_to_array($this->toIterator(), false);
         }
-        // sozlesme gocui: ESKI `iterator_to_array(..., true)` duplicate
-        // anahtari SESSIZ yutuyordu (PHP native son-kazanc). Sessiz veri kaybi
-        // yasak (2.5/2.7 emsali) — cakisma artik $onConflict politikasiyla
-        // cozulur, varsayilan THROW.
+        /*
+         * sozlesme gocui: ESKI `iterator_to_array(..., true)` duplicate
+         * anahtari SESSIZ yutuyordu (PHP native son-kazanc). Sessiz veri kaybi
+         * yasak (2.5/2.7 emsali) — cakisma artik $onConflict politikasiyla
+         * cozulur, varsayilan THROW.
+         */
         $result = [];
         foreach ($this->toIterator() as $key => $value) {
-            // PHP dizi anahtari yalniz int|string tasir. Gecersiz tipte
-            // (object/float/null/bool) PHP'nin ham hatasi/koersiyonu beklenmez;
-            // yonlendirme mesajli InvalidOperationException atar (uc politikada
-            // AYNI mesaj — kopya sozlesmesi). Float koersiyonu da buraya duser:
-            // sessiz float->int veri kaybi yerine fail-fast.
+            /*
+             * PHP dizi anahtari yalniz int|string tasir. Gecersiz tipte
+             * (object/float/null/bool) PHP'nin ham hatasi/koersiyonu beklenmez;
+             * yonlendirme mesajli InvalidOperationException atar (uc politikada
+             * AYNI mesaj — kopya sozlesmesi). Float koersiyonu da buraya duser:
+             * sessiz float->int veri kaybi yerine fail-fast.
+             */
             if (!is_int($key) && !is_string($key)) {
                 throw new InvalidOperationException(
                     'toArray(true) requires int|string keys; got ' . get_debug_type($key)
@@ -110,10 +114,12 @@ trait ConversionTrait
             // ($this/akis) kaldirildi.
             $key = $keySelector !== null ? $keySelector($v, $k) : $k;
             $value = $elementSelector !== null ? $elementSelector($v, $k) : $v;
-            // NULL ANAHTAR: addKeyValueWithConflict D3 ile HER ZAMAN atar
-            // ("Key must not be null.") — politikadan bagimsiz (kopyanin
-            // "Duplicate key" yanlis mesaji alinmadi, kullanici karari 14.11).
-            // B2: TEK-PROBE ekleme — "dene, olmazsa politikaya sor" deseti yok.
+            /*
+             * NULL ANAHTAR: addKeyValueWithConflict D3 ile HER ZAMAN atar
+             * ("Key must not be null.") — politikadan bagimsiz (kopyanin
+             * "Duplicate key" yanlis mesaji alinmadi, kullanici karari 14.11).
+             * B2: TEK-PROBE ekleme — "dene, olmazsa politikaya sor" deseti yok.
+             */
             $d->addKeyValueWithConflict($key, $value, $onConflict);
         }
         return $d;
@@ -258,13 +264,15 @@ trait ConversionTrait
         foreach ($this->toIterator() as $k => $v) {
             // 2.28 m1: selector'lar YALNIZCA ($value, $key) alir.
             $gKey = $groupKeySelectorFn($v, $k);
-            // CAKISMA POLITIKASI YOKTUR: ayni anahtara biriktirme beklenen
-            // davranistir. B2: tryGetValue TEK probe — grup VARSA (pratikte
-            // cogunluk) tek hash odenir; YOKSA liste kurulur ve eklenir.
-            // (ESKI desette containsKey + addKeyValue + offsetGet = 3 hash;
-            //  A/B'de FirstWins-her-zaman varyanti da olculdu: `new ArrayList`
-            //  her ogede tahsis edildigi icin 45,8→53,6 ms GERILEME — bu
-            //  kalip o tuzaqa dusmez: tahsis yalniz yeni grupta.)
+            /*
+             * CAKISMA POLITIKASI YOKTUR: ayni anahtara biriktirme beklenen
+             * davranistir. B2: tryGetValue TEK probe — grup VARSA (pratikte
+             * cogunluk) tek hash odenir; YOKSA liste kurulur ve eklenir.
+             * (ESKI desette containsKey + addKeyValue + offsetGet = 3 hash;
+             * A/B'de FirstWins-her-zaman varyanti da olculdu: `new ArrayList`
+             * her ogede tahsis edildigi icin 45,8→53,6 ms GERILEME — bu
+             * kalip o tuzaqa dusmez: tahsis yalniz yeni grupta.)
+             */
             if (!$res->tryGetValue($gKey, $list)) {
                 $list = new ArrayList();
                 $res->addKeyValue($gKey, $list);

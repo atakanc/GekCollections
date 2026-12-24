@@ -68,11 +68,13 @@ $this->equalityComparer = $comparer;
 
     public function getIterator(): Traversable
     {
-        // .NET IntersectIterator kalibi: TEK HashSet + remove().
-        // remove() tek cagrida iki isi gorur: "ikinci akista henuz tuketilmis
-        // bir eslesme var mi?" + "eslesmeyi tuket". Bu yuzden ayri bir
-        // yayin-seti GEREKMEZ; sonuc dogal olarak benzersizdir ve hash
-        // aramasi ile bellek kullanimi yariya iner.
+        /*
+         * .NET IntersectIterator kalibi: TEK HashSet + remove().
+         * remove() tek cagrida iki isi gorur: "ikinci akista henuz tuketilmis
+         * bir eslesme var mi?" + "eslesmeyi tuket". Bu yuzden ayri bir
+         * yayin-seti GEREKMEZ; sonuc dogal olarak benzersizdir ve hash
+         * aramasi ile bellek kullanimi yariya iner.
+         */
         $members = new HashSet($this->secondIterator, $this->equalityComparer);
 
         foreach ($this->childIterable as $k => $v) {

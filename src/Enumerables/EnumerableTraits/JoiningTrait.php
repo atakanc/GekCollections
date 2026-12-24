@@ -48,10 +48,12 @@ trait JoiningTrait
     #[\Override]
     public function join(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // JoinIterator dogrudan kurulur; ic kaynak
-        // HAM iterable (motor her tuketimde taze Lookup — parite). Sayim
-        // paritesi: kopru COUNT_NONE → motor findCount null (cardinal carpim
-        // sayiyi ongorulemez).
+        /*
+         * JoinIterator dogrudan kurulur; ic kaynak
+         * HAM iterable (motor her tuketimde taze Lookup — parite). Sayim
+         * paritesi: kopru COUNT_NONE → motor findCount null (cardinal carpim
+         * sayiyi ongorulemez).
+         */
         return $this->newTypedEnumerable(
             new JoinIterator($this->iterable, $inner, $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
         );
@@ -78,10 +80,12 @@ trait JoiningTrait
     #[\Override]
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // GroupJoinIterator dogrudan kurulur; ic
-        // kaynak HAM iterable — motor her tuketimde Lookup'u yeniden kurar
-        // (generator ic kaynakta ikinci tuketim throw; baseline paritesi).
-        // Sayim paritesi: kopru COUNT_NONE → motor findCount null.
+        /*
+         * GroupJoinIterator dogrudan kurulur; ic
+         * kaynak HAM iterable — motor her tuketimde Lookup'u yeniden kurar
+         * (generator ic kaynakta ikinci tuketim throw; baseline paritesi).
+         * Sayim paritesi: kopru COUNT_NONE → motor findCount null.
+         */
         return $this->newTypedEnumerable(
             new GroupJoinIterator($this->iterable, $inner, $outerKeySelector, $innerKeySelector, $resultSelector, $comparer)
         );

@@ -85,13 +85,15 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        // Enumerable'e KOLEKSIYONUN KENDISI verilir
-        // (getIterator() SONUCU degil) — fabrika modeli her tuketimde taze
-        // uretir; iterator ornegi sabitleme (durum paylasimi) kusuru kapandi.
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         * $set->asEnumerable()->distinct($set->getComparer())
+         * Enumerable'e KOLEKSIYONUN KENDISI verilir
+         * (getIterator() SONUCU degil) — fabrika modeli her tuketimde taze
+         * uretir; iterator ornegi sabitleme (durum paylasimi) kusuru kapandi.
+         */
         return new Enumerable($this);
     }
 
@@ -113,14 +115,16 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function addRange(iterable $items): void
     {
-        // `array_splice` birakildi. Splice her cagrida kuyrugu
-        // bastan kaydiriyor (200x1000 ekleme = 81 ms); dogrudan kuyruk
-        // eklemesi ayni isi ~2.8 ms'de yapiyor (bench: f21_prep1.php).
-        // Dizi girdisindeki ara `array_values` adimi da kalkti: foreach
-        // degerleri verir, `[] =` 0..n-1 anahtari uretir — eski
-        // `array_values` ile birebir ayni sonuc.
-        // Traversable girdide snapshot KORUNDU: $items bu koleksiyonun
-        // kendisiyse (addRange($list)) canli iterator sonsuz dongu dogururdu.
+        /*
+         * `array_splice` birakildi. Splice her cagrida kuyrugu
+         * bastan kaydiriyor (200x1000 ekleme = 81 ms); dogrudan kuyruk
+         * eklemesi ayni isi ~2.8 ms'de yapiyor (bench: f21_prep1.php).
+         * Dizi girdisindeki ara `array_values` adimi da kalkti: foreach
+         * degerleri verir, `[] =` 0..n-1 anahtari uretir — eski
+         * `array_values` ile birebir ayni sonuc.
+         * Traversable girdide snapshot KORUNDU: $items bu koleksiyonun
+         * kendisiyse (addRange($list)) canli iterator sonsuz dongu dogururdu.
+         */
         if (is_array($items)) {
             foreach ($items as $item) {
                 $this->innerArray[] = $item;
@@ -172,17 +176,19 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function getIterator(): Traversable
     {
-        // Faz C kalibi (E-1 emsali `5cc086d`): govde koleksiyonda yasar;
-        // `ListIterator` sinifi silindi. COW takma adi govdenin ilk
-        // calismasinda alinir— tur ici mutasyon iterasyona
-        // YANSIMAZ (PHP native array semantigi). Index tabanli govde
-        // karisik yerlesim tuzaigina kapali (0..n-1 sabit, E-1 4.2 dersi).
-        //
-        // BILINCLI YUZEY KAYBI (kullanici karari 26.10): eski ListIterator'in
-        // Countable/ArrayAccess/SeekableIterator/ReversedCopyInterface yuzleri
-        // generator ile yapisal dustu. Sayim artik koleksiyonun canli count()
-        // uzerinden (countFn kanali); ReversedCopy avantaji gecici olarak
-        // gozardi (alternatif kullanici tarafinda araniyor).
+        /*
+         * Faz C kalibi (E-1 emsali `5cc086d`): govde koleksiyonda yasar;
+         * `ListIterator` sinifi silindi. COW takma adi govdenin ilk
+         * calismasinda alinir— tur ici mutasyon iterasyona
+         * YANSIMAZ (PHP native array semantigi). Index tabanli govde
+         * karisik yerlesim tuzaigina kapali (0..n-1 sabit, E-1 4.2 dersi).
+         * 
+         * BILINCLI YUZEY KAYBI (kullanici karari 26.10): eski ListIterator'in
+         * Countable/ArrayAccess/SeekableIterator/ReversedCopyInterface yuzleri
+         * generator ile yapisal dustu. Sayim artik koleksiyonun canli count()
+         * uzerinden (countFn kanali); ReversedCopy avantaji gecici olarak
+         * gozardi (alternatif kullanici tarafinda araniyor).
+         */
         $items = $this->innerArray;
         $n = count($items);
         for ($i = 0; $i < $n; $i++) {
@@ -218,10 +224,12 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function offsetSet(mixed $offset, mixed $value): void
     {
-        // $list[] = $value -> $offset === null olur. Eski halde checkIndex(null)
-        // null'i 0 gibi degerlendirip geciyor, ardindan $arr[null] PHP tarafindan
-        // '' (bos string) anahtarina cevriliyordu: sessiz veri bozulmasi.
-        // null veya offset === count ise sona ekle (PHP dizi semantigi).
+        /*
+         * $list[] = $value -> $offset === null olur. Eski halde checkIndex(null)
+         * null'i 0 gibi degerlendirip geciyor, ardindan $arr[null] PHP tarafindan
+         * '' (bos string) anahtarina cevriliyordu: sessiz veri bozulmasi.
+         * null veya offset === count ise sona ekle (PHP dizi semantigi).
+         */
         if ($offset === null || $offset === count($this->innerArray)) {
             $this->innerArray[] = $value;
             return;
@@ -306,11 +314,13 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function removeRange(int $index, int $count): void
     {
-        // .NET List<T>.RemoveRange uyumu (kullanici karari 23.10).
-        // Eski hali count=0'i da reddediyordu; .NET sozlesmesinde count=0
-        // gecerli bir no-op'tur ve index == size (count=0 ile) sinir icerisidir.
-        // Siralama: once count<0, sonra index araligi [0,size], sonra tasma.
-        // Eski istisna mesajlari ve argumentName'leri (index/count) korunur.
+        /*
+         * .NET List<T>.RemoveRange uyumu (kullanici karari 23.10).
+         * Eski hali count=0'i da reddediyordu; .NET sozlesmesinde count=0
+         * gecerli bir no-op'tur ve index == size (count=0 ile) sinir icerisidir.
+         * Siralama: once count<0, sonra index araligi [0,size], sonra tasma.
+         * Eski istisna mesajlari ve argumentName'leri (index/count) korunur.
+         */
         if ($count < 0) {
             throw new ArgumentOutOfRangeException(
                 sprintf('Invalid count: %d', $count),
@@ -343,12 +353,14 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function removeAll(callable $fn): int
     {
-        // iki asamali tarama. Eski hali eslesme HIC olmasa bile
-        // bastan sona ikinci bir tam dizi uretiyordu. Ilk eslesmeye kadar
-        // olan on-ek oldugu gibi korunur; eslesme yoksa ic diziye hic
-        // dokunulmaz. $fn cagri sirasi/sayisi eski halle birebir aynidir
-        // (her indeks tam bir kez sorgulanir) — yan-etkili $fn bozulmaz.
-        // Karsit kanit: f21_prep2.php, 5 senaryoda cikis kimligi dogrulandi.
+        /*
+         * iki asamali tarama. Eski hali eslesme HIC olmasa bile
+         * bastan sona ikinci bir tam dizi uretiyordu. Ilk eslesmeye kadar
+         * olan on-ek oldugu gibi korunur; eslesme yoksa ic diziye hic
+         * dokunulmaz. $fn cagri sirasi/sayisi eski halle birebir aynidir
+         * (her indeks tam bir kez sorgulanir) — yan-etkili $fn bozulmaz.
+         * Karsit kanit: f21_prep2.php, 5 senaryoda cikis kimligi dogrulandi.
+         */
         $n = count($this->innerArray);
         $i = 0;
         while ($i < $n && !$fn($this->innerArray[$i], $i, $this)) {
@@ -862,13 +874,15 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function toArray(bool $preserveKeys = false): array
     {
-        // B-10: `innerArray` sinifin LIST INVARIANT'ini tasir — tum
-        // mutasyon yollari (ctor/add/addRange/insert*/remove*/clear/reverse/
-        // sort/__unserialize) 0..n-1 deliksiz anahtari garanti eder; bu yuzden
-        // `array_values` gereksizdi. Dogrudan donus COW ile O(1)'dur.
-        // `preserveKeys` arayuz sozlesmesindeki OPSIYONEL genisletme olarak
-        // durur (CollectionInterface, LSP uyumu); invariant nedeniyle iki dal
-        // AYNI ciktiyi uretir.
+        /*
+         * B-10: `innerArray` sinifin LIST INVARIANT'ini tasir — tum
+         * mutasyon yollari (ctor/add/addRange/insert/remove/clear/reverse/
+         * sort/__unserialize) 0..n-1 deliksiz anahtari garanti eder; bu yuzden
+         * `array_values` gereksizdi. Dogrudan donus COW ile O(1)'dur.
+         * `preserveKeys` arayuz sozlesmesindeki OPSIYONEL genisletme olarak
+         * durur (CollectionInterface, LSP uyumu); invariant nedeniyle iki dal
+         * AYNI ciktiyi uretir.
+         */
         return $this->innerArray;
     }
 

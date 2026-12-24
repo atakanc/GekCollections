@@ -185,11 +185,13 @@ trait KeyingTrait
     #[\Override]
     public function only(iterable $keys, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        // G4 goc notu: anahtar kumesi ZIRINCIK KURULUMUNDA tamponlanir.
-        // Fabrika modeli her tuketimde yeni motor kurar; ham generator
-        // ikinci tuketimde bitmis olurdu (KeyFilterIterator docblock'unun
-        // "kume kurulumda tamponlanir" sozlesmesi zincir seviyesinde
-        // gerceklestirildi — anahtar kumesi kuctur, tamponlama bedava).
+        /*
+         * G4 goc notu: anahtar kumesi ZIRINCIK KURULUMUNDA tamponlanir.
+         * Fabrika modeli her tuketimde yeni motor kurar; ham generator
+         * ikinci tuketimde bitmis olurdu (KeyFilterIterator docblock'unun
+         * "kume kurulumda tamponlanir" sozlesmesi zincir seviyesinde
+         * gerceklestirildi — anahtar kumesi kuctur, tamponlama bedava).
+         */
         $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
         // anahtar kumesi KURULUMDA sabitlenir
         // (KeyFilterIterator kumeyi tamponlar); motor her tuketimde child'i

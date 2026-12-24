@@ -47,10 +47,12 @@ trait GroupingTrait
     #[\Override]
     public function groupBy(callable $keySelector, ?callable $elementSelector = null, ?callable $resultSelector = null, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // GroupedIterator dogrudan kurulur. Sayim
-        // devri: kopru COUNT_NONE (try=false) → motor findCount() varsayilan
-        // null (grup sayisi ancak tam gezintide bilinir) — PARITE. Motor
-        // durum tasimaz: her tuketimde taze Lookup (getIterator icinde).
+        /*
+         * GroupedIterator dogrudan kurulur. Sayim
+         * devri: kopru COUNT_NONE (try=false) → motor findCount() varsayilan
+         * null (grup sayisi ancak tam gezintide bilinir) — PARITE. Motor
+         * durum tasimaz: her tuketimde taze Lookup (getIterator icinde).
+         */
         return $this->newTypedEnumerable(
             new GroupedIterator($this->iterable, $keySelector, $elementSelector, $comparer, $resultSelector)
         );
