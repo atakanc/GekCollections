@@ -23,7 +23,48 @@ use JsonSerializable;
 use Traversable;
 
 /**
- * Ekleme sirasini koruyan, benzersiz anahtarli anahtar/deger sozlugu.
+ * A unique-keyed key/value dictionary that preserves INSERTION ORDER.
+ *
+ * Equality uses `EqualityComparerInterface` (the hash family);
+ * `ComparerInterface` (ordering) has NO place in this class. Default:
+ * `EqualityComparer::Default()` (`equalsObjects` = `===`). Consequence: `1`
+ * int / `1.0` float / `"1"` string / `true` are DISTINCT KEYS (in
+ * `SortedDictionary` comparer equality made them the SAME key — a deliberate
+ * difference; parity with `Dictionary`). Locked by a test.
+ *
+ * The constructor comparator rule: interface ONLY — closure/callable is NOT
+ * accepted.
+ *
+ * NULL KEY: a dictionary key CANNOT be null (a deliberate deviation from
+ * OrderedSet's "null member allowed" rule — this is a DICTIONARY; same as
+ * Dictionary/SortedDictionary). addKeyValue/removeByKey/
+ * removeByKeyAndOutValue/offsetSet/offsetUnset THROW on null; containsKey/
+ * offsetGet/offsetExists/tryAddKeyValue/tryGetValue do NOT throw (false/null).
+ * VALUES MAY be null (only the key is restricted).
+ *
+ * OVERWRITE: writing a value under an existing key (offsetSet / non-ctor
+ * set paths) updates slotValues IN PLACE; INSERTION ORDER IS PRESERVED (it
+ * does NOT move to the end). `addKeyValue`, on the other hand, THROWS on a
+ * duplicate (Dictionary parity: "add" adds, "offsetSet" writes).
+ *
+ * TRAVERSAL: `getIterator()`'s producer body lives in the collection — every
+ * consumption yields a fresh generator. Snapshot semantics come from PHP
+ * native foreach COW (no manual snapshot is taken): the body captures the
+ * value table's COW alias at creation time; in-loop structural change
+ * (add / remove / clear / removeWhere) does NOT affect the running
+ * iteration, and overwrite shows the old value — the exact counterpart of
+ * native array foreach. Iteration = INSERTION ORDER. `key()` = the REAL key
+ * (Dictionary/SortedDictionary parity); object/float keys are subject to
+ * PHP foreach limits (use getKeys/toArray for object keys).
+ *
+ * @template TKey   The type of the keys.
+ * @template TValue The type of the values.
+ *
+ * @implements DictionaryInterface<TKey, TValue>
+ * @implements IteratorAggregate<TKey, TValue>
+ */
+/*
+ * Gelistirici anlatti — OrderedDictionary (Türkçe).
  *
  * PORT NOTU:.NET karsiligi `System.Collections.Specialized.
  * OrderedDictionary` (legacy, non-generic). API yuzeyi bilincli olarak o
@@ -34,7 +75,7 @@ use Traversable;
  * `containsValue`). Sira semantisi çıpalari: Java `LinkedHashMap`
  * (access-order kapali), Python `dict`, JS `Map`.
  *
- * AD CARPISMASI (notu devam): buradaki "Ordered" = EKLEME sirasi;
+ * AD CARPISMASI: buradaki "Ordered" = EKLEME sirasi;
  * `SortedDictionary` = comparer SIRALAMASI; `OrderedEnumerable` = LINQ
  * siralama ici tipi. Ucu farkli kavram.
  *
@@ -59,52 +100,12 @@ use Traversable;
  * (varlik sebebi). NEDEN slot = [key, value] pair DEGIL (Aday B): olcumde
  * 2,4× bellek (300,1 vs 126,0 B/oge) + iteration 1,8× yavas — her slot icin
  * ayri alt-array tahsisi; SoA karariyla mimari tutarlilik.
- *
- * ESITLIK (K-2): `EqualityComparerInterface` (hash ailesi) —
- * `ComparerInterface` (siralama) bu sinifta YERI YOK. Default:
- * `EqualityComparer::Default()` (`equalsObjects` = `===`). SONUC: `1` int /
- * `1.0` float / `"1"` string / `true` AYRI ANAHTARLARDIR
- * (`SortedDictionary`'de comparer esitligi nedeniyle AYNI anahtardi —
- * bilincli fark; `Dictionary` ile PARITE). Test ile kilitli.
- *
- * CTOR COMPARER KURALI (D-C, Guidelines §1): ctor comparator'u INTERFACE
- * ONLY — closure/callable YASAK.
- *
- * NULL ANAHTAR (K-3 / D3): sozlukte anahtar null OLAMAZ (OrderedSet'in
- * "null uye izinli" K-5'inden bilincli sapma — bu bir SOZLUK;
- * Dictionary/SortedDictionary D3'u). addKeyValue/removeByKey/
- * removeByKeyAndOutValue/offsetSet/offsetUnset null'da ATAR; containsKey/
- * offsetGet/offsetExists/tryAddKeyValue/tryGetValue null'da ATMaz
- * (false/null). DEGER null OLABILIR (yalniz anahtar kisitli).
- *
- * OVERWRITE (K-4): mevcut anahtara deger yazimi (offsetSet / ctor disi
- * set yollari) → slotValues YERINDE guncellenir; EKLEME SIRASI KORUNUR
- * (sona TASINMAZ). `addKeyValue` ise duplicate'te ATAR (D2, K-7 — Dictionary
- * paritesi: "add" ekleme, "offsetSet" yazma).
- *
- * GEZINTI: `getIterator()` uretici
- * govdesi koleksiyonda — her tuketim taze generator. Snapshot semantigi
- * PHP native foreach COW'undan gelir (elle snapshot ALINMAZ): govde, deger
- * tablosunun COW takma adini uretim aninda yakalar; tur ici yapisal
- * degisiklik (ekleme / remove / clear / removeWhere) iterasyona YANSIMAZ,
- * overwrite de eski degeri gosterir — native array foreach'in birebir
- * karsiligi. Iterasyon = EKLEME SIRASI. `key()` = GERCEK anahtar
- * (Dictionary/SortedDictionary paritesi); object/float anahtar PHP foreach
- * limitine tabi (hata defteri 51 — object anahtar icin getKeys/toArray
- * kullanilir; generator'da da sinif iterator'da da ayni davranis — probe
- * Q1/Q2 paritesi).
- *
- * @template TKey   Anahtarin turu.
- * @template TValue Degerin turu.
- *
- * @implements DictionaryInterface<TKey, TValue>
- * @implements IteratorAggregate<TKey, TValue>
  */
 class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * Serileştirme format sürümü. `v` etiketi olmayan payload
-     * OKUNMAZ — sessiz bozuk okuma yerine `InvalidArgumentException`.
+     * Serialization format version. A payload WITHOUT the `v` tag is
+     * REJECTED — `InvalidArgumentException` instead of a silent corrupted read.
      */
     private const SERIALIZATION_VERSION = 1;
 
@@ -178,11 +179,10 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     private int $count = 0;
 
     /**
-     * Eşitlik karşılaştırıcısı. null = default (TEK KAYNAK;
-     * okuma noktalarında `?? EqualityComparer::Default()` ile çözülür).
-     * Default ctor'da SAKLANMAZ — HashSet `c0eb345` / OrderedSet `15ed1a8`
-     * Emsali. "default serileştirilmez" kuralı bu null-temsilin
-     * ücretsiz kazanimıdır (alan yokluğu = default).
+     * Equality comparer. null = default (SINGLE SOURCE; resolved at read
+     * sites with `?? EqualityComparer::Default()`). The default is NOT
+     * stored in the ctor — the "default is not serialized" rule is the free
+     * benefit of this null representation (absence of the field = default).
      *
      * @var EqualityComparerInterface|null
      * @internal
@@ -275,13 +275,13 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * @throws InvalidArgumentException null key (K-3/D3) / (overwrite=false) duplicate (D2/K-7)
      */
     /**
-     * Ekleme/guncellemenin TEK motoru (B2 tek-probe göcü,
-     * Dictionary kalibi — orada detayli B2 notu).
+     * The SINGLE engine of add/update (single-probe migration, Dictionary
+     * pattern — the detailed note lives there).
      *
-     * @param KeyConflict $onConflict LastWins = ESKI `$overwrite=true`;
-     *        Throw = ESKI `$overwrite=false`; FirstWins = yeni yuzey.
-     * @return bool Kayit YENI EKLENDIYSE true; mevcut kayda politikayla
-     *         dokunulduysa false.
+     * @param KeyConflict $onConflict LastWins = OLD `$overwrite=true`;
+     *        Throw = OLD `$overwrite=false`; FirstWins = new surface.
+     * @return bool true when a record was NEWLY ADDED; false when the policy
+     *         touched an existing record.
      */
     protected function insert(mixed $key, mixed $value, KeyConflict $onConflict): bool
     {
@@ -578,20 +578,21 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #region Serialization
 
     /**
-     * Nesnenin serileştirilecek durumunu döndürür (Dictionary
-     * `e05eea8` / OrderedSet `15ed1a8` kalibi).
+     * Returns the state to be serialized (Dictionary pattern).
      *
-     * Hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
-     * payload yalnizca ekleme sirali pair listesini tasir; hash'ler
-     * `__unserialize`'da o anki comparer ile yeniden uretilir. `nextSlot`
-     * ve `count` da yazilmaz: `__unserialize` listeyi sifirdan kurarken
-     * ikisini dogru kurar (eski varsayilan payload bes alanin tamamini
-     * gomup bayat degerleri geri yukluyordu /P2 kaniti).
+     * The hash maps (`index`/`chains`) are NOT serialized — the payload
+     * carries only the insertion-ordered pair list; the hashes are rebuilt
+     * in `__unserialize` with the comparer in effect at that moment.
+     * `nextSlot` and `count` are not written either: `__unserialize`
+     * rebuilds both correctly while rebuilding the list from scratch (the
+     * old default payload embedded all five fields and reloaded stale
+     * values).
      *
-     * Format versiyon etiketi (`v`) ZORUNLU.
+     * The format version tag (`v`) is MANDATORY.
      *
-     * Default comparer serilestirilmez (alan hic yazilmaz —
-     * 2.12 null-temsil sayesinde `_comparer === null` dogrudan okunur;
+     * The default comparer is not serialized (the field is never written —
+     * thanks to the null representation, `_comparer === null` is read
+     * directly;
      * eski halde default `ReferenceEqualityComparer` payload'a girip
      * round-trip'te singleton kimligi olduruyordu — P5 kaniti); ozel
      * comparer NESNENIN KENDISI olarak gomulur (ayri serialize YASAK;
@@ -761,18 +762,20 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        //
-        // KOLEKSIYONUN KENDISI verilir, getIterator()
-        // SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
-        // getIterator() cAGRISini saklar → her terminal tuketimi taze generator
-        // ceker (count()+toArray() kalibi yapisal dogru; generator govdeyle
-        // SONUC sabitleme "already closed generator" olurdu — OrderedSet 6b
-        // probe A/B kaniti). Sayim O(1) kanali: resolveCount uc-kapi Countable
-        // kapisi koleksiyonun kendi count()'sunu okur.
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         *   $set->asEnumerable()->distinct($set->getComparer())
+         *
+         * KOLEKSIYONUN KENDISI verilir, getIterator()
+         * SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
+         * getIterator() cAGRISini saklar → her terminal tuketimi taze generator
+         * ceker (count()+toArray() kalibi yapisal dogru; generator govdeyle
+         * SONUC sabitleme "already closed generator" olurdu — OrderedSet 6b
+         * probe A/B kaniti). Sayim O(1) kanali: resolveCount uc-kapi Countable
+         * kapisi koleksiyonun kendi count()'sunu okur.
+         */
         return new Enumerable($this);
     }
 
@@ -895,16 +898,16 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     }
 
     /**
-     * Ekleme sirasiyla `[$gercekAnahtar => $deger]` üreten taze generator
-     * (uretici govdesi koleksiyonda, self-Iterator yok Faz C: uretici govde koleksiyonda).
+     * A fresh generator producing `[realKey => value]` in INSERTION ORDER
+     * (producer body lives in the collection; no self-Iterator).
      *
-     * IKI-TABLO TUZAGI: deger tablosunun COW takma adi uretim aninda
-     * alinir. Tur ici remove/clear `slotValues`'i degistirirse `$values`
-     * ESKI goruntude devam eder — native foreach semantiginin birebir
-     * karsiligi. Naif `$this->slotValues[$slotKey]` canli okumasi silinen
-     * slotta "undefined key" + null sizdirirdi (clear-during-walk kilidi).
-     * Mutasyon YOKSA iki COW takma adi da gercek kopya URETMEZ (refcount
-     * artisi kadar maliyet).
+     * TWO-TABLE TRAP: the value table's COW alias is captured at creation
+     * time. If an in-loop remove/clear changes `slotValues`, `$values`
+     * continues on the OLD view — the exact counterpart of native foreach
+     * semantics. A naive live read of `$this->slotValues[$slotKey]` would
+     * leak "undefined key" + null on a removed slot (clear-during-walk
+     * lock). Without mutation, neither COW alias produces a real copy (cost
+     * of a refcount bump).
      *
      * @return \Generator<mixed, TValue>
      */
