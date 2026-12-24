@@ -12,7 +12,13 @@ use Gek\Collections\Enumerables\Iterators\RepeatIterator;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 
 /**
- * Uretim (generation) statik fabrikalari (trait bolunmesi).
+ * Static generation factories (trait split).
+ *
+ * @template TValue The type of the elements flowing through the stream
+ *                  (declared by the using class).
+ */
+/*
+ * Gelistirici anlatti — GenerationTrait (Türkçe).
  *
  * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
@@ -20,14 +26,12 @@ use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
  * STATIK + `new self`: PHP'de trait govdesindeki `self`, trait'i KULLANAN
  * sinifa (Enumerable) baglanir → davranis tasima oncesiyle birebir (etut:
  * g6c3d4_etud.php; OrderedEnumerable bu statikleri override ETMEZ, miras alir).
- * Empty adi G6c-2a'da (K2) camelCase `empty()` olarak normalize edildi
- *
- * @template TValue Akista dolasan ogelerin turu (kullanan sinif bildirir).
+ * Empty adi G6c-2a'da (K2) camelCase `empty()` olarak normalize edildi.
  */
 trait GenerationTrait
 {
     /**
-     * Bos akis uretir (statik factory). ESKI sermaye `Empty()` -> `empty()`.
+     * Produces an empty stream (static factory).
      *
      * @return EnumerableInterface<mixed>
      */
@@ -38,22 +42,23 @@ trait GenerationTrait
     }
 
     /**
-     * Tam sayi araligi uretir (statik factory): $start'tan itibaren $count
-     * adet, $step atlamayla.
+     * Produces a sequence of integers (static factory): $count elements
+     * starting from $start, stepping by $step.
      *
-     * Anahtar KONUM (0..count-1), deger start + konum*step. Lazy uretilir;
-     * buyuk araliklar tamponlanmaz. step=1 varsayilani ESKI davranisin
-     * birebiridir (parite kilidi); step<0 azalan aralik uretir.
+     * Keys are POSITIONS (0..count-1), values are start + position*step.
+     * Generated lazily; large ranges are not buffered. step=1 default is the
+     * exact counterpart of the old behaviour (parity lock); step<0 produces
+     * a descending range.
      *
-     * OVERFLOW: start + konum*step PHP_INT_MAX'i asarsa sonuc float'a tasir
-     * (PHP int→float koersiyonu + E_WARNING). Pratikte erisilemez; sonsuz
-     * sayim dongulerinde hata mesajinin kaynagi burasi gorunur.
+     * OVERFLOW: when start + position*step exceeds PHP_INT_MAX the result
+     * overflows to float (PHP int→float coercion + E_WARNING). Practically
+     * unreachable.
      *
-     * @param int $start Dizideki ilk tamsayının değeri.
-     * @param int $count Oluşturulacak sıralı tam sayıların sayısı.
-     * @param int $step  Adim (varsayilan 1). 0 olamaz.
-     * @return EnumerableInterface<int> Bir dizi sıralı tamsayı içeren bir \Gek\Collections\Enumerables\Enumerable
-     * @throws ArgumentOutOfRangeException count 0'dan küçükse veya step 0 ise
+     * @param int $start The value of the first integer in the sequence.
+     * @param int $count The number of sequential integers to generate.
+     * @param int $step  The step (default 1). Cannot be 0.
+     * @return EnumerableInterface<int> An enumerable containing a sequence of integers
+     * @throws ArgumentOutOfRangeException when count is less than 0 or step is 0
      */
     #[\Override]
     public static function range(int $start, int $count, int $step = 1): EnumerableInterface
@@ -64,12 +69,12 @@ trait GenerationTrait
     }
 
     /**
-     * Tekrarlanan bir değer içeren bir dizi oluşturur.
+     * Creates a sequence that contains a repeated element.
      *
-     * @param mixed $item Tekrarlanacak değer.
-     * @param int $count Oluşturulan dizide değerin tekrarlanma sayısı.
-     * @return EnumerableInterface<mixed> Yinelenen bir değer içeren bir \Gek\Collections\Enumerables\Enumerable
-     * @throws ArgumentOutOfRangeException count 0'dan küçükse
+     * @param mixed $item The value to repeat.
+     * @param int $count The number of times the value is repeated.
+     * @return EnumerableInterface<mixed> An enumerable containing the repeated element
+     * @throws ArgumentOutOfRangeException when count is less than 0
      */
     #[\Override]
     public static function repeat(mixed $item, int $count): EnumerableInterface
@@ -78,27 +83,30 @@ trait GenerationTrait
     }
 
     /**
-     * Sonsuz akis uretir (statik factory; lazy). Kopya sozlesmesi korunur.
+     * Produces an infinite stream (static factory; lazy).
      *
-     * $generator bir INDEKS-FONKSIYONUDUR: ($index) alir, o indeksin DEGERINI
-     * dondurur. Verilmezse $index'in kendisi deger olur (0,1,2,...).
+     * $generator is an INDEX-FUNCTION: it takes ($index) and returns the
+     * VALUE for that index. When not given, the index itself is the value
+     * (0,1,2,...).
      *
      *   Enumerable::infiniteSequence(fn(int $i) => $i ** 2)->take(4)  -> [0,1,4,9]
      *
-     * SONLANDIRMA: akis sonsuzdur; take/takeWhile/where gibi erken-cikisli
-     * operatorlerle kirpilmalidir. count()/toArray() gibi tam-tuketim
-     * operatorleri sonlanmaz — docblock sozlesmesidir, motor zorlamaz.
+     * TERMINATION: the stream is infinite; it must be trimmed with
+     * early-exit operators such as take/takeWhile/where. Full-consumption
+     * operators like count()/toArray() do not terminate — this is a
+     * docblock contract, the engine does not enforce it.
      *
-     * SAYIM BILINCLI NULL: sonsuz oldugu icin degil, uretimin sayiya bagli
-     * olmamasi gerektigi icin (K3). tryGetNonEnumeratedCount false doner.
+     * Counting is deliberately null: not because it is infinite, but because
+     * production must not depend on a count. tryGetNonEnumeratedCount
+     * returns false.
      *
-     * YENIDEN-TUKETILEBILIRLIK: GeneratorIterator FACTORY deseni — her gezinti,
-     * sayaci sifirdan baslatan taze generator uretir.
+     * RE-CONSUMABILITY: GeneratorIterator FACTORY pattern — every traversal
+     * produces a fresh generator that restarts the counter from zero.
      *
-     * SINIR: $index PHP int'idir; ~9.2e18'i asan indekslerde int overflow
-     * float'a tasir. Pratikte erisilemez.
+     * LIMIT: $index is a PHP int; indexes exceeding ~9.2e18 overflow to
+     * float. Practically unreachable.
      *
-     * @param (callable(int): mixed)|null $generator ($index) alir, deger dondurur.
+     * @param (callable(int): mixed)|null $generator takes ($index), returns the value.
      * @return EnumerableInterface<mixed>
      */
     #[\Override]
