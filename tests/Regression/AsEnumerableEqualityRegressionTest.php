@@ -26,19 +26,19 @@ use PHPUnit\Framework\TestCase;
  * gormez → HER ORNEK BIRBIRINE ESIT (ve hash'leri esit).
  *
  * DUZELTME (kullanici kararlari 11.12.2026):
- *  - KAPI (madde 1): `AsEnumerableInterface && \Traversable` (CollectionInterface DEGIL).
- *  - IMZA (madde 2, Yol A): eqCollection/hashCollection `Traversable`; sayim
+ *  KAPI: `AsEnumerableInterface && \Traversable` (CollectionInterface DEGIL).
+ *  IMZA (Yol A): eqCollection/hashCollection `Traversable`; sayim
  *    O(1) KISAYOL, yalniz Countable ise.
- *  - structuralComparerOf (madde 3): yalniz PQ (CMP tarafi); Queue/Stack/
+ *  structuralComparerOf: yalniz PQ (CMP tarafi); Queue/Stack/
  *    Grouping/RangeIterator null kalir.
- *  - PQ esitligi (madde 4): oncelik esitlige GIRMEZ (foreach yalniz element
+ *  PQ esitligi: oncelik esitlige GIRMEZ (foreach yalniz element
  *    verir; oncelik gizli durumdur).
- *  - Grouping esitligi (madde 5): KEY esitlige GIRER (GroupingInterface::getKey
+ *  Grouping esitligi: KEY esitlige GIRER (GroupingInterface::getKey
  *    ile disa-verilmis kimliktir; Dictionary (k,v) kalibinin kizkardesi).
  *
  * Bu dosya 3 tipin YENI sozlesmesini kilitler; eski (kirik) davranisi kilitleyen
  * test YOKTU (tarama: ValueCollectionRegressionTest yalniz 10 koleksiyon tipini
- * kapsiyordu) — madde 91 "eski davranis kilit degildir".
+ * kapsiyordu) "eski davranis kilit degildir".
  */
 final class AsEnumerableEqualityRegressionTest extends TestCase
 {
@@ -218,14 +218,14 @@ final class AsEnumerableEqualityRegressionTest extends TestCase
     /** @requires extension intl */
     public function testPriorityQueueDifferentComparerInstanceIsUnequal(): void
     {
-        // MADDE 2.2 paritesi: ayni closure'i IKI KEZ sarmak → farkli
+        // paritesi: ayni closure'i IKI KEZ sarmak → farkli
         // CallableComparer → esit degil. SortedSet ile BIREBIR ayni ilke.
         $asc = static fn(int $a, int $b): int => $a <=> $b;
         $q1 = $this->pq([['a', 1], ['b', 2]], $asc);
         $q2 = $this->pq([['a', 1], ['b', 2]], $asc);
         $this->assertFalse(
             $this->val->equalsObjects($q1, $q2),
-            'Farkli comparer instance → false (madde 2.2; SortedSet paritesi).'
+            'Farkli comparer instance → false (SortedSet paritesi).'
         );
     }
 

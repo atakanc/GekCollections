@@ -34,7 +34,7 @@ use ReflectionClass;
 use Throwable;
 
 /**
- * F.27-G6c-3c — Madde 4.12 yeniden-tuketim regresyon semsiye testi.
+ * F.27-G6c-3c yeniden-tuketim regresyon semsiye testi.
  *
  * HEDEF: Hedef modelin bel kemigi olan kurali kilitlemek —
  *   "$iterable'in KENDISI saklanir; her tuketim toIterator()/yield from
@@ -48,7 +48,7 @@ use Throwable;
  *     ic ice tuketim (nested), iki taze getIterator() bagimsizligi.
  *   - Zincirli varyant: where/select zinciri ustunde ayni testler.
  *
- * Beklentiler g6c3c_behavior_probe.php ile OLULDU (madde 85: varsayim
+ * Beklentiler g6c3c_behavior_probe.php ile OLULDU (varsayim
  * yazma, olc):
  *   - Yeniden-uretilebilir kaynaklar (dizi/IA/Iterator/Closure-factory/
  *     koleksiyon): 2x tuketim ayni icerigi uretir.
@@ -57,7 +57,7 @@ use Throwable;
  *   - Zincir USTUNDE ham generator ikinci tuketim: Exception
  *     ("Cannot traverse an already closed generator" — motorlar foreach
  *     ile gezdigi icin farkli kapidan gelir).
- *   - Tip paritesi kilitlenir, MESAJ kilitlenmez (madde 83; G6c-3b-6'da
+ *   Tip paritesi kilitlenir, MESAJ kilitlenmez (G6c-3b-6'da
  *     mesaj kaymasi olculdu, tip paritesi korundu).
  *   - count() countable kaynakta akisi tuketmez; ham generator'da tuketir.
  *   - Ic ice tuketim (4.12 kalbi): 3x3=9.
@@ -89,7 +89,7 @@ final class ReconsumeContractTest extends TestCase
 
     /**
      * Throw beklenen vaka: exception SINIFINI dondurur (mesaj degil —
-     * madde 83: mesaj kayabilir, tip paritesi onemli).
+     * mesaj kayabilir, tip paritesi onemli).
      */
     private static function catchType(callable $fn): string
     {
@@ -437,7 +437,7 @@ final class ReconsumeContractTest extends TestCase
 
     /**
      * Runtime paritesi: her uygulayici gercekten somut Enumerable uretir
-     * (arayuz bildirimi + somut uretim ayni anda dogrulanir — madde 21:
+     * (arayuz bildirimi + somut uretim ayni anda dogrulanir —
      * PHPDoc davranis yaratmaz, runtime ayri kanit ister) ve her cagri
      * TAZE ornek dondurur (durum paylasimi yok).
      *

@@ -224,7 +224,7 @@ class EnumerableKeyingTest extends TestCase
     public function testContainsKeyFloatKeyNotCoerced(): void
     {
         // Default EC === semantigi: 1.0 float ile 1 int AYRI anahtardir
-        // (madde 53 altin-model koersiyon tuzaginin Enumerable ayagi).
+        // (altin-model koersiyon tuzaginin Enumerable ayagi).
         // DIKKAT: dizi literalinde PHP float anahtari int'e KOERSIYONLAR —
         // float anahtari yalniz generator korur (yield anahtari oldugu gibi
         // tasir). Her iddia TAZE generator: tuketilmis generator geri sarmaz

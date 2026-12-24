@@ -72,7 +72,7 @@ class EnumerableFilteringTest extends TestCase
     {
         $src = [1, 2, 3, 1];
         $this->assertSame([1, 2], Enumerable::wrap($src)->takeWhile(fn($v) => $v < 3)->toArray());
-        // F.27-G2 HATA DUZELTMESI (DECISIONS 2.28 madde 1): ESKI SkipWhileIterator
+        // F.27-G2 HATA DUZELTMESI: ESKI SkipWhileIterator
         // predicate'e elemanin DEGERINI gondermiyordu (key + valid() gidiyordu),
         // bu yuzden skipWhile dogru calisamiyordu; eski kilit ([1]) o bozuk
         // davranisi yanlislikla yesile mis. Yeni sozlesme ($value, $key):
@@ -122,7 +122,7 @@ class EnumerableFilteringTest extends TestCase
     }
 
     /**
-     * F.23 D-b regresyon (madde 62 kardes tarama, E-2 P10 borcu): Faz C ile
+     * F.23 D-b regresyon (kardes tarama, E-2 P10 borcu): Faz C ile
      * koleksiyon uretecleri generator olunca "bos koleksiyon = bos generator"
      * oldu; UnionIterator/UnionByIterator govdesindeki `foreach` ikinci rewind
      * denemesi bos generator'da "Cannot traverse an already closed generator"

@@ -22,8 +22,8 @@ use ReflectionMethod;
  * farkı, 20 yeni vaka, 0 beklenmeyen).
  *
  * Kalip notlari: dongude expectException YOK; anahtar-tipi iddialari
- * generator ile (madde 79); motor testleri cift child ile (madde 80);
- * throw kilitleri TIP duzeyinde (madde 83).
+ * generator ile; motor testleri cift child ile;
+ * throw kilitleri TIP duzeyinde.
  */
 class FlowSurfaceTest extends TestCase
 {
@@ -382,7 +382,7 @@ class FlowSurfaceTest extends TestCase
 
     public function testPartitionPreservesObjectKeys(): void
     {
-        // Madde 79: anahtar tipi yalnizca generator'da gercek kalir.
+        // anahtar tipi yalnizca generator'da gercek kalir.
         $k1 = new \stdClass();
         $k1->id = 1;
         $k2 = new \stdClass();
@@ -681,7 +681,7 @@ class FlowSurfaceTest extends TestCase
 
     #endregion pipe
 
-    #region motor sozlesmeleri (madde 80: cift child)
+    #region motor sozlesmeleri (cift child)
 
     public function testFlattenIteratorFindCountNullOnBothChildKinds(): void
     {
@@ -722,7 +722,7 @@ class FlowSurfaceTest extends TestCase
 
     public function testPartitionIteratorReversedChainChild(): void
     {
-        // Cift child (madde 80): zincir dugumu → reversed non-null, icerik dogru.
+        // Cift child: zincir dugumu → reversed non-null, icerik dogru.
         $chain = new WhereIterator([1, 2, 3, 4], static fn($v) => true);
         $buffer = new PartitionBuffer($chain, static fn($v) => $v % 2 === 0);
         $matched = new PartitionIterator($buffer, true);

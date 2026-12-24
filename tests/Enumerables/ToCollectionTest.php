@@ -25,7 +25,7 @@ use ReflectionEnum;
 /**
  * F.25-A — toCollection() + toList() + CollectionType davranis kilitleri.
  *
- * Kapsam (madde 2.17 revizyon, DECISIONS 2.17/2.26):
+ * Kapsam:
  *  - 10 tipin tam uretimi (somut sinif kilidi)
  *  - options fail-fast anahtar sozlesmesi (bilinmeyen / ait olmayan / capacity)
  *  - toList anahtar dusurme semantigi

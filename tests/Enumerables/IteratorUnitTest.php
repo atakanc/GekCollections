@@ -514,7 +514,7 @@ class IteratorUnitTest extends TestCase
     public function testReverseIteratorGeneratorSourceSingleConsumption(): void
     {
         // F.23 D-b tek-tuketim semantigi (Stack testGeneratorSingleConsumption
-        // emsali; madde 61: expectException SONDA): tuketilmis generator
+        // emsali; expectException SONDA): tuketilmis generator
         // geri sarilamaz -> Throwable.
         $it = new ReverseIterator($this->genFull());
         $first = iterator_to_array($it, false);
@@ -589,7 +589,7 @@ class IteratorUnitTest extends TestCase
 
     public function testUnionIteratorEmptyGeneratorSource(): void
     {
-        // F.23 D-b (madde 62 kardes tarama, E-2 P10 borcu): rewind() kaynagi
+        // F.23 D-b (kardes tarama, E-2 P10 borcu): rewind() kaynagi
         // rewind eder (bos generator KAPANIR); govdedeki `foreach` ikinci
         // rewind denemesiydi -> "Cannot traverse an already closed generator"
         // (kesif P1-P6, Q1-Q5). while-valid kalibiyla bos kaynak akis
@@ -632,7 +632,7 @@ class IteratorUnitTest extends TestCase
     {
         // K3 kilidi: tuketilmis (deger uretmis) generator geri sarilamaz ->
         // Throwable; kütüphanenin tek-tuketim semantigi (Stack emsali;
-        // madde 61: expectException SONDA).
+        // expectException SONDA).
         $it = new UnionIterator($this->genFull(), $this->ai([4]));
         $first = iterator_to_array($it, false);
         $this->assertSame([1, 2, 3, 4], $first);
@@ -696,7 +696,7 @@ class IteratorUnitTest extends TestCase
         // tamponlanamaz -> Throwable (tek-tuketim semantigi). D-b oncesi
         // hata "already closed generator" latent tuzağıydı; simdi acik
         // rewind kaynagindan "already run" — ikisi de Throwable.
-        // Madde 61: exception tetigi testin SON ifadesi (reCache() bizzat
+        // exception tetigi testin SON ifadesi (reCache() bizzat
         // firlatir, iterator_to_array degil).
         $it = new CachedIterator($this->genFull());
         $first = iterator_to_array($it, false);

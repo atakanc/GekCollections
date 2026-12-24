@@ -26,7 +26,7 @@ use ReflectionClass;
 use stdClass;
 
 /**
- * F.20d-2b (madde 2.16 REVIZYON 22.10) — Value koleksiyon dali regresyon
+ * F.20d-2b — Value koleksiyon dali regresyon
  * kilitleri.
  *
  * KAPATILAN CANLI BUG (probe 22.10, workspace/f20d2_live_probe.php):
@@ -229,7 +229,7 @@ final class ValueCollectionRegressionTest extends TestCase
 
     #endregion Stack/Queue — erisim sirasi (4.2 ucuncu kurali)
 
-    #region Sorted* — yapisal comparer esitligi (madde 2)
+    #region Sorted* — yapisal comparer esitligi 
 
     /** @requires extension intl */
     public function testSortedSetDefaultComparersAreEqual(): void
@@ -267,14 +267,14 @@ final class ValueCollectionRegressionTest extends TestCase
     public function testComparerSingletonInvariant(): void
     {
         // Kimlik kilidi: set-op hizli yolu (comparersAreEqual ===) + Value
-        // madde 2 + hash cmp etiketi varsayilan karsilastiricinin singleton
+        // + hash cmp etiketi varsayilan karsilastiricinin singleton
         // olmasina bagli (F.20d-2b). F.35: varsayilan ordinal — iki singleton
         // de dogrulanir (ordinal yeni singleton, invariant eski haliyle).
         $this->assertSame(Comparer::ordinal(), Comparer::ordinal());
         $this->assertSame(Comparer::invariant(), Comparer::invariant());
     }
 
-    #endregion Sorted* — yapisal comparer esitligi (madde 2)
+    #endregion Sorted* — yapisal comparer esitligi 
 
     #region Ozineleme + dongu korumasi
 
@@ -449,7 +449,7 @@ final class ValueCollectionRegressionTest extends TestCase
         $this->assertNotNull(HashEngine::structuralComparerOf(new OrderedDictionary()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new SortedSet()));
         $this->assertNotNull(HashEngine::structuralComparerOf(new SortedDictionary()));
-        // F.29 madde 3: PriorityQueue'nin getComparer() yuzeyi VAR (K4) — CMP
+        // F.29 PriorityQueue'nin getComparer() yuzeyi VAR (K4) — CMP
         // tarafi. Queue/Stack BILINCLI olarak null (yuzey yok).
         $this->assertNotNull(HashEngine::structuralComparerOf(new \Gek\Collections\PriorityQueue()));
         $this->assertNull(HashEngine::structuralComparerOf(new ArrayList()));

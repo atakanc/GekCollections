@@ -116,7 +116,7 @@ class ToHashSetTest extends TestCase
 
     /**
      * callable EC kabul EDILMEZ (— hash hedefi, arayuz zorunlu).
-     * Tip seviyesi kilit: TypeError (mesaj bagimiligi YOK, madde 83).
+     * Tip seviyesi kilit: TypeError (mesaj bagimiligi YOK).
      */
     public function testCallableEqualityComparerThrowsTypeError(): void
     {

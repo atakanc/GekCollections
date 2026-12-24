@@ -9,9 +9,9 @@ use ReflectionMethod;
 
 /**
  * F.27-G6c-2a (K2) — Empty -> empty ad normalizasyonu kilidi
- * (DECISIONS 2.28 G6c-2 K2; madde 4.5 camelCase; v0.x BC serbesti).
+ * (c-2 K2; camelCase; v0.x BC serbesti).
  *
- * TUZAK (madde 85 karsiligi): PHP metot adlarini case-insensitive cozer ve
+ * TUZAK (karsiligi): PHP metot adlarini case-insensitive cozer ve
  * method_exists() DE case-insensitivedir — "sermaye Empty yok" method_exists
  * ile DOGRULANAMAZ (her iki yazim da true doner). Kanit kanonik ad:
  * ReflectionMethod::getName() tanimdaki yazimi dondurur.

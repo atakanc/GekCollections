@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * F.27-G5b — join ailesi davranis kilitleri (join swap + leftJoin/rightJoin/
- * fullJoin yeni yuzey; DECISIONS 2.28 m1 + m5).
+ * fullJoin yeni yuzey; + m5).
  *
  * Kapsam: KAE anahtar DUSER, eslesmeyen NULL-dolgu, bos grup, kartezyen
  * cok-eslesme, cift tuketim (durum-tasimaz), count devri, EqualityComparer,

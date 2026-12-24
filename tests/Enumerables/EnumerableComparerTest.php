@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
 /**
- * Madde 2.3 — `Enumerable` STATELESS: karsilastirici DURUMU tasimaz.
+ * `Enumerable` STATELESS: karsilastirici DURUMU tasimaz.
  *
  * F.21-5 ile ctor / wrap / asEnumerable karsilastirici parametrelerini
  * kaybetti. Bu dosya artik STATELES modeli kilitler:
@@ -97,7 +97,7 @@ final class EnumerableComparerTest extends TestCase
     #region yuzey + durum kilitleri
 
     /**
-     * MADDE 2.3 yuzey kilidi: ureticiler karsilastirici parametresi ALMAZ.
+     * kilidi: ureticiler karsilastirici parametresi ALMAZ.
      * Reflection ile kilitlenir ki yuzey sessizce geri gelmesin.
      */
     public function testFactoriesExposeNoComparerParameters(): void
@@ -121,7 +121,7 @@ final class EnumerableComparerTest extends TestCase
         );
     }
 
-    /** MADDE 2.3 durum kilidi: Enumerable karsilastirici ALANI tasimaz. */
+    /** durum kilidi: Enumerable karsilastirici ALANI tasimaz. */
     public function testEnumerableCarriesNoComparerState(): void
     {
         $reflection = new \ReflectionClass(Enumerable::class);
@@ -321,7 +321,7 @@ final class EnumerableComparerTest extends TestCase
     #region zincir: per-call karsilastirici kalici degildir (STATELESS kaniti)
 
     /**
-     * MADDE 2.3 ZINCIR KILIDI: bir halkada verilen per-call karsilastirici
+     * ZINCIR KILIDI: bir halkada verilen per-call karsilastirici
      * sonraki halkaya TASINMAZ — `derive()` taserilecek durum tasimaz.
      * Kullanici her halkada acikca vermeli; bu, stateless kararinin dogal
      * sonucudur ve sessiz "comparer aktarildi" beklentisini engeller.

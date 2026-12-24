@@ -25,7 +25,7 @@ use ReflectionMethod;
  * `orderByKeyDescending`) ve `max`/`min`'de varsayilan VARDI; yalniz
  * `orderBy` ailesi eksikti.
  *
- * Duzeltme IKI noktada birden yapilmali (hata defteri madde 13: arayuz ve
+ * Duzeltme IKI noktada birden yapilmali (hata defteri arayuz ve
  * somut ayni imzayi tasimali) — bu yuzden hem arayuz hem somut sinif
  * reflection ile kilitlenir.
  */
@@ -169,7 +169,7 @@ final class OrderByDefaultComparerTest extends TestCase
     /** @requires extension intl */
     public function testPerCallComparerOverridesDefault(): void
     {
-        // Madde 2.3: tek yol per-call. Varsayilan ascending iken per-call ezer.
+        // tek yol per-call. Varsayilan ascending iken per-call ezer.
         $perCall = Comparer::createFromCallable(
             static fn (int $a, int $b): int => $b <=> $a
         );

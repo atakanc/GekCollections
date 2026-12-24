@@ -10,7 +10,7 @@ use Gek\Collections\OrderedSet;
 use PHPUnit\Framework\TestCase;
 
 /**
- * F.21-6b / F.27-G4 — ConcatIterator (SPL AppendIterator yerine geicer, madde 60).
+ * F.21-6b / F.27-G4 — ConcatIterator (SPL AppendIterator yerine geicer).
  *
  * Temel varlik nedeni: SPL AppendIterator, append ettigi BOŞ generator'i
  * rewind aninda tuketip kapatir ve "Cannot traverse an already closed

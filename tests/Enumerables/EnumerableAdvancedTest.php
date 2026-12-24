@@ -963,7 +963,7 @@ class EnumerableAdvancedTest extends TestCase
     // ---- F.26-F1: Grouping yuzey kilidi (debug_backtrace + Iterator RED) --
 
     /**
-     * Madde 7.1 tedavisi +: Grouping'de magic uclus ve
+     * tedavisi +: Grouping'de magic uclus ve
      * InternalAccessPerms beyaz-listesi OLMAMALI (debug_backtrace anti-pattern'i
      * silindi; Lookup'un tum erisimi public getter/setter uzerinden) ve sinif
      * Iterator DEGIL IteratorAggregate uygulamali (generator govde).
@@ -981,7 +981,7 @@ class EnumerableAdvancedTest extends TestCase
             'InternalAccessPerms sabiti OLMAMALI'
         );
 
-        // Iterator DEGIL, IteratorAggregate (madde 4.1 + 4.12)
+        // Iterator DEGIL, IteratorAggregate 
         $this->assertFalse(
             $rc->implementsInterface(\Iterator::class),
             'Grouping Iterator UYGULAMAMALI'
@@ -998,7 +998,7 @@ class EnumerableAdvancedTest extends TestCase
     /**
      * Cift tuketim kilidi: ayni Grouping uzerinde iki ayri foreach taze
      * uretec gormeli. Eski Iterator modelinde gezinme durumu self'te
-     * yasadigi icin ikinci tur bos/eksik donerdi (madde 4.12 self-Iterator RED
+     * yasadigi icin ikinci tur bos/eksik donerdi (self-Iterator RED
      * kaniti). Ayni sekilde ic ice iki tur (zip deseni) bagimsiz olmali.
      */
     public function testGroupingDoubleConsumption(): void

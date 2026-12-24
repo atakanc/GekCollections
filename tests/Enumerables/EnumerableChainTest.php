@@ -219,7 +219,7 @@ class EnumerableChainTest extends TestCase
 
     public function testWhereIteratorCallableReceivesExactlyTwoArguments(): void
     {
-        // DECISIONS 2.28 madde 1 pozitif kontrolu: tek-akis callable'lari
+        // pozitif kontrolu: tek-akis callable'lari
         // YALNIZCA ($value, $key) alir; 3. arguman (parent/akis) GECILMEZ.
         $seen = [];
         $it = new WhereIterator(
@@ -336,7 +336,7 @@ class EnumerableChainTest extends TestCase
 
     public function testKeyConflictIsPureEnum(): void
     {
-        // Saf enum: backed degil (DECISIONS 2.28 madde 3 — politikalar anahtar
+        // Saf enum: backed degil (politikalar anahtar
         // tipiyle degil, vaka ile tasinir).
         $this->assertNull((new ReflectionEnum(KeyConflict::class))->getBackingType());
     }
