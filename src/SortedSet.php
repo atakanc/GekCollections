@@ -41,18 +41,16 @@ use Traversable;
  * NotSupportedException); serilestirme gerektiren kullanim
  * icin adlandirilmis ComparerInterface sinifi yazin.
  *
- * GEZINTI: SNAPSHOT iterator — foreach, basladigi andaki
- * görüntüyü gezer; iterasyon sirasinda yapisal degisiklik (add/remove/
- * clear/removeWhere) iterasyona YANSIMAZ (PHP native array semantigi).
- * Eski LIVE + version counter karari kaldirildi: `_version` property'si
- * PHP `==` esitligini bozuyordu. Iterasyon = SIRALAMA SIRASI (hash
- * ailesinin "anahtar contract degil" istisnasinin tersi: sorted
- * koleksiyonda sira = ozu).
+ * TRAVERSAL: SNAPSHOT iterator — foreach walks the view captured when it
+ * started; in-loop structural change (add/remove/clear/removeWhere) does
+ * NOT affect the running iteration (PHP native array semantics). Iteration
+ * = SORT ORDER (the opposite of the hash family's "keys are not contract"
+ * exception: in a sorted collection, order IS the essence).
  *
- * MALEFET BEYANI (README'de aynen): insert/remove buyuk N'de pahalidir
- * (O(n) memmove). "Build-once, oku/gez/ara" is yuku icin optimize
- * siralamali koleksiyondur; churn agirlikli is yuku icin HashSet
- * (hash ailesi) uygun alettir.
+ * COST STATEMENT (same in the README): insert/remove is expensive at large
+ * N (O(n) memmove). It is the optimized sorted collection for the
+ * "build-once, read/traverse/search" workload; for churn-heavy workloads
+ * HashSet (the hash family) is the right tool.
  *
  * @template TValue Kumeyi olusturan ogelerin turu.
  *
@@ -106,12 +104,15 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
-        // 2.12 null-temsil: varsayilan (null) VE acikca verilen
-        // `Comparer::ordinal()` (singleton ayni kimlik) null'a indirgenir; "null = default" tek kaynak. 'te once
-        // invariant() olan varsayilan ordinal'a gectigi icin indirgenecek
-        // kimlik de ordinal'dir; invariant() artik varsayilan-disi bir
-        // karsilastirici olarak oldugu gibi saklanir. Callable sarmalama
-        // onceligi korunur (once instanceof, sonra is_callable).
+        /*
+         * 2.12 null-temsil: varsayilan (null) VE acikca verilen
+         * `Comparer::ordinal()` (singleton ayni kimlik) null'a indirgenir;
+         * "null = default" tek kaynak. Varsayilan ordinal'a gectigi icin
+         * indirgenecek kimlik de ordinal'dir; invariant() artik
+         * varsayilan-disi bir karsilastirici olarak oldugu gibi saklanir.
+         * Callable sarmalama onceligi korunur (once instanceof, sonra
+         * is_callable).
+         */
         $normalized = Comparer::normalize($comparer, Comparer::ordinal());
         $this->_comparer = $normalized === Comparer::ordinal() ? null : $normalized;
         if ($items === null) {
@@ -166,10 +167,12 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
         if ($slot >= 0) {
             return false;
         }
-        // NOT (hata defteri, 2026-10-12): array_splice'in 4. parametresi
-        // scalar kabul eder (tek eleman olarak eklenir) AMA `null` = `[]`
-        // (HICBIR SEY EKLEMEZ) — scalar `null` insert SIFIRLATILIRDI.
-        // Hep `[$item]` array gonder (null uye de dahi dogru).
+        /*
+         * NOT (hata defteri, 2026-10-12): array_splice'in 4. parametresi
+         * scalar kabul eder (tek eleman olarak eklenir) AMA `null` = `[]`
+         * (HICBIR SEY EKLEMEZ) — scalar `null` insert SIFIRLATILIRDI.
+         * Hep `[$item]` array gonder (null uye de dahi dogru).
+         */
         array_splice($this->items, -$slot - 1, 0, [$item]);
         return true;
     }
@@ -400,12 +403,14 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function intersectWithIterable(iterable $other): void
     {
-        // (sort-once): other bir kez siralanip benzersizlestirilir
-        // (O(m log m)), sonra iki-imlec kesisimi (O(n+m)). Eski halde
-        // keep-set'e tek-tek binary insert O(m^2) memmove'di (n=100k,
-        // m=25k: 731 ms probe). Esit-ama-farkli degerlerde (1 vs 1.0) BU
-        // SET'in degeri korunur (intersectTwoSortedUnique $a tarafini alir)
-        // — eski keep-set semantigiyle birebir ayni.
+        /*
+         * (sort-once): other bir kez siralanip benzersizlestirilir
+         * (O(m log m)), sonra iki-imlec kesisimi (O(n+m)). Eski halde
+         * keep-set'e tek-tek binary insert O(m^2) memmove'di (n=100k,
+         * m=25k: 731 ms probe). Esit-ama-farkli degerlerde (1 vs 1.0) BU
+         * SET'in degeri korunur (intersectTwoSortedUnique $a tarafini alir)
+         * — eski keep-set semantigiyle birebir ayni.
+         */
         $others = $this->collectSortedUnique($other);
         if (count($others) === 0) {
             $this->clear();
@@ -420,13 +425,15 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function symmetricExceptWithIterable(iterable $other): void
     {
-        // .NET SymmetricExceptWith: sonuc = (this ∪ other) \ (this ∩ other)
-        // → other'da sadece olanlar EKLENIR, iki sette de olanlar SILINIR.
-        // (sort-once): eski halde her add/remove O(n) memmove idi
-        // (n=100k, m=25k: 10.1 sn probe); simdi sort-once + iki-imlec
-        // simetrik fark — same-comparer hizli yolunun genel hali. Esit-
-        // ama-farkli degerlerde (1 vs 1.0) kesisim elemani BU SET'inkidir
-        // (iki-imlec $a degerini birakir) — eski semantigin karsiligi.
+        /*
+         * .NET SymmetricExceptWith: sonuc = (this ∪ other) \ (this ∩ other)
+         * → other'da sadece olanlar EKLENIR, iki sette de olanlar SILINIR.
+         * (sort-once): eski halde her add/remove O(n) memmove idi
+         * (n=100k, m=25k: 10.1 sn probe); simdi sort-once + iki-imlec
+         * simetrik fark — same-comparer hizli yolunun genel hali. Esit-
+         * ama-farkli degerlerde (1 vs 1.0) kesisim elemani BU SET'inkidir
+         * (iki-imlec $a degerini birakir) — eski semantigin karsiligi.
+         */
         $others = $this->collectSortedUnique($other);
         if (count($others) === 0) {
             return;
@@ -595,13 +602,13 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Karsilastirma tabanli ESITLIK karsilastiricisi —
-     * ilk uygulayici): `compare() === 0` esitlik olcu.
+     * Comparison-based EQUALITY comparer — the `compare() === 0` equality
+     * measure.
      *
-     * Adapter her istekte TAZE uretilir, property'de TUTULMAZ (madde
-     * 2.4: state koleksiyonda kalir). getHashCodeObject()
-     * NotSupportedException atar — adapter yalniz karsilastirma
-     * tabanli operatörlerde gecerli, hash tabanlilarinda DEGIL.
+     * The adapter is produced FRESH on every request, NOT stored on the
+     * property (state stays on the collection). getHashCodeObject() throws
+     * NotSupportedException — the adapter is valid only in comparison-based
+     * operators, NOT in hash-based ones.
      *
      * @return EqualityComparerInterface
      */
@@ -764,16 +771,18 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
-        //
-        // (M6 Faz C, OrderedSet `ecdb76b` kalibi):
-        // KOLEKSIYONUN KENDISI verilir, getIterator() SONUCU DEGIL — fabrika
-        // IteratorAggregate dalinda getIterator() cagrisini saklar, her
-        // tuketimde taze generator ceker (generator govdeyle ikinci tuketim
-        // aksi halde "already closed generator" olurdu); sayim O(1) kanali
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         *   $set->asEnumerable()->distinct($set->getComparer())
+         *
+         * (M6 Faz C, OrderedSet `ecdb76b` kalibi):
+         * KOLEKSIYONUN KENDISI verilir, getIterator() SONUCU DEGIL — fabrika
+         * IteratorAggregate dalinda getIterator() cagrisini saklar, her
+         * tuketimde taze generator ceker (generator govdeyle ikinci tuketim
+         * aksi halde "already closed generator" olurdu); sayim O(1) kanali
+         */
         // koleksiyonun kendi Countable kapisi.
         return new Enumerable($this);
     }
@@ -792,13 +801,15 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             $this->applyItems($this->mergeTwoSortedUnique($this->items, $other->items));
             return;
         }
-        // D-a (kullanici karari — ayni tur kapsami): genel yol da
-        // sort-once merge. Eski halde her oge icin addIfNotPresent →
-        // O(m·log n + m·n) memmove (n=100k, m=10k: 4216 ms probe). Yeni:
-        // collectSortedUnique (BU SET'in comparer'iyla siralar — farkli-
-        // comparer girdisinde de dogru: kume siralamasi BU SET'in sirlama-
-        // sidir) + iki-imlec merge. Atomisite: hata durumunda motor hic
-        // degismez (eski yol yari eklenmis kume birakirdi — kesif T10).
+        /*
+         * D-a (kullanici karari — ayni tur kapsami): genel yol da
+         * sort-once merge. Eski halde her oge icin addIfNotPresent →
+         * O(m·log n + m·n) memmove (n=100k, m=10k: 4216 ms probe). Yeni:
+         * collectSortedUnique (BU SET'in comparer'iyla siralar — farkli-
+         * comparer girdisinde de dogru: kume siralamasi BU SET'in sirlama-
+         * sidir) + iki-imlec merge. Atomisite: hata durumunda motor hic
+         * degismez (eski yol yari eklenmis kume birakirdi — kesif T10).
+         */
         $others = $this->collectSortedUnique($other);
         if ($others === []) {
             return;
@@ -1046,19 +1057,21 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region IteratorAggregate
 
     /**
-     * SNAPSHOT gezinti: foreach basladigi andaki görüntüyü
-     * gezer; iterasyon sirasindaki yapisal degisiklik iterasyona yansimaz.
+     * SNAPSHOT traversal: foreach walks the view captured when it started;
+     * in-loop structural change does not affect the running iteration.
      *
      * @return Traversable<int, TValue>
      */
     #[\Override]
     public function getIterator(): Traversable
     {
-        // (M6 Faz C, OrderedSet `ecdb76b` kalibi): uretim
-        // noktasi govdedir — `foreach` COW takma adini ilk iteration'da
-        // (eski sinifin rewind'indaki property atamanin birebir karsiligi)
-        // alir; mutasyon olana dek kopya YOK. SortedSetIterator sinifi
-        // silindi; sayim kanali koleksiyonun kendi count()'u (Countable).
+        /*
+         * (M6 Faz C, OrderedSet `ecdb76b` kalibi): uretim
+         * noktasi govdedir — `foreach` COW takma adini ilk iteration'da
+         * (eski sinifin rewind'indaki property atamanin birebir karsiligi)
+         * alir; mutasyon olana dek kopya YOK. SortedSetIterator sinifi
+         * silindi; sayim kanali koleksiyonun kendi count()'u (Countable).
+         */
         foreach ($this->items as $item) {
             yield $item;
         }
