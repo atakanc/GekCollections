@@ -31,13 +31,14 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 use IteratorAggregate;
 
     /**
- * LINQ sorgu motorunun akis sozlesmesi.
+ * The stream contract of the LINQ query engine.
  *
- * Zincirleme operatörler (`where/select/orderBy/...`) yeni bir
- * `EnumerableInterface` dondurur; terminal operatörler
- * (`toArray/toList/toDictionary/toCollection/count/first/...`) son degeri uretir.
+ * Chained operators (`where/select/orderBy/...`) return a new
+ * `EnumerableInterface`; terminal operators
+ * (`toArray/toList/toDictionary/toCollection/count/first/...`) produce the
+ * final value.
  *
- * @template TValue Akista dolasan ogelerin turu.
+ * @template TValue The type of the elements flowing through the stream.
  */
 interface EnumerableInterface extends Countable
 {
@@ -63,7 +64,7 @@ interface EnumerableInterface extends Countable
     public function aggregate(callable $fn, mixed $start = null, ?callable $resultFn = null): mixed;
 
     /**
-     * Bir dizinin tüm öğelerinin bir koşulu karşılayıp karşılamadığını belirler.
+     * Determines whether all elements of a sequence satisfy a condition.
      *
      * (2.28 m1): yargic YALNIZCA ($value, $key) alir.
      *
@@ -73,7 +74,7 @@ interface EnumerableInterface extends Countable
     public function all(callable $fn): bool;
 
     /**
-     * Bir dizinin herhangi bir öğesinin bir koşulu karşılayıp karşılamadığını belirler.
+     * Determines whether any element of a sequence satisfies a condition.
      *
      * (2.28 m1): yargic YALNIZCA ($value, $key) alir.
      *
@@ -146,20 +147,20 @@ interface EnumerableInterface extends Countable
     public function cast(string $type, bool $coerce = false): EnumerableInterface;
 
     /**
-     * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
+     * Splits the elements of a sequence into chunks of the specified size (at most $size).
      *
      * imza genislemesi: parca anahtari ureteci ($keySelector)
      * eklendi. Parca ici anahtarlar DUSER (her parca 0,1,... reindex;
      * ESKI davranis kilidi).
      *
-     * @param int                                                        $size        Her parçanın maksimum boyutu.
+     * @param int                                                        $size        The maximum chunk size.
      * @param (callable(EnumerableInterface<TValue>, int): mixed)|null   $keySelector Parca anahtari ureteci ($chunk, $index); null -> parca indeksi.
-     * @return EnumerableInterface<TValue> Giriş dizisinin boyut parçalarına bölünmüş öğelerini içeren bir iterable.
-     * @throws ArgumentOutOfRangeException $size değeri 1^in altında olduğunda
+     * @return EnumerableInterface<TValue> An enumerable of the source split into chunks of the given size.
+     * @throws ArgumentOutOfRangeException when $size is less than 1
      */
     public function chunk(int $size, ?callable $keySelector = null): EnumerableInterface;
     /**
-     * İki diziyi birleştirir.
+     * Concatenates two sequences.
      *
      * @param iterable<TValue> $second
      * @return EnumerableInterface<TValue>
@@ -167,10 +168,10 @@ interface EnumerableInterface extends Countable
     public function concat(iterable $second):EnumerableInterface;
 
     /**
-     * Belirtilen dizileri ilk diziyle birleştirir.
+     * Concatenates the specified sequences with the first one.
      *
-     * @param iterable<TValue> ...$others İlk diziyle birleştirilecek diziler.
-     * @return EnumerableInterface<TValue> Dizilerin birleştirilmiş öğelerini içeren bir Enumerable
+     * @param iterable<TValue> ...$others The sequences to concatenate.
+     * @return EnumerableInterface<TValue> An enumerable containing the concatenated elements
      */
     public function concatAll(iterable ...$others):EnumerableInterface;
 
@@ -193,11 +194,11 @@ interface EnumerableInterface extends Countable
     ): EnumerableInterface;
 
     /**
-     * Belirtilen bir EqualityComparer kullanarak bir dizinin belirtilen bir öğe içerip içermediğini belirler .
+     * Determines whether a sequence contains a specified element by using a specified EqualityComparer.
      *
-     * @param mixed $value bulunacak değer.
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $comparer Değerleri karşılaştırmak için bir eşitlik karşılaştırıcısı.
-     * @return bool truekaynak dizi, belirtilen değere sahip bir öğe içeriyorsa; Aksi takdirde, false.
+     * @param mixed $value The value to search for.
+     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $comparer A comparer used to compare values.
+     * @return bool true if the source sequence contains an element with the specified value; otherwise, false.
      */
     public function containsItem(mixed $value, EqualityComparerInterface|callable|null $comparer = null): bool;
 
@@ -214,24 +215,24 @@ interface EnumerableInterface extends Countable
     public function count(?callable $fn = null): int;
 
     /**
-     * Dizi boşsa verilen değere sahip tek öğeli bir iterable döndürür.
+     * Returns a single-element iterable with the given value when the source is empty.
      *
-     * @param mixed $default Kaynak boşsa tek öğeli iterable için değer.
-     * @param mixed|null $defaultKey Kaynak boşsa tek öğeli iterable için anahtar.
+     * @param mixed $default The value for the single-element iterable when the source is empty.
+     * @param mixed|null $defaultKey The key for the single-element iterable when the source is empty.
      * @return EnumerableInterface<TValue>
      */
     public function defaultIfEmpty(mixed $default, mixed $defaultKey = null): EnumerableInterface;
 
     /**
-     * Dizi içibde farklı öğeleri döndürür. Aynı öğeleri filtreler.
+     * Returns distinct elements from a sequence. Filters out same elements.
      *
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer Değerleri karşılaştırmak için bir EqualityComparer .
-     * @return EnumerableInterface<TValue> Tekrar eden öğeleri filtrelenmiş iterable
+     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer The equality comparer used to compare values bir EqualityComparer .
+     * @return EnumerableInterface<TValue> An iterable with the duplicate elements filtered out
      */
     public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface;
 
     /**
-     * Belirli bir anahtar seçici işlevine göre bir diziden farklı öğeler döndürür.
+     * Returns distinct elements from a sequence according to a specified key selector function.
      *
      * @template TKey
      * @param (callable(TValue, mixed, mixed): TKey) $keySelectorFn
@@ -335,7 +336,7 @@ interface EnumerableInterface extends Countable
     public static function empty(): EnumerableInterface;
 
     /**
-     * Değerleri karşılaştırmak için belirtilen EqualityComparer öğesini kullanarak iki dizinin  küme farkını üretir.
+     * Produces the set difference of two sequences by using the specified EqualityComparer.
      *
      * @param iterable<TValue> $second
      * @param EqualityComparerInterface|null $comparer
@@ -344,7 +345,7 @@ interface EnumerableInterface extends Countable
     public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
 
     /**
-     * Belirli bir  seçici işlevine göre iki dizinin küme farkını üretir.
+     * Produces the set difference of two sequences according to a specified key selector function.
      *
      * @template TKey
      * @param iterable<mixed> $second
@@ -487,7 +488,7 @@ interface EnumerableInterface extends Countable
      */
     public function groupJoin(iterable $inner, callable $outerKeySelector, callable $innerKeySelector, callable $resultSelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
     /**
-     * Değerleri karşılaştırmak için belirtilen EqualityComparer kullanarak iki dizinin küme kesişimini üretir .
+     * Produces the set intersection of two sequences by using the specified EqualityComparer.
      *
      * @param iterable<TValue> $second
      * @param EqualityComparerInterface|null $comparer
@@ -496,7 +497,7 @@ interface EnumerableInterface extends Countable
     public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
 
     /**
-     * Belirtilen bir tuş seçici işlevine göre iki dizinin küme kesişimini üretir.
+     * Produces the set intersection of two sequences according to a specified key selector function.
      *
      * @template TKey
      * @param iterable<mixed> $second
@@ -791,7 +792,7 @@ interface EnumerableInterface extends Countable
     public function minByEntryOrDefault(?array $defaultEntry, ?callable $selector = null, ComparerInterface|callable|null $comparer = null): ?array;
 
     /**
-     * Belirtilen bir türe göre bir Enumerable öğesinin öğelerini filtreler .
+     * Filters the elements of an Enumerable according to a specified type.
      *
      * `string` dalinda type-expression kabul edilir: skaler anahtar kelimeler
      * (mixed, string, int/integer, float/double, bool/boolean, object, array,
@@ -809,7 +810,7 @@ interface EnumerableInterface extends Countable
     public function ofType(string|callable $typeName): EnumerableInterface;
 
     /**
-     * Bir dizinin öğelerini artan düzende sıralar.
+     * Sorts the elements of a sequence in ascending order.
      *
      * @param ComparerInterface|(callable(TValue, TValue): int)|null $comparer
      * @return OrderedEnumerableInterface<TValue>
@@ -817,7 +818,7 @@ interface EnumerableInterface extends Countable
     public function order(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
-     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
+     * Sorts the elements of a sequence in ascending order by using a specified comparer.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
@@ -826,7 +827,7 @@ interface EnumerableInterface extends Countable
     public function orderBy(callable $selectorFn, ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
-     * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
+     * Sorts the elements of a sequence in descending order by using a specified comparer.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
@@ -835,26 +836,26 @@ interface EnumerableInterface extends Countable
     public function orderByDescending(callable $selectorFn, ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
-     * Bir dizinin öğelerini abahtarına göre artan düzende sıralar.
+     * Sorts the elements of a sequence in ascending order by its keys.
      *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer A comparer used to compare keys Comparer
+     * @return OrderedEnumerableInterface<TValue> An ordered enumerable of the sorted elements
      */
     public function orderByKey(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
-     * Bir dizinin öğelerini abahtarına göre azalan düzende sıralar.
+     * Sorts the elements of a sequence in descending order by its keys.
      *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer A comparer used to compare keys Comparer
+     * @return OrderedEnumerableInterface<TValue> An ordered enumerable of the sorted elements
      */
     public function orderByKeyDescending(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
     /**
-     * Bir dizinin öğelerini azalan düzende sıralar.
+     * Sorts the elements of a sequence in descending order.
      *
-     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer Anahtarları karşılaştırmak için bir Comparer
-     * @return OrderedEnumerableInterface<TValue> Öğeleri sıralanan bir OrderedEnumerable
+     * @param \Gek\Collections\Contracts\ComparerInterface|callable|null $comparer A comparer used to compare keys Comparer
+     * @return OrderedEnumerableInterface<TValue> An ordered enumerable of the sorted elements
      */
     public function orderDescending(ComparerInterface|callable|null $comparer = null): OrderedEnumerableInterface;
 
@@ -872,20 +873,20 @@ interface EnumerableInterface extends Countable
     public function peek(callable $action): EnumerableInterface;
 
     /**
-     * Dizinin başına bir değer ekler.
+     * Prepends a single value to a sequence.
      *
      * imza daralmasi: ESKI `$key`
      * parametresi KALDIRILDI. Anahtarli ekleme ayri yuzeydedir
      * (prependKeyed). Bu yuzey akisin anahtarlarina DOKUNMAZ; eklenen
      * deger akisin basina kendi akis konumunda eklenir.
      *
-     * @param mixed $item Kaynak dizinin başına eklenecek değer
-     * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
+     * @param mixed $item The value to prepend to the source sequence
+     * @return EnumerableInterface<TValue> A new sequence starting with item
      */
     public function prepend(mixed $item): EnumerableInterface;
 
     /**
-     * Dizinin başına ANAHTARLI bir deger ekler (key'li akis icin).
+     * Prepends a KEYED single value to a sequence (for a keyed stream).
      *
      * Cakisma politikasi YOKTUR; tekillik
      * gerekiyorsa terminalde cozulur. Bas-model enjekte edilen kaydi
@@ -902,21 +903,21 @@ interface EnumerableInterface extends Countable
      * Anahtar KONUM (0..count-1), deger start + konum*step. step=1 varsayilani
      * ESKI davranisin birebiridir; step<0 azalan aralik uretir.
      *
-     * @param int $start Dizideki ilk tamsayının değeri.
-     * @param int $count Oluşturulacak sıralı tam sayıların sayısı.
+     * @param int $start The value of the first integer in the sequence.
+     * @param int $count The number of sequential integers to generate.
      * @param int $step  Adim (varsayilan 1). 0 olamaz.
-     * @return EnumerableInterface<int> Bir dizi sıralı tamsayı içeren bir Enumerable
-     * @throws ArgumentOutOfRangeException count 0'dan küçükse veya step 0 ise
+     * @return EnumerableInterface<int> An enumerable containing a sequence of integers
+     * @throws ArgumentOutOfRangeException when count is less than 0 or step is 0
      */
     public static function range(int $start, int $count, int $step = 1): EnumerableInterface;
 
     /**
-     * Tekrarlanan bir değer içeren bir dizi oluşturur.
+     * Creates a sequence that contains a repeated element.
      *
-     * @param mixed $item Tekrarlanacak değer.
-     * @param int $count Oluşturulan dizide değerin tekrarlanma sayısı.
-     * @return EnumerableInterface<mixed> Yinelenen bir değer içeren bir Enumerable
-     * @throws ArgumentOutOfRangeException count0'dan küçükse
+     * @param mixed $item The value to repeat.
+     * @param int $count The number of times the value is repeated.
+     * @return EnumerableInterface<mixed> An enumerable containing the repeated element
+     * @throws ArgumentOutOfRangeException when count is less than 0
      */
     public static function repeat(mixed $item, int $count): EnumerableInterface;
 
@@ -939,9 +940,9 @@ interface EnumerableInterface extends Countable
     public static function infiniteSequence(?callable $generator = null): EnumerableInterface;
 
     /**
-     * Bir dizideki öğelerin sırasını tersine çevirir.
+     * Inverts the order of the elements in a sequence.
      *
-     * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
+     * @return EnumerableInterface<TValue> A sequence of elements corresponding to the elements of the source sequence in reverse order
      */
     public function reverse(): EnumerableInterface;
 
@@ -956,11 +957,11 @@ interface EnumerableInterface extends Countable
     public function shuffle(): EnumerableInterface;
 
     /**
-     * Dizinin her bir öğesini yeni bir forma yansıtır.
+     * Projects each element of a sequence into a new form.
      *
-     * seçici YALNIZCA ($value, $key) alır; ESKI
-     * 3. argüman (akış/parent) ve 2. seçici (keySelectorFn) kaldırıldı
-     * (kullanım ölçümü 0). Anahtarlar aynen korunur.
+     * The selector takes ($value, $key) only; the old 3rd argument
+     * (stream/parent) and the 2nd selector (keySelectorFn) were removed
+     * (usage measurement 0). Keys are preserved as-is.
      *
      * @template TSelected
      * @param (callable(TValue, mixed): TSelected) $selectorFn
@@ -969,7 +970,7 @@ interface EnumerableInterface extends Countable
     public function select(callable $selectorFn): EnumerableInterface;
 
     /**
-     * Bir dizinin her öğesini bir IEnumerable<T> olarak yansıtır , elde edilen dizileri tek bir dizi halinde düzleştirir ve buradaki her öğe üzerinde bir sonuç seçici işlevi çağırır.
+     * Projects each element of a sequence as an IEnumerable<T>, flattening the resulting sequences into one sequence.
      *
      * @template TSelected
      * @param (callable(TValue, mixed): iterable<TSelected>) $collectionSelector
@@ -1055,24 +1056,24 @@ devre). Sayim kisayolu
     public function singleEntryOrDefault(array $defaultEntry, ?callable $whereFn = null): array;
 
     /**
-     * Bir dizideki belirli sayıda öğeyi atlar ve ardından kalan öğeleri döndürür.
+     * Bypasses the specified number of elements and then returns the remaining elements.
      *
-     * @param int $count Kalan öğeler döndürülmeden önce atlanacak öğe sayısı.
-     * @return EnumerableInterface<TValue> Girdi dizisinde belirtilen "count"tan sonra oluşan öğeleri içeren bir Enumerable.
+     * @param int $count The number of elements to skip before returning the remaining ones.
+     * @return EnumerableInterface<TValue> An enumerable containing the elements that follow the specified count in the source.
      */
     public function skip(int $count): EnumerableInterface;
 
     /**
-     * Kaynak koleksiyonun sonundan belirtilen sayı kadar öğeleri atlanmış olarak kaynaktan öğeleri içeren yeni bir dizi döndürür.
+     * Returns elements from the source with the specified number of elements from the end bypassed.
      *
-     * @param int $count Koleksiyonun sonundan çıkarılacak öğelerin sayısı.
+     * @param int $count The number of elements to remove from the end.
      * @return EnumerableInterface<TValue>
      */
     public function skipLast(int $count): EnumerableInterface;
 
 
     /**
-     * Belirtilen koşul doğru olduğu sürece bir dizideki öğeleri atlar ve ardından kalan öğeleri döndürür.
+     * Bypasses elements from the sequence as long as the specified condition holds, then returns the remaining elements.
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
@@ -1091,7 +1092,7 @@ devre). Sayim kisayolu
     public function skipUntil(callable $whereFn): EnumerableInterface;
 
     /**
-     * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
+     * Sums the sequence of values obtained by invoking a transform function on each element of the input sequence.
      *
      * (2.28 m1): selector YALNIZCA ($value, $key) alir; ESKI
      * 3. arguman ($this/akis) kaldirildi.
@@ -1102,23 +1103,23 @@ devre). Sayim kisayolu
     public function sum(?callable $selectorFn = null): int|float|\GMP;
 
     /**
-     * Bir dizinin başlangıcından itibaren belirtilen sayıda bitişik öğeyi döndürür.
+     * Returns the specified number of contiguous elements from the start of the sequence.
      *
-     * @param int $count Döndürülecek öğelerin sayısı.
-     * @return EnumerableInterface<TValue> Giriş dizisinin başlangıcından itibaren belirtilen sayıda öğeyi içeren bir Enumerable
+     * @param int $count The number of elements to return.
+     * @return EnumerableInterface<TValue> An enumerable containing the specified number of elements from the start of the source
      */
     public function take(int $count): EnumerableInterface;
 
     /**
-     * Kaynağın sonundan belirtilen sayıda öğeleri içeren yeni bir Enumerable döndürür.
+     * Returns a new enumerable containing the specified number of elements from the end of the source.
      *
-     * @param int $count Koleksiyonun sonundan alınacak öğe sayısı.
-     * @return EnumerableInterface<TValue> Kaynak dizinin sonundan belirtilen sayıda  öğelerini içeren yeni bir Enumerable.
+     * @param int $count The number of elements to take from the end.
+     * @return EnumerableInterface<TValue> An enumerable containing the specified number of elements from the end of the source.
      */
     public function takeLast(int $count): EnumerableInterface;
 
     /**
-     * Belirtilen koşul doğru olduğu sürece bir diziden öğeler döndürür.
+     * Returns elements from the sequence as long as the specified condition holds.
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
@@ -1267,15 +1268,15 @@ devre). Sayim kisayolu
     public function toCollection(CollectionType $type, ?array $options = null): CollectionInterface;
 
     /**
-     * Numaralandırmayı zorlamadan bir dizideki öğelerin sayısını belirlemeye çalışır.
+     * Tries to determine the number of elements in a sequence without forcing an enumeration.
      *
-     * @param int $count Bu yöntem geri döndüğünde, kaynaktaki öğelerin sayısını veya numaralandırma olmadan sayı belirlenemezse 0'ı içerir.
-     * @return bool true kaynak sayısı numaralandırma olmadan belirlenebiliyorsa; Aksi takdirde, false.
+     * @param int $count When this method returns, contains the number of elements in the source, or 0 if the count cannot be determined without enumeration.
+     * @return bool true if the source count can be determined without enumeration; otherwise, false.
      */
     public function tryGetNonEnumeratedCount(int &$count): bool;
 
     /**
-     * Verilen dizi ile küme bir    leşimini içeren Enumerable oluşturur.
+     * Produces the set union of two sequences.
      *
      * @param iterable<TValue> $second
      * @param EqualityComparerInterface|null $comparer
@@ -1284,12 +1285,12 @@ devre). Sayim kisayolu
     public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface;
 
     /**
-     * Belirtilen bir  seçici işlevine göre iki dizinin küme birleşimini üretir.
+     * Produces the set union of two sequences according to a specified key selector function.
      *
-     * (m1): keySelector YALNIZCA ($value, $key) alır;
-     * ikinci akış da selector'dan geçer (motor sozlesmesi — SetTrait
-     * docblock'unun uclu genellemesinden farkli olarak unionBy'da ikinci
-     * akışa DA selector uygulanır, .NET UnionBy paritesi).
+     * The keySelector takes ($value, $key) only; the second stream also
+     * passes through the selector (engine contract — unlike the three-way
+     * generalization in the SetTrait docblock, in unionBy the selector is
+     * ALSO applied to the second stream, .NET UnionBy parity).
      *
      * @template TKey
      * @param iterable<mixed> $second
@@ -1302,10 +1303,10 @@ devre). Sayim kisayolu
 
 
     /**
-     * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
+     * Filters a sequence of values based on a predicate.
      *
-     * yargıç YALNIZCA ($value, $key) alır; ESKI
-     * 3. argüman (akış/parent) kaldırıldı (kullanım ölçümü 0).
+     * The predicate takes ($value, $key) only; the old 3rd argument
+     * (stream/parent) was removed (usage measurement 0).
      *
      * @param (callable(TValue, mixed): bool) $fn
      * @return EnumerableInterface<TValue>
@@ -1321,7 +1322,7 @@ devre). Sayim kisayolu
     public function reject(callable $predicate): EnumerableInterface;
 
     /**
-     * Sonuçların bir dizisini üreterek, iki ya da üç dizinin karşılık gelen öğelerine belirtilen bir işlevi uygular.
+     * Applies a function to the corresponding elements of two or three sequences, producing a sequence of the results.
      *
      * @template TSecond
      * @template TThird = mixed
@@ -1535,7 +1536,7 @@ devre). Sayim kisayolu
      * @param callable(TValue, mixed): (array{0: TNewKey, 1: TNew}|null) $fn
      * @return EnumerableInterface<TNew>
      * @throws InvalidArgumentException fn dizi-degil veya 2-elemanli dizi
-     *         degilse (null hariç)
+     *         is not an array or not a 2-element array (null excluded)
      */
     public function mapWithKeys(callable $fn): EnumerableInterface;
 
