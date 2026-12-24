@@ -17,42 +17,44 @@ use JsonSerializable;
 use Traversable;
 
 /**
- * FIFO kuyruk — kutuphanenin RESMI kuyruk sinifi (kendi storage).
+ * A FIFO queue — the library's OFFICIAL queue class (own storage).
  *
- * `extends SplQueue` MIRASI BIRAKILDI; storage artik
- * kendi `protected`/`private` array'imiz + head index ("SPL
- * sinifi miras alinmaz, private storage olarak kullanilabilir"). Mirasla
- * gelen dort ihlal birden kapandi:
- *  - `Iterator` uyguluyordu (ihlali) → `IteratorAggregate`
- *  - `JsonSerializable` YOKTU (ihlali) → uygulandi
- *  - `ArrayAccess` mirastan geliyordu; kuyruga indeks erisimi semantik
- *    olarak anlamsiz → yuzeyde DEGIL
- *  - `CollectionInterface` uygulamıyordu (kapanisi) → artik
+ * `extends SplQueue` inheritance was DROPPED; storage is now our own
+ * `protected`/`private` array + head index ("an SPL class is not inherited
+ * from; it may be used as private storage"). Four inherited violations
+ * closed at once:
+ *  - it implemented `Iterator` (a violation) -> `IteratorAggregate`
+ *  - it had NO `JsonSerializable` (a violation) -> implemented
+ *  - `ArrayAccess` came from inheritance; index access on a queue is
+ *    semantically meaningless -> NOT on the surface
+ *  - it did not implement `CollectionInterface` -> now
  *    `QueueInterface extends CollectionInterface`
  *
- * MOTOR (dequeue O(1) sartı):
- *  - `enqueue` → `items[] = item` (tail).
- *  - `dequeue` → `items[head]` oku, slotu null'la, `head++`.
- *  - Sikistirma TEMBEL: head, dolu kismin en az yarisi oldugunda (veya kuyruk
- *    TAMAMEN tuketildiginde) `array_slice` ile bas kaydirilir. Her sikistirma
- *    en az `head` kadar dequeue'dan sonra geldigi icin AMORTIZE O(1).
- *  - ESKI dizi tabanli kuyruk `array_shift` ile her dequeue'da O(n) memmove
- *    yapiyordu (100k: ~3.5-4.1 sn) — bu desen o tuzağı YAPIDAN üretmez;
- *    native `SplQueue` referansiyla benchmark'ta dogrulandi.
+ * ENGINE (the dequeue O(1) requirement):
+ *  - `enqueue` -> `items[] = item` (tail).
+ *  - `dequeue` -> read `items[head]`, null the slot, `head++`.
+ *  - Compaction is LAZY: head shifts the front with `array_slice` when the
+ *    head is at least half of the filled part (or when the queue is fully
+ *    consumed). Every compaction follows at least `head` dequeues, so it is
+ *    AMORTIZED O(1).
+ *  - The OLD array-based queue did an O(n) memmove per dequeue with
+ *    `array_shift` (100k: ~3.5-4.1 s) — this pattern does not produce that
+ *    trap by construction; verified in a benchmark against native `SplQueue`.
  *
- * ITERASYON SIRASI: FIFO (head → tail). `toArray()` ve iterator kuyrugu
- * TUKETMEZ. Iterator uretim ani COW takma adlarini alir:
- * tur ici mutasyon bu tura YANSIMAZ, exception YOK (onceki
- * govde CANLI okuyup NULL sizdiriyordu).
+ * ITERATION ORDER: FIFO (head -> tail). `toArray()` and the iterator do
+ * NOT consume the queue. The iterator takes COW aliases at creation time:
+ * in-loop mutation does not affect the running iteration, no exception
+ * (the previous body read LIVE and leaked null).
  *
- * BOS KUYRUK SOZLESMESI: `dequeue` ve
- * `peek` bos kuyrukta `InvalidOperationException` atar (.NET paritesi +
- * Stack hizasi); sessiz akis `tryDequeue`/`tryPeek` kapisindadir.
+ * EMPTY-QUEUE CONTRACT: `dequeue` and `peek` throw
+ * `InvalidOperationException` on an empty queue (.NET parity + Stack
+ * alignment); the silent path is `tryDequeue`/`tryPeek`.
  *
- * LSP NOTU (tarihce): Eskiden `QueueInterface` bilincli olarak DARDI cunku
- * `SplDoublyLinkedList::add(int, mixed)` ile `CollectionInterface::add(mixed)`
- * LSP catismasi vardi (hata defteri 35). Composition ile bu duvar KENDILIGINDEN
- * kalkti; arayuz artik `CollectionInterface`'ten turer.
+ * LSP NOTE (history): `QueueInterface` used to be deliberately NARROW
+ * because `SplDoublyLinkedList::add(int, mixed)` clashed with
+ * `CollectionInterface::add(mixed)` (error log 35). With composition that
+ * wall fell by itself; the interface now derives from
+ * `CollectionInterface`.
  *
  * @template TValue Kuyrugun tasidigi ogelerin turu.
  *
@@ -65,25 +67,26 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #region fields
 
     /**
-     * Format surumu etiketi. Payload semasi daha once kirildi,
-     * yine kirilacak; versiyonsuz eski veri sessiz bozuk okunurdu.
+     * Format version tag. The payload schema was broken before and will be
+     * broken again; without a version tag, stale data used to be read
+     * silently as corrupted.
      */
     private const SERIALIZATION_VERSION = 1;
 
     /**
-     * Fiziksel depolama. Gecerli aralik: [head, count(items)).
-     * Head'den onceki slotlar tuketilmistir (null'lanmis olabilir).
+     * Physical storage. Valid range: [head, count(items)).
+     * Slots before the head have been consumed (may be null).
      *
      * @var list<TValue|null>
      */
     protected array $items = [];
 
-    /** Ilk tuketilmemis (head) ogenin fiziksel indeksi. */
+    /** Physical index of the first unconsumed (head) element. */
     protected int $head = 0;
 
     /**
-     * Kismi sikistirma esigi: bundan kucuk head'ler icin slice yapilmaz
-     * (kucuk kuyruklarda slice'ın sabit maliyeti kazanctan buyuk).
+     * Partial compaction threshold: no slice for heads below this
+     * (in small queues the slice's fixed cost exceeds the gain).
      */
     private const COMPACTION_MIN_HEAD = 64;
 
@@ -92,15 +95,16 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #region ctor
 
     /**
-     * Iterable bir kaynaktan baslatir (FIFO sira korunur; kaynagin kopyasi
-     * alinir, kaynaga referans tasinmaz).
+     * Initializes from an iterable source (FIFO order is preserved; a copy
+     * of the source is taken, no reference to the source is carried).
      *
-     * [yapisal/operasyonel karsilastirma ayrimi] Ctor karsilastirici ALMAZ: Queue'nun esitlik
-     * semantigi yapısal degil; `contains` default esitlik kullanir, ozel
-     * karsilastirma gereken yer `asEnumerable()` zinciridir.
+     * [structural/operational comparison distinction] The ctor does NOT
+     * take a comparer: Queue's equality semantics are not structural;
+     * `contains` uses the default equality, and places needing custom
+     * comparison use the `asEnumerable()` chain.
      *
-     * (D5): `null` KABUL edilir — `new Stack(null)` ile hizalandi
-     * (eskiden TypeError; `new Queue()` ile birebir esdeger).
+     * (D5): `null` is ACCEPTED — aligned with `new Stack(null)`
+     * (used to be a TypeError; exact counterpart of `new Queue()`).
      *
      * @param iterable<TValue>|null $items
      */
@@ -267,11 +271,13 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function contains(mixed $item): bool
     {
-        // esitligin RESMI ayagi `equalsObjects` —
-        // `$eq(...)` callable kapiyi arayuz bildiriyor ve varsayilan
-        // uygulaması equalsObjects'a devrediyor; ancak ozel bir comparer
-        // `__invoke`'u farkli yazarsa buradan sessiz sapma uretebilirdi.
-        // Stack/ArrayList/LinkedList kalibiyla hizalandi.
+        /*
+         * esitligin RESMI ayagi `equalsObjects` —
+         * `$eq(...)` callable kapiyi arayuz bildiriyor ve varsayilan
+         * uygulaması equalsObjects'a devrediyor; ancak ozel bir comparer
+         * `__invoke`'u farkli yazarsa buradan sessiz sapma uretebilirdi.
+         * Stack/ArrayList/LinkedList kalibiyla hizalandi.
+         */
         $eq = EqualityComparer::Default();
         $n = count($this->items);
         for ($i = $this->head; $i < $n; $i++) {
@@ -350,10 +356,12 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         *   $set->asEnumerable()->distinct($set->getComparer())
+         */
         return new Enumerable($this);
     }
 
