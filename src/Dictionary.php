@@ -403,9 +403,9 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Ekleme (bucket) sirasiyla `[$gercekAnahtar => $deger]` üreten taze
-     * generator (uretici govde koleksiyonda;
-     * eski `DictionaryIterator` sinifi SILINDI).
+     * A fresh generator producing `[$realKey => $value]` in insertion
+     * (bucket) order (producer body lives in the collection; the old
+     * `DictionaryIterator` class was REMOVED).
      *
      * IKI-TABLO COW (OrderedDictionary 7b kalibi): her iki tablonun takma
      * adi govde basinda (ilk rewind) alinir. Eski sinif-iterator yalnizca
@@ -755,16 +755,22 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #region utils
 
     /**
-     * Insert cekirdegi.
+     * The insert core (single engine of add/update; B2 single-probe
+     * migration).
      *
      * @param mixed $key
      * @param mixed $value
-     * @param bool  $overwrite true  = offsetSet (mevcutsa degeri yazar)
-     *                         false = addKeyValue (mevcutsa ATAR, D2)
-     * @return void
-     * @throws InvalidArgumentException null key (D3) / (overwrite=false) duplicate (D2)
+     * @param KeyConflict $onConflict Cakisma politikasi. LastWins = ESKI
+     *        `$overwrite=true` (offsetSet); Throw = ESKI `$overwrite=false`
+     *        (addKeyValue); FirstWins = yeni yuzey (tryAddKeyValue).
+     * @return bool true when a record was NEWLY ADDED; false when the
+     *         policy touched an existing record.
+     * @throws InvalidArgumentException null key (D3) / duplicate (D2)
      */
-    /**
+    /*
+     * Gelistirici anlatti — insert (Türkçe).
+     *
+     * The SINGLE engine of add/update (B2 single-probe migration).
      * Ekleme/guncellemenin TEK motoru (B2 tek-probe göcü).
      *
      * B2 KOK NEDENI ve TEDAVISI: ESKI cagiri deseti `tryAddKeyValue` icinde

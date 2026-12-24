@@ -29,8 +29,9 @@ use Gek\Collections\Enumerables\Iterators\WhereIterator;
 trait FilteringTrait
 {
     /**
-     * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
+     * Filters a sequence of values based on a predicate.
      *
+     * Gelistirici anlatti (Türkçe):
      * yargini YALNIZCA ($value, $key) alir; ESKI
      * 3. arguman (akis) kaldirildi (kullanim olcumu 0). Motor YENI zincir
      * dugumu (chain WhereIterator); sayim COUNT_NONE (eleme sayiyi kaybeder)
@@ -65,8 +66,10 @@ trait FilteringTrait
     }
 
     /**
-     * Belirtilen bir türe göre bir \Gek\Collections\Enumerables\Enumerable öğesinin öğelerini filtreler .
+     * Filters the elements of a \Gek\Collections\Enumerables\Enumerable
+     * according to a specified type.
      *
+     * Gelistirici anlatti (Türkçe):
      * `string` dalinda type-expression kabul edilir: skaler anahtar kelimeler
      * (mixed, string, int/integer, float/double, bool/boolean, object, array,
      * iterable, callable, resource, null, true, false) + class/interface/enum
@@ -119,10 +122,10 @@ trait FilteringTrait
     }
 
     /**
-     * Dizi içibde farklı öğeleri döndürür. Aynı öğeleri filtreler.
+     * Returns distinct elements from a sequence. Filters out same elements.
      *
-     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer Değerleri karşılaştırmak için bir EqualityComparer .
-     * @return EnumerableInterface<TValue> Tekrar eden öğeleri filtrelenmiş iterable
+     * @param \Gek\Collections\Contracts\EqualityComparerInterface|null $equalityComparer The equality comparer
+     * @return EnumerableInterface<TValue> An iterable with the duplicate elements filtered out
      */
     #[\Override]
     public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
@@ -132,7 +135,8 @@ trait FilteringTrait
     }
 
     /**
-     * Belirli bir anahtar seçici işlevine göre bir diziden farklı öğeler döndürür.
+     * Returns distinct elements from a sequence according to a specified key
+     * selector function.
      *
      * @template TKey
      * @param (callable(TValue, mixed, mixed): TKey) $keySelectorFn

@@ -10,8 +10,8 @@ use Traversable;
 /**
  * Cok kaynakli zincirleme iterator — SPL `AppendIterator` yerine geicer
  * (PHP bug #60961).
- *
- * SPL AppendIterator, append ettigi BOŞ generator'i rewind aninda tuketip
+     * SPL AppendIterator consumes the EMPTY generator it appends at rewind
+     * SPL AppendIterator consumes the EMPTY generator it appends at rewind
  * kapatir ve sonrasinda "Cannot traverse an already closed generator" ile
  * PATLAR (probe f21_os_appenditerator.php, PHP 8.5.11: AppendIterator +
  * `yield from []` → rewind'da fatal). Faz C ile koleksiyon uretecileri
@@ -21,8 +21,8 @@ use Traversable;
  *
  * Bu sarmalayici ayni semantigi guvenli sirayla kurar:
  *   - child YALNIZCA bir kez rewind edilir (her fabrika tuketiminde child
- *     zaten tazedir — Enumerable fabrika modeli garanti eder),
- *   - rewind sonrasi once valid() sorgulanır (kapali generator'da valid()
+     *   - after rewind, valid() is queried first (a closed generator's
+     *   - after rewind, valid() is queried first (a closed generator's
  *     false dondurur, exception DEGIL), gecerli degilse bir sonraki child'a
  *     gecilir; kapali child'a bir daha dokunulmaz.
  *

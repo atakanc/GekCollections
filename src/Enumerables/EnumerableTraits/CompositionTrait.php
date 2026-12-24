@@ -69,15 +69,10 @@ trait CompositionTrait
     }
 
     /**
-     * Dizinin başına bir deger ekler.
+     * Prepends a single value to a sequence.
      *
-     * imza daralmasi: ESKI `$key`
-     * parametresi KALDIRILDI. Anahtarli ekleme → prependKeyed.
-     *
-     * KAE: anahtarlar DUSER, akis 0,1,2... yeniden indekslenir
-     * (InjectIterator). Anahtar korunumu gerekiyorsa prependKeyed.
-     *
-     * @param mixed $item Kaynak dizinin başına eklenecek değer
+     * @param mixed $item The value to prepend to the source sequence
+     * @return EnumerableInterface<TValue> A new sequence starting with item
      * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
      */
     #[\Override]
@@ -87,16 +82,10 @@ trait CompositionTrait
     }
 
     /**
-     * Dizinin başına ANAHTARLI bir deger ekler.
+     * Prepends a KEYED single value to a sequence.
      *
-     * Cakisma politikasi YOKTUR; tekillik
-     * gerekiyorsa terminalde cozulur. Bas-model enjekte edilen kaydi
-     * AKISTAN ONCE yayinladigi icin sonsuz akista da calisir.
-     *
-     * KAE: mevcut anahtarlar KORUNUR, bir tane eklenir (KeyedInjectIterator).
-     *
-     * @param mixed $key  Eklenecek degerin anahtari
-     * @param mixed $item Eklenecek deger
+     * @param mixed $key  The key of the value to prepend
+     * @param mixed $item The value to prepend
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
@@ -106,10 +95,13 @@ trait CompositionTrait
     }
 
     /**
-     * Dizi boşsa verilen değere sahip tek öğeli bir iterable döndürür.
+     * Returns a single-element iterable with the given value when the
+     * source is empty.
      *
-     * @param mixed $default Kaynak boşsa tek öğeli iterable için değer.
-     * @param mixed|null $defaultKey Kaynak boşsa tek öğeli iterable için anahtar.
+     * @param mixed $default The value for the single-element iterable when
+     *        the source is empty.
+     * @param mixed|null $defaultKey The key for the single-element iterable
+     *        when the source is empty.
      * @return EnumerableInterface<TValue>
      */
     #[\Override]

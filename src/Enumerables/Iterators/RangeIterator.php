@@ -103,8 +103,8 @@ final class RangeIterator implements EnumerableChainInterface, Countable, ArrayA
 
     /**
      * Sayim (Countable) + opsiyonel predicate sayimi (ESKI davranis korundu).
-     *
-     * count() O(1) aritmetik; count($fn) asEnumerable üzerinden Enumerable'ın
+     * count() is O(1) arithmetic; count($fn) goes through asEnumerable
+     * count() is O(1) arithmetic; count($fn) goes through asEnumerable
      * predicate sayimina delege eder. Sessiz-yok-sayma OLMASIN: $fn verildigi
      * halde sayi dondurulseydi cagiran YANLIS sonuc alirdi (probe D24: 5 yerine
      * 10 — sessiz yanlislik kategorisi, kabul edilemez).
@@ -195,8 +195,8 @@ final class RangeIterator implements EnumerableChainInterface, Countable, ArrayA
      * Sayim kurucuda bellidir; hicbir akis tuketilmez.
      *
      * Covariant daraltma: arayuz `?int` bildirir, uretec sayimi daima BILIR
-     * (negatif ctor'da reddedilir) → `int` (PHPStan `return.unusedType` de
-     * temiz; "bilmiyorum" dalı yapısal olarak yok).
+     * clean; the "I don't know" branch does not exist structurally).
+     * clean; the "I don't know" branch does not exist structurally).
      */
     #[\Override]
     public function findCount(): int

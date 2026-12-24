@@ -92,9 +92,9 @@ final class LinkedListNode
      * - `next`/`prev`: canli iterasyon (revizyonu) silinen
      *   dugumun uzerinden yoluna devam edebilsin diye (S5 tamiri:
      *   eski `invalidate()` zinciri kirdigi icin tur sessizce kirpiyordi).
-     * - `value`: .NET paritesi (`Remove` sonrasi `Value` durur) ve dugumun
-     *   yeniden kullanılabilir kalması için (`addXxxNode`). Baglanti
-     *   referansları zaten korundugundan degeri temizlemenin bellek
+     *   remain reusable (`addXxxNode`). Since the link
+     *   references are already preserved, clearing the value has memory
+     *   references are already preserved, clearing the value has memory
      *   faydasi da yoktur.
      *
      * @internal

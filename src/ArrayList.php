@@ -460,8 +460,8 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Ogenin listeki SON esitliginin indeksini dondurur; yoksa -1.
-     * Eşitlik olcusu indexOf ile ayni kaynaktir: EqualityComparer::Default()
+     * The equality measure shares the same source as indexOf:
+     * The equality measure shares the same source as indexOf:
      * (EquatableInterface uyelerine saygili).
      *
      * .NET karsiligi: LastIndexOf(T) / LastIndexOf(T, int) / LastIndexOf(T, int, int).
@@ -563,8 +563,8 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 
     /**
      * Her ogeye $action'i cagrir: $action($item, $index, $list).
-     *
-     * Dikkat (.NET farki): List<T>.ForEach mutasyonu _version ile yakalayıp
+     * NOTE (.NET difference): List<T>.ForEach catches mutation via
+     * NOTE (.NET difference): List<T>.ForEach catches mutation via
      * exception atar; bizde iterasyon sirasinda mutasyon: canli gorunum geregi mutasyon yakalama/exception
      * YOKTUR. PHP foreach by-value (COW) semantigi geregi eylemin listeye
      * EKLEDIGI ogeler bu iterasyona YANSIMAZ (probe 23.10: [1,2] + add(99) →

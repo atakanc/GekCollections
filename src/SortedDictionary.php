@@ -281,24 +281,24 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Insert cekirdegi.
+     * The insert core (single engine of add/update; B2 single-probe
+     * migration, Dictionary pattern — the detailed B2 note lives there).
+     * findSlot is already a single probe (binary search); the policy is a
+     * branch of that one search.
      *
      * @param TKey  $key
      * @param TValue $value
-     * @param bool  $overwrite true  = offsetSet (mevcutsa degeri yazar; D2/K1)
-     *                         false = addKeyValue (mevcutsa ATAR; D2)
-     * @return void
-     * @throws InvalidArgumentException null key (K-7/D3) / (overwrite=false) duplicate (D2)
+     * @param KeyConflict $onConflict LastWins = OLD `$overwrite=true`
+     *        (offsetSet); Throw = OLD `$overwrite=false` (addKeyValue);
+     *        FirstWins = new surface (tryAddKeyValue).
+     * @return bool true when a record was NEWLY ADDED; false when the
+     *         policy touched an existing record.
+     * @throws InvalidArgumentException null key (K-7/D3) / duplicate (D2)
      */
-    /**
-     * Ekleme/guncellemenin TEK motoru (B2 tek-probe göcü,
-     * Dictionary kalibi — detayli B2 notu orada). findSlot zaten TEK probe
-     * (binary search); politika o tek aramanin dallanmasidir.
+    /*
+     * Gelistirici anlatti — insert (Türkçe).
      *
-     * @param KeyConflict $onConflict LastWins = ESKI `$overwrite=true`;
-     *        Throw = ESKI `$overwrite=false`; FirstWins = yeni yuzey.
-     * @return bool Kayit YENI EKLENDIYSE true; mevcut kayda politikayla
-     *         dokunulduysa false.
+     * B2 tek-probe göcü: Dictionary kalibi — orada detayli B2 notu.
      */
     protected function insert(mixed $key, mixed $value, KeyConflict $onConflict): bool
     {
@@ -693,6 +693,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     }
 
     /**
+     * Produces (key, value) in sort order (the OrderedDictionary pattern).
      * Siralama sirasiyla (anahtar, deger) üretir (OrderedDictionary kalibi).
      *
      * IKI-TABLO COW: deger tablosunun takma adi govdenin ILK REWIND'inda

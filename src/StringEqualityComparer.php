@@ -226,10 +226,14 @@ class StringEqualityComparer extends EqualityComparer
     #region Serialization
 
     /**
-     * Collator serileştirilemez bir nesnedir, bu yüzden payload yalnızca
-     * mode + (yalnizca MODE_CULTURE icin) COZUMLENMIS locale etiketi tasir;
-     * Collator uyanista tembel kurulur (ayni kalip:
+     * The Collator is not serializable, so the payload carries only the
+     * mode + (for MODE_CULTURE only) the RESOLVED locale tag; the Collator
+     * is built lazily on wake (same pattern:
      * Comparer::__serialize/__unserialize).
+     *
+     * Gelistirici anlatti (Türkçe): Collator serileştirilemez bir nesnedir,
+     * bu yüzden payload yalnızca mode + (yalnizca MODE_CULTURE icin)
+     * COZUMLENMIS locale etiketi tasir; Collator uyanista tembel kurulur.
      *
      * Locale'nin COZUMLENMIS hali yazilir, null degil: null "kurulum
      * anindaki platform varsayilani" demektir. Ham null yazilsaydi, bir
@@ -287,6 +291,11 @@ class StringEqualityComparer extends EqualityComparer
     }
 
     /**
+     * The ICU Collator built lazily for MODE_CULTURE. Ordinal modes never
+     * reach this method; that is what keeps ordinal paths intl-free.
+     */
+    /*
+     * Gelistirici anlatti (Türkçe):
      * MODE_CULTURE için tembel kurulan ICU Collator'ı. Ordinal modlar bu
      * metoda hiç ulaşmaz; ordinal yolların intl'den bağımsız olmasının
      * sebebi budur.

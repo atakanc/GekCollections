@@ -7,8 +7,8 @@ namespace Gek\Collections\Utils;
 use Gek\Collections\Contracts\EqualityComparerInterface;
 
 /**
- * Sekans karsilastirma cekirdegi — iki iterable'i ERISIM SIRASIYLA paralel
- * yürütür; uzunluk farki ve ilk eslesmeyen konum false döndürür.
+     * in order; the length difference and the first mismatch position
+     * in order; the length difference and the first mismatch
  *
  * Kullanim yerleri:
  *  ValueEqualityComparer koleksiyon dali:
@@ -17,11 +17,11 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
  *    eq'su buradan gecer (motor esitlik SEMANTIGI bilmez).
  *  Enumerable::sequenceEqual: motoru sameSequence
  *    kapi kapisindan tuketir; bagimlilik yonu akis -> kapi -> motor.
- *    `sameSequence()` karsilastirici-secimli kapidir (null -> ===);
- *    walk ham motor olarak dogrudan da kullanilabilir (Value dalı).
+     *    walk is also usable directly as the raw engine (the Value path).
+     *    walk is also usable directly as the raw engine (Value path).
  *
- * Sozlesme:
- *  - iterable'lardan HICBIRI iki kez yürütülmez (tek geçis; generator
+     *  - NO iterable is ever walked twice (single pass; generator
+     *  - NO iterable is ever walked twice (single pass; generator
  *    guvenli). Snapshot semantigi koleksiyonlarin kendi isidir (madde
  *    4.10); motor yalnizca foreach protokolunu kullanir.
  *  - Callback imzasi: (degerA, degerB, anahtarA, anahtarB). Anahtarlara
