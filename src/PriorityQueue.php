@@ -14,62 +14,69 @@ use IteratorAggregate;
 use JsonSerializable;
 use Traversable;
 
-/**
- * Öncelik kuyrugu (min-heap) — kutuphanenin RESMI PriorityQueue sinifi.
+/*
+ * Gelistirici anlatti — PriorityQueue motoru (Türkçe).
  *
- * MOTOR (PriorityQueue kapasite karari REVİZYONU): .NET
- * `PriorityQueue<TElement,TPriority>` kaynaginin (System.Collections.
- * PriorityQueue.cs) birebir portudur — dizi-tabanli **quaternary (Arity=4)
- * min-heap**. .NET de SplHeap KULLANMAZ (depolama duz dizi); bu yuzden bu
- * sinif SPL sinifi miras alma yasagi'ya ("SPL sinifi miras alinmaz") **istisna degildir** —
- * SPL'ye hic dokunulmaz.
+ * MOTOR: .NET PriorityQueue<TElement,TPriority> kaynaginin (System.Collections.
+ * PriorityQueue.cs) birebir portudur — dizi-tabanli quaternary (Arity=4)
+ * min-heap. .NET de SplHeap KULLANMAZ (depolama duz dizi); bu yuzden bu
+ * sinif SPL sinifi miras alma yasagina istisna degildir — SPL'ye hic
+ * dokunulmaz.
  *
- * NEDEN 4-DALLI (PQ-K7, olcumle secildi — phases/ §4.2):
- * agaclik derinligi log_d(n); karsilastirma sayisi ~ d*ln(n)/ln(d) → d=3'te
- * minimum, d=2 ile d=4 yaklasik esit, d>=8 kotulesir (MoveDown tum cocuklari
- * tarar). PHP'de asil maliyet kullaniciland karsilastirmasi oldugu icin daha
- * sığ agac daha az compare() demek. Olcum: binary anlamli HER senaryoda
- * kaybediyor; 8/16 yalniz "kur ve hic dequeue etme"de kazanip dequeue-agir
- * yolda kaybediyor (16-ary heapify+dequeue'ta binary'den kotu). .NET secimi
- * PHP'de de dogru.
+ * NEDEN 4-DALLI: agaclik derinligi log_d(n); karsilastirma sayisi ~
+ * d*ln(n)/ln(d) → d=3'te minimum, d=2 ile d=4 yaklasik esit, d>=8 kotulesir
+ * (MoveDown tum cocuklari tarar). PHP'de asil maliyet kullanicilandan
+ * karsilastirmasi oldugu icin daha sig agac daha az compare() demek.
+ * Olcum: binary anlamli HER senaryoda kaybediyor; 8/16 yalniz "kur ve hic
+ * dequeue etme"de kazanip dequeue-agir yolda kaybediyor. .NET secimi PHP'de
+ * de dogru.
  *
- * IKI PARALEL DIZI (PQ-K1): `$elements` + `$priorities` hizali (SoA). Node
- * basina tuple/object tahsisi YOK — heap yollarinda (MoveUp/MoveDown) en
- * sik islem tasima oldugu icin tahsis baskisi dogrudan maliyetti. Elenen
- * alternatifler: `list<array{0,1}>` (her node ic inner-array), SplFixedArray
- * (resize'da tam kopya), KeyValuePair object (GC baskisi).
+ * IKI PARALEL DIZI (SoA): $elements + $priorities hizali. Node basina
+ * tuple/object tahsisi YOK — heap yollarinda (MoveUp/MoveDown) en sik islem
+ * tasima oldugu icin tahsis baskisi dogrudan maliyetti. Elenen alternatifler:
+ * list<array{0,1}> (her node ic inner-array), SplFixedArray (resize'da tam
+ * kopya), KeyValuePair object (GC baskisi).
  *
  * INSERTION-SORT OPTIMIZASYONU (.NET kalbi): MoveUp/MoveDown node'u her
- * adimda TAKAS etmez; uzerindeki degeri kaydirir ve node'u yolun SONUNDA bir
- * kez yazar. Takas basina 3 atama → 1 atama.
+ * adimda TAKAS etmez; uzerindeki degeri kaydirir ve node'u yolun SONUNDA
+ * bir kez yazar. Takas basina 3 atama → 1 atama.
  *
- * ERISIM SIRASI (PQ-K3): bu tipin TEK disa aktarim sirasi DEQUEUE SIRASIDIR
- * (oncelik artan). `foreach`, `asEnumerable()`, `toArray()` ve
- * `jsonSerialize()` dordunun hepsi ayni sirayi uretir. .NET
- * `UnorderedItems` (heap dizilimi) BILINCLI OLARAK ALINMADI. Eşit oncelikli
- * ogeler arasindaki sıra TANIMLI DEGILDIR (heap siralamasi kararli degildir;
- * .NET de garanti vermez).
+ * ERISIM SIRASI: bu tipin TEK disa aktarim sirasi DEQUEUE SIRASIDIR
+ * (oncelik artan). foreach, asEnumerable(), toArray() ve jsonSerialize()
+ * dordunun hepsi ayni sirayi uretir. .NET UnorderedItems (heap dizilimi)
+ * BILINCLI OLARAK ALINMADI. Esit oncelikli ogeler arasindaki sira TANIMLI
+ * DEGILDIR (heap siralamasi kararli degildir; .NET de garanti vermez).
  *
- * ITERASYON kuyrugu TUKETMEZ. Iterator uretim ani COW takma adlarini alir
- *: tur ici mutasyon bu tura YANSIMAZ, exception YOK.
+ * ITERASYON kuyrugu TUKETMEZ. Iterator uretim ani COW takma adlarini alir;
+ * tur ici mutasyon bu tura YANSIMAZ, exception YOK.
  *
- * ONCELIK YONU (PQ-K5): varsayilan MIN-heap (.NET paritesi). Max-heap ayri
- * sinif DEGIL — yonu kullanicinin verdigi `ComparerInterface` belirler.
+ * ONCELIK YONU: varsayilan MIN-heap (.NET paritesi). Max-heap ayri sinif
+ * DEGIL — yonu kullanicinin verdigi ComparerInterface belirler.
  *
- * KOD YOLU (PQ-K8): .NET'in Default/Custom comparer icin ayirdigi CIFIT kod
- * yolu (MoveUpDefaultComparer / MoveUpCustomComparer) buraya TASINMADI. .NET
- * bunu JIT + deger tipleri icin yapiyor; PHP'de karsiligi olmayan bir
- * optimizasyon icin motor kodunu iki kopya tasiyarak bakim yuku uretmek
- * celisir. Olculen bedel: inline `<`'a karsi 1,09x
- * (enqueue) / 1,38x (dequeue-agir) — faz kapanis A/B'si gerektirirse ikinci
- * yol AYRI kararla eklenir (phases/ §3 K8).
+ * KOD YOLU: .NET'in Default/Custom comparer icin ayirdigi CIFIT kod yolu
+ * (MoveUpDefaultComparer / MoveUpCustomComparer) buraya TASINMADI. .NET bunu
+ * JIT + deger tipleri icin yapiyor; PHP'de karsiligi olmayan bir
+ * optimizasyon icin motor kodunu iki kopya tasimak bakim yuku uretir.
+ * Olculen bedel: inline `<`'a karsi 1,09x (enqueue) / 1,38x (dequeue-agir).
+ */
+/**
+ * A min-heap priority queue — quaternary (arity=4) engine, port of .NET
+ * `PriorityQueue<TElement, TPriority>` (System.Collections.PriorityQueue.cs).
  *
- * BOS KUYRUK SOZLESMESI (PQ-K6): `dequeue` ve `peek` bos kuyrukta
- * `InvalidOperationException` atar (.NET paritesi + Queue/Stack hizasi).
- * Sessiz akis `tryDequeue`/`tryPeek` kapisindadir.
+ * The only external order this type exposes is DEQUEUE ORDER (priority
+ * ascending): `foreach`, `asEnumerable()`, `toArray()` and `jsonSerialize()`
+ * all produce the same order. The order among equal-priority elements is
+ * NOT guaranteed (heap ordering is not stable; .NET makes no guarantee
+ * either).
  *
- * @template TValue    Kuyrugun tasidigi ogelerin turu (element).
- * @template TPriority Ogelerle iliskilendirilen onceligin turu.
+ * Empty-queue contract: `dequeue` and `peek` throw
+ * `InvalidOperationException` on an empty queue; the silent path is
+ * `tryDequeue`/`tryPeek`. Iteration does not consume the queue and takes a
+ * copy-on-write alias at creation time — in-loop mutation does not affect
+ * the running iteration and no exception is thrown.
+ *
+ * @template TValue    The type of the elements held by the queue.
+ * @template TPriority The type of the priorities associated with elements.
  *
  * @implements PriorityQueueInterface<TValue, TPriority>
  * @implements IteratorAggregate<int, TValue>
@@ -79,15 +86,15 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region constants
 
     /**
-     * Format surumu etiketi. Payload semasi kirilgan; versiyonsuz
-     * eski veri sessiz bozuk okunurdu.
+     * Format version tag. The payload schema is brittle; without a version
+     * tag, stale data used to be read silently as corrupted.
      */
     private const SERIALIZATION_VERSION = 1;
 
     /**
-     * d-ary agacin dallanma sayisi (Arity) ve 2-tabanli logaritmasi.
-     * .NET kaynagiyla ayni; degerin 2'nin kuvveti olmasi ZORUNLU (bit-shift
-     * indeks matemattiginin temeli).
+     * Branching factor of the d-ary tree (arity) and its base-2 logarithm.
+     * Same as the .NET source; the value MUST be a power of two (the
+     * bit-shift index arithmetic depends on it).
      */
     private const ARITY = 4;
     private const LOG2_ARITY = 2;
@@ -97,32 +104,33 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region fields
 
     /**
-     * Ogeler. Her zaman 0..size-1 araliginda SIKISIK (list) — `array_pop` ve
-     * indeks atamasi bu degismezi korur.
+     * Elements. Always a DENSE list in the range 0..size-1 — `array_pop` and
+     * index assignment keep this invariant.
      *
      * @var list<TValue>
      */
     private array $elements = [];
 
     /**
-     * Ogelerle HIZALI oncelikler (PQ-K1 SoA). Uzunluk daima `$elements` ile
-     * esittir.
+     * Priorities parallel to `$elements` (structure-of-arrays). Length always
+     * equals that of `$elements`.
      *
      * @var list<TPriority>
      */
     private array $priorities = [];
 
     /**
-     * Heap'teki ogelerin sayisi. `count($elements)` yerine tasınir: hot
-     * yollarda (MoveDown) her dongude count() cagirmamak icin.
+     * Number of elements in the heap. Carried instead of `count($elements)`:
+     * hot paths (MoveDown) must not call count() on every iteration.
      */
     private int $size = 0;
 
     /**
-     * Karsilastirici. 2.12 null-temsil KARARI burada property duzeyinde DEGIL,
-     * payload duzeyinde uygulanir: property daima doludur (hot yolda `??`
-     * dalindirmamak icin); varsayilan oldugu durumu `__serialize`'da `c`
-     * alani EKLENMEREK disa vurulur (Queue/SortedSet ile ayni payload sozlesmesi).
+     * Comparer. The null-representation decision is applied at PAYLOAD level,
+     * not at property level: the property is always populated (to avoid a `??`
+     * branch on hot paths); the default state is exposed externally by
+     * OMITTING the `c` field in `__serialize` (same payload contract as
+     * Queue/SortedSet).
      *
      * @var ComparerInterface
      */
@@ -133,14 +141,14 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region ctor
 
     /**
-     * (element, oncelik) ikililerinden kurar. KURULUM heapify ile yapilir —
-     * tek tek enqueue'den hizlidir (O(n) vs O(n log n)); .NET ctor paritesi.
+     * Builds from (element, priority) pairs. Construction uses heapify —
+     * faster than individual enqueues (O(n) vs O(n log n)); .NET ctor parity.
      *
      * @param iterable<array{0: TValue, 1: TPriority}>|null $pairs
      * @param ComparerInterface|callable|null              $comparer null =
-     *        varsayilan (`Comparer::ordinal()`). Callable otomatik
-     *        `CallableComparer`'a sarilir (callable ile kurulan
-     *        kuyruk serilestirilemez).
+     *        default (`Comparer::ordinal()`). Callables are automatically
+     *        wrapped in `CallableComparer` (a queue built with a callable
+     *        is not serializable).
      */
     public function __construct(?iterable $pairs = null, ComparerInterface|callable|null $comparer = null)
     {
@@ -172,7 +180,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region PriorityQueueInterface
 
     /**
-     * Ogeyi verilen oncelikle kuyruga ekler. O(log n).
+     * Adds an element to the queue with the given priority. O(log n).
      *
      * @param TValue    $element
      * @param TPriority $priority
@@ -190,10 +198,10 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * En dusuk oncelikli ogeyi cikarir ve dondurur. O(log n).
+     * Removes and returns the lowest-priority element. O(log n).
      *
      * @return TValue
-     * @throws InvalidOperationException kuyruk bos
+     * @throws InvalidOperationException queue is empty
      */
     #[\Override]
     public function dequeue(): mixed
@@ -206,10 +214,10 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * En dusuk oncelikli ogeyi cikarmadan dondurur. O(1).
+     * Returns the lowest-priority element without removing it. O(1).
      *
      * @return TValue
-     * @throws InvalidOperationException kuyruk bos
+     * @throws InvalidOperationException queue is empty
      */
     #[\Override]
     public function peek(): mixed
@@ -222,13 +230,13 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * En dusuk oncelikli ogeyi ve onceligini cikarip referans uzerinden
-     * dondurur. O(log n). Sikistirma/cikarma mantiginin TEK kaynagidir
-     * (`dequeue` buraya devreder — Queue `tryDequeue` kalibi).
+     * Removes the lowest-priority element and its priority and returns them
+     * by reference. O(log n). The SINGLE source of the shrink/remove logic
+     * (`dequeue` delegates here — the Queue `tryDequeue` pattern).
      *
      * @param TValue|null    $element
      * @param TPriority|null $priority
-     * @return bool kuyruk bos degilse true
+     * @return bool true when the queue was not empty
      */
     #[\Override]
     public function tryDequeue(mixed &$element, mixed &$priority): bool
@@ -247,12 +255,12 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * En dusuk oncelikli ogeyi ve onceligini cikarmadan referans uzerinden
-     * dondurur. O(1).
+     * Returns the lowest-priority element and its priority by reference
+     * without removing them. O(1).
      *
      * @param TValue|null    $element
      * @param TPriority|null $priority
-     * @return bool kuyruk bos degilse true
+     * @return bool true when the queue was not empty
      */
     #[\Override]
     public function tryPeek(mixed &$element, mixed &$priority): bool
@@ -270,14 +278,14 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Cikar-then-ekle: en dusuk oncelikli ogeyi cikarir, verilen ogeyi ekler.
-     * En kotu durumda TEK sift-down — ayri `dequeue()` + `enqueue()`'den
-     * verimlidir (.NET `DequeueEnqueue` paritesi).
+     * Dequeue-then-enqueue: removes the lowest-priority element and adds the
+     * given one. A single sift-down in the worst case — cheaper than separate
+     * `dequeue()` + `enqueue()` (.NET `DequeueEnqueue` parity).
      *
      * @param TValue    $element
      * @param TPriority $priority
-     * @return TValue cikarilan (eski) en dusuk oncelikli oge
-     * @throws InvalidOperationException kuyruk bos
+     * @return TValue the removed (former) lowest-priority element
+     * @throws InvalidOperationException queue is empty
      */
     #[\Override]
     public function dequeueEnqueue(mixed $element, mixed $priority): mixed
@@ -301,16 +309,16 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Ekle-then-cikar: verilen ogeyi ekler, ardindan en dusuk oncelikli ogeyi
-     * cikarip dondurur (.NET `EnqueueDequeue` paritesi).
+     * Enqueue-then-dequeue: adds the given element, then removes and returns
+     * the lowest-priority element (.NET `EnqueueDequeue` parity).
      *
-     * BOS KUYRUKTA EXCEPTION YOK: kuyruk bos ise eklenen oge hemen geri
-     * alinir ve kuyruk bos kalir — bu .NET davranisidir (top-K dongusunun
-     * sessiz varyanti).
+     * NO EXCEPTION ON AN EMPTY QUEUE: when the queue is empty, the added
+     * element is immediately taken back and the queue stays empty — this is
+     * the .NET behaviour (the silent variant of the top-K loop).
      *
      * @param TValue    $element
      * @param TPriority $priority
-     * @return TValue islem sonrasi en dusuk oncelikli oge
+     * @return TValue the lowest-priority element after the operation
      */
     #[\Override]
     public function enqueueDequeue(mixed $element, mixed $priority): mixed
@@ -328,9 +336,9 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * (element, oncelik) ikililerini ekler. Kuyruk BOS ise heapify ile O(n)
-     * toplu kurulur; degilse her ikili tek tek enqueue edilir (.NET
-     * `EnqueueRange` paritesi).
+     * Adds (element, priority) pairs. When the queue is EMPTY it is bulk-built
+     * with heapify in O(n); otherwise each pair is enqueued individually
+     * (.NET `EnqueueRange` parity).
      *
      * @param iterable<array{0: TValue, 1: TPriority}> $pairs
      * @return void
@@ -373,7 +381,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Kuyrugun oncelik karsilastiricisi.
+     * The queue's priority comparer.
      *
      * @return ComparerInterface
      */
@@ -388,7 +396,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region Countable / clear
 
     /**
-     * Kuyruktaki ogelerin sayisi. O(1).
+     * Number of elements in the queue. O(1).
      *
      * @return int
      */
@@ -399,7 +407,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Kuyrugu bosaltir. O(1).
+     * Empties the queue. O(1).
      *
      * @return void
      */
@@ -415,15 +423,14 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region conversion
 
     /**
-     * Kuyrugu DEQUEUE SIRASIYLA (oncelik artan) ikili dizisine cevirir;
-     * kuyrugu TUKETMEZ.
+     * Converts the queue to a pair list in DEQUEUE ORDER (priority ascending);
+     * does NOT consume the queue.
      *
-     * SIRA (PQ-K3): `foreach` / `asEnumerable` / `jsonSerialize` ile birebir
-     * ayni siradir. Eşit oncelikler arasindaki sıra TANIMLI
-     * DEGILDIR.
+     * ORDER: identical to `foreach` / `asEnumerable` / `jsonSerialize`. The
+     * order among equal-priority elements is NOT guaranteed.
      *
-     * MALIYET: O(n log n) — sirali disa-aktarim bir kerelik kapidir; ic islem
-     * (enqueue/dequeue) O(log n) kalmaya devam eder.
+     * COST: O(n log n) — ordered export is a one-shot gate; internal
+     * operations (enqueue/dequeue) remain O(log n).
      *
      * @return list<array{0: TValue, 1: TPriority}>
      */
@@ -458,19 +465,22 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region IteratorAggregate
 
     /**
-     * Kuyrugu DEQUEUE SIRASIYLA (oncelik artan) dolasir; kuyrugu TUKETMEZ.
+     * Iterates the queue in DEQUEUE ORDER (priority ascending); does NOT
+     * consume the queue.
      *
-     * DEGER semantigi: foreach yalnizca ONGEYI verir (oncelik dusurulur) —
-     * Queue/Stack paritesi. Ikili (element, oncelik) erisimi: `toArray()`.
+     * VALUE SEMANTICS: foreach yields ELEMENTS only (priorities are dropped)
+     * — Queue/Stack parity. For (element, priority) pair access use
+     * `toArray()`.
      *
-     * CANLI OKUMA TUZAGI (Queue/Stack I-2 emsali): govde
-     * `$this->elements`'i CANLI okursa tur ici `clear()`/`dequeue()` "Undefined
-     * array key" + NULL sizintisi uretir. Cozum: sirali gorunum URETIM aninda
-     * alinir (COW takma ad) — mutasyon yoksa sifir kopya, mutasyon aninda tek
-     * ayrisma. Sozlesme: tur ici mutasyon bu tura YANSIMAZ, exception YOK.
+     * LIVE-READ TRAP (Queue/Stack I-2 precedent): if the body read
+     * `$this->elements` LIVE, an in-loop `clear()`/`dequeue()` would produce
+     * "Undefined array key" + null leakage. Fix: the ordered view is captured
+     * at creation time (COW alias) — zero copy without mutation, a single
+     * separation on mutation. Contract: in-loop mutation does not affect the
+     * running iteration; no exception is thrown.
      *
-     * ANAHTAR SEMANTIGI: `yield` deger-tek kullanildigi icin PHP kendi
-     * 0..n-1 sayacini verir — `array_keys(toArray())` ile birebir.
+     * KEY SEMANTICS: since `yield` is used value-only, PHP supplies its own
+     * 0..n-1 counter — identical to `array_keys(toArray())`.
      *
      * @return Traversable<int, TValue>
      */
@@ -488,7 +498,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region heap motoru
 
     /**
-     * Ebeveyn indeksi: `(index - 1) >> LOG2_ARITY` (.NET `GetParentIndex`).
+     * Parent index: `(index - 1) >> LOG2_ARITY` (.NET `GetParentIndex`).
      */
     private function parentIndex(int $index): int
     {
@@ -496,7 +506,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Ilk cocuk indeksi: `(index << LOG2_ARITY) + 1` (.NET `GetFirstChildIndex`).
+     * First-child index: `(index << LOG2_ARITY) + 1` (.NET `GetFirstChildIndex`).
      */
     private function firstChildIndex(int $index): int
     {
@@ -504,8 +514,9 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Sırasiz listeyi heap'e cevirir (Floyd). Yapraklar zaten 1-ogeli heap'tir;
-     * cocuklu son dugumden geriye dogru MoveDown kosulur. O(n).
+     * Converts an unordered list into a heap (Floyd). Leaves are already
+     * 1-element heaps; MoveDown is run from the last non-leaf node backwards.
+     * O(n).
      *
      * @return void
      */
@@ -517,9 +528,10 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Node'u agacın yukarisina tasir (heap duzenini kurar). $nodeIndex
-     * konumundaki node'un DEGERI parametre degil, dizide durur; govde onu
-     * yerel alir ve yolun sonunda bir kez yazar (.NET `MoveUp` kalibi).
+     * Moves a node up the tree (restores the heap order). The value at
+     * `$nodeIndex` lives in the array, not in the parameter; the body takes it
+     * into a local and writes it once at the end of the path (.NET `MoveUp`
+     * pattern).
      */
     private function moveUp(int $nodeIndex): void
     {
@@ -546,8 +558,8 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Diger bir degisle: kok dugumunu cikarir. Son node kok'e tasinir ve
-     * asagiya suzulur. O(log n).
+     * Removes the root node. The last node moves to the root position and
+     * sifts down. O(log n).
      *
      * @return void
      */
@@ -565,9 +577,10 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     }
 
     /**
-     * Verilen degeri $nodeIndex'ten agacın asagisina suzuldurur. Her adimda
-     * cocuklarin minimumu bulunur; min node'dan kucukse bir yukari kaydirilir.
-     * Node en sonda bir kez yazilir (.NET `MoveDown` kalibi).
+     * Sifts the given value down the tree from `$nodeIndex`. At each step the
+     * minimum child is found; if it is smaller than the node, one level is
+     * shifted up. The node is written once at the end (.NET `MoveDown`
+     * pattern).
      *
      * @param TValue    $element
      * @param TPriority $priority
@@ -620,18 +633,19 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region Serialization
 
     /**
-     * Payload: surum etiketi + canli (element, oncelik) ikilileri.
+     * Payload: version tag + live (element, priority) pairs.
      *
-     * Ayni ruh (ic durum serilestirilmez, kurulumda yeniden uretilir):
-     * heap DIZILIMI ve `size` payload'a GIRMEZ — `d` dequeue sirasiyla
-     * (oncelik artan) yazilir, kurulum `heapify` ile yapiyi yeniden kurar.
-     * Boylece payload deterministiktir (ayni icerik = ayni payload) ve ic
-     * temsil semasi disariya sizmaz.
+     * Same spirit (internal state is not serialized, it is rebuilt on
+     * construction): the heap ARRAY ORDER and `size` do NOT enter the payload
+     * — `d` is written in dequeue order (priority ascending), and construction
+     * rebuilds the structure with heapify. This makes the payload
+     * deterministic (same content = same payload) and keeps the internal
+     * representation from leaking out.
      *
-     * Format versiyon etiketi (`v`) ZORUNLU.
-     * Varsayilan karsilastirici payload'a GIRMEZ; ozel comparer
-     * `c` dalindadir (callable ile kurulan kuyruk serilestirilemez —
-     * `CallableComparer::__serialize()` NotSupportedException atar).
+     * The format version tag (`v`) is MANDATORY.
+     * The default comparer does NOT enter the payload; a custom comparer lives
+     * in the `c` branch (a queue built with a callable is not serializable —
+     * `CallableComparer::__serialize()` throws NotSupportedException).
      *
      * @return array{v: int, d: list<array{0: TValue, 1: TPriority}>, c?: ComparerInterface}
      */
@@ -652,8 +666,8 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     /**
      * @param array<string, mixed> $data
      * @return void
-     * @throws InvalidArgumentException $data beklenen semaya uymuyorsa veya
-     *         format surumu taninmiyorsa
+     * @throws InvalidArgumentException $data does not match the expected schema
+     *         or the format version is unknown
      */
     public function __unserialize(array $data): void
     {
@@ -710,8 +724,8 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #region JsonSerializable
 
     /**
-     * JSON ciktisi = `toArray()` ile ayni sira: dequeue sirasi (oncelik artan),
-     * `[element, priority]` ikilileri.
+     * JSON output = same order as `toArray()`: dequeue order (priority
+     * ascending), `[element, priority]` pairs.
      *
      * @return list<array{0: TValue, 1: TPriority}>
      */
