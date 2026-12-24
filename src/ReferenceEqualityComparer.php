@@ -8,25 +8,26 @@ use Gek\Collections\Contracts\EquatableInterface;
 use Gek\Collections\Utils\HashEngine;
 
 /**
- * REFERENCE esitlik karsilastirici — kutuphanenin varsayilan esitliginin
- * (EqualityComparer::reference()) duzeltilmis hali; eski
- * DefaultEqualityComparer'in (Q-4=B1) yerini alir.
+ * REFERENCE equality comparer — the corrected version of
+ * (EqualityComparer::reference()); replaces the old
+ * DefaultEqualityComparer (Q-4=B1).
  *
- * Sozlesme:
- *  - Esitlik = === (kimlik). Nesneler referans, diziler PHP === semantigi
- *    (sira + anahtar + nesne kimligi), scalar'lar strict.
- *  - EquatableInterface HER ZAMAN ezer — SIMETRIK (B2): x veya y Equatable
- *    ise kullaniciya delege. Eski B1 (tek yonlu) esitligi asimetrik kiliyordu
- *    (probe 20.10: EqObj vs plain true, tersi false) — hash sozlesmesini de
- *    kırıyordu.
- *  - Hash: tam aralik int, maske yok. Nesne => spl_object_id.
- *  - 0.0 / -0.0: === esit => TEK hash (eski Default'ta CANLI BUG: (string)
- *    temsilleri '-0'/'0' farkli hash → Dictionary/HashSet'te çift anahtar).
+ * Contract:
+ *  - Equality = === (identity). Objects compare by reference, arrays by
+ *    PHP === semantics (order + key + object identity), scalars strictly.
+ *  - EquatableInterface ALWAYS wins — SYMMETRIC (B2): if x or y is
+ *    Equatable, delegate to the user. The old B1 (one-way) equality locked
+ *    in asymmetric equality (probe 20.10: EqObj vs plain true, reverse
+ *    false) — it also broke the hash contract.
+ *  - Hash: full-range int, no mask. Object => spl_object_id.
+ *  - 0.0 / -0.0: === equal => ONE hash (a LIVE BUG in the old Default:
+ *    the (string) representations '-0'/'0' produced different hashes ->
+ *    double keys in Dictionary/HashSet).
  *
- * KULLANICI SOZLESMESI: Equatable.equals() yalnizca
- * getHashCode() ile tutarli oldugu nesneler icin true donebilir; aksi halde
- * "esit ama farkli hash" kirilmasi kullanicinin kendi ihlalidir (.NET
- * Equals/GetHashCode sozlesmesinin aynisi).
+ * USER CONTRACT: Equatable.equals() may return true only for objects that
+ * are consistent with getHashCode(); otherwise the "equal but different
+ * hash" violation is the user's own (the same as the .NET
+ * Equals/GetHashCode contract).
  *
  * @api
  */

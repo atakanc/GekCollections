@@ -17,12 +17,13 @@ class CollectionHelper
 
     /**
      * @template TValue
-     * @param ListInterface<TValue> $sortedCollection sıralanmış koleksiyon
-     * @param int $index başlangıç ofseti
-     * @param int $length uzunluk
-     * @param TValue $value aranacak öğe
-     * @param ComparerInterface|callable|null $comparer karşılaştırıcı
-     * @return int öğe bulunursa öğenin indeksi bulunamazsa çürnin sıraya göre eklenmesi gereken indeksim değillenmiş halini (her zaman negatif) döndürür
+     * @param ListInterface<TValue> $sortedCollection the sorted collection
+     * @param int $index the starting offset
+     * @param int $length the length
+     * @param TValue $value the element to search for
+     * @param ComparerInterface|callable|null $comparer the comparer
+     * @return int when the element is found, its index; when not found,
+     *         the (always negative) index where it should be inserted
      */
     public static function binarySearch(ListInterface $sortedCollection, int $index, int $length, mixed $value, ComparerInterface|callable|null $comparer = null):int{
 
