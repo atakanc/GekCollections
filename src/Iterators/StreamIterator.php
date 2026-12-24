@@ -7,9 +7,14 @@ namespace Gek\Collections\Iterators;
 use Iterator;
 
 /**
- * Bir akış kaynağını (resource) bayt bayt gezen Iterator.
+ * An Iterator that walks a stream source (resource) byte by byte.
  *
- * Enumerable::wrap($resource) bu sinifi kullanir.
+ * Enumerable::wrap($resource) uses this class.
+ *
+ * @implements Iterator<int, string>
+ */
+/*
+ * Gelistirici anlatti — StreamIterator (Türkçe).
  *
  * ONEMLI — neden one-okuma (lookahead) tamponu var:
  * Eski hali `valid(): !feof()` + `current(): fread(...)` idi ve iki hataya
@@ -31,8 +36,6 @@ use Iterator;
  * Bloklama davranisi degismedi: eski hali de ilk `current()`'te okuyordu;
  * simdi ilk okuma `rewind()`'de oluyor. Ikisi de `foreach`'in ilk adiminda
  * gerceklesir.
- *
- * @implements Iterator<int, string>
  */
 class StreamIterator implements Iterator
 {
@@ -44,13 +47,14 @@ class StreamIterator implements Iterator
     protected $stream;
 
     /**
-     * Siradaki adimin degeri. null = akis tukendi (valid() false).
-     * Bos string bu anlamda kullanilmaz: fread() bașarili okumada hic
-     * bos string dondurmez, bos string yalniz EOF signalidir.
+     * The value of the next step. null = the stream is exhausted
+     * (valid() false). An empty string is NOT used for this meaning:
+     * fread() never returns an empty string on a successful read; an empty
+     * string is only an EOF signal.
      */
     private ?string $buffered = null;
 
-    /** Tamponlanmis degerin anahtari (0'dan baslar, her adimda 1 artar). */
+    /** Key of the buffered value (starts at 0, increments by 1 each step). */
     private int $index = 0;
 
     #endregion fields
@@ -70,10 +74,10 @@ class StreamIterator implements Iterator
     #region Iterator
 
     /**
-     * Tamponlanmis degeri dondurur; HICBIR yan-etki tasimaz.
+     * Returns the buffered value; carries NO side effect.
      *
-     * @throws \Error Akis tukendiginde cagrilirsa (Iterator sozlesmesi
-     *         once valid() ile kontrol edilmesini ister).
+     * @throws \Error when called after the stream is exhausted (the
+     *         Iterator contract requires checking valid() first).
      */
     #[\Override]
     public function current(): string
@@ -85,7 +89,7 @@ class StreamIterator implements Iterator
     }
 
     /**
-     * Siradaki bayti okur ve tampona alir.
+     * Reads the next byte and buffers it.
      */
     #[\Override]
     public function next(): void
@@ -95,9 +99,9 @@ class StreamIterator implements Iterator
     }
 
     /**
-     * Tamponlanmis degerin sira numarasi. Eski hali `ftell()` donduruyordu,
-     * yani okuma konumuna bagliydi ve bir sonraki okumanin konumunu
-     * yansitiyordu; simdi sabit 0,1,2... sirasi.
+     * Sequence number of the buffered value. The old version returned
+     * `ftell()`, i.e. it was tied to the read position and leaked the next
+     * read's position; now it is the fixed 0,1,2... sequence.
      */
     #[\Override]
     public function key(): mixed
@@ -106,8 +110,8 @@ class StreamIterator implements Iterator
     }
 
     /**
-     * Yalnizca tamponda bekleyen bir deger olup olmadigina bakar — okuma
-     * YAPMAZ, `feof()` SORMAZ.
+     * Checks only whether a value is waiting in the buffer — does NOT read,
+     * does NOT ask `feof()`.
      */
     #[\Override]
     public function valid(): bool
@@ -116,10 +120,10 @@ class StreamIterator implements Iterator
     }
 
     /**
-     * Akışı başa sarar ve ilk baytı tamponlar.
+     * Rewinds the stream and buffers the first byte.
      *
-     * Kaynak seek edilemiyorsa (pipe, stdin) PHP kendi uyarisini verir; bu
-     * davranis eski halden farkli degildir.
+     * If the source is not seekable (pipe, stdin), PHP raises its own
+     * warning; this behaviour is unchanged from the old version.
      */
     #[\Override]
     public function rewind(): void

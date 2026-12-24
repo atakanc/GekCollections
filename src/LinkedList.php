@@ -38,8 +38,8 @@ use Traversable;
 class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * Serileştirme formatı sürümü. `v` etiketi olmayan veya
-     * farklı sürüm taşıyan payload'lar BİLİNÇLİ olarak okunmaz.
+     * Serialization format version. Payloads WITHOUT the `v` tag or with
+     * a DIFFERENT version are DELIBERATELY NOT read.
      */
     private const SERIALIZATION_VERSION = 1;
 
@@ -268,7 +268,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
 
     /**
      * @return void
-     * @throws InvalidOperationException Liste boşsa.
+     * @throws InvalidOperationException when the list is empty.
      */
     public function removeFirst(): void
     {
@@ -280,7 +280,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
 
     /**
      * @return void
-     * @throws InvalidOperationException Liste boşsa.
+     * @throws InvalidOperationException when the list is empty.
      */
     public function removeLast(): void
     {
@@ -325,13 +325,15 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      */
     public function reversed(): EnumerableInterface
     {
-        // closure uretici + CANLI sayim (SortedSet
-        // `reverse` `486e13a` emsali) — `LinkedListIterator` sinifi silindi.
-        // Halka sondan-basa canli gezilir; bitis kontrolu uretim anindaki
-        // BASLANGIC dugumu referansina baglidir (I-3 — tur sirasinda
-        // ilk/son dugum silinse bile halka bir kez dolanip dogru sekilde biter).
-        // ctor countFn parametresi kalkti; sayim O(1) kanali
-        // GeneratorIterator'in canli sayim closure'unde (kapi 1 findCount).
+        /*
+         * closure uretici + CANLI sayim (SortedSet
+         * `reverse` `486e13a` emsali) — `LinkedListIterator` sinifi silindi.
+         * Halka sondan-basa canli gezilir; bitis kontrolu uretim anindaki
+         * BASLANGIC dugumu referansina baglidir (I-3 — tur sirasinda
+         * ilk/son dugum silinse bile halka bir kez dolanip dogru sekilde biter).
+         * ctor countFn parametresi kalkti; sayim O(1) kanali
+         * GeneratorIterator'in canli sayim closure'unde (kapi 1 findCount).
+         */
         return new Enumerable(new GeneratorIterator(
             function (): \Iterator {
                 $start = $this->head?->prev; // getLast
@@ -379,10 +381,12 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         *   $set->asEnumerable()->distinct($set->getComparer())
+         */
         return new Enumerable($this);
     }
 
@@ -470,19 +474,21 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getIterator(): Traversable
     {
-        // uretici govde koleksiyonda —
-        // `LinkedListIterator` sinifi silindi. Iterasyon CANLIDIR
-        // revizyonu): govde halkadaki dugumleri canli tarar; bitis kontrolu
-        // `getFirst()` cagrisina degil, uretim anindaki BASLANGIC dugumu
-        // referansina baglidir. Tur ici `remove`, silinen dugumun
-        // baglanti referanslarini korudugu icin (detach: next/prev kalir) tur
-        // silinen dugumun uzerinden TAMAMLANIR. Sonsuz tur riski
-        // kullanicinin sorumlulugundadir (tur ici addLast gorunur).
-        //
-        // BILINCLI YUZEY KAYBI (kullanici karari 26.10): eski
-        // LinkedListIterator'in Countable/ReversedCopyInterface yuzleri
-        // generator ile yapisal dustu; sayim koleksiyonun canli count()
-        // uzerinden (countFn), ters akis `reversed()` karsilar.
+        /*
+         * uretici govde koleksiyonda —
+         * `LinkedListIterator` sinifi silindi. Iterasyon CANLIDIR
+         * revizyonu): govde halkadaki dugumleri canli tarar; bitis kontrolu
+         * `getFirst()` cagrisina degil, uretim anindaki BASLANGIC dugumu
+         * referansina baglidir. Tur ici `remove`, silinen dugumun
+         * baglanti referanslarini korudugu icin (detach: next/prev kalir) tur
+         * silinen dugumun uzerinden TAMAMLANIR. Sonsuz tur riski
+         * kullanicinin sorumlulugundadir (tur ici addLast gorunur).
+         *
+         * BILINCLI YUZEY KAYBI (kullanici karari 26.10): eski
+         * LinkedListIterator'in Countable/ReversedCopyInterface yuzleri
+         * generator ile yapisal dustu; sayim koleksiyonun canli count()
+         * uzerinden (countFn), ters akis `reversed()` karsilar.
+         */
         $start = $this->head;
         if ($start === null) {
             return;
@@ -676,10 +682,12 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         if ($srcHead === null) {
             return;
         }
-        // Sig kopyanin paylastigi halkayi birak; degerlerden TAZE halka kur.
-        // Head/count sifirlanip addLast kullanilir: link invariantlarinin tek
-        // sahibi internalInsert* oldugu icin klon ayni kalibi yeniden yazmaz
-        // (ve paylasilan dugumlere dokunmaz).
+        /*
+         * Sig kopyanin paylastigi halkayi birak; degerlerden TAZE halka kur.
+         * Head/count sifirlanip addLast kullanilir: link invariantlarinin tek
+         * sahibi internalInsert* oldugu icin klon ayni kalibi yeniden yazmaz
+         * (ve paylasilan dugumlere dokunmaz).
+         */
         $this->head = null;
         $this->count = 0;
         $src = $srcHead;
