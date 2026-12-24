@@ -96,10 +96,14 @@ trait QuantifierTrait
     }
 
     /**
-     * Numaralandırmayı zorlamadan bir dizideki öğelerin sayısını belirlemeye çalışır.
+     * Tries to determine the number of elements in a sequence without forcing
+     * an enumeration.
      *
-     * @param int $count Bu yöntem geri döndüğünde, kaynaktaki öğelerin sayısını veya numaralandırma olmadan sayı belirlenemezse 0'ı içerir.
-     * @return bool true kaynak sayısı numaralandırma olmadan belirlenebiliyorsa; Aksi takdirde, false.
+     * @param int $count When this method returns, contains the number of
+     *        elements in the source, or 0 if the count cannot be determined
+     *        without enumeration.
+     * @return bool true if the source count can be determined without
+     *        enumeration; otherwise, false.
      */
     #[\Override]
     public function tryGetNonEnumeratedCount(int &$count): bool

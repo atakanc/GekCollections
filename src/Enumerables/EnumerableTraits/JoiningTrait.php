@@ -29,8 +29,8 @@ use Gek\Collections\Enumerables\Iterators\RightJoinIterator;
 trait JoiningTrait
 {
     /**
-     * Eşleşen anahtarlara dayalı olarak iki dizinin öğelerini ilişkilendirir. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
-     *
+     * Correlates the elements of two sequences based on matching keys. The
+     * specified comparer is used to compare keys.
      * (m1): seciciler YALNIZCA ($value, $key) alir;
      * resultSelector ($outer, $inner). KAE: key DUSER. Eslesmeyen dis oge
      * hicbir sey uretmez. Motor durum tasimaz (her tuketimde taze Lookup).
@@ -58,8 +58,8 @@ trait JoiningTrait
     }
 
     /**
-     * Anahtar eşitliğe dayalı olarak iki dizinin öğelerini ilişkilendirir ve sonuçları gruplandırır. Anahtarları karşılaştırmak için belirtilen bir EqualityComparer kullanılır.
-     *
+     * Correlates the elements of two sequences based on key equality and
+     * groups the results. The specified comparer is used to compare keys.
      * (m1): seciciler YALNIZCA ($value, $key) alir;
      * resultSelector ($outer, $grupAkisi). KAE: key DUSER. Her dis oge BIR
      * KEZ uretilir (cardinal carpim YOK); eslesmeyende resultSelector'a BOS

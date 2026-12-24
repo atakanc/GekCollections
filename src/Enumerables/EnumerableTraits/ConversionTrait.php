@@ -43,7 +43,7 @@ use Gek\Collections\Stack;
 trait ConversionTrait
 {
     /**
-     * Bir \Gek\Collections\Enumerables\Enumerable den bir dizi oluşturur.
+     * Creates an array from a \Gek\Collections\Enumerable.
      *
      * @param bool $preserveKeys
      * @return array<array-key, TValue>
@@ -91,7 +91,7 @@ trait ConversionTrait
     }
 
     /**
-     * Belirli bir anahtar seçici işlevine, bir karşılaştırıcıya ve bir öğe seçici işlevine göre bir \Gek\Collections\Enumerables\Enumerable öğesinden bir Dictionary oluşturur .
+     * Groups the elements of a sequence according to a specified key selector
      *
      * @template TKey
      * @template TValue2

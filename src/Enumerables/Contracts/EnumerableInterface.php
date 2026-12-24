@@ -1275,7 +1275,7 @@ devre). Sayim kisayolu
     public function tryGetNonEnumeratedCount(int &$count): bool;
 
     /**
-     * Verilen dizi ile küme birleşimini içeren Enumerable oluşturur.
+     * Verilen dizi ile küme bir    leşimini içeren Enumerable oluşturur.
      *
      * @param iterable<TValue> $second
      * @param EqualityComparerInterface|null $comparer

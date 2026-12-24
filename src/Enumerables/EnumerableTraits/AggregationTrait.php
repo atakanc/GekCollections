@@ -47,7 +47,7 @@ trait AggregationTrait
     }
 
     /**
-     * Giriş dizisinin her bir öğesinde bir dönüştürme işlevi çağrılarak elde edilen  değerleri dizisinin toplamını hesaplar .
+     * Sums the sequence of values obtained by invoking a transform function on
      *
      * @param (callable(TValue, mixed): (int|float|\GMP))|null $selectorFn
      * @return int|float|\GMP
@@ -101,7 +101,7 @@ trait AggregationTrait
     }
 
     /**
-     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
+     * Counts the number of elements in the sequence that satisfy a condition.
      *
      * @param (callable(TValue, mixed): bool)|null $fn
      * @return int

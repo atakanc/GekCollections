@@ -23,7 +23,7 @@ use Gek\Collections\Enumerables\Iterators\SelectManyIterator;
 trait ProjectionTrait
 {
     /**
-     * Dizinin her bir öğesini yeni bir forma yansıtır.
+     * Projects each element of a sequence into a new form.
      *
      * secici YALNIZCA ($value, $key) alir; ESKI
      * 3. arguman (akis) ve 2. secici (keySelectorFn) kaldirildi (kullanim
@@ -43,7 +43,7 @@ trait ProjectionTrait
     }
 
     /**
-     * Bir dizinin her öğesini bir IEnumerable<T> olarak yansıtır , elde edilen dizileri tek bir dizi halinde düzleştirir ve buradaki her öğe üzerinde bir sonuç seçici işlevi çağırır.
+     * Projects each element of a sequence as an IEnumerable<T>, flattening
      *
      * @template TSelected
      * @param (callable(TValue, mixed): iterable<TSelected>) $collectionSelector
