@@ -277,8 +277,8 @@ final class HashEngine
      *
      * O(n) bilincli: Value hash'i zaten tam-gecis (P13 ilkesi: dogruluk > hiz).
      *
-     * KAPI: imza `\Traversable`dir, `CollectionInterface` DEGIL —
-     * ValueEqualityComparer::eqCollection ile ayni yetenek-bazli kapı
+ * GATE: the signature is `\Traversable`, NOT `CollectionInterface` —
+     * the same capability-based gate as ValueEqualityComparer::eqCollection
      * (AsEnumerableInterface && Traversable; dal kosulu hashValue'da).
      * Sayim ayagi YALNIZ Countable ise (Yol A): ayni sinifin iki ornegi
      * ya hep Countable'dir ya hic, bu yuzden "esit => esit hash" korunur.

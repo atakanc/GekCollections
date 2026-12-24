@@ -56,8 +56,8 @@ final class UnionIterator implements EnumerableChainInterface
      * @param iterable<TKey, TValue> $first  Birinci (oncelikli) akis.
      * @param iterable<TKey, TValue> $second Ikinci akis.
      * @param EqualityComparerInterface|null $equalityComparer
-     *        callable KABUL ETMEZ: karsilastirma yaninda hash uretimi de
-     *        gerekir (HashSet), bu yuzden yalnız EqualityComparerInterface.
+ *        callable is NOT accepted: comparison also requires hash
+     *        production (HashSet), hence only EqualityComparerInterface.
      */
     public function __construct(
         iterable $first,

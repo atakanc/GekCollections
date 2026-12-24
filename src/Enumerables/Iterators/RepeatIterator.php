@@ -46,8 +46,8 @@ use Traversable;
  *
  * SINIR SOZLESMESI (K1 — ESKI BUG duzeltmesi): offsetGet/offsetExists
  * araligi [0, count-1]'dir ve yalnizca INT offset kabul eder. ESKI kod
- * `$offset <= 0 || $offset > $this->count` diyordu: offsetGet(0) YANLISLIKLA
- * atiyordu (0 meşru indekstir) ve offsetGet(count) ATMALIYDI (aralik disi);
+ * said `$offset <= 0 || $offset > $this->count`: offsetGet(0) wrongly
+ * threw (0 is a valid index) and offsetGet(count) SHOULD have thrown (out
  * ayrica tip kontrolu olmadigi icin offsetGet(1.5)/offsetGet(true) deger
  * donduruyor, offsetExists(null)/offsetExists(1.5) YANLIS true donduruyordu
  * (PHP'de `null >= 0` ve `1.5 >= 0` true'dur). Kalip RangeIterator ile

@@ -17,11 +17,13 @@ use Traversable;
  * SOZLESME:
  *  - En KISA akis durdurur; uzun akisin fazlasi yok sayilir.
  *  - Anahtarlar DUSER, sifirdan yeniden indekslenir (0,1,2...).
- *  - resultSelector YOKSA eleman `[a, b]` (veya `[a, b, c])` dizisidir.
- *  - resultSelector VARSA onun sonucu; imzası akis sayisina gore
- *    `($a, $b)` ya da `($a, $b, $c)`. Bu, kutuphanedeki tek-akis callable
- *    kuralinin BILINCLI istisnasidir: zip tek akis degil, karsilikli
- *    esleme oldugundan "deger" kavrami coklu.
+ *  - WITHOUT resultSelector the element is an `[a, b]` (or `[a, b, c]`)
+ *    array.
+ *  - WITH resultSelector its result is the element; the signature is
+ *    `($a, $b)` or `($a, $b, $c)` depending on the stream count. This is
+ *    the DELIBERATE exception to the library's single-stream callable rule:
+ *    zip is not a single stream but a pairwise correlation, so the "value"
+ *    concept is multi.
  *
  * AKISLAR ARASI BAGIMLILIK YOKTUR: her eleman kendi konumundaki karsiligiyla
  * eslesir; bu yuzden `findCount` = en kisa akisin boyutu (ikisi de

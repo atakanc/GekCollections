@@ -61,8 +61,8 @@ trait KeyingTrait
      * @template TNew
      * @param callable(TValue, mixed): (array{0: TNewKey, 1: TNew}|null) $fn
      * @return EnumerableInterface<TNew>
-     * @throws InvalidArgumentException fn dizi-degil veya 2-elemanli dizi
-     *         degilse (null hariç)
+     * @throws InvalidArgumentException when fn is not an array or not a
+     *         2-element array (null excluded)
      */
     #[\Override]
     public function mapWithKeys(callable $fn): EnumerableInterface

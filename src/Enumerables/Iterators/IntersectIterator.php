@@ -17,8 +17,8 @@ use Traversable;
  * eslesme var mi?" ve "o eslesmeyi tuket". Ayri bir yayin-seti GEREKMEZ;
  * sonuc dogal olarak benzersizdir.
  *
- * SEMANTIK: kume kesisimi. Her iki akistaki tekrarlar da tekillir;
- * ikinci akistaki tekrar sayisi sonucun boyutunu BÜYÜTMEZ (set kurulumda
+ * SEMANTICS: set intersection. Duplicates in both streams are made
+ * unique: the repeat count in the second stream does NOT grow the result
  * tekillir), birinci akistaki tekrarlar ise remove() ile tuketilir.
  *   [2,2,2].intersect([2])         -> [2]
  *   [1,2,2,3,2].intersect([2,3,3]) -> [2,3]

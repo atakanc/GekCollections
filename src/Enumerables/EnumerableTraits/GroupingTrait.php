@@ -26,7 +26,7 @@ use Gek\Collections\Utils\KeyValuePair;
 trait GroupingTrait
 {
     /**
-     * Bir dizinin öğelerini belirtilen bir tuş seçici işlevine göre gruplandırır ve her gruptan ve anahtarından bir sonuç değeri oluşturur. Anahtar değerler, belirtilen bir karşılaştırıcı kullanılarak karşılaştırılır ve her grubun öğeleri, belirtilen bir işlev kullanılarak tahmin edilir.
+     * Groups the elements of a sequence according to a specified key
      *
      *  - callable'lar YALNIZCA ($value, $key) alir (3. parametre kaldirildi).
      *  - $elementSelector NULL ISE oge'nin kendisi gruba eklenir (motor

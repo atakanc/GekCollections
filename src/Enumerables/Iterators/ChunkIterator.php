@@ -25,8 +25,8 @@ use Traversable;
  *  - verilmezse           -> parca indeksi (0,1,2,...) — ESKI parite.
  *  - parca ICINDEKI anahtarlar DUSER (ESKI davranis kilidi: probe ile
  *    dogrulandi; ESKI de KvpArrayIterator kursa da Enumerable parca
- *    icerigini 0,1,... reindex ile akitiyordu). Motorun $preserveKeys
- *    alanı internal kancadir; API yuzeyi (Enumerable::chunk) parca ici
+ *    used to reindex content to 0,1,...). The engine's $preserveKeys
+ *    used to stream content reindexed to 0,1,...). The engine's
  *    anahtarlari HIC tasimaz — ESKI kilit bunu korur.
  *
  * KISAYOLLAR:

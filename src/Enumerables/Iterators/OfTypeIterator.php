@@ -12,10 +12,10 @@ use Traversable;
 /**
  * Yalnizca verilen tipe uyan ogeleri gecirir (key korunur).
  *
- * goc (kopya kalibi, fabrika modeline uyarlandi). ESKI
- * OuterIterator tabanli sürumun icine gomulu recursive-descent parseri
- * TypeExpressionParser'a tasindi — ayni grameri cast (strict mod) da
- * kullanir; tek kaynak.
+ * migration (copy pattern, adapted to the factory model). The recursive-
+ * descent parser embedded in the old OuterIterator-based version moved to
+ * TypeExpressionParser — the cast (strict mode) uses the same grammar;
+ * single source.
  *
  * Filtre turu runtime'da belirlenir: ya type-expression string (orn.
  * "int|float", "?int", "Countable&object") ya da bool donduren callable.

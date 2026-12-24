@@ -30,7 +30,7 @@ use Traversable;
  *    kaynak 2x tuketilebilmelidir. foreach deseni bu kilidi KIRARDI
  *    (Deneme kopyasinda kiriyordu; kopya eski testlerle kosmadigi icin
  *    gorunmedi — G0 dersi).
- * 2. Dolu (tuketilmis) generator: acik rewind ayni durumda kütüphanenin
+ *    was not seen — the G0 lesson).
  *    tek-tuketim semantigina uygun Throwable atar
  *    (testReverseIteratorGeneratorSourceSingleConsumption) — sessiz bos
  *    akis DEGIL.

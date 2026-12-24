@@ -7,9 +7,9 @@ namespace Gek\Collections\Utils;
 /**
  * (2026-10-07) — Dictionary "ikili katman" motorunun sentinel'i.
  *
- * `_data[$hash]` iki durumda olur:
- *   - `array{0: TKey, 1: TValue}`  → tekil (çakışmasız) oge
- *   - `ChainSentinel`              → o hash icin `_chains[$hash]` zinciri var
+ *   - `array{0: TKey, 1: TValue}`  -> single (collision-free) element
+ *   - `ChainSentinel`              -> a chain exists for that hash in
+ *     `_chains[$hash]`
  *
  * Tespit her zaman `is_array()` ile yapilir; sentinel'in KIMLIKI onemli
  * DEGIL. Static singleton (process-basina tek nesne; instance-basina

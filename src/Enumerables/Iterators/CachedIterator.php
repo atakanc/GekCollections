@@ -22,7 +22,7 @@ use Traversable;
  *
  * DEPOLAMA BICIMI: `$cached` bir `list<array{0:key,1:value}>`. Anahtarlar
  * ayri tutulur cunku PHP dizisi object/double gibi anahtarlari int|string'e
- * zorlardı; kayit cifti olarak tasindiginda anahtar tipi AYNEN korunur.
+ * forced them to int|string; when carried as a record pair the key type
  *
  * CACHE DURUMU KURALI (KULLANICI UYARISI, kalici ilke):
  * Cache tembel doldurulur. Metodlar IKI sinifa ayrilir:
