@@ -1,7 +1,6 @@
 # OTURUM DEVRİ — GekCollections
 
-> Son güncelleme: 24.12.2026 (**3c'nin otomatik kısmı bitti, kapılar yeşil;
-> commit bekliyor**).
+> Son güncelleme: 24.12.2026 oturumu 2 (**doküman yapısı geçişi TAMAM**).
 >
 > Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
 > `git log --oneline -3`.
@@ -27,26 +26,23 @@ flow:check 32 akış, intl'li 1930 test, intl'siz 1875 test. Girinti kazası
 **İlk iş: bu değişikliği commit'le** (ASCII mesaj, `git commit -F`, dört kapı
 commit öncesi yeniden koşulsuz commit ATILMAZ — koştu, kanıt yukarıda).
 
-## SIRADAKİ İŞ — adım 4 TAMAM, 5-6 bekliyor
+## SIRADAKİ İŞ — doküman geçişi TAMAM (adim 5-6 kapandi)
 
-1. **Adım 4 BİTTİ (commit'i bekliyor):** DECISIONS, ERRORS,
-   DEVELOPMENT_GUIDELINES, phases/, changelog/ → `.gekasistan/archive/`
-   taşındı (66 rename, `git status` R). `.gekasistan/README.md` +
-   `project_structure.md`'deki yol referansları archive/ onekli hale
-   getirildi. Dört kapı yeniden yeşil.
-2. **Adım 5:** `.gekasistan/README.md` tek sayfa indeks olarak yenilenebilir
-   (252 satır — 18.12. yapısına ait; rol haritası artık CONVENTIONS/PITFALLS'a
-   işaret etmiyor, eski üç dosya archive'ta). Kararı kullanıcı verecek:
-   indeksi yeni yapıya göre yeniden yazmak yerine olduğu gibi bırakmak da
-   meşru — archive zaten R haritasıyla kendini gösteriyor.
-3. **Adım 6:** kök `README.md`'de 10 yerde `DECISIONS X.Y` / `madde X`
-   atifi var (393, 753, 756, 803, 877, 1162. satırlar civarı). Bu dosya
-   dağıtıma giriyor → atıflar isimli karşılığa çevrilmeli (3a kalıbı).
-4. **tests/'de kalan 47 numerli karar atifi BİLİNÇLİ KORUNDU:** hepsi
-   `tests/Enumerables/` ve `tests/Regression/` altında; DECISIONS/ERRORS
-   artık `archive/`'da ama hâlâ repoda ve repoyu klonlayan bunları görüyor.
-   Kural "arşiv silinmiyor, taşınıyor" olduğu için bunlar ölü değil.
-   Silinmezse 3c'nin kapsamı genişler; karar kullanıcının.
+Oturum 24.12: 3c kapatildi (tests/ 0 numerli atif, commit d530058),
+adim 4 archive tasima (20c2caa), adim 6 kok README atif temizligi
+(319fcd5), adim 5 .gekasistan/README.md tek sayfa indeks olarak yeniden
+yazildi (74 satir; CRLF korundu).
+
+Kalan acik islar (yeni oturumda oncelik sirasiyla):
+1. **tests/ faz kodu denetimi**: CONVENTIONS kural 2 "faz atfi serbesttir
+   ama isimli olmak zorundadir". F.<num> kodlari repoda tasinabilir;
+   tests/'deki ~X Faz atfinin isimli olup olmadigi orneklemeye tabi
+   tutulmadi — bilincli borc.
+2. **F.31 CI matrisi** (dorduncu kapi = intl'siz kosu, CONVENTIONS
+   "dorduncu kapi" notunda acik is olarak kayitli).
+3. **DECISIONS 1.9 [ACILIS] etiketi**: heap/PQ karari acilis etiketi
+   tasirdigindan README'ye "known gap at the time" olarak cevrildi;
+   karar defteri arste, acik is listesi yalniz handover'da — tutarli.
 
 ## Kalıcı kararlar (bu oturumda alındı)
 
