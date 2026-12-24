@@ -26,14 +26,16 @@ flow:check 32 akış, intl'li 1930 test, intl'siz 1875 test. Girinti kazası
 **İlk iş: bu değişikliği commit'le** (ASCII mesaj, `git commit -F`, dört kapı
 commit öncesi yeniden koşulsuz commit ATILMAZ — koştu, kanıt yukarıda).
 
-## SIRADAKİ İŞ — doccomment EN/anlatı TR ayrımı: src/ taraması bitti,
-## EnumerableInterface (87 satır) bekliyor
+## SIRADAKİ İŞ — doccomment EN/anlatı TR ayrımı: src/ TAMAMEN BİTTİ
 
 Oturum 24.12 (3. geç): doccomment EN / anlatı TR /* */ kuralı kuruldu
-(CONVENTIONS'a yazıldı) ve 40+ dosyada uygulandı. Kalan tek büyük iş:
-`EnumerableInterface.php` (87 TR docblock satırı) — sözleşme arayüzü,
-bilerek sona bırakıldı. Küçük kalanlar false-positive (Str/Comparer/
-StringEqualityComparer içindeki 'ı'/'İ' ÖRNEKLERİ).
+(CONVENTIONS'a yazıldı) ve src/ genelinde uygulandı: EnumerableInterface
+(87 satır) dahil tüm docblock'lar EN; 21 dosyada // >3 -> /* */.
+Son tarama: src/ docblock TR = 0, // >3 = 0. Kalan TR karakterler yalnız
+false-positive örnekler (Str/Comparer/StringEqualityComparer 'ı'/'İ').
+
+Sıradaki büyük iş: GitHub yayını hazırlığı (kullanıcı kararı bekliyor)
+ve tests/ faz kodu örneklemesi (handover'daki açık iş listesi).
 
 Oturum 24.12: 3c kapatildi (tests/ 0 numerli atif, commit d530058),
 adim 4 archive tasima (20c2caa), adim 6 kok README atif temizligi
