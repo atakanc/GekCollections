@@ -18,7 +18,7 @@ use IteratorAggregate;
 use Traversable;
 
 /**
- * `groupBy` sonucunda tek bir grup. (F.27-G5a goc: final + ArrayAccess
+ * `groupBy` sonucunda tek bir grup. (goc: final + ArrayAccess
  * tip sikilastirmasi; zengin API — count(fn)/any/first/last/OrNull ailesi/
  * tryGetNonEnumeratedCount — KORUNDU, kopyanin dar modeline inilmedi.)
  *
@@ -86,7 +86,7 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
@@ -100,7 +100,7 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     /**
      * Grubun ogelerini erisim sirasiyla, ANAHTARSIZ uretir (PHP 0,1,2...).
      *
-     * Madde 4.12: generator govde koleksiyonun icinde yasir; her tuketim
+     * Generator govde koleksiyonun icinde yasir; her tuketim
      * taze uretec (Iterator yerine IteratorAggregate). Grup
      * anahtari akista TASINMAZ; lazimsa getKey(). Bu, Lookup'un
      * getIterator kalibiyla bilincli olarak aynidir.
@@ -211,7 +211,7 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     /**
      * Verilen indis grupta var mi?
      *
-     * F.27-G5a tip sikilastirmasi (kopya kalibi): yalnizca INT ve
+     * tip sikilastirmasi (kopya kalibi): yalnizca INT ve
      * [0, count) gecerlidir. Tip kontrolu ZORUNLU: PHP'de `null < 2` true
      * oldugundan, guard olmadan isset($g[null]) YANLISH true donerdi
      * (ESKI probe E5/E6/E7: null/'0'/0.5 offsetleri true uretiyordu).
@@ -225,7 +225,7 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     /**
      * Indisten deger okur.
      *
-     * F.27-G5a tip sikilastirmasi: int olmayan her offset de aralik
+     * tip sikilastirmasi: int olmayan her offset de aralik
      * disidir (ESKI'de '0' loose karsilastirmadan gecip elements['0']a
      * ulasiyordu; artik AttributeError yerine tutarli sekilde
      * ArgumentOutOfRangeException).

@@ -21,11 +21,11 @@ use Gek\Collections\SortedSet;
 
 /**
  * Hash uretim motoru — Reference/Value esitlik karsilastiricilarinin ortak
- * altyapisi (madde 2.16; port kaynagi: workspace/ec-lab, 4719 kontrol YESIL).
+ * altyapisi (port kaynagi: workspace/ec-lab, 4719 kontrol YESIL).
  *
  * Sozlesmeler:
  *  - Hash TAM aralik int doner (negatif serbest; maske YOK — koleksiyon
- *    hashKey() maskeleri ayri fazda kalkiyor, bkz. F.20d).
+ *    hashKey() maskeleri ayri fazda kalkti).
  *  - Esitlik => hash esitligi tek yonlu garantidir; tersi garanti degildir
  *    (cakisma zincirde equals ile cozulur).
  *  - Closure/resource HICBIR yolda serialize edilmez.
@@ -260,7 +260,7 @@ final class HashEngine
     }
 
     /**
-     * Koleksiyon hash'i (madde 2.16 REVIZYON 22.10) — YALNIZ Value yolu
+     * Koleksiyon hash'i — YALNIZ Value yolu
      * (identityObjects=false); Reference yolunda koleksiyon spl_object_id'ye
      * duser (is_object dali identity kontrolu), buraya hic ulasamaz.
      *
@@ -271,19 +271,19 @@ final class HashEngine
      *    instance kimligi EQ tarafina GIREMEZ: iki ayni-sinif comparer esit
      *    sayilir ama id'leri farkli olabilir → 'esit ama farkli hash' kirilir.
      *    (CMP tarafinda varsayilan comparer singleton'dir — Comparer::
-     *    invariant(), F.20d-2b — iki default Sorted* ayni instance'i paylasir.)
+     *    invariant() iki default Sorted* ayni instance'i paylasir.)
      *  - count + foreach sirasiyla ROLLING (esitligin kendisi sirali; sira
      *    bagimsiz XOR GEREKMEZ), sozlukte (k,v) iki ayakli.
      *
      * O(n) bilincli: Value hash'i zaten tam-gecis (P13 ilkesi: dogruluk > hiz).
      *
-     * KAPI (F.29): imza `\Traversable`dir, `CollectionInterface` DEGIL —
+     * KAPI: imza `\Traversable`dir, `CollectionInterface` DEGIL —
      * ValueEqualityComparer::eqCollection ile ayni yetenek-bazli kapı
      * (AsEnumerableInterface && Traversable; dal kosulu hashValue'da).
      * Sayim ayagi YALNIZ Countable ise (Yol A): ayni sinifin iki ornegi
      * ya hep Countable'dir ya hic, bu yuzden "esit => esit hash" korunur.
      * Grouping'de KEY ayagi esitligin kizkardesi olarak hash'e de girer
-     * (F.29 madde 5) — aksi hâlde "esit ama farkli hash" kirilir.
+     * aksi hâlde "esit ama farkli hash" kirilir.
      *
      * @param \Traversable<mixed, mixed> $c
      */
@@ -356,10 +356,10 @@ final class HashEngine
             // CMP tarafi — getComparer(): ComparerInterface
             $c instanceof SortedSet,
             $c instanceof SortedDictionary,
-            // F.29 madde 3: PriorityQueue'nin getComparer() yüzeyi VAR (K4).
+            // PriorityQueue'nin getComparer() yüzeyi VAR (K4).
             // Queue/Stack'e BILINCLI olarak eklenmedi — yuzeyleri yok
             // Default'u Comparer::invariant() SINGLETON'dir
-            // (probe F.29: iki varsayilan PQ ayni instance) → cmp etiketi
+            // (probe iki varsayilan PQ ayni instance) → cmp etiketi
             // (spl_object_id) iki varsayilan PQ'da esit kalir, "esit =>
             // esit hash" kirilmaz.
             $c instanceof PriorityQueue => $c->getComparer(),
@@ -412,12 +412,12 @@ final class HashEngine
             if ($depth >= self::MAX_DEPTH) {
                 return self::DEPTH_STOP;
             }
-            // Koleksiyon dali (F.20d-2b): Value gozunde foreach sirasiyla
+            // Koleksiyon dali: Value gozunde foreach sirasiyla
             // dizi — duz-nesne yolu storage'i gormez ve yanlis hash uretirdi
             // (public $data kova-yapisi sizintisi, probe 22.10). \Traversable
             // sarti ValueEqualityComparer::eq'deki koleksiyon daliyla AYNI —
             // esitlik ve hash ayni kosulla dallanir (senkron kilidi).
-            // KAPI F.29: AsEnumerableInterface (CollectionInterface DEGIL) —
+            // KAPI AsEnumerableInterface (CollectionInterface DEGIL) —
             // Grouping/RangeIterator/PriorityQueue da bu daldan gecmeli;
             // aksi hâlde esitlik ve hash AYNI KAPIYI paylasir ama ikisi de
             // kirik olurdu (hep-esit + hep-esit-hash).

@@ -12,7 +12,7 @@ use IteratorAggregate;
  * Her dugum bir alt (child) kaynaga baglidir; zincir boylece ic ice
  * sarmalanir (where -> select -> order...).
  *
- * TEK YONLU ZINCIR (F.23 karari): dugum yalnizca child'ini bilir, kendi-
+ * TEK YONLU ZINCIR: dugum yalnizca child'ini bilir, kendi-
  * sini saran ustu DEGIL. Eskiden cift yonlu baglanti vardi (parentIterable)
  * ve amaci zincirin arasina iterator enjekte etmekti; bu yetenek kullanim
  * kazanmiyordu ve enjeksiyon, paylasilan alt motorlari mutasyonla bozugu

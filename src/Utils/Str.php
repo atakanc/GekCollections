@@ -13,7 +13,7 @@ use Transliterator;
  * String utilities: case conversion, search, encoding detection/conversion,
  * and case-folding equality for string values.
  *
- * F.8 (2026-10-03) rebuild: the old utility surface (formatting, base64,
+ * (2026-10-03) rebuild: the old utility surface (formatting, base64,
  * unicode escaping with `eval`) was removed; what remains is exactly what
  * the library core (Comparer, StringIterator, OfTypeIterator, hash/equality
  * layer) needs for multibyte, multilingual strings.
@@ -817,7 +817,7 @@ class Str
      */
     private static function getTransliterator(string $language, string $operation): ?Transliterator
     {
-        // F.30 (DECISIONS 8): Transliterator is ICU-backed. Without intl we
+        // Transliterator is ICU-backed. Without intl we
         // return null so the caller falls back to mb_convert_case — culture-
         // aware case folding degrades to the language-neutral fold instead of
         // fataling. This is the documented fallback, NOT culture-aware

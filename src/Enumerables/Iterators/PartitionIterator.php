@@ -9,7 +9,7 @@ use Traversable;
 
 /**
  * Bir yarginin KOSULUNU SAGLAYANLARI veya saglamayanlarini yayar (partition
- * motoru; F.27-G6c-2c, DECISIONS 2.28 K6).
+ * Motoru).
  *
  * Iki MOD, TEK SINIF (WhereIterator'daki rejectMode kalibi): $matched = true
  * kosulu saglayanlari, false kosulu saglamayanlari verir. partition() iki

@@ -12,9 +12,9 @@ use Gek\Collections\Enumerables\Contracts\GroupingInterface;
 use Gek\Collections\Utils\KeyValuePair;
 
 /**
- * Gruplama operatorleri (F.27-G6c-3d-3 trait bolunmesi).
+ * Gruplama operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT (sozlesme dogru + test
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT (sozlesme dogru + test
  * kilidi) govdelerin birebir tasimasidir; kopya yalniz trait siniri referansi.
  *
  * GroupedIterator zincir dugumu durum TASIMAZ (her tuketimde taze Lookup);
@@ -28,7 +28,6 @@ trait GroupingTrait
     /**
      * Bir dizinin öğelerini belirtilen bir tuş seçici işlevine göre gruplandırır ve her gruptan ve anahtarından bir sonuç değeri oluşturur. Anahtar değerler, belirtilen bir karşılaştırıcı kullanılarak karşılaştırılır ve her grubun öğeleri, belirtilen bir işlev kullanılarak tahmin edilir.
      *
-     * F.27-G5a (m1 + KE karari):
      *  - callable'lar YALNIZCA ($value, $key) alir (3. parametre kaldirildi).
      *  - $elementSelector NULL ISE oge'nin kendisi gruba eklenir (motor
      *    karsilar; ESKI `fn($i) => $i` sarmalayicisi kalkti).
@@ -48,7 +47,7 @@ trait GroupingTrait
     #[\Override]
     public function groupBy(callable $keySelector, ?callable $elementSelector = null, ?callable $resultSelector = null, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-4 govde gocu: GroupedIterator dogrudan kurulur. Sayim
+        // GroupedIterator dogrudan kurulur. Sayim
         // devri: kopru COUNT_NONE (try=false) → motor findCount() varsayilan
         // null (grup sayisi ancak tam gezintide bilinir) — PARITE. Motor
         // durum tasimaz: her tuketimde taze Lookup (getIterator icinde).
@@ -60,7 +59,7 @@ trait GroupingTrait
     /**
      * Anahtar basina (key, count) ciftleri uretir (key uretir).
      *
-     * F.27-G5a yeni yuzeyi (kopya kalibi): ayri motor URETMEZ — groupBy +
+     * ayri motor URETMEZ — groupBy +
      * resultSelector kompozisyonudur. Gruplama (hash kovalari, ilk-gorunme
      * sirasi, ec uygulamasi) tek yerde, GroupedIterator'da yasir.
      *
@@ -75,7 +74,7 @@ trait GroupingTrait
     #[\Override]
     public function countBy(callable $keySelector, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-4 govde gocu: groupBy ile ayni motor/kalip; sayim
+        // groupBy ile ayni motor/kalip; sayim
         // paritesi (null → null). resultSelector kompozisyonu aynen kaldi.
         return $this->newTypedEnumerable(new GroupedIterator(
             $this->iterable,
@@ -90,7 +89,7 @@ trait GroupingTrait
     /**
      * Anahtar basina biriktirme yapar (key uretir).
      *
-     * F.27-G5a yeni yuzeyi (kopya kalibi): groupBy + resultSelector
+     * groupBy + resultSelector
      * kompozisyonu; ayri motor yok.
      *
      * accumulator her grup icin $seed'den baslar; ucuncu parametre olarak
@@ -112,7 +111,7 @@ trait GroupingTrait
         callable $accumulator,
         ?EqualityComparerInterface $equalityComparer = null
     ): EnumerableInterface {
-        // F.27-G6c-3b-4 govde gocu: groupBy ile ayni motor/kalip; sayim
+        // groupBy ile ayni motor/kalip; sayim
         // paritesi (null → null). resultSelector biriktirme mantigi aynen kaldi.
         return $this->newTypedEnumerable(new GroupedIterator(
             $this->iterable,

@@ -19,9 +19,9 @@ use Gek\Collections\Enumerables\Iterators\OnlyValuesOrKeysIterator;
 use Gek\Collections\Enumerables\Iterators\WithKeysIterator;
 
 /**
- * Anahtar (keying) operatorleri (F.27-G6c-3d-2 trait bolunmesi).
+ * Anahtar (keying) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT (sozlesme dogru + test
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT (sozlesme dogru + test
  * kilidi) govdelerin birebir tasimasidir; kopya yalniz trait siniri referansi.
  *
  * normalizeKeys adi kalir, govde kompozisyon (G6b karari: false≡values,
@@ -35,7 +35,7 @@ trait KeyingTrait
     /**
      * Mevcut anahtarlari keyFn ile degistirir (key uretir).
      *
-     * F.27-G6b yeni yuzeyi. keyFn ($value, $index) alir — SIRALAMA INDEKSI,
+     * keyFn ($value, $index) alir — SIRALAMA INDEKSI,
      * eski anahtar degil (withKeys semantiginin zorunlu sonucu; reversed
      * kisayolu bu yuzden YON-BAGIMLIDIR ve devredilmez).
      *
@@ -46,7 +46,7 @@ trait KeyingTrait
     #[\Override]
     public function withKeys(callable $keyFn): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // sayim devri COUNT_INHERIT ->
         // WithKeysIterator::findCount() = inheritCount.
         return $this->newEnumerable(new WithKeysIterator($this->iterable, $keyFn));
     }
@@ -55,7 +55,7 @@ trait KeyingTrait
      * Her ogeyi hem yeni anahtar hem yeni deger ureterek esler (key+value
      * uretir). fn null dondururse oge ATLANIR (Laravel semantigi).
      *
-     * F.27-G6b yeni yuzeyi. Sayim devralinamaz (null-atlama eleme yapar).
+     * Sayim devralinamaz (null-atlama eleme yapar).
      *
      * @template TNewKey
      * @template TNew
@@ -67,7 +67,7 @@ trait KeyingTrait
     #[\Override]
     public function mapWithKeys(callable $fn): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: null-atlama eleme yapar → sayim notr
+        // null-atlama eleme yapar → sayim notr
         // (MapWithKeysIterator::findCount() = null, parite). Tip-deristiren: TNew.
         return $this->newTypedEnumerable(new MapWithKeysIterator($this->iterable, $fn));
     }
@@ -75,7 +75,7 @@ trait KeyingTrait
     /**
      * Anahtar ve degeri yer degistirir (key uretir).
      *
-     * F.27-G6b yeni yuzeyi. CAKISMA POLITIKASI YOKTUR (bilincli): akis
+     * CAKISMA POLITIKASI YOKTUR (bilincli): akis
      * cakisan anahtarlari OLDUGU GIBI tasir; tekillik terminalde cozulur.
      *
      * @return EnumerableInterface<mixed>
@@ -83,7 +83,7 @@ trait KeyingTrait
     #[\Override]
     public function flip(): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // sayim devri COUNT_INHERIT ->
         // FlipIterator::findCount() = inheritCount.
         return $this->newEnumerable(new FlipIterator($this->iterable));
     }
@@ -91,7 +91,7 @@ trait KeyingTrait
     /**
      * Her ogeyi [key, value] tuple'ina cevirir; anahtarlar sequential.
      *
-     * F.27-G6b yeni yuzeyi. G6a Entry sozlesmesiyle hizali: tuple
+     * G6a Entry sozlesmesiyle hizali: tuple
      * `[$key, $value]` DIZISIDIR (KeyValuePair DEGIL).
      *
      * @return EnumerableInterface<array{0: array-key, 1: TValue}>
@@ -99,7 +99,7 @@ trait KeyingTrait
     #[\Override]
     public function entries(): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // sayim devri COUNT_INHERIT ->
         // EntriesIterator::findCount() = inheritCount. Tip-deristiren: tuple.
         return $this->newTypedEnumerable(new EntriesIterator($this->iterable));
     }
@@ -107,14 +107,13 @@ trait KeyingTrait
     /**
      * Anahtarlari dusurur, degerleri sequential akisa indirger.
      *
-     * F.27-G6b yeni yuzeyi.
      *
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function values(): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // sayim devri COUNT_INHERIT ->
         // OnlyValuesOrKeysIterator::findCount() = inheritCount.
         return $this->newEnumerable(new OnlyValuesOrKeysIterator($this->iterable));
     }
@@ -122,7 +121,7 @@ trait KeyingTrait
     /**
      * Yalnizca anahtarlardan olusan akis uretir (degerler duser).
      *
-     * F.27-G6b yeni yuzeyi. Eski anahtar object bile olsa artik DEGER
+     * Eski anahtar object bile olsa artik DEGER
      * konumundadir — her tip tasinabilir.
      *
      * @return EnumerableInterface<mixed>
@@ -130,14 +129,14 @@ trait KeyingTrait
     #[\Override]
     public function keys(): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: values ile ayni motor (keys modu).
+        // values ile ayni motor (keys modu).
         return $this->newEnumerable(new OnlyValuesOrKeysIterator($this->iterable, true));
     }
 
     /**
      * Anahtar var mi? (terminal). containsItem'in anahtar-karsiti.
      *
-     * F.27-G6b yeni yuzeyi. Lineer tarama; ayni anahtardan birden coksa
+     * Lineer tarama; ayni anahtardan birden coksa
      * ilk karsilasma yeterlidir.
      *
      * @param mixed                          $key
@@ -159,7 +158,6 @@ trait KeyingTrait
     /**
      * containsKey alias'i (kullanici karari 14.11: containsKey ana, has alias).
      *
-     * F.27-G6b yeni yuzeyi.
      *
      * @param mixed                          $key
      * @param EqualityComparerInterface|null $equalityComparer
@@ -172,7 +170,7 @@ trait KeyingTrait
     }
 
     /**
-     * Yalnizca verilen anahtarlara sahip ogeleri tutar (F.27-G4 yeni yuzey;
+     * Yalnizca verilen anahtarlara sahip ogeleri tutar (yeni yuzey;
      * anahtarlar KORUNUR).
      *
      * Motor iki yollu (KeyFilterIterator): equalityComparer null ve tum
@@ -193,7 +191,7 @@ trait KeyingTrait
         // "kume kurulumda tamponlanir" sozlesmesi zincir seviyesinde
         // gerceklestirildi — anahtar kumesi kuctur, tamponlama bedava).
         $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
-        // F.27-G6c-3b-2 govde gocu: anahtar kumesi KURULUMDA sabitlenir
+        // anahtar kumesi KURULUMDA sabitlenir
         // (KeyFilterIterator kumeyi tamponlar); motor her tuketimde child'i
         // taze gezinir. Sayim notr (eleme).
         return $this->newEnumerable(
@@ -202,7 +200,7 @@ trait KeyingTrait
     }
 
     /**
-     * Verilen anahtarlara sahip ogeleri DISLER (F.27-G4 yeni yuzey;
+     * Verilen anahtarlara sahip ogeleri DISLER (yeni yuzey;
      * anahtarlar KORUNUR). only'nun negasyonu — ayni motor, MODE_EXCEPT.
      *
      * @param iterable<mixed>                $keys
@@ -214,7 +212,7 @@ trait KeyingTrait
     {
         // Tamponlama gerekcesi only() ile ayni (bkz. only goc notu).
         $keyList = is_array($keys) ? $keys : iterator_to_array($keys, false);
-        // F.27-G6c-3b-2 govde gocu: only ile ayni motor/kalip (MODE_EXCEPT).
+        // only ile ayni motor/kalip (MODE_EXCEPT).
         return $this->newEnumerable(
             new KeyFilterIterator($this->iterable, $keyList, $equalityComparer, KeyFilterIterator::MODE_EXCEPT)
         );
@@ -223,7 +221,7 @@ trait KeyingTrait
     /**
      * Bu akisin degerlerini baska bir anahtar akisiyla esler (key uretir).
      *
-     * F.27-G6b yeni yuzeyi. ESLEME: bu akisin DEGERI -> cikarinin degeri;
+     * ESLEME: bu akisin DEGERI -> cikarinin degeri;
      * ikinci akisin DEGERI -> cikarinin ANAHTARI (ikinci akisin anahtarlari
      * okunmaz). EN KISA akis durdurur (array_combine'in esit-uzunluk
      * sartindan bilincli sapma). Iki-akisli motor kalibi (zip/G5b): anahtar
@@ -236,7 +234,7 @@ trait KeyingTrait
     #[\Override]
     public function combine(iterable $keys): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: CombineIterator dogrudan; sayim motor
+        // CombineIterator dogrudan; sayim motor
         // findCount'unda (K-N sourceCount: min). Anahtar kaynagi ham iterable.
         return $this->newEnumerable(new CombineIterator($this->iterable, $keys));
     }
@@ -244,7 +242,7 @@ trait KeyingTrait
     /**
      * Anahtarlari sequential int'e cevirir.
      *
-     * F.27-G6b gocu (kullanici onayi 14.11): ESKI NormalizeKeysIterator
+     * gocu (kullanici onayi 14.11): ESKI NormalizeKeysIterator
      * KALKTI; govde `values()`/`entries()` kompozisyonudur. Sayim kisa yolu
      * artik korunur (ESKI COUNT_NONE bilincli kirildi — values/entries
      * sayi korur). preserveOldKeys=true eski KeyValuePair uretimini KALKTI,

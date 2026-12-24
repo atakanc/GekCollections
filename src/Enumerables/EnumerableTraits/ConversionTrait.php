@@ -27,9 +27,9 @@ use Gek\Collections\SortedSet;
 use Gek\Collections\Stack;
 
 /**
- * Donusum/terminal (conversion) operatorleri (F.27-G6c-3d-4 trait bolunmesi).
+ * Donusum/terminal (conversion) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT (sozlesme dogru + test
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT (sozlesme dogru + test
  * kilidi) govdelerin birebir tasimasidir; kopya yalniz trait siniri referansi.
  *
  * G6c-1 SOZLESMELERI: toArray/toDictionary KeyConflict (varsayilan Throw;
@@ -55,7 +55,7 @@ trait ConversionTrait
         if (!$preserveKeys) {
             return iterator_to_array($this->toIterator(), false);
         }
-        // F.27-G6c sozlesme gocui: ESKI `iterator_to_array(..., true)` duplicate
+        // sozlesme gocui: ESKI `iterator_to_array(..., true)` duplicate
         // anahtari SESSIZ yutuyordu (PHP native son-kazanc). Sessiz veri kaybi
         // yasak (2.5/2.7 emsali) — cakisma artik $onConflict politikasiyla
         // cozulur, varsayilan THROW.
@@ -120,7 +120,7 @@ trait ConversionTrait
     }
 
     /**
-     * Benzersiz degerlerden kume uretir (terminal). F.27-G6c-2a (K1).
+     * Benzersiz degerlerden kume uretir (terminal). (K1).
      *
      * toCollection(CollectionType::HashSet) ile AYNI motor kapisi
      * (toIterator) uzerinden calisir - paritenin yapisal garantisi;
@@ -149,7 +149,7 @@ trait ConversionTrait
     }
 
     /**
-     * Istenen koleksiyon tipini uretir (F.25).
+     * Istenen koleksiyon tipini uretir.
      *
      * @param CollectionType $type
      * @param array{comparer?: ComparerInterface|callable, equalityComparer?: EqualityComparerInterface}|null $options
@@ -277,7 +277,7 @@ trait ConversionTrait
     }
 
     /**
-     * Anahtar basina oge listeleri uretir (terminal). F.27-G6c-2a (K8).
+     * Anahtar basina oge listeleri uretir (terminal). (K8).
      *
      * Lookup::Create hemen-inen terminali; elementSelector null OLDUGU
      * GIBI gecirilir - Create `?callable` kabul eder ve null dalinda

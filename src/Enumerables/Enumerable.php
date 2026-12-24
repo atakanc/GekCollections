@@ -86,12 +86,12 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region fields
 
     /**
-     * F.27-G6c-3 kernel modeli (G6c-3 KARARLARI): akisin
+     * kernel modeli (G6c-3 KARARLARI): akisin
      * KAYNAGI. ESKI fabrika modeli (`_factory` Closure) KALKTI; hedef model
      * kaynagi `iterable` olarak tasir ve her tuketim `toIterator()` uzerinden
      * taze bir Iterator cagirir → rewindable zincir yapisal olarak gelir.
      *
-     * MADDE 4.12 KORUNUYOR: IteratorAggregate'de getIterator()'in SONUCU
+     * KORUNUYOR: IteratorAggregate'de getIterator()'in SONUCU
      * degil KENDISI saklanir; koleksiyonlarin uretici govdesi generator
      * dondurse de her tuketim taze uretir (count()+toArray() kalibi saglam).
      *
@@ -118,7 +118,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     final public function __construct(iterable|\Closure $source)
     {
         // Zincir duzlestirme: Enumerable'i sarmalamak yerine kaynagini devral.
-        // F.27-G6c-3b-5: sayim artik alanda TASINMAZ; count() /
+        // sayim artik alanda TASINMAZ; count() /
         // tryGetNonEnumeratedCount() uc-kapiyla $this->iterable uzerinden
         // cozer. Bu yuzden duzlestirme sayim kisayolunu da otomatik devralir
         // (ayni iterable -> ayni kapi; ESKI `_countFn` kopyalama adimi
@@ -139,14 +139,14 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
 
     #endregion ctor
 
-    // F.27-G6c-3b-4 KOPRU YIKIMI: derive/deriveCount + COUNT_* sabitleri
+    // KOPRU YIKIMI: derive/deriveCount + COUNT_* sabitleri
     // SILINDI. Son kullanicilari aile 4 (group/join) govde gocuydu; artik
     // hicbir metot kopru ureteci kullanmiyor (canli tarama kaniti: etut §5).
     // Sayim devri haritasinin yerine motor findCount()/inheritCount()/
-    // sourceCount (K-A/K-N) gecti. F.27-G6c-3b-5: `_countFn` alani ve
+    // sourceCount (K-A/K-N) gecti. `_countFn` alani ve
     // `countFactoryOf` fabrikasi SILINDI; sayim artik resolveCount() uc-
     // kapiyla (chain findCount / EnumerableInterface tryGet / is_countable)
-    // kaynagin tipinden aninda cozulur. F.27-G6c-3b-6 KOPRU YIKIMI:
+    // kaynagin tipinden aninda cozulur. KOPRU YIKIMI:
     // factoryOf/iteratorize adacigi da SILINDI — wrap() nesne dali kendi
     // closure'unu dogrudan kuruyor; kopru ureteci KALMADI.
 
@@ -154,7 +154,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     #region statics
 
     /**
-     * F.27-G6c-3b HEDEF MODEL (G6c-3 KARARLARI, etut bulgusu 3):
+     * HEDEF MODEL (G6c-3 KARARLARI, etut bulgusu 3):
      * 6 dalli tip agaci artik iterator FABRIKASI degil, dogrudan `$iterable`
      * KAYNAGINI uretir. ESKI `factoryOf` sarmalayicisi her kaynagi (dizi dahil)
      * bir Closure/GeneratorIterator'a cevirdigi icin `$this->iterable`'daki
@@ -206,7 +206,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     /**
      * Kaynagi bir Iterator'a cevirir (array / IteratorAggregate / Iterator).
      *
-     * F.27-G6c-3 kernel modeli (G6c-3 KARARLARI): akis
+     * kernel modeli (G6c-3 KARARLARI): akis
      * kaynagi `iterable` olarak tasinir; her tuketim bu kapidan taze bir
      * Iterator gecerir. ESKI `_factory` Closure zincirinin yerini alir.
      *
@@ -236,7 +236,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Sayim kanalinin TEK noktasi (F.27-G6c-3b-5, motor govde gocu sozlesmesi G6c-3b-5).
+     * Sayim kanalinin TEK noktasi (motor govde gocu sozlesmesi G6c-3b-5).
      *
      * ESKI `_countFn` alani + `countFactoryOf` fabrikasi KALKTI; sayim artik
      * kaynagin TIPINDEN aninda cozulur (uc-kapi, ILK-ESESEN-KAZANIR):
@@ -253,7 +253,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * dusecek hayali bir kisayol icat edilmez.
      *
      * CANLILIK: kapilar sayimi KAYDETMEZ, her sorguda yeniden okur; mutable
-     * koleksiyon/Countable kaynakta sayim guncel kalir (F.22 E-1/E-2 kilidi).
+     * koleksiyon/Countable kaynakta sayim guncel kalir.
      *
      * @return int|null sayim ya da notr (null -> tuketici tam gezer)
      */
@@ -323,7 +323,7 @@ class Enumerable implements EnumerableInterface, IteratorAggregate, JsonSerializ
      * Siralama zincirini `OrderedEnumerable` olarak surduren uretec
      * (`order*` ailesinin ortak kapisi).
      *
-     * SAYIM KISAYOLU (F.27-G6c-3b-5): kopya bu kapiyi `new OrderedEnumerable
+     * SAYIM KISAYOLU: kopya bu kapiyi `new OrderedEnumerable
      * ($iterable)` ile acar (sayim fabrikasi tasimaz); artik ana repo da
      * ayni — yaliniz kaynak verilir. Sayim O(1) kanali KAYBOLMAZ cunku
      * alanda tasinmiyor: OrderedIterator bir EnumerableChainInterface dugumu

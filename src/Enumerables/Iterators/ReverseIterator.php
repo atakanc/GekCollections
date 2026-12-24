@@ -14,12 +14,12 @@ use Traversable;
 /**
  * Bir akisi ters sirada gezdiren zincir dugumu (reverse motoru).
  *
- * F.27-G1: ESKI OuterIterator tabanli hali yerine zincir sozlesmesi
+ * ESKI OuterIterator tabanli hali yerine zincir sozlesmesi
  * (EnumerableChainInterface) + IteratorAggregate. Ctor artik `iterable`
  * kabul eder (ESKI'de yalniz `Iterator`); boylece zincir dugumleri
  * (WhereIterator/SelectIterator gibi IteratorAggregate'ler) child olabilir.
  *
- * TEK-TUKETIM SEMANTIGI (ESKI'den BIREBIR korundu, F.23 D-b + probe
+ * TEK-TUKETIM SEMANTIGI (ESKI'den BIREBIR korundu D-b + probe
  * g1_probe_eski_rev): tampon dalindaki `foreach` DEGIL, acik rewind +
  * while-valid kullanilir. Iki kanitli sebep:
  *
@@ -75,7 +75,7 @@ class ReverseIterator implements EnumerableChainInterface
         if ($child === null) {
             return;
         }
-        // F.27-G6c-3b-2 (B4 genellemesi, motor govde gocu sozlesmesi G6c-3b-1): hedef
+        // (B4 genellemesi, motor govde gocu sozlesmesi G6c-3b-1): hedef
         // modelde dizi child sarmalanmadan motora ulasir. Dizi icin native
         // dilim — tampon dongusu + IteratorIterator sarmasi gerekmez;
         // preserveKeys=true anahtarlari korur (ESKI derive yolu Iterator
@@ -92,7 +92,7 @@ class ReverseIterator implements EnumerableChainInterface
             $it = new IteratorIterator($it);
         }
         // ACIK rewind: bos generator'da tekrarlanabilir, tuketilmis dolu
-        // generator'da Throwable (sinif notu madde 1-2).
+        // generator'da Throwable (sinif notu 2).
         $it->rewind();
         $temp = [];
         while ($it->valid()) {

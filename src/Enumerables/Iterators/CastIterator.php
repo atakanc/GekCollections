@@ -12,7 +12,7 @@ use Traversable;
 /**
  * Her ogeyi hedef tipe zorlar (key korunur).
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi). ESKI
+ * goc (kopya kalibi, fabrika modeline uyarlandi). ESKI
  * OuterIterator tabanli CastIterator (intval/strval coerce semantigi +
  * callable hedef) KALKTI; sozlesme kopya modeliyle degisti (kullanici
  * karari 14.11 — secenek 2):

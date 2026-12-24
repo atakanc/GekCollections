@@ -24,7 +24,7 @@ use Gek\Collections\Exceptions\NotSupportedException;
  *
  * NOT SERIALIZABLE. A closure cannot be serialized, and the alternatives
  * (Opis closure serializers, file/line fingerprints) reintroduce the eval /
- * deploy-fragility surface DECISIONS 3.1 and 3.6 explicitly rejected. So
+ * deploy-fragility surface explicitly rejected. So
  * __serialize() fails fast at the type level rather than deferring the
  * problem to documentation: if you need a serializable ordering comparer,
  * write a NAMED ComparerInterface class.

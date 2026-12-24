@@ -19,7 +19,7 @@ use Traversable;
 /**
  * `groupBy`/`toLookup` sonucu: anahtar -> Grouping (eleman akisi) sozlugu.
  *
- * (F.27-G5a goc: SplFixedArray hash kovalari + F.5c 63-bit maske KORUNDU;
+ * (goc: SplFixedArray hash kovalari + 63-bit maske KORUNDU;
  * `emptyStream` paylasilan bos akis EKLENDI (KC karari); `applyResultSelector`
  * OLU oldugu icin SILINDI — GroupedIterator artik kendi groupPairs'ini
  * kullaniyor, ders 68. `CreateForJoin` G5b'de devreye girdi: tuketicileri
@@ -38,7 +38,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
     /**
      * Eslesmeyen anahtarlar icin PAYLASILAN bos akis (bkz. offsetGet).
      *
-     * NEDEN PAYLASILIR (F.27-G5a, KC karari):
+     * NEDEN PAYLASILIR (KC karari):
      *  - `Enumerable` DURUMSUZDIR: olculdu, zincir operatorleri
      *    paylasilan ornegi DEGISTIRMIYOR; herhangi bir operator yeni nesne
      *    uretiyor, kaynak ornek aynen kaliyor.
@@ -105,7 +105,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
 
     public function internalGetHashCode(mixed $key): int
     {
-        // F.5c (2026-10-01): 31-bit maske -> 63-bit. DefaultEqualityComparer
+        // (2026-10-01): 31-bit maske -> 63-bit. DefaultEqualityComparer
         // artik 63-bit maskeli dondurdugu icin burada tekrar 31-bit'e kismak,
         // kisa string anahtarli groupby/join'lerde ayni zincir degradasyonunu
         // yeniden dogururdu (ayni anahtar seti tek hash'e dusordu).
@@ -284,7 +284,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
      *
      * $elementSelector NULL ISE OGE'NIN KENDISI gruba eklenir. Bu dal motorun
      * kendisinde cozulur; cagiranin `fn($i) => $i` kimlik sarmalayicisi
-     * gectirmesi gerekmez (F.27-G5a: ESKI GroupedIterator sarmalayicisi kalkti).
+     * gectirmesi gerekmez (ESKI GroupedIterator sarmalayicisi kalkti).
      *
      * CALLABLE IMZASI (m1): keySelector/elementSelector
      * yalnizca ($value, $key) alir; ESKI 3. parametre (akis) kaldirildi.
@@ -311,7 +311,7 @@ final class Lookup implements LookupInterface, IteratorAggregate
      * HIC ALMAZ (join eslesmesi null anahtarla HIC yapilmaz — .NET paritesi;
      * fullJoin bu dalin disidir, bkz. FullJoinIterator sinif notu).
      *
-     * CALLABLE IMZASI (m1, F.27-G5b KB devri): keySelector
+     * CALLABLE IMZASI (m1 KB devri): keySelector
      * yalnizca ($value, $key) alir; ESKI 3. parametre (akis) kaldirildi.
      *
      * @template SValue

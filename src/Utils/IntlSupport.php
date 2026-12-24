@@ -8,7 +8,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
 
 /**
- * ext-intl feature gate (F.30).
+ * ext-intl feature gate.
  *
  * The library is usable WITHOUT the intl extension for everything that does
  * not need ICU: hash-based collections, ordinal comparison, ordinal
@@ -21,11 +21,11 @@ use Gek\Collections\Exceptions\NotSupportedException;
  * `NotSupportedException` that names the missing capability and the way to
  * enable it.
  *
- * DECISIONS 8 REVIZYON (F.30): "ext-intl is optional" means exactly this —
+ * "ext-intl is optional" means exactly this —
  * optional for the ordinal/hash surface, mandatory for the culture-aware
  * surface. There is deliberately NO non-ICU fallback for culture ordering:
  * silently sorting differently depending on installed extensions would break
- * cross-platform ordering determinism (DECISIONS 3.x), which is worse than a
+ * cross-platform ordering determinism, which is worse than a
  * clear exception.
  *
  * Bu sinif ayni zamanda ICU cagri siniridir: `Collator`'dan deger alan her

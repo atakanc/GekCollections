@@ -25,7 +25,7 @@ use Traversable;
 /**
  * Ekleme sirasini koruyan, benzersiz anahtarli anahtar/deger sozlugu.
  *
- * PORT NOTU (F.14): .NET karsiligi `System.Collections.Specialized.
+ * PORT NOTU:.NET karsiligi `System.Collections.Specialized.
  * OrderedDictionary` (legacy, non-generic). API yuzeyi bilincli olarak o
  * sinifin ORDINAL (index) ailesini PORT ETMEZ (K-8 — `Insert(int,…)`,
  * `RemoveAt(int)`, index bazli indexer; slot motorunda ordinal erisim
@@ -34,16 +34,16 @@ use Traversable;
  * `containsValue`). Sira semantisi çıpalari: Java `LinkedHashMap`
  * (access-order kapali), Python `dict`, JS `Map`.
  *
- * AD CARPISMASI (F.13 K-10 notu devam): buradaki "Ordered" = EKLEME sirasi;
+ * AD CARPISMASI (notu devam): buradaki "Ordered" = EKLEME sirasi;
  * `SortedDictionary` = comparer SIRALAMASI; `OrderedEnumerable` = LINQ
  * siralama ici tipi. Ucu farkli kavram.
  *
- * MOTOR (F.14 K-1 "hash index + slot SoA", Aday A — olcumle secildi): uc
+ * MOTOR ("hash index + slot SoA", Aday A — olcumle secildi): uc
  * katman, hepsi PHP native array (buyume C tarafinda, spike'siz):
  *   slotKeys[$slotKey]   = TKey    → SIRA KAYNAGI: PHP native array'in
  *     KENDI insertion-order garantisi (`unset` kalanlarin sirasini KORUR —
- *     F.13 probe). Slot numaralari monoton artar, bosalan numaralar geri
- *     alinmaz (compaction YOK; cezasi F.13 K-1'de olculdu: +17%'de sabit).
+ *     probe). Slot numaralari monoton artar, bosalan numaralar geri
+ *     alinmaz (compaction YOK; cezasi olculdu: +17%'de sabit).
  *   slotValues[$slotKey] = TValue  → slotKeys ile AYNI slotKey kumesiyle
  *     hizali (invariant: iki paralel seyrek array ayni anahtarlari tasir).
  *   index[$hash]   = int (slotKey) → TEKIL oge (cakismasiz hizli yol)
@@ -52,13 +52,13 @@ use Traversable;
  *
  * Cakisma OLMAYAN yol (pratikte tum is yuku) SIFIR ek katman; zincir TEK
  * SLOTKEY'e duserse `index`'e geri dusurulur (`settleChain`). Rehash/
- * expand/load-factor/tombstone YOK (F.11/F.13 deseni).
+ * expand/load-factor/tombstone YOK.
  *
  * NEDEN native assoc array DEGIL: PHP array anahtari yalnizca int|string
  * tasir; bu sinif object/float/resource anahtar + custom equality destekler
  * (varlik sebebi). NEDEN slot = [key, value] pair DEGIL (Aday B): olcumde
  * 2,4× bellek (300,1 vs 126,0 B/oge) + iteration 1,8× yavas — her slot icin
- * ayri alt-array tahsisi; F.12b K-1 SoA karariyla mimari tutarlilik.
+ * ayri alt-array tahsisi; SoA karariyla mimari tutarlilik.
  *
  * ESITLIK (K-2): `EqualityComparerInterface` (hash ailesi) —
  * `ComparerInterface` (siralama) bu sinifta YERI YOK. Default:
@@ -82,7 +82,7 @@ use Traversable;
  * (sona TASINMAZ). `addKeyValue` ise duplicate'te ATAR (D2, K-7 — Dictionary
  * paritesi: "add" ekleme, "offsetSet" yazma).
  *
- * GEZINTI (madde 4.10 + 4.12 Faz C, F.21-7b): `getIterator()` uretici
+ * GEZINTI: `getIterator()` uretici
  * govdesi koleksiyonda — her tuketim taze generator. Snapshot semantigi
  * PHP native foreach COW'undan gelir (elle snapshot ALINMAZ): govde, deger
  * tablosunun COW takma adini uretim aninda yakalar; tur ici yapisal
@@ -111,7 +111,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     /**
      * `findSlot` cikti icin "bulunamadi" isareti.
      *
-     * F.20d-1b guvenlik notu: hashKey()/HASH_KEY_MASK kalktikca bu
+     * guvenlik notu: hashKey()/HASH_KEY_MASK kalktikca bu
      * sentinel GUVENLIGINI KORUR — `findSlot` HASH degil SLOTKEY dondurur
      * ve slotKey'ler monoton sayactan gelir (daima >= 0); -1 hicbir zaman
      * gecerli bir slotKey olamaz. (HashSet'in eski `findItemIndex`'inde
@@ -163,7 +163,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     /**
      * Monoton slot sayaci. HICBIR ZAMAN RESET EDILMEZ (clear dahil) —
      * bosalan numaralar geri alinmaz; cezasi olculup kabul edildi
-     * (F.13 K-1: 100k dolu uyede sayac 100k → 10M iken bellek +17%'de
+     * (100k dolu uyede sayac 100k → 10M iken bellek +17%'de
      * sabitleniyor, iteration hizi degismiyor → compaction GEREKSIZ).
      *
      * @var int
@@ -178,10 +178,10 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     private int $count = 0;
 
     /**
-     * Eşitlik karşılaştırıcısı. Madde 2.12: null = default (TEK KAYNAK;
+     * Eşitlik karşılaştırıcısı. null = default (TEK KAYNAK;
      * okuma noktalarında `?? EqualityComparer::Default()` ile çözülür).
      * Default ctor'da SAKLANMAZ — HashSet `c0eb345` / OrderedSet `15ed1a8`
-     * emsali. Madde 3.9: "default serileştirilmez" kuralı bu null-temsilin
+     * Emsali. "default serileştirilmez" kuralı bu null-temsilin
      * ücretsiz kazanimıdır (alan yokluğu = default).
      *
      * @var EqualityComparerInterface|null
@@ -207,7 +207,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      */
     public function __construct(?iterable $items = null, ?EqualityComparerInterface $comparer = null)
     {
-        // Madde 2.12: default SAKLANMAZ — null = default tek kaynak.
+        // Default SAKLANMAZ — null = default tek kaynak.
         $this->_comparer = $comparer;
         if ($items === null) {
             return;
@@ -227,7 +227,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * Anahtarin index anahtari. Null anahtar KAPALI (K-3) — cagiranlar
      * null'u oncede keser; burada null yolu YOK.
      *
-     * F.20d-1b: hash TAM aralik — hashKey()/HASH_KEY_MASK kalkti. Negatif
+     * hash TAM aralik — hashKey()/HASH_KEY_MASK kalkti. Negatif
      * int native array anahtari GECERLIDIR ([-1] ve [PHP_INT_MIN] ayri
      * slot — probe f20d_negkey_out.txt).
      *
@@ -275,7 +275,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * @throws InvalidArgumentException null key (K-3/D3) / (overwrite=false) duplicate (D2/K-7)
      */
     /**
-     * Ekleme/guncellemenin TEK motoru (F.27-G6c: B2 tek-probe göcü,
+     * Ekleme/guncellemenin TEK motoru (B2 tek-probe göcü,
      * Dictionary kalibi — orada detayli B2 notu).
      *
      * @param KeyConflict $onConflict LastWins = ESKI `$overwrite=true`;
@@ -353,7 +353,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     /**
      * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
      * unset; TEK SLOTKEY → `index`'e geri dus (hizli yol yeniden);
-     * 2+ → ayni kalsin (F.11/F.13 deseni).
+     * 2+ → ayni kalsin.
      *
      * @param int        $hash
      * @param list<int> $chain array_values'li (gap'siz)
@@ -402,7 +402,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
             $this->count--;
             return true;
         }
-        // YERINDE silme (F.11 deseni): zincir REFERANS uzerinden mutasyon.
+        // YERINDE silme: zincir REFERANS uzerinden mutasyon.
         $chain = &$this->chains[$hash];
         foreach ($chain as $i => $slotKey) {
             if ($comparer->equalsObjects($this->slotKeys[$slotKey], $key)) {
@@ -456,7 +456,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      */
     protected function constructFrom(self $other): void
     {
-        // PHP array COW: atama derin kopya gerektirmez (F.13 K-1 deseni).
+        // PHP array COW: atama derin kopya gerektirmez.
         $this->slotKeys = $other->slotKeys;
         $this->slotValues = $other->slotValues;
         $this->index = $other->index;
@@ -485,7 +485,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      */
     public function getComparer(): EqualityComparerInterface
     {
-        // Madde 2.12 getter semantigi: donus daima non-null — null = default
+        // Getter semantigi: donus daima non-null — null = default
         // okuma noktasinda cozulur.
         return $this->_comparer ?? EqualityComparer::Default();
     }
@@ -578,19 +578,19 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #region Serialization
 
     /**
-     * Nesnenin serileştirilecek durumunu döndürür (F.21-7a, Dictionary
+     * Nesnenin serileştirilecek durumunu döndürür (Dictionary
      * `e05eea8` / OrderedSet `15ed1a8` kalibi).
      *
-     * Madde 3.4: hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
+     * Hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
      * payload yalnizca ekleme sirali pair listesini tasir; hash'ler
      * `__unserialize`'da o anki comparer ile yeniden uretilir. `nextSlot`
      * ve `count` da yazilmaz: `__unserialize` listeyi sifirdan kurarken
      * ikisini dogru kurar (eski varsayilan payload bes alanin tamamini
-     * gomup bayat degerleri geri yukluyordu — F.21-7 P1/P2 kaniti).
+     * gomup bayat degerleri geri yukluyordu /P2 kaniti).
      *
-     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     * Format versiyon etiketi (`v`) ZORUNLU.
      *
-     * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz —
+     * Default comparer serilestirilmez (alan hic yazilmaz —
      * 2.12 null-temsil sayesinde `_comparer === null` dogrudan okunur;
      * eski halde default `ReferenceEqualityComparer` payload'a girip
      * round-trip'te singleton kimligi olduruyordu — P5 kaniti); ozel
@@ -615,11 +615,11 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     /**
      * Verilen veri dizisinden nesne durumunu geri yukler.
      *
-     * Madde 3.8: payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
+     * Payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
      * dogrulamasiydi: `count=-1` kabul ediliyor, `count=9` + 3 slot
-     * cabanlari sessiz celiskiyordu (F.21-7 P4 V1/V2 kaniti).
+     * cabanlari sessiz celiskiyordu (V1/V2 kaniti).
      *
-     * Madde 3.4: her pair `addKeyValue` ile yeniden eklenir — hash
+     * Her pair `addKeyValue` ile yeniden eklenir — hash
      * haritalari o anki comparer ile bastan uretilir; duplicate/null key
      * payload'i de boylece dogal yoldan reddedilir (Dictionary kalibi).
      *
@@ -645,7 +645,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
                 )
             );
         }
-        // Madde 3.9: 'c' alan yoksa/null ise default; nesne geldiyse aynen kullanilir.
+        // 'c' alan yoksa/null ise default; nesne geldiyse aynen kullanilir.
         if (array_key_exists('c', $data)
             && $data['c'] !== null
             && !$data['c'] instanceof EqualityComparerInterface
@@ -675,10 +675,10 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
 
     /**
      * JSON cikisi: `toArray()` ile birebir ayni 4.11 pair semasi
-     * (`[["a",1],["b",2]]`). Madde 4.2 uctuncu kural: json ile toArray
+     * (`[["a",1],["b",2]]`). uctuncu kural: json ile toArray
      * arasinda sira/sekil farki OLAMAZ. Eski hali: `jsonSerialize` YOKTU
      * → `json_encode` ic yapiyi sizdiriyordu
-     * ({"_slotKeys":[...],"_index":{"<hash>":0},...} — F.21-7 P-K7 kaniti).
+     * ({"_slotKeys":[...],"_index":{"<hash>":0},...} P-K7 kaniti).
      *
      * @return list<array{0: TKey, 1: TValue}>
      * @link https://www.php.net/jsonserializable.jsonserialize
@@ -706,7 +706,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * Anahtarlari EKLEME SIRASIYLA tembel (lazy) akis olarak dondurur.
      * CACHE YOK (K-6): her cagrida taze Enumerable.
      *
-     * F.21-7b (M6 Faz C): uretici = koleksiyon govdeli closure
+     * (M6 Faz C): uretici = koleksiyon govdeli closure
      * (her tuketimde taze generator); sayim O(1) kanali `countFn` ile
      * tasinir — generator Countable olamaz, eski iterator'un CANLI sayim
      * sozlesmesinin (koleksiyonun guncel boyutu) karsiligidir.
@@ -719,7 +719,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function getKeys(): EnumerableInterface
     {
-        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim O(1) kanali
+        // ctor countFn parametresi kalkti; sayim O(1) kanali
         // GeneratorIterator'in CANLI sayim closure'unde (kapi 1 findCount).
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
@@ -733,7 +733,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
 
     /**
      * Degerleri (anahtarlarin ekleme sirasiyla) tembel akis olarak dondurur.
-     * CACHE YOK (K-6). Uretici/sayim F.21-7b — `getKeys()` ile ayni kalip
+     * CACHE YOK (K-6). Uretici/sayim `getKeys()` ile ayni kalip
      * (eski OnlyValues modu paritesi: current = deger, key = 0..n-1).
      *
      * @return EnumerableInterface<TValue>
@@ -741,7 +741,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function getValues(): EnumerableInterface
     {
-        // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
+        // bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 foreach ($this->slotValues as $value) {
@@ -761,12 +761,12 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
         //
-        // F.21-7b (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
+        // KOLEKSIYONUN KENDISI verilir, getIterator()
         // SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
         // getIterator() cAGRISini saklar → her terminal tuketimi taze generator
         // ceker (count()+toArray() kalibi yapisal dogru; generator govdeyle
@@ -827,7 +827,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
         $this->index = [];
         $this->chains = [];
         $this->count = 0;
-        // NOT (F.13 K-1): $nextSlot SIFIRLANMAZ — monotonluk korunur.
+        // NOT: $nextSlot SIFIRLANMAZ — monotonluk korunur.
     }
 
     /**
@@ -841,7 +841,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
      * Esitlik kademeleri:
      *   - Anahtar: koleksiyonun KENDI comparer'i (ctor'daki EQ; `tryGetValue`).
      *   - Deger:   varsayilan `EqualityComparer` (`containsValue` ile tutarli;
-     *              madde 2.2 dipnot 2).
+     *              dipnot 2).
      *
      * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair`; ham
      * dizi/tekil deger REDDEDILIR. Runtime `mixed` (LSP), tip bildirimi
@@ -896,7 +896,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
 
     /**
      * Ekleme sirasiyla `[$gercekAnahtar => $deger]` üreten taze generator
-     * (F.21-7b, uretici govdesi koleksiyonda, self-Iterator yok Faz C: uretici govde koleksiyonda).
+     * (uretici govdesi koleksiyonda, self-Iterator yok Faz C: uretici govde koleksiyonda).
      *
      * IKI-TABLO TUZAGI: deger tablosunun COW takma adi uretim aninda
      * alinir. Tur ici remove/clear `slotValues`'i degistirirse `$values`
@@ -990,7 +990,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     /**
      * try/catch YOK (Dictionary deseni): null key -> false; mevcut key -> false.
      *
-     * F.27-G6c (B2): ESKI `containsKey()` + `insert()` ikilisi ayni anahtar
+     * ESKI `containsKey()` + `insert()` ikilisi ayni anahtar
      * icin hash'i IKI kez hesapliyordu; artik tek probe (Dictionary kalibi).
      *
      * @param mixed $key
@@ -1007,7 +1007,7 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     }
 
     /**
-     * Anahtar-deger ciftini cakisma politikasiyla ekler (F.27-G6c, B2).
+     * Anahtar-deger ciftini cakisma politikasiyla ekler.
      *
      * TEK-PROBE sozlesmesi (Dictionary kalibi): hash bir kez hesaplanir;
      * cakisma politikasi o tek probe'un dallanmasidir.
@@ -1071,10 +1071,10 @@ class OrderedDictionary implements DictionaryInterface, IteratorAggregate, JsonS
     }
 
     /**
-     * Koleksiyonu PHP native array'e cevirir (F.1 sozlesmesi). Anahtarlar
+     * Koleksiyonu PHP native array'e cevirir. Anahtarlar
      * KORUNAMAZ (object/float anahtar); her girdi `[$key, $value]` ikilisi
      * olarak ekleme sirasiyla (0,1,2,...) int anahtarli diziye donusturulur
-     * (F.20d-2a: kutuphane tipi KVP bu kapidan gecmez; KVP yalnizca `add()`
+     * (kutuphane tipi KVP bu kapidan gecmez; KVP yalnizca `add()`
      * girdisinde ve `toList()` cikisinda). EKLEME SIRASI korunur.
      *
      * @return list<array{0: TKey, 1: TValue}>

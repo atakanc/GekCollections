@@ -51,10 +51,10 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     /**
      * @param iterable<TValue>|null $enumerable Kaynak; null ise bos liste.
      *
-     * Madde 2.10 (18.10.2026): ctor karsilastirici ALMAZ. ArrayList'in esitlik
+     * Ctor karsilastirici ALMAZ. ArrayList'in esitlik
      * semantigi yapisal degildir; `contains`/`indexOf`/`remove` varsayilan
      * `EqualityComparer::Default()` kullanir (`EquatableInterface` uyelerine
-     * saygilidir — F.18 Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
+     * saygilidir Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
  * `$list->asEnumerable()->containsItem($v, $myEq)`.
      */
     public function __construct(?iterable $enumerable = null)
@@ -85,11 +85,11 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
-        // F.22 E-2 (M6): Enumerable'e KOLEKSIYONUN KENDISI verilir
+        // Enumerable'e KOLEKSIYONUN KENDISI verilir
         // (getIterator() SONUCU degil) — fabrika modeli her tuketimde taze
         // uretir; iterator ornegi sabitleme (durum paylasimi) kusuru kapandi.
         return new Enumerable($this);
@@ -113,7 +113,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function addRange(iterable $items): void
     {
-        // F.21-1b: `array_splice` birakildi. Splice her cagrida kuyrugu
+        // `array_splice` birakildi. Splice her cagrida kuyrugu
         // bastan kaydiriyor (200x1000 ekleme = 81 ms); dogrudan kuyruk
         // eklemesi ayni isi ~2.8 ms'de yapiyor (bench: f21_prep1.php).
         // Dizi girdisindeki ara `array_values` adimi da kalkti: foreach
@@ -165,7 +165,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * Retrieve an external iterator (F.22 E-2: uretici govde koleksiyonda).
+     * Retrieve an external iterator (uretici govde koleksiyonda).
      *
      * @return Traversable<int, TValue>
      */
@@ -244,9 +244,9 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function indexOf(mixed $item): int
     {
-        // Madde 2.10: yapisal comparer yok — default esitlik cozulur.
+        // Yapisal comparer yok — default esitlik cozulur.
         // `EquatableInterface` uyeleri default comparer araciligiyla saygi
-        // gorur (F.18 Q-4=B1 kalici semantigi).
+        // gorur (Q-4=B1 kalici semantigi).
         $ec = EqualityComparer::Default();
 
         foreach ($this->innerArray as $k => $v) {
@@ -306,7 +306,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function removeRange(int $index, int $count): void
     {
-        // F.21-1b: .NET List<T>.RemoveRange uyumu (kullanici karari 23.10).
+        // .NET List<T>.RemoveRange uyumu (kullanici karari 23.10).
         // Eski hali count=0'i da reddediyordu; .NET sozlesmesinde count=0
         // gecerli bir no-op'tur ve index == size (count=0 ile) sinir icerisidir.
         // Siralama: once count<0, sonra index araligi [0,size], sonra tasma.
@@ -343,7 +343,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function removeAll(callable $fn): int
     {
-        // F.21-1b: iki asamali tarama. Eski hali eslesme HIC olmasa bile
+        // iki asamali tarama. Eski hali eslesme HIC olmasa bile
         // bastan sona ikinci bir tam dizi uretiyordu. Ilk eslesmeye kadar
         // olan on-ek oldugu gibi korunur; eslesme yoksa ic diziye hic
         // dokunulmaz. $fn cagri sirasi/sayisi eski halle birebir aynidir
@@ -372,7 +372,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 
     #endregion ListInterface
 
-    #region sorgu + donusumler (.NET List<T> karsiligi, F.21-1c)
+    #region sorgu + donusumler (.NET List<T> karsiligi)
 
     /**
      * KOSULU saglayan ilk ogenin indeksini dondurur; yoksa -1.
@@ -649,7 +649,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
      *
      * Varsayilan karsilastirici Comparer::ordinal() (deterministik, hizli;
      * kullanici karari 23.10). Culture siralamasi isteyen comparer gecirir:
-     * sort(Comparer::culture('tr')). Callable da serbesttir (madde 2.11:
+     * Sort(Comparer::culture('tr')). Callable da serbesttir 
      * siralamada callable serbest, esitlikte yasak) — Comparer::normalize
      * ile CallableComparer'a cevrilir.
      *
@@ -679,7 +679,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
      * sekilde Comparer::ordinal() — sort cagrisina gecirilen comparer aynen
      * buraya da gecirilmelidir. Bulunamazsa ~insertIndex doner (bitwise
      * complement; ~sonuc = degerin sirayi bozmadan girecegi indeks).
-     * Motor: CollectionHelper::binarySearch (F.20'dan beri ayni kanal).
+     * Motor: CollectionHelper::binarySearch — ayni kanal, ayni kural.
      *
      * .NET karsiligi: BinarySearch(T) / BinarySearch(T, IComparer<T>).
      *
@@ -698,7 +698,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
         );
     }
 
-    #endregion sorgu + donusumler (.NET List<T> karsiligi, F.21-1c)
+    #endregion sorgu + donusumler (.NET List<T> karsiligi)
 
     #region utils
 
@@ -743,11 +743,11 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     /**
      * Returns array containing all the necessary state of the object.
      *
-     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU. Hash uzayi ve payload
+     * Format versiyon etiketi (`v`) ZORUNLU. Hash uzayi ve payload
      * semasi daha once kirildi, yine kirilacak; versiyonsuz eski veri sessiz
      * bozuk okunurdu.
      *
-     * Madde 3.1: PHP `Serializable` arayuzu ve `serialize()`/`unserialize()`
+     * PHP `Serializable` arayuzu ve `serialize()`/`unserialize()`
      * metotlari KALDIRILDI (8.1'den beri deprecated, 9'da yok; filtresiz
      * `unserialize()` tasiyiciligi gadget yuzeyiydi). Tek giris/cikis kapisi
      * `__serialize`/`__unserialize`.
@@ -767,7 +767,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     /**
      * Restores the object state from the given data array.
      *
-     * Madde 3.8: payload dogrulamasi ZORUNLU. Ham yapiya guvenmek `Undefined
+     * Payload dogrulamasi ZORUNLU. Ham yapiya guvenmek `Undefined
      * array key` uyarisi + sarmalanmamis `TypeError` uretiyordu; simdi
      * beklenmeyen yapida kutuphane istisnasi firlatilir.
      *
@@ -805,7 +805,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 
     public function index(int $index): mixed
     {
-        // F.27-G6a (K1): includeKey kaldirildi; anahtar isteyen cagiran
+        // includeKey kaldirildi; anahtar isteyen cagiran
         // dogrudan offsetGet/[$i] kullanir (liste anahtari = indis).
         if ($index < 0 || $index >= count($this->innerArray)) {
             return null;
@@ -815,7 +815,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 
     public function find(?callable $whereFn = null): mixed
     {
-        // F.27-G6a (K1): includeKey + firstOrNull delegasyonu kaldirildi
+        // includeKey + firstOrNull delegasyonu kaldirildi
         // (OrNull ailesi heryerden kalkti). Inline dongu; bos/eslesme yok -> null.
         $arr = $this->innerArray;
         if ($whereFn === null) {
@@ -831,7 +831,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
 
     public function findLast(?callable $whereFn = null): mixed
     {
-        // F.27-G6a (K1): includeKey + lastOrNull delegasyonu kaldirildi.
+        // includeKey + lastOrNull delegasyonu kaldirildi.
         $arr = $this->innerArray;
         $n = count($arr);
         if ($whereFn === null) {
@@ -850,7 +850,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
      *
      * Cikti her zaman `list<TValue>`: icerideki depolama alaninin list
      * invariant'i dogrudan tasidigi icin ek donusum yapilmaz (B-10,
-     * F.21-1d — `array_values` kaldirildi, dogrudan donus COW ile O(1)).
+     * `array_values` kaldirildi, dogrudan donus COW ile O(1)).
      *
      * `preserveKeys` parametresi arayuz sozlesmesindeki opsiyonel
      * genisletme olarak durur (LSP uyumu); list invariant'i nedeniyle
@@ -862,7 +862,7 @@ class ArrayList implements ListInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function toArray(bool $preserveKeys = false): array
     {
-        // B-10 (F.21-1d): `innerArray` sinifin LIST INVARIANT'ini tasir — tum
+        // B-10: `innerArray` sinifin LIST INVARIANT'ini tasir — tum
         // mutasyon yollari (ctor/add/addRange/insert*/remove*/clear/reverse/
         // sort/__unserialize) 0..n-1 deliksiz anahtari garanti eder; bu yuzden
         // `array_values` gereksizdi. Dogrudan donus COW ile O(1)'dur.

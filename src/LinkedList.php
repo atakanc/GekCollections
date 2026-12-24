@@ -23,10 +23,10 @@ use Traversable;
  * Iterasyon CANLIDIR (revizyonu): foreach, halkadaki o anki
  * dugumleri gezer; tur ici mutasyon exception uretmez ve gezinmeyi bozmaz.
  * Tur ici `remove`, silinen dugumun baglanti referanslarini korudugu icin
- * tur silinen dugumun uzerinden TAMAMLANIR (F.21-2 S5 tamiri). Sonsuz tur
+ * tur silinen dugumun uzerinden TAMAMLANIR (S5 tamiri). Sonsuz tur
  * riski kullanicinin sorumlulugundadir.
  *
- * `clone` derin kopya degildir ama halka butunlugunu korur (madde 11):
+ * `clone` derin kopya degildir ama halka butunlugunu korur:
  * dugumler degerleriyle yeni bir halkaya kopyalanir, dugum nesneleri
  * PAYLASILMAZ; eleman nesneleri referans olarak tasinir.
  *
@@ -57,10 +57,10 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     /**
      * @param iterable<TValue>|null $collection
      *
-     * Madde 2.10: ctor karsilastirici ALMAZ. LinkedList'in esitlik
+     * Ctor karsilastirici ALMAZ. LinkedList'in esitlik
      * semantigi yapisal degildir; `contains`/`find`/`remove` varsayilan
      * `EqualityComparer::Default()` kullanir (`EquatableInterface` uyelerine
-     * saygilidir — F.18 Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
+     * saygilidir Q-4=B1). Ozel esitlik OPERASYONEL bir ihtiyactir:
  * `$ll->asEnumerable()->containsItem($v, $myEq)`.
      */
     public function __construct(?iterable $collection = null)
@@ -211,7 +211,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     /**
      * Ilk eslesen dugumu bulur (.NET `LinkedList<T>.Find(T)` — deger
      * temelli; ArrayList'in predicate tabanli `find`'indan farklidir,
-     * madde 10.31 tablosuna yazilir).
+     * tablosuna yazilir).
      *
      * @return LinkedListNode<TValue>|null
      */
@@ -219,7 +219,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     {
         $node = $this->head;
         if ($node !== null) {
-            // Madde 2.10: yapisal comparer yok — default esitlik.
+            // Yapisal comparer yok — default esitlik.
             // `EquatableInterface` uyeleri default ile saygi gorur.
             $cmp = EqualityComparer::Default();
             do {
@@ -245,7 +245,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
         $last = $this->head->prev;
         $node = $last;
         if ($node !== null) {
-            // Madde 2.10: find ile ayni gerekce (tek dal, default esitlik).
+            // Find ile ayni gerekce (tek dal, default esitlik).
             $cmp = EqualityComparer::Default();
             do {
                 if ($cmp->equalsObjects($node->value, $value)) {
@@ -319,18 +319,18 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * Ogeleri ters sirada veren bir sonuc akisi uretir (.NET
      * `Enumerable.Reverse` karsiligi). ArrayList'in in-place
      * `reverse(): void` metoduyla ayni ad tasiyamazdi (iki farkli semantik,
-     * ayni ad = kargasalik); F.21-2 rename, alias YOK.
+     * ayni ad = kargasalik); rename, alias YOK.
      *
      * @return EnumerableInterface<TValue>
      */
     public function reversed(): EnumerableInterface
     {
-        // F.22 E-2: closure uretici + CANLI sayim (SortedSet
+        // closure uretici + CANLI sayim (SortedSet
         // `reverse` `486e13a` emsali) — `LinkedListIterator` sinifi silindi.
         // Halka sondan-basa canli gezilir; bitis kontrolu uretim anindaki
-        // BASLANGIC dugumu referansina baglidir (F.21-2 I-3 — tur sirasinda
+        // BASLANGIC dugumu referansina baglidir (I-3 — tur sirasinda
         // ilk/son dugum silinse bile halka bir kez dolanip dogru sekilde biter).
-        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim O(1) kanali
+        // ctor countFn parametresi kalkti; sayim O(1) kanali
         // GeneratorIterator'in canli sayim closure'unde (kapi 1 findCount).
         return new Enumerable(new GeneratorIterator(
             function (): \Iterator {
@@ -379,7 +379,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
@@ -414,7 +414,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
      * O(n): her dugumden `list` pointer'i temizlenir — ayrilan dugumun
      * `addXxxNode` ile baska listeye eklenmeye calisilmasi artik "already
      * attached" degil, serbest dugum anlamina gelir. O(1) kopya-birakma
-     * bilincli olarak secilmedi (F.21-2 P-2).
+     * bilincli olarak secilmedi.
      *
      * @return void
      */
@@ -470,13 +470,13 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getIterator(): Traversable
     {
-        // F.22 E-2: uretici govde koleksiyonda —
+        // uretici govde koleksiyonda —
         // `LinkedListIterator` sinifi silindi. Iterasyon CANLIDIR
         // revizyonu): govde halkadaki dugumleri canli tarar; bitis kontrolu
         // `getFirst()` cagrisina degil, uretim anindaki BASLANGIC dugumu
-        // referansina baglidir (F.21-2 I-3). Tur ici `remove`, silinen dugumun
+        // referansina baglidir. Tur ici `remove`, silinen dugumun
         // baglanti referanslarini korudugu icin (detach: next/prev kalir) tur
-        // silinen dugumun uzerinden TAMAMLANIR (F.21-2 S5). Sonsuz tur riski
+        // silinen dugumun uzerinden TAMAMLANIR. Sonsuz tur riski
         // kullanicinin sorumlulugundadir (tur ici addLast gorunur).
         //
         // BILINCLI YUZEY KAYBI (kullanici karari 26.10): eski
@@ -577,7 +577,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
             }
         }
         // detach: next/prev KORUNUR — canli iterasyon silinen dugumun
-        // uzerinden yoluna devam eder (revizyonu, F.21-2 S5).
+        // uzerinden yoluna devam eder (revizyonu S5).
         $node->detach();
         $this->count--;
     }
@@ -604,12 +604,12 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #region Serialization
 
     /**
-     * Madde 3.2/3.4/3.6: payload `['v' => surum, 'd' => deger listesi]`.
+     * Payload `['v' => surum, 'd' => deger listesi]`.
      * Dugum nesneleri serilestirilmez; yalnizca degerler, erisim sirasiyla
      * yazilir.
      *
-     * Madde 3.1: PHP `Serializable` arayuzu ve `serialize()`/`unserialize()`
-     * metotlari KALDIRILDI (F.21-2; ArrayList `e244c86` kalibi). Tek giris/
+     * PHP `Serializable` arayuzu ve `serialize()`/`unserialize()`
+     * metotlari KALDIRILDI (ArrayList `e244c86` kalibi). Tek giris/
      * cikis kapisi `__serialize`/`__unserialize`.
      *
      * @return array{v: int, d: list<TValue>}
@@ -625,7 +625,7 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Madde 3.8: payload dogrulamasi ZORUNLU. Eski hali `isset` kontroluyle
+     * Payload dogrulamasi ZORUNLU. Eski hali `isset` kontroluyle
      * bozuk payload'i SESSIZ bos liste ceviriyordu (veri kaybi sinifi);
      * simdi kutuphane istisnasi firlatilir.
      *
@@ -662,10 +662,10 @@ class LinkedList implements CollectionInterface, IteratorAggregate, JsonSerializ
     #region Clone
 
     /**
-     * Madde 11: halka butunlugunu koruyan kopya. PHP sig kopyada klonun
+     * Halka butunlugunu koruyan kopya. PHP sig kopyada klonun
      * `head`'i orijinalle ayni dugumleri paylasir ve dugumlerin `list`
      * pointer'i orijinalde kalirdi — klon mutasyonu orijinalin halkasini
-     * bozardi (F.21-2 C-1 kaniti). Degerler yeni dugumlere tasinir; ELEMAN
+     * bozardi. Degerler yeni dugumlere tasinir; ELEMAN
      * nesneleri referans olarak tasinir (derin kopya yok).
      *
      * Maliyet O(n) — dokumanda beyanli.

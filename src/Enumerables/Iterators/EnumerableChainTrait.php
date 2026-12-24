@@ -76,8 +76,8 @@ trait EnumerableChainTrait
      * @return int|null
      */
     /**
-     * Iki/cok kaynakli motorlarin sayim kisayolu yardimcisi (F.27-G6c-3b-3,
-     * karar K-N): bir kaynagin O(1) sayimini koordine eder.
+     * Iki/cok kaynakli motorlarin sayim kisayolu yardimcisi: bir kaynagin
+     * O(1) sayimini koordine eder.
      *
      * SIRA (K-A'nin motor-tarafi karsiligi):
      *  1. is_countable (dizi / Countable koleksiyon) -> count() O(1).

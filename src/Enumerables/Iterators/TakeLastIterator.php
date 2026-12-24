@@ -12,14 +12,14 @@ use Traversable;
 /**
  * Sondan N oge alan sarici (Enumerable::takeLast motoru).
  *
- * F.27-G2: ESKI OuterIterator + rewind-icinde-tamponlama + ayri
+ * ESKI OuterIterator + rewind-icinde-tamponlama + ayri
  * createTempIterator()/yieldFromCurrent() katmanlarindan olusan model yerine
  * generator tabanli zincir dugumu. Eski modelde bug'lar birikmisti (off-by-one
  * hikayeleri dahil); generator modeli ayni isi tek bir ring-buffer dongusuyle
  * yapar.
  *
  * IKI YOL (A/B ile olculdu, 12.11 — G2a B4 kapisi):
- *  0. DIZI NATIVE DILIMI (F.27-G6c-3b) — child dizi ise array_slice ile dogrudan
+ *  0. DIZI NATIVE DILIMI — child dizi ise array_slice ile dogrudan
  *     son N kayit alinir. Hedef modelde dizi child sarmalanmadan yasadigi icin
  *     bu yol Yol 1'in onune gecirildi (olcum: ham dizide takeLast 6.12 -> 0.42 ms;
  *     B4 gerilemesi kapandi).
@@ -103,7 +103,7 @@ final class TakeLastIterator implements EnumerableChainInterface
 
         $child = $this->childIterable;
 
-        // --- Yol 0: DIZI native dilimi (F.27-G6c-3b; B4'un dizi karsiligi) ---
+        // Yol 0: DIZI native dilimi (B4'un dizi karsiligi) ---
         // Hedef modelde dizi child sarmalanmadan yasar (wrap artik dizi ->
         // GeneratorIterator cevmiyor). ArrayIterator'a cevirip seek etmek
         // yerine native array_slice: C dilimi, seek dongusunden de hizli.

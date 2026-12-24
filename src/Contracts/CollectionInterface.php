@@ -69,7 +69,7 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      *    kullanir; verilmediyse `EqualityComparer::Default()`.
      *  - Diger tipler (ArrayList, LinkedList, Stack, Queue) yapisal comparer
      *    ALMAZ; varsayilan esitlik (`EqualityComparer::Default()`,
-     *    `EquatableInterface`'e saygili) kullanir. (F.20: FixedArrayList ve
+     *    `EquatableInterface`'e saygili) kullanir. (FixedArrayList ve
      *    ObjectStorageSet kaldirildi; object-identity kumesi ihtiyaci
      *    `HashSet<object>` ile karsilanir — varsayilan EC object'te
      *    `spl_object_id` + `===`.)
@@ -100,7 +100,7 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
     /**
      * Koleksiyonu PHP native array'e cevirir (evrensel cikis kapisi).
      *
-     * FELSEFE (Adim F.1 karari): `array` PHP'nin native koleksiyon turudur;
+     * FELSEFE: `array` PHP'nin native koleksiyon turudur;
      * her koleksiyon dogrudan array'e donebilir. Diger tip donusumleri
      * (toCollection/toDictionary/...) ise yalnizca `asEnumerable()` zincirinde
      * yasir — bir koleksiyon baska her koleksiyona dogrudan cevrilemez.
@@ -114,11 +114,11 @@ interface CollectionInterface extends Countable, AsEnumerableInterface
      *    PHP array anahtari yalnizca int|string tasir; sozluk ise
      *    object/float/resource anahtar da tutabildigi icin anahtarlar
      *    KORUNAMAZ. Her girdi `[$key, $value]` ikilisi olarak sirali
-     *    (0,1,2,...) int anahtarli diziye donusturulur (F.20d-2a). Anahtar
+     *    (0,1,2,...) int anahtarli diziye donusturulur. Anahtar
      *    DEGER konumunda kayipsiz tasinir; kutuphane tipi `KeyValuePair`
      *    bu kapidan gecmez (KVP: `add()` girdisi + `toList()` cikisi).
      *
-     * SIRA ILKESI (madde 4.2, KESIN): `toArray()` ile `foreach` bir
+     * SIRA ILKESI (KESIN): `toArray()` ile `foreach` bir
      * koleksiyonda HICBIR ZAMAN farkli sira uretmez. Cikis kapisi, sinifin
      * KENDI ERISIM SIRASINI izler:
      *  - Queue  -> FIFO (head → tail)

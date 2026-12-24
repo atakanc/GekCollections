@@ -19,8 +19,8 @@ use Traversable;
 /**
  * FIFO kuyruk — kutuphanenin RESMI kuyruk sinifi (kendi storage).
  *
- * F.19-2: `extends SplQueue` MIRASI BIRAKILDI; storage artik
- * kendi `protected`/`private` array'imiz + head index (DECISIONS 1.6: "SPL
+ * `extends SplQueue` MIRASI BIRAKILDI; storage artik
+ * kendi `protected`/`private` array'imiz + head index ("SPL
  * sinifi miras alinmaz, private storage olarak kullanilabilir"). Mirasla
  * gelen dort ihlal birden kapandi:
  *  - `Iterator` uyguluyordu (ihlali) → `IteratorAggregate`
@@ -38,14 +38,14 @@ use Traversable;
  *    en az `head` kadar dequeue'dan sonra geldigi icin AMORTIZE O(1).
  *  - ESKI dizi tabanli kuyruk `array_shift` ile her dequeue'da O(n) memmove
  *    yapiyordu (100k: ~3.5-4.1 sn) — bu desen o tuzağı YAPIDAN üretmez;
- *    native `SplQueue` referansiyla benchmark'ta dogrulandi (madde 34).
+ *    native `SplQueue` referansiyla benchmark'ta dogrulandi.
  *
  * ITERASYON SIRASI: FIFO (head → tail). `toArray()` ve iterator kuyrugu
  * TUKETMEZ. Iterator uretim ani COW takma adlarini alir:
- * tur ici mutasyon bu tura YANSIMAZ, exception YOK (F.21-11b D2 — onceki
+ * tur ici mutasyon bu tura YANSIMAZ, exception YOK (onceki
  * govde CANLI okuyup NULL sizdiriyordu).
  *
- * BOS KUYRUK SOZLESMESI (F.21-11b D4, madde 38 REVIZYONU): `dequeue` ve
+ * BOS KUYRUK SOZLESMESI: `dequeue` ve
  * `peek` bos kuyrukta `InvalidOperationException` atar (.NET paritesi +
  * Stack hizasi); sessiz akis `tryDequeue`/`tryPeek` kapisindadir.
  *
@@ -99,7 +99,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
      * semantigi yapısal degil; `contains` default esitlik kullanir, ozel
      * karsilastirma gereken yer `asEnumerable()` zinciridir.
      *
-     * F.21-11a (D5): `null` KABUL edilir — `new Stack(null)` ile hizalandi
+     * (D5): `null` KABUL edilir — `new Stack(null)` ile hizalandi
      * (eskiden TypeError; `new Queue()` ile birebir esdeger).
      *
      * @param iterable<TValue>|null $items
@@ -137,7 +137,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function dequeue(): mixed
     {
-        // F.21-11b (D4): bos kontrolu + cikarma + sikistirma tek kaynakta
+        // bos kontrolu + cikarma + sikistirma tek kaynakta
         // (`tryDequeue`) — iki kopya arasinda senkron kaymasi riski kalkti.
         if (!$this->tryDequeue($value)) {
             throw new InvalidOperationException('Cannot dequeue from an empty queue.');
@@ -149,11 +149,11 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * Ondeki (ilk eklenen) ogeyi cikarmadan dondurur. O(1).
      *
-     * F.21-11b (D4, kullanici karari): bos kuyrukta `null` DEGIL
+     * (D4, kullanici karari): bos kuyrukta `null` DEGIL
      * `InvalidOperationException` atar — .NET `Queue<T>.Peek()` paritesi ve
      * `Stack::peek()` hizasi (kutuphanede "bos koleksiyondan okuma" tek
      * sozlesmedir). Sessiz akis isteyen `tryPeek()` kapisini kullanir.
-     * ESKI DAVRANIS (<= F.21-11a): bos kuyrukta `null` (madde 38'deki SPL
+     * ESKI DAVRANIS: bos kuyrukta `null` (ki SPL
      * guard mirasi); 1.0.0 oncesi BC serbestisiyle degistirildi.
      *
      * @return TValue
@@ -171,7 +171,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * Ondeki (ilk eklenen) ogeyi cikarmadan `&$result` uzerinden dondurur.
      * O(1). Bos kuyruk durum hatasi DEGIL — `false` dondurur (Stack
-     * `tryPeek` ailesi; .NET `Queue<T>.TryPeek` paritesi, F.21-11b D4).
+     * `tryPeek` ailesi; .NET `Queue<T>.TryPeek` paritesi).
      *
      * @param TValue|null $result
      * @return bool kuyruk bos degilse true
@@ -190,8 +190,8 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * Ondeki (ilk eklenen) ogeyi kuyruktan cikarip `&$result` uzerinden
      * dondurur. O(1) amortize. Bos kuyruk durum hatasi DEGIL — `false`
-     * dondurur (Stack `tryPop` ailesi; .NET `Queue<T>.TryDequeue` paritesi,
-     * F.21-11b D4). Sikistirma mantiginin TEK kaynagidir (`dequeue` buraya
+     * dondurur (Stack `tryPop` ailesi; .NET `Queue<T>.TryDequeue` paritesi).
+     * Sikistirma mantiginin TEK kaynagidir (`dequeue` buraya
      * devreder).
      *
      * @param TValue|null $result
@@ -232,7 +232,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #region CollectionInterface
 
     /**
-     * Kuyruga oge ekler — `enqueue` ile ayni sozlesme (madde 1.8: "yeni
+     * Kuyruga oge ekler — `enqueue` ile ayni sozlesme ("yeni
      * eleman koleksiyona katilir").
      *
      * @param TValue $item
@@ -258,7 +258,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
 
     /**
      * Default esitlikle (`EqualityComparer::Default()`) icerik sorgusu.
-     * O(n) — kuyrukta hizli uyelik testi YOKTUR (madde 10.22: sik uyelik
+     * O(n) — kuyrukta hizli uyelik testi YOKTUR (sik uyelik
      * ihtiyaci icin ArrayList/HashSet).
      *
      * @param TValue $item
@@ -267,7 +267,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function contains(mixed $item): bool
     {
-        // F.21-11a (D3): esitligin RESMI ayagi `equalsObjects` —
+        // esitligin RESMI ayagi `equalsObjects` —
         // `$eq(...)` callable kapiyi arayuz bildiriyor ve varsayilan
         // uygulaması equalsObjects'a devrediyor; ancak ozel bir comparer
         // `__invoke`'u farkli yazarsa buradan sessiz sapma uretebilirdi.
@@ -297,7 +297,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function remove(mixed $item): bool
     {
-        // F.21-11a (D3): bkz. contains — `equalsObjects` cagrilir.
+        // bkz. contains — `equalsObjects` cagrilir.
         $eq = EqualityComparer::Default();
         $n = count($this->items);
         for ($i = $this->head; $i < $n; $i++) {
@@ -350,7 +350,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
@@ -364,7 +364,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * Kuyrugu FIFO sirasiyla (head → tail) dolasir; kuyrugu TUKETMEZ.
      *
-     * CANLI OKUMA TUZAGI (F.21-11b D2 — Stack I-2 emsali, probe P1/P12):
+     * CANLI OKUMA TUZAGI (Stack I-2 emsali, probe P1/P12):
      * eski govde `$this->items`/`$this->head`'i CANLI okuyordu; tur ici
      * `clear()` → [1,null,null,null,null] + "Undefined array key", tur ici
      * `remove()` → NULL sizintisi + uyari, compaction (head kaymasi)
@@ -397,18 +397,18 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * Returns array containing all the necessary state of the object.
      *
-     * Madde 3.2 (F.21-11a): sinifta `__serialize`/`__unserialize` HIC YOKTU;
+     * Sinifta `__serialize`/`__unserialize` HIC YOKTU;
      * PHP varsayilan payload'i `items`'in TAMAMINI (tuketilmis null slotlar
      * dâhil) ve `head` sayisini gomuyordu — ic temsil semasi disariya sizdi.
      * Kanitlar (probe P3/P4): 100 canli uye + 900 olu slot payloadi taze
      * kuyruktan BUYUK; `head` payloadda oynanan veri → `count()` NEGATIF
      * okunabiliyordu (P6: head=99 → count=-96).
      *
-     * Madde 3.4'un ruhu (ic durum serilestirilmez, kurulumda yeniden
+     * Ayni ruh (ic durum serilestirilmez, kurulumda yeniden
      * uretilir): payload YALNIZ canli listenin FIFO kopyasidir — `head` ve
      * olu slotlar payload'a GIRMEZ, kurulum `head = 0` ile temiz baslar.
      *
-     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     * Format versiyon etiketi (`v`) ZORUNLU.
      *
      * Queue'nun yapisal karsilastiricisi YOKTUR— payload sade,
      * `'c'` dali yok.
@@ -428,7 +428,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * Restores the object state from the given data array.
      *
-     * Madde 3.8: payload dogrulamasi ZORUNLU. Varsayilan payload'da dogrulama
+     * Payload dogrulamasi ZORUNLU. Varsayilan payload'da dogrulama
      * imkâni yoktu: `head` alani uzerinden oynama `count()` NEGATIF /
      * count-toArray CELISKISI uretiyordu (probe P5/P6: head=99 → count=-96;
      * head=-1 → count=4 ama toArray=[3]; `items` anahtarli → foreach
@@ -474,7 +474,7 @@ class Queue implements QueueInterface, IteratorAggregate, JsonSerializable
     /**
      * JSON ciktisi FIFO deger dizisi.
      *
-     * F.19-2: Miras yuzunden bu sinif JsonSerializable uygulamuyordu;
+     * Miras yuzunden bu sinif JsonSerializable uygulamuyordu;
      * zorunlu arayuz seti'in "bes eksik" listesinin bir ayagi buradaydi.
      *
      * @return list<TValue>

@@ -9,7 +9,7 @@ use Traversable;
 
 /**
  * Akisi rastgele sirada yayar (tamponlar, karistirir) - Enumerable::shuffle
- * motoru (F.27-G3 yeni yuzey).
+ * motoru.
  *
  * DURUM TASIMAZ: tampon getIterator() govdesinde kurulur, her cagrida
  * tazeleNIR; ayni ornek iki kez okunabilir.

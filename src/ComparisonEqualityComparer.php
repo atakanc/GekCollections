@@ -11,7 +11,7 @@ use Gek\Collections\Exceptions\NotSupportedException;
 /**
  * Karsilastirici (ComparerInterface) -> esitlik karsilastirici
  * (EqualityComparerInterface) ADAPTERI — getEqualityComparer adaptoru'un ilk uygulayicisi
- * (F.21-8a, SortedSet).
+ * (SortedSet).
  *
  * SortedSet/SortedDictionary siralama temelli koleksiyonlardir: esitlik
  * olcutleri `compare() === 0` (tek kademeli). Bu adapter, koleksiyonun
@@ -19,7 +19,7 @@ use Gek\Collections\Exceptions\NotSupportedException;
  * (Enumerable per-call esitlik parametreleri, hash-olmayan tuketimler)
  * tasir.
  *
- * NEDEN HASH ÜRETIMIYOR (madde 2.4 KESIN): compare() transitiftir ama
+ * NEDEN HASH ÜRETIMIYOR KESIN): compare() transitiftir ama
  * normalize edici olmak zorunda degildir; tutarli hash uretilemez. Tembel
  * hash konsa esit nesneler farkli bucket'a duser ve hash tabanli tuketici
  * (toCollection(CollectionType::HashSet)) SESSIZ veri kaybeder. Bu yuzden
@@ -31,8 +31,8 @@ use Gek\Collections\Exceptions\NotSupportedException;
  * TUTULMAZ, istek üzerine üretilir (`new ComparisonEqualityComparer($c)`) —
  * state koleksiyonda kalir, Enumerable'a bir sey tasinmaz.
  *
- * SERILESTIRME: sarmalanan comparer nesne olarak tasinir (madde 3.9 —
- * CallableComparer kendi fail-fast'ini tasir; Comparer F.21-8a'dan beri
+ * SERILESTIRME: sarmalanan comparer nesne olarak tasinir —
+ * CallableComparer kendi fail-fast'ini tasir; Comparer
  * serilestirilebilir).
  *
  * @api
@@ -143,7 +143,7 @@ final class ComparisonEqualityComparer extends EqualityComparer
 
     /**
      * Kimlik hash'i: sarmalanan comparer'in kimliginden (spl_object_id —
-     * `equals`'in `===` olcüsüyle tutarli; madde 2.16 kalibi).
+     * `equals`'in `===` olcüsüyle tutarli).
      *
      * @return int
      */

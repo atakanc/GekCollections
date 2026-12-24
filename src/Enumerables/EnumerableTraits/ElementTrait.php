@@ -11,9 +11,9 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Exceptions\InvalidOperationException;
 
 /**
- * Eleman erisim operatorleri (F.27-G6c-3d-3 trait bolunmesi).
+ * Eleman erisim operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT govdelerin birebir
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
  *
  * G6a SOZLESMELERI: OrNull ailesi SILINDI → Entry ailesi sonucu `[$key,

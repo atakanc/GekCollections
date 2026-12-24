@@ -9,16 +9,16 @@ use Gek\Collections\Contracts\ComparerInterface;
 use Gek\Collections\Exceptions\InvalidOperationException;
 
 /**
- * Kumeleme (aggregation) operatorleri (F.27-G6c-3d-3 trait bolunmesi).
+ * Kumeleme (aggregation) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT govdelerin birebir
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
  *
  * G6a SOZLESMELERI: aggregate deger-donusu `($acc,$value,$key)` (K4);
  * max/min/average bos akista THROW (K3, *OrDefault default yolu); maxBy/
  * minBy selector ZORUNLU (K6); max/min SELECTOR KAYBETTI — uc ayri ad uc
  * net islev: max=OGE, maxBy=kriterle OGE, maxSelectedValue=kriterin DEGERI
- * (K7). scanExtremum TEK motor (protected; Comparer::ordinal varsayilan, F.35).
+ * (K7). scanExtremum TEK motor (protected; Comparer::ordinal varsayilan).
  *
  * @template TValue Akista dolasan ogelerin turu (kullanan sinif bildirir).
  */

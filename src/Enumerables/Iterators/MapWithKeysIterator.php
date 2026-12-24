@@ -11,7 +11,7 @@ use Traversable;
  * Her ogeyi hem yeni anahtar hem yeni deger ureterek esleyen motor
  * (streaming, key + value URETIR).
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi).
+ * goc (kopya kalibi, fabrika modeline uyarlandi).
  *
  * FN IMZASI: ($value, $key) -> array{0: TKey, 1: TNew} | null
  *

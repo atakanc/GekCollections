@@ -34,7 +34,7 @@ use Gek\Collections\Contracts\EquatableInterface;
  * `$this->value = ...` ile mutate edebilir ve degistirilemezlik sozlesmesi
  * dil seviyesinde gecersiz kalirdi. Mevcut alt sinif YOK (taranmisti).
  *
- * HASH ONENBELLEGi YASAK (madde 2.15'in deger-tipi karsiligi): bir `_hash`
+ * HASH ONENBELLEGi YASAK (deger-tipi karsiligi): bir `_hash`
  * alani eklemek PHP `==` karsilastirmasini zehirler — `==` TUM property'leri
  * karsilastirdigi icin, ayni icerikli ama farkli onbellegi olan iki pair
  * esit cikmaz. Ayni nedenle `getHashCode()` her cagrida hesaplar.

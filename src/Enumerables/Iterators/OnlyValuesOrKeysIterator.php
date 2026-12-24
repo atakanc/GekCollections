@@ -9,7 +9,7 @@ use Traversable;
 /**
  * Akisi ya yalnizca degerlere ya da yalnizca anahtarlara indirgeyen motor.
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi).
+ * goc (kopya kalibi, fabrika modeline uyarlandi).
  *
  * Iki mod, tek sinif (WhereIterator'daki rejectMode kalibinin karsiligi):
  *  - onlyKeys = false -> values(): degerler akar, anahtarlar DUSER.

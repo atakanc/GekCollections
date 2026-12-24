@@ -11,7 +11,6 @@ use Traversable;
 
 /**
  * Tam join: her iki taraftaki eslesmeyenler de null ile korunur.
- * (F.27-G5b yeni yuzey.)
  *
  * Sozlesme (.NET FullJoin ile birebir), iki gecis:
  *  1. OUTER gezilir. Eslesme varsa cardinal carpim `resultSelector($o, $i)`;

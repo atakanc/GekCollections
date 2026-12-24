@@ -23,11 +23,11 @@ use Traversable;
  *    devralinacak bir child akis yoktur. Bunun yerine ReversedCopyInterface
  *    uygulanir: ters akis O(1) ve tamponsuz uretilir.
  *
- * MODEL (F.27-G6d, karar K3 — RangeIterator G6c-2b M2 paritesi): Iterator
+ * MODEL (karar K3 — RangeIterator G6c-2b M2 paritesi): Iterator
  * DEGIL, EnumerableChainInterface (IteratorAggregate). ESKI Iterator modeli
  * gezinme durumunu ($index) kendi alaninda tasidi; ayni nesneyi iki yer
  * sardiginda durum paylasimli oluyor ve ic ice / paralel tuketim SESSIZCE
- * bozulabilirdi (madde 4.12 self-Iterator RED gerekcesinin ayni kategorisi;
+ * bozulabilirdi (self-Iterator RED gerekcesinin ayni kategorisi;
  * RepeatIterator, RangeIterator'da kapanan mutable-index bug'unun kardesiydi).
  * getIterator() her cagrida taze generator uretir; durum tasimaz,
  * yeniden-tuketilebilir.

@@ -14,9 +14,9 @@ use Gek\Collections\Enumerables\Iterators\PartitionIterator;
 use Gek\Collections\Enumerables\Iterators\WhenIterator;
 
 /**
- * Bilesim (composition) operatorleri (F.27-G6c-3d-4 trait bolunmesi).
+ * Bilesim (composition) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT govdelerin birebir
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
  *
  * append/prepend imza daralmasini G2b'de aldi ($key parametresi appendKeyed/
@@ -31,7 +31,7 @@ trait CompositionTrait
     /**
      * Dizinin sonuna bir deger ekler.
      *
-     * F.27-G2b imza daralmasi (DECISIONS 2.28 madde 1): ESKI `$key`
+     * imza daralmasi: ESKI `$key`
      * parametresi KALDIRILDI. Anahtarli ekleme → appendKeyed.
      *
      * KAE: anahtarlar DUSER, akis 0,1,2... yeniden indekslenir
@@ -43,7 +43,7 @@ trait CompositionTrait
     #[\Override]
     public function append(mixed $item): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: sayim devri COUNT_PLUS_ONE ->
+        // sayim devri COUNT_PLUS_ONE ->
 
         // InjectIterator::findCount() = child + 1.
         return $this->newEnumerable(new InjectIterator($this->iterable, $item, atHead: false));
@@ -52,7 +52,7 @@ trait CompositionTrait
     /**
      * Dizinin sonuna ANAHTARLI bir deger ekler.
      *
-     * F.27-G2b yeni yuzeyi. Cakisma politikasi YOKTUR: eklenen anahtar
+     * Cakisma politikasi YOKTUR: eklenen anahtar
      * mevcut bir anahtarla cakissa akis IKI kaydi da tasir; tekillik
      * gerekiyorsa terminalde cozulur. Motor streaming'dir, tamponlamaz.
      *
@@ -71,7 +71,7 @@ trait CompositionTrait
     /**
      * Dizinin başına bir deger ekler.
      *
-     * F.27-G2b imza daralmasi (DECISIONS 2.28 madde 1): ESKI `$key`
+     * imza daralmasi: ESKI `$key`
      * parametresi KALDIRILDI. Anahtarli ekleme → prependKeyed.
      *
      * KAE: anahtarlar DUSER, akis 0,1,2... yeniden indekslenir
@@ -89,7 +89,7 @@ trait CompositionTrait
     /**
      * Dizinin başına ANAHTARLI bir deger ekler.
      *
-     * F.27-G2b yeni yuzeyi. Cakisma politikasi YOKTUR; tekillik
+     * Cakisma politikasi YOKTUR; tekillik
      * gerekiyorsa terminalde cozulur. Bas-model enjekte edilen kaydi
      * AKISTAN ONCE yayinladigi icin sonsuz akista da calisir.
      *
@@ -115,7 +115,7 @@ trait CompositionTrait
     #[\Override]
     public function defaultIfEmpty(mixed $default, mixed $defaultKey = null): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: sayim devri COUNT_DEFAULT_IF_EMPTY ->
+        // sayim devri COUNT_DEFAULT_IF_EMPTY ->
 
         // DefaultIfEmptyIterator::findCount() = (cnt > 0 ? cnt : 1).
         return $this->newEnumerable(new DefaultIfEmptyIterator($this->iterable, $default, $defaultKey));
@@ -128,7 +128,7 @@ trait CompositionTrait
      * tamponu okur (kaynak yeniden gezilmez). Boylece generator gibi
      * tek-tuketim kaynaklari defalarca okunabilir hale gelir.
      *
-     * F.27-G6c-3b-6 HEDEF MODEL (kopya paritesi + kullanici karari 16.11):
+     * HEDEF MODEL (kopya paritesi + kullanici karari 16.11):
      * closure + `$shared` memoize numarasi KALKTI; CachedIterator bir zincir
      * dugumudur ve paylasilan ornek `$iterable` alaninin kendisidir. Sayim
      * kisa yolu: cache doluysa count() tam sayi dondurur (findCount),
@@ -153,7 +153,7 @@ trait CompositionTrait
     /**
      * Kosullu zincirleme: kosul saglanirsa $then, degilse $else (lazy).
      *
-     * F.27-G6c-2c yeni yuzeyi (K7). Kosul ve dallar akisin
+     * Kosul ve dallar akisin
      * KENDISINI alir; kosul ILK tuketimde degerlendirilir ve yalnizca secilen
      * dal calisir (dallar yan etki tasiyabilir — secilmeyen HIC calismaz).
      *
@@ -183,7 +183,7 @@ trait CompositionTrait
     /**
      * Akisi bir callable'a ver, dondurdugu her seyi dondur (terminal).
      *
-     * F.27-G6c-2c yeni yuzeyi (K7). Akisi tuketip tuketmemek
+     * Akisi tuketip tuketmemek
      * callable'a baglidir; pipe kendisi dokunmaz (lazy zinciri bozmaz —
      * callable lazy akis dondururse sonuc da lazy'dir).
      *
@@ -200,14 +200,14 @@ trait CompositionTrait
     /**
      * Predicate'e gore iki akisa boler (terminal).
      *
-     * F.27-G6c-2c yeni yuzeyi (K6). KAYNAK TEK KEZ GEZILIR ve
+     * KAYNAK TEK KEZ GEZILIR ve
      * tamponlanir (PartitionBuffer); donen iki akis bagimsiz ve yeniden-
      * tuketilebilirdir. Iki ayri where() yazmaktan farki budur: generator gibi
      * tek-tuketim kaynaklar iki kez gezilemez (probe kaniti — "iki where"
      * ikinci turda BOS/THROW uretir), partition tek gezintide ikiye ayirir.
      *
      * Anahtarlar KORUNUR (tampon kayit cifti tasir; duplicate ve object/float
-     * anahtarlar dahil, madde 79). Yargini YALNIZCA ($value, $key) alir.
+     * anahtarlar dahil). Yargini YALNIZCA ($value, $key) alir.
      *
      * @param (callable(TValue, mixed): bool) $predicate
      * @return array{0: EnumerableInterface<TValue>, 1: EnumerableInterface<TValue>}

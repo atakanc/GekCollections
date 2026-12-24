@@ -19,9 +19,9 @@ use Gek\Collections\Enumerables\Iterators\UnionIterator;
 use Gek\Collections\Enumerables\Iterators\ZipIterator;
 
 /**
- * Kume + birlesme (set/merge) operatorleri (F.27-G6c-3d-2 trait bolunmesi).
+ * Kume + birlesme (set/merge) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT govdelerin birebir
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
  *
  * SAYIM KANALI (K-N sourceCount, K-O merge): concat = toplam, zip = min,
@@ -34,7 +34,7 @@ trait SetTrait
 {
     /**
      * Iki akisi uca uca ekler; anahtarlar DUSER, TEKILLIK YOKTUR
-     * (F.27-G4 sozlesme gocui: ESKI anahtar-koruma birakildi, akis
+     * (sozlesme gocui: ESKI anahtar-koruma birakildi, akis
      * 0,1,2... yeniden indekslenir; anahtarli birlesme isteyen merge
      * kullanir). Sayim kisa yolu (karar 7): iki kaynak da sayilabilirse
      * TOPLAM.
@@ -45,7 +45,7 @@ trait SetTrait
     #[\Override]
     public function concat(iterable $second): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: ConcatIterator dogrudan kurulur; sayim
+        // ConcatIterator dogrudan kurulur; sayim
         // kisayolu motorun findCount'unda (K-N sourceCount: toplam). Ikinci
         // kaynak ham iterable — motor her tuketimde yeniden gezer (parite).
         return $this->newEnumerable(new ConcatIterator([$this->iterable, $second]));
@@ -60,7 +60,7 @@ trait SetTrait
     #[\Override]
     public function concatAll(iterable ...$others): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: ConcatIterator cok-kaynakli; sayim motor
+        // ConcatIterator cok-kaynakli; sayim motor
         // findCount'unda (K-N: kaynaklarin toplami). Kaynaklar ham iterable.
         return $this->newEnumerable(
             new ConcatIterator(array_merge([$this->iterable], $others))
@@ -68,7 +68,7 @@ trait SetTrait
     }
 
     /**
-     * ANAHTAR-KORUYAN birlesme; cakisma politikalidir (F.27-G4 yeni yuzey).
+     * ANAHTAR-KORUYAN birlesme; cakisma politikalidir.
      *
      * concat/union'dan farki: anahtar korunur ve cakisma KeyConflict ile
      * cozulur. Tam-buffering yapar (politikanin anlamli olmasi icin mevcut
@@ -87,7 +87,7 @@ trait SetTrait
         ?EqualityComparerInterface $equalityComparer = null,
         KeyConflict $onConflict = KeyConflict::Throw
     ): EnumerableInterface {
-        // F.27-G6c-3b-3 govde gocu: MergeIterator dogrudan kurulur. Sayim
+        // MergeIterator dogrudan kurulur. Sayim
         // KAPALI (K-O findCount null) — LAZY korunur, cakisma Throw tuketimde
         // atar (parite). Ikinci kaynak ham iterable.
         return $this->newEnumerable(
@@ -105,7 +105,7 @@ trait SetTrait
     #[\Override]
     public function union(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: UnionIterator dogrudan; ikinci kaynak ham.
+        // UnionIterator dogrudan; ikinci kaynak ham.
         return $this->newEnumerable(new UnionIterator($this->iterable, $second, $comparer));
     }
 
@@ -114,14 +114,14 @@ trait SetTrait
      *
      * @template TKey
      * @param iterable<mixed> $second
-     * @param (callable(TValue, mixed): TKey) $keySelector F.27-G4 (m1): tek-akis callable YALNIZCA ($value, $key) alir.
+     * @param (callable(TValue, mixed): TKey) $keySelector (m1): tek-akis callable YALNIZCA ($value, $key) alir.
      * @param EqualityComparerInterface|null $comparer
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
     public function unionBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: UnionByIterator dogrudan; ikinci kaynak ham.
+        // UnionByIterator dogrudan; ikinci kaynak ham.
         return $this->newEnumerable(new UnionByIterator($this->iterable, $second, $keySelector, $comparer));
     }
 
@@ -135,7 +135,7 @@ trait SetTrait
     #[\Override]
     public function intersect(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: IntersectIterator dogrudan; ikinci kaynak ham.
+        // IntersectIterator dogrudan; ikinci kaynak ham.
         return $this->newEnumerable(new IntersectIterator($this->iterable, $second, $comparer));
     }
 
@@ -151,7 +151,7 @@ trait SetTrait
     #[\Override]
     public function intersectBy(iterable $second, callable $keySelector, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: IntersectByIterator dogrudan; ikinci kaynak ham.
+        // IntersectByIterator dogrudan; ikinci kaynak ham.
         return $this->newEnumerable(new IntersectByIterator($this->iterable, $second, $keySelector, $comparer));
     }
 
@@ -165,7 +165,7 @@ trait SetTrait
     #[\Override]
     public function except(iterable $second, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: ExceptIterator dogrudan; ikinci kaynak ham
+        // ExceptIterator dogrudan; ikinci kaynak ham
         // iterable (motor her tuketimde HashSet'i yeniden kurar — parite).
         return $this->newEnumerable(new ExceptIterator($this->iterable, $second, $comparer));
     }
@@ -182,7 +182,7 @@ trait SetTrait
     #[\Override]
     public function exceptBy(iterable $second, callable $selectorFn, ?EqualityComparerInterface $comparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: ExceptByIterator dogrudan; ikinci kaynak ham.
+        // ExceptByIterator dogrudan; ikinci kaynak ham.
         return $this->newEnumerable(new ExceptByIterator($this->iterable, $second, $selectorFn, $comparer));
     }
 
@@ -200,7 +200,7 @@ trait SetTrait
     #[\Override]
     public function zip(iterable $second, ?iterable $third = null, ?callable $resultSelector = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: ZipIterator dogrudan; sayim motor
+        // ZipIterator dogrudan; sayim motor
         // findCount'unda (K-N sourceCount: min). Ikinci/ucuncu kaynak ham
         // iterable — motor her tuketimde yeniden gezer (generator ikinci
         // kaynakta ikinci tuketim throw; baseline paritesi korunur).

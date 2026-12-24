@@ -58,7 +58,7 @@ class StringEqualityComparer extends EqualityComparer
         $this->collator = null;
 
         if ($mode === self::MODE_CULTURE) {
-            // F.30: culture-aware equality is ICU-backed. The constructor is
+            // culture-aware equality is ICU-backed. The constructor is
             // private and the only MODE_CULTURE entry point is cultureAware(),
             // so an eager guard here is enough — ordinal()/ordinalIgnoreCase()
             // never touch intl.
@@ -154,15 +154,15 @@ class StringEqualityComparer extends EqualityComparer
     {
         if (!is_string($obj)) {
             // Non-strings: delegate to the standard hash (consistent with
-            // ReferenceEqualityComparer for non-string values — F.11-pre
+            // ReferenceEqualityComparer for non-string values —
             // identity hizli yollari dahil: int = deger, object =
-            // spl_object_id). Inline kopya DEGIL: F.11-pre oncesi inline
+            // spl_object_id). Inline kopya DEGIL: oncesi inline
             // ifadede int tip-hash XOR'u kaldi (42 -> typeHash^42) ve
             // Default'in identity yoluyla tutarsizlasti.
             return EqualityComparer::Default()->getHashCodeObject($obj);
         }
 
-        // F.20d: hash uretimi HashEngine::hashString'e baglandi —
+        // hash uretimi HashEngine::hashString'e baglandi —
         // ordinal modun hash'i Reference'in string hash'iyle BIREBIR ayni
         // (karsilikli delegasyon sozlesmesi). 63-bit maske KALKTI: HashEngine
         // tam aralik int donerur; maske 0 ile PHP_INT_MIN'i ayni slot'a
@@ -240,7 +240,6 @@ class StringEqualityComparer extends EqualityComparer
      * Locale yalnizca MODE_CULTURE'da yazilir: Locale::getDefault() bir ICU
      * fonksiyonudur, ordinal modlarda cagrilmamali — aksi halde intl'siz bir
      * makinede siradan bir ordinal karsilastiriciyi serilestirmek fatal verir
-     * (olculdu: F.35 test kosusu).
      *
      * @return array{m: int, c: string|null}
      * @link https://wiki.php.net/rfc/custom_object_serialization

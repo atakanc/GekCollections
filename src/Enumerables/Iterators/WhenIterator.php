@@ -13,7 +13,7 @@ use Traversable;
 /**
  * Kosullu dallanma motoru: kosul saglanirsa $then, degilse $else akisi.
  *
- * F.27-G6c-2c yeni yuzeyi (DECISIONS 2.28 K7). when() karsiligidir.
+ * when() karsiligidir.
  *
  * TEMBEL: kosul ILK tuketimde degerlendirilir, `when()` cagrisinda degil.
  * Ayni sekilde $then/$else yalnizca secilen dala cagrilir — other dal HIC

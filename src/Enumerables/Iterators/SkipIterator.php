@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Bastan N oge atlayan tembel sarici (Enumerable::skip motoru).
  *
- * F.27-G2: ESKI OuterIterator tabanli hali yerine zincir sozlesmesi +
+ * ESKI OuterIterator tabanli hali yerine zincir sozlesmesi +
  * IteratorAggregate. ESKI `valid()` govdesi `while` icinde `next()`
  * cagrirarak yan-etki tasiyordu; generator modeli bunu yapisal olarak
  * imkansiz kilar.

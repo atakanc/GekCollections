@@ -10,7 +10,7 @@ use Traversable;
 
 /**
  * Her eleman icin yan etki calistiran, akisa DOKUNMAYAN dekorator
- * (Enumerable::peek motoru, F.27-G2b).
+ * (Enumerable::peek motoru).
  *
  * AKISA DOKUNMAZ: deger ve anahtar ic akistan aynen gecer; yalnizca her
  * adimda action yan etkisi calisir. Zinciri bozmaz (non-terminal).

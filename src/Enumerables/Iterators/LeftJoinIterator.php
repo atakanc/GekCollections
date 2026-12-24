@@ -9,7 +9,7 @@ use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Traversable;
 
 /**
- * Sol join: her dis oge EN AZ BIR KEZ uretilir. (F.27-G5b yeni yuzey.)
+ * Sol join: her dis oge EN AZ BIR KEZ uretilir. 
  *
  * Sozlesme (.NET LeftJoin ile birebir):
  *  - inner kaynak hash kovalarina yuklenir (build), outer streaming gezilir

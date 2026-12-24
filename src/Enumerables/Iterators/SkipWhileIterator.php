@@ -11,7 +11,7 @@ use Traversable;
  * Kosul true olana kadar oge atlayan, gectikten sonra kalanin TAMAMINI
  * veren tembel sarici (Enumerable::skipWhile motoru).
  *
- * F.27-G2 + KRITIK HATA DUZELTMESI (DECISIONS 2.28 madde 1):
+ * + KRITIK HATA DUZELTMESI:
  * Eski `valid()` govdesi predicate'i soyle cagirmisti:
  *   $whereFn($this->iterator->key(), $this->iterator->valid(), $this->iterator)
  * Yani predicate'e elemanin DEGERI hic gitmiyordu; birinci parametre anahtar,

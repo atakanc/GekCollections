@@ -134,7 +134,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
      * .NET paritesi: `Stack<T>.ToArray()` kaynak yorumu — "Copies the Stack to
      * an array, in the same order Pop would return the items".
      *
-     * ESKI DAVRANIS (<= F.19-2): depolama/push sirasi (dip once) — iterator ile
+     * ESKI DAVRANIS: depolama/push sirasi (dip once) — iterator ile
      * celisiyordu; 1.0.0 oncesi BC serbestisiyle degistirildi.
      *
      * KALDIRILAN PARAMETRE: eski `bool $preserveKeys` — tek anlami "depolama
@@ -175,7 +175,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
 
     /**
      * LIFO/FIFO SIRASI GARANTi EDILMEZ: `contains` icerik sorgusudur, yiginin
-     * tepesinden/basindan aramaya baslayacagina guvenilmez (F.18 Q-1 karari).
+     * tepesinden/basindan aramaya baslayacagina guvenilmez.
      * Sira duyarli sorgu: `asEnumerable()` zinciri (iterator LIFO siralar).
      *
      * KARSILASTIRMA: Stack'in YAPISAL karsilastiricisi
@@ -207,10 +207,10 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir.
         //
-        // F.21-10b: sarma DOGRUDAN koleksiyondur — `getIterator()`
+        // sarma DOGRUDAN koleksiyondur — `getIterator()`
         // SONUCUNU sarmak uretecin tek kullanimlik olmasi yuzunden ikinci
         // tuketimi kirardi (M6 kusuru). Sayim O(1) kanali koleksiyonun kendi
         // Countable kapisindan gecer (tryGetNonEnumeratedCount kilidi testli).
@@ -234,7 +234,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function addRange(iterable $items): void
     {
-        // F.21-10a (D2): spread kalibi string anahtarli girdide
+        // spread kalibi string anahtarli girdide
         // `array_push() does not accept unknown named parameters` ile
         // cokuyordu (probe P12); kuyruk eklemesi degerleri anahtarsiz alir
         // (ArrayList B-1 kalibi, ArrayList/Queue davranis hizasi).
@@ -254,7 +254,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     }
 
     /**
-     * YON KURALI (F.21-10a, D4 — Queue Queue/Stack hizalamasi hizasi): yiginin KENDI
+     * YON KURALI (D4 — Queue Queue/Stack hizalamasi hizasi): yiginin KENDI
      * ERISIM SIRASI yonunde (TEPE → dip) ILK esleseni cikarir; kalanlarin
      * sirasi korunur. O(n).
      *
@@ -264,7 +264,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function remove(mixed $item): bool
     {
-        // Madde 2.10: yapisal comparer yok — default esitlik. Ozel esitlik ile
+        // Yapisal comparer yok — default esitlik. Ozel esitlik ile
         // silme ihtiyaci icin asEnumerable zinciri kullanilir.
         $eq = EqualityComparer::Default();
         $arr = $this->_array;
@@ -285,7 +285,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     /**
      * Yigini LIFO sirasiyla (TEPE → dip) dolasir; yigini TUKETMEZ.
      *
-     * F.21-10b: uretici govde KOLEKSIYONDA — her tuketim taze
+     * uretici govde KOLEKSIYONDA — her tuketim taze
      * uretici alir (ayni ureticinin ikinci turu "already closed generator"
      * verir; tekrar gereken yerde taze `getIterator()`/`asEnumerable()`).
      * `StackIterator` sinifi ve `createIterator()` SILINDI.
@@ -319,9 +319,9 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     /**
      * Returns array containing all the necessary state of the object.
      *
-     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     * Format versiyon etiketi (`v`) ZORUNLU.
      *
-     * Madde 3.1 (F.21-10a): PHP `Serializable` arayuzu ve `serialize()`/
+     * PHP `Serializable` arayuzu ve `serialize()`/
      * `unserialize()` metotlari KALDIRILDI (8.1'den beri deprecated;
      * filtresiz `unserialize()` tasiyiciligi gadget yuzeyiydi — probe P13b:
      * payloada gomulu nesnenin `__wakeup`'u tetikleniyordu). Tek giris/
@@ -347,7 +347,7 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     /**
      * Restores the object state from the given data array.
      *
-     * Madde 3.8: payload dogrulamasi ZORUNLU. Onceki hali ham yapiya
+     * Payload dogrulamasi ZORUNLU. Onceki hali ham yapiya
      * guveniyordu: `d` yoksa/scalarsa ham `TypeError` sizintisi; anahtarli
      * veya seyrek dizi payloadi KABUL edilip count dogru ama peek/pop/
      * foreach KIRIK koleksiyon uretiyordu (probe P2/P17 — sessiz yapisal

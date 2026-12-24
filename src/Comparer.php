@@ -47,7 +47,7 @@ class Comparer implements ComparerInterface
     protected ?Collator $collator = null;
 
     /**
-     * Culture tag (F.21-8a): the Collator itself is NOT
+     * Culture tag: the Collator itself is NOT
      * serializable ("Serialization of 'Collator' is not allowed"), so the
      * tag is kept as the serializable source of truth and the Collator is
      * rebuilt on wake. `null` = platform default locale.
@@ -63,7 +63,7 @@ class Comparer implements ComparerInterface
      *                             culture-aware comparer (Collator).
      *                             null = platform default locale.
      *
-     * F.30: the Collator is NOT built here (lazy — see collator()). An
+     * the Collator is NOT built here (lazy — see collator()). An
      * explicit $culture is still rejected eagerly, because a culture tag is
      * a promise that ICU exists. Passing null stays cheap: this is the path
      * `ordinal()`/`ordinalIgnoreCase()` reuse, and those modes must work on
@@ -89,7 +89,7 @@ class Comparer implements ComparerInterface
      * Ordinal comparer: `<=>` for scalars, byte (strcmp) comparison for
      * strings. No locale, no case folding — the fastest mode.
      *
-     * SINGLETON (F.35): like invariant(), the cached instance is load-bearing
+     * SINGLETON: like invariant(), the cached instance is load-bearing
      * identity. Ordinal is the library's DEFAULT ordering, and both the
      * set-operation fast path (`comparersAreEqual`: `===`) and Value equality
      * compare comparers by identity — a fresh instance per call would make two
@@ -97,7 +97,7 @@ class Comparer implements ComparerInterface
      * fast path. Ordinal carries no Collator and no setters, so the shared
      * instance has no mutation surface.
      *
-     * WHY ORDINAL IS THE DEFAULT (F.35, user decision 23.12.2026): the library
+     * WHY ORDINAL IS THE DEFAULT (user decision 23.12.2026): the library
      * mirrors .NET naming, but PHP has no always-present, always-identical
      * culture layer the way .NET does — ICU is an optional extension and even
      * its root ('und') collation varies with the linked ICU version. Byte
@@ -158,15 +158,15 @@ class Comparer implements ComparerInterface
      * Invariant (root 'und') culture comparer: stable ordering that does
      * not depend on the platform's default locale.
      *
-     * SINGLETON (F.20d-2b): the cached instance is load-bearing identity —
+     * SINGLETON: the cached instance is load-bearing identity —
      * the set-operation fast path (`comparersAreEqual`: `===`) and Value
-     * equality (DECISIONS 2.16 REVIZYON, madde 2: CMP tarafi `===`) compare
+     * equality (CMP tarafi `===`) compare
      * comparers by identity, so a fresh instance per call would make two
      * identically-configured Sorted* collections unequal. Collator is
      * protected with no setters, so the shared instance carries no mutation
      * surface.
      *
-     * F.35 (kullanici karari 23.12.2026): bu metod bir zamanlar
+     * (kullanici karari 23.12.2026): bu metod bir zamanlar
      * SortedSet/SortedDictionary/PriorityQueue'nun VARSAYILANIYDI; varsayilan
      * artik ordinal(). invariant() hâlâ ICU 'und' kolasyonunu ister, yani
      * ext-intl gerektirir — 'und' etiketi bir ICU soz vermesidir.
@@ -309,7 +309,7 @@ class Comparer implements ComparerInterface
     #region Serialization
 
     /**
-     * F.21-8a: Comparer ARTIK serilestirilebilir — kütüphanenin
+     * Comparer ARTIK serilestirilebilir — kütüphanenin
      * kendi yüzeyi "özel karşılaştırıcı sınıfları serileştirilebilir olmalı"
      * şartını kendisi karşılamalı (önceki halde culture/invariant modlarında
      * `Serialization of 'Collator' is not allowed` patlıyordu; probe
@@ -360,7 +360,7 @@ class Comparer implements ComparerInterface
         }
         $this->mode = $data['m'];
         $this->culture = $data['c'];
-        // F.30: the Collator is rebuilt LAZILY (collator()), not here — so a
+        // the Collator is rebuilt LAZILY (collator()), not here — so a
         // payload written on an intl machine can be read on one without intl;
         // the NotSupportedException surfaces on first string comparison
         // instead of during unserialize.
@@ -368,7 +368,7 @@ class Comparer implements ComparerInterface
     }
 
     /**
-     * Lazily built ICU Collator for MODE_CULTURE (F.30).
+     * Lazily built ICU Collator for MODE_CULTURE.
      *
      * Single access point for the Collator: builds it on first use and raises
      * a NotSupportedException when intl is missing. Ordinal modes never reach
@@ -388,7 +388,7 @@ class Comparer implements ComparerInterface
     /**
      * Kütüphanenin VARAYILAN sıralayıcısı: ordinal (bayt sırası).
      *
-     * F.35 (kullanıcı kararı 23.12.2026): bu metod eskiden `culture()`'e
+     * (kullanıcı kararı 23.12.2026): bu metod eskiden `culture()`'e
      * devrediyordu (platform varsayılan locale, ICU). Varsayılan sıralama
      * ordinal'a alındı — gerekçe Comparer::ordinal() docblock'unda.
      *

@@ -9,7 +9,7 @@ use Traversable;
 /**
  * Her ogeyi [key, value] tuple'ina cevirip sequential anahtarla akan motor.
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi).
+ * goc (kopya kalibi, fabrika modeline uyarlandi).
  *
  * entries() ve normalizeKeys(preserveOldKeys: true) motoru. Anahtarlar
  * 0,1,2,... olur; eski anahtar degerin icine tasinir.

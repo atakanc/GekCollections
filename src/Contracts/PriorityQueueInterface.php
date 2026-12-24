@@ -11,10 +11,10 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 /**
  * Öncelik kuyrugu sozlesmesi (min-heap).
  *
- * F.28 (REVİZYON): kutuphanenin resmi PriorityQueue
+ * (REVİZYON): kutuphanenin resmi PriorityQueue
  * sozlesmesi. Motor, .NET `PriorityQueue<TElement,TPriority>` kaynaginin
  * (System.Collections.PriorityQueue.cs) birebir portudur: dizi-tabanli
- * quaternary (Arity=4) min-heap; SPL miras ALINMAZ (madde 1.6 temiz kalir —
+ * quaternary (Arity=4) min-heap; SPL miras ALINMAZ (temiz kalir —
  * .NET de kendi heap'ini yazar, SplHeap kullanimaz).
  *
  * NEDEN `CollectionInterface` DEGIL (PQ-K2, kullanici karari 11.12.2026):
@@ -28,7 +28,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
  *
  * ERISIM SIRASI (PQ-K3): bu tipin tek disa aktarim sirasi DEQUEUE SIRASIDIR
  * (oncelik artan). `foreach`, `toArray()`, `asEnumerable()` ve `jsonSerialize()`
- * dordunun hepsi ayni sirayi uretir (madde 4.2: bir koleksiyonda toArray ile
+ * dordunun hepsi ayni sirayi uretir (bir koleksiyonda toArray ile
  * foreach HICBIR ZAMAN farkli sira uretmez). .NET `UnorderedItems` (heap
  * dizilimi) BILINCLI OLARAK ALINMADI — kullanici karari: "unordered PHP'de
  * anlamsiz". Ic islem (enqueue/dequeue) O(log n) kalmaya devam eder; sirali
@@ -77,7 +77,7 @@ interface PriorityQueueInterface extends Countable, AsEnumerableInterface
     /**
      * En dusuk oncelikli ogeyi ve onceligini cikarip referans uzerinden
      * dondurur. O(log n). Bos kuyruk durum hatasi DEGIL — `false` dondurur
-     * (.NET `TryDequeue` paritesi; F.21-11b D4 kalibi).
+     * (.NET `TryDequeue` paritesi; kalibi).
      *
      * @param TValue|null    $element
      * @param TPriority|null $priority

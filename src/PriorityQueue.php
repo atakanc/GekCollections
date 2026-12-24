@@ -17,14 +17,14 @@ use Traversable;
 /**
  * Öncelik kuyrugu (min-heap) — kutuphanenin RESMI PriorityQueue sinifi.
  *
- * MOTOR (F.28, PriorityQueue kapasite karari REVİZYONU): .NET
+ * MOTOR (PriorityQueue kapasite karari REVİZYONU): .NET
  * `PriorityQueue<TElement,TPriority>` kaynaginin (System.Collections.
  * PriorityQueue.cs) birebir portudur — dizi-tabanli **quaternary (Arity=4)
  * min-heap**. .NET de SplHeap KULLANMAZ (depolama duz dizi); bu yuzden bu
  * sinif SPL sinifi miras alma yasagi'ya ("SPL sinifi miras alinmaz") **istisna degildir** —
  * SPL'ye hic dokunulmaz.
  *
- * NEDEN 4-DALLI (PQ-K7, olcumle secildi — phases/F.28-priorityqueue.md §4.2):
+ * NEDEN 4-DALLI (PQ-K7, olcumle secildi — phases/ §4.2):
  * agaclik derinligi log_d(n); karsilastirma sayisi ~ d*ln(n)/ln(d) → d=3'te
  * minimum, d=2 ile d=4 yaklasik esit, d>=8 kotulesir (MoveDown tum cocuklari
  * tarar). PHP'de asil maliyet kullaniciland karsilastirmasi oldugu icin daha
@@ -60,13 +60,13 @@ use Traversable;
  * yolu (MoveUpDefaultComparer / MoveUpCustomComparer) buraya TASINMADI. .NET
  * bunu JIT + deger tipleri icin yapiyor; PHP'de karsiligi olmayan bir
  * optimizasyon icin motor kodunu iki kopya tasiyarak bakim yuku uretmek
- * madde 68/88 ruhuyla celisir. Olculen bedel: inline `<`'a karsi 1,09x
+ * celisir. Olculen bedel: inline `<`'a karsi 1,09x
  * (enqueue) / 1,38x (dequeue-agir) — faz kapanis A/B'si gerektirirse ikinci
- * yol AYRI kararla eklenir (phases/F.28 §3 K8).
+ * yol AYRI kararla eklenir (phases/ §3 K8).
  *
  * BOS KUYRUK SOZLESMESI (PQ-K6): `dequeue` ve `peek` bos kuyrukta
- * `InvalidOperationException` atar (.NET paritesi + Queue/Stack hizasi,
- * F.21-11b D4). Sessiz akis `tryDequeue`/`tryPeek` kapisindadir.
+ * `InvalidOperationException` atar (.NET paritesi + Queue/Stack hizasi).
+ * Sessiz akis `tryDequeue`/`tryPeek` kapisindadir.
  *
  * @template TValue    Kuyrugun tasidigi ogelerin turu (element).
  * @template TPriority Ogelerle iliskilendirilen onceligin turu.
@@ -138,8 +138,8 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
      *
      * @param iterable<array{0: TValue, 1: TPriority}>|null $pairs
      * @param ComparerInterface|callable|null              $comparer null =
-     *        varsayilan (`Comparer::ordinal()`, F.35). Callable otomatik
-     *        `CallableComparer`'a sarilir (madde 2.11; callable ile kurulan
+     *        varsayilan (`Comparer::ordinal()`). Callable otomatik
+     *        `CallableComparer`'a sarilir (callable ile kurulan
      *        kuyruk serilestirilemez).
      */
     public function __construct(?iterable $pairs = null, ComparerInterface|callable|null $comparer = null)
@@ -338,7 +338,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function enqueueRange(iterable $pairs): void
     {
-        // ATOMISITE (F.21-9b emsali): girdi ONCE dogrulanip yan listeye
+        // ATOMISITE (emsali): girdi ONCE dogrulanip yan listeye
         // alinir — ortada bozuk ikili varsa kuyruk HIC degismez (kismi
         // ekleme + exception = sessiz yarim durum).
         $elements = [];
@@ -447,8 +447,8 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
-        // Madde 4.12: sarma DOGRUDAN koleksiyondur; sayim O(1) kanali
+        // Zincir karsilastirici TASIMAZ.
+        // Sarma DOGRUDAN koleksiyondur; sayim O(1) kanali
         // koleksiyonun kendi Countable kapisindan gecer.
         return new Enumerable($this);
     }
@@ -622,14 +622,14 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
     /**
      * Payload: surum etiketi + canli (element, oncelik) ikilileri.
      *
-     * Madde 3.4'un ruhu (ic durum serilestirilmez, kurulumda yeniden uretilir):
+     * Ayni ruh (ic durum serilestirilmez, kurulumda yeniden uretilir):
      * heap DIZILIMI ve `size` payload'a GIRMEZ — `d` dequeue sirasiyla
      * (oncelik artan) yazilir, kurulum `heapify` ile yapiyi yeniden kurar.
      * Boylece payload deterministiktir (ayni icerik = ayni payload) ve ic
      * temsil semasi disariya sizmaz.
      *
-     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
-     * Madde 3.9: varsayilan karsilastirici payload'a GIRMEZ; ozel comparer
+     * Format versiyon etiketi (`v`) ZORUNLU.
+     * Varsayilan karsilastirici payload'a GIRMEZ; ozel comparer
      * `c` dalindadir (callable ile kurulan kuyruk serilestirilemez —
      * `CallableComparer::__serialize()` NotSupportedException atar).
      *
@@ -671,7 +671,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
                 )
             );
         }
-        // Madde 3.9: 'c' alani varsa ComparerInterface olmali.
+        // 'c' alani varsa ComparerInterface olmali.
         if (array_key_exists('c', $data)
             && $data['c'] !== null
             && !$data['c'] instanceof ComparerInterface

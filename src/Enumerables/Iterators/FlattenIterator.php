@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Ic ice akislari $depth seviyeye kadar duzlestirir; anahtarlar DUSER.
  *
- * F.27-G6c-2c yeni yuzeyi (K5). selector ALMAZ: duzlestirilecek
+ * selector ALMAZ: duzlestirilecek
  * sey elemanlarin KENDISIDIR. Bu yuzden selectMany'den ayrilir — selectMany bir
  * selector ile TEK seviye acar, flatten ise selector olmaksizin $depth seviye
  * acar (farkli imza, farkli is; kanitsiz cift yuzey degil).

@@ -11,7 +11,7 @@ use Traversable;
  * Bu akisin degerlerini ikinci bir akisin degerleriyle anahtar olarak esleyen
  * motor (streaming paralel esleme, key URETIR).
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi).
+ * goc (kopya kalibi, fabrika modeline uyarlandi).
  *
  * ESLEME: bu akisin DEGERI -> cikarinin degeri; ikinci akisin DEGERI ->
  * cikarinin ANAHTARI. Akislar paralel ilerler, EN KISA akis durdurur
@@ -116,7 +116,7 @@ class CombineIterator implements EnumerableChainInterface
     #[\Override]
     public function findCount(): ?int
     {
-        // K-N (F.27-G6c-3b-3): sourceCount — zincir dugumu sayimini de alir.
+        // K-N: sourceCount — zincir dugumu sayimini de alir.
         $a = self::sourceCount($this->childIterable);
         $b = self::sourceCount($this->keySource);
         if ($a === null || $b === null) {

@@ -8,7 +8,7 @@ namespace Gek\Collections;
  * toCollection() icin hedef koleksiyon tipi secici.
  *
  * EnumerableInterface::toCollection() bu enum degerine karsilik gelen somut
- * koleksiyon tipini uretir (F.25). Her uye bir somut tipe karsilik
+ * koleksiyon tipini uretir. Her uye bir somut tipe karsilik
  * gelir; PHPStan conditional return sayesiyle cagri noktasi somut tipi statik
  * olarak gorur (runtime maliyeti sifirdir).
  *

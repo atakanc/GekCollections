@@ -10,7 +10,7 @@ namespace Gek\Collections\Enumerables\Contracts;
  * KAMUSAL ARAYUZ: `groupBy`'in eleman tipi budur (`EnumerableInterface
  * <GroupingInterface<TKey,TValue>>`). Bu yuzden `@internal` DEGILDIR --
  * kullanici bu tipi dogrudan alir ve uzerinde calisir.
- * (F.27-G5a: `@internal` etiketi kaldirildi; kullanicinin eline gecen tip
+ * (`@internal` etiketi kaldirildi; kullanicinin eline gecen tip
  * icin "dahili" demek yanilticiydi.)
  *
  * Bu arayuz yalnizca grubun KIMLIGINI (anahtar) bildirir. Uyelere erisim,

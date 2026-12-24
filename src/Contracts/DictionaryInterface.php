@@ -45,7 +45,7 @@ interface DictionaryInterface extends CollectionInterface, ArrayAccess
     public function tryAddKeyValue(mixed $key, mixed $value): bool;
 
     /**
-     * Anahtar-deger ciftini cakisma politikasiyla ekler (F.27-G6c, B2).
+     * Anahtar-deger ciftini cakisma politikasiyla ekler.
      *
      * TEK-PROBE sozlesmesi: hash/arama bir kez yapilir; cakisma politikasi
      * (KeyConflict) o tek probe'un dallanmasidir — "dene, olmazsa politikaya

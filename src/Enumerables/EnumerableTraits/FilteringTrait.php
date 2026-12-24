@@ -15,9 +15,9 @@ use Gek\Collections\Enumerables\Iterators\OfTypeIterator;
 use Gek\Collections\Enumerables\Iterators\WhereIterator;
 
 /**
- * Filtreleme + tip secim operatorleri (F.27-G6c-3d-1 trait bolunmesi).
+ * Filtreleme + tip secim operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): trait siniri kopyadaki FilteringTrait'e goz kirpar;
+ * KOPYA NOTU: trait siniri kopyadaki FilteringTrait'e goz kirpar;
  * govdeler ana repodaki MEVCUT (sozlesme dogru + test kilidi) govdelerin
  * birebir tasimasidir — kopyadan govde ALINMADI.
  *
@@ -31,7 +31,7 @@ trait FilteringTrait
     /**
      * Bir koşul işlevini kullanarak bir değer dizisini filtreler.
      *
-     * F.27-G1: yargini YALNIZCA ($value, $key) alir; ESKI
+     * yargini YALNIZCA ($value, $key) alir; ESKI
      * 3. arguman (akis) kaldirildi (kullanim olcumu 0). Motor YENI zincir
      * dugumu (chain WhereIterator); sayim COUNT_NONE (eleme sayiyi kaybeder)
      * olarak ESKI ile ayni.
@@ -42,14 +42,14 @@ trait FilteringTrait
     #[\Override]
     public function where(callable $fn): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: eleme motoru — sayim notr (parite).
+        // eleme motoru — sayim notr (parite).
         return $this->newEnumerable(new WhereIterator($this->iterable, $fn));
     }
 
     /**
      * Kosulu saglayan ogeleri DISLER (where'in negasyonu; key korunur).
      *
-     * F.27-G6c-2c yeni yuzeyi (K7). Motor WhereIterator'in
+     * Motor WhereIterator'in
      * rejectMode=true dalidir (iki ayri sinif yerine tek motor + mod bayragi).
      * Yargini YALNIZCA ($value, $key) alir (2.28 m1).
      *
@@ -85,9 +85,9 @@ trait FilteringTrait
     #[\Override]
     public function ofType(string|callable $typeName): EnumerableInterface
     {
-        // F.27-G6b: parser OfTypeIterator icinden TypeExpressionParser'a
+        // parser OfTypeIterator icinden TypeExpressionParser'a
         // tasindi (cast strict modu ayni grameri kullanir).
-        // F.27-G6c-3b-2 govde gocu (K-B2, kullanici onayi): motor artik
+        // motor artik
         // dogrudan kurulur → gecersiz tip ifadesi KURULUMDA atar (ESKI: ilk
         // tuketimde). cast ile simetri + fail-fast; gecerli girdide fark yok.
         return $this->newEnumerable(new OfTypeIterator($this->iterable, $typeName));
@@ -96,7 +96,7 @@ trait FilteringTrait
     /**
      * Ogeleri hedef tipe zorlar (key korunur).
      *
-     * F.27-G6b sozlesme gocu (kullanici karari 14.11 — kopya modeli,
+     * sozlesme gocu (kullanici karari 14.11 — kopya modeli,
      * secenek 2): varsayilan STRICT kontrol; coerce=true ile donusum.
      * ESKI callable hedef + sessiz coerce (intval/strval) KALKTI; ozel
      * donusumun evi select. Hedef, TypeExpressionParser grameri (strict:
@@ -111,7 +111,7 @@ trait FilteringTrait
     #[\Override]
     public function cast(string $type, bool $coerce = false): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: eager dogrulama ayri satir GEREKTIRMEZ —
+        // eager dogrulama ayri satir GEREKTIRMEZ —
         // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor;
         // CastIterator ctor'u gecersiz hedefte ayni mesajla ayni anda atar.
         // Sayim devri COUNT_INHERIT -> CastIterator::findCount() = inheritCount.
@@ -127,7 +127,7 @@ trait FilteringTrait
     #[\Override]
     public function distinct(?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: DistinctIterator dogrudan; sayim notr.
+        // DistinctIterator dogrudan; sayim notr.
         return $this->newEnumerable(new DistinctIterator($this->iterable, $equalityComparer));
     }
 
@@ -142,7 +142,7 @@ trait FilteringTrait
     #[\Override]
     public function distinctBy(callable $keySelectorFn, ?EqualityComparerInterface $equalityComparer = null): EnumerableInterface
     {
-        // F.27-G6c-3b-3 govde gocu: DistinctByIterator dogrudan; sayim notr.
+        // DistinctByIterator dogrudan; sayim notr.
         return $this->newEnumerable(new DistinctByIterator($this->iterable, $keySelectorFn, $equalityComparer));
     }
 }

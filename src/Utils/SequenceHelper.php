@@ -11,11 +11,11 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
  * yürütür; uzunluk farki ve ilk eslesmeyen konum false döndürür.
  *
  * Kullanim yerleri:
- *  - ValueEqualityComparer koleksiyon dali (madde 2.16 REVIZYON 22.10):
+ *  ValueEqualityComparer koleksiyon dali:
  *    "Value gozunde koleksiyon, kendi foreach sirasiyla bir PHP dizisidir".
  *    Oge/key esitligi callback'e birakilir — Value'nin stack'li ozinelemeli
  *    eq'su buradan gecer (motor esitlik SEMANTIGI bilmez).
- *  - Enumerable::sequenceEqual (F.25-C): motoru sameSequence
+ *  Enumerable::sequenceEqual: motoru sameSequence
  *    kapi kapisindan tuketir; bagimlilik yonu akis -> kapi -> motor.
  *    `sameSequence()` karsilastirici-secimli kapidir (null -> ===);
  *    walk ham motor olarak dogrudan da kullanilabilir (Value dalı).
@@ -41,7 +41,7 @@ final class SequenceHelper
     /**
      * Iki iterable'i sirayla karsilastirir; esitlik olcutu callback'tir.
      *
-     * SAYIM KISAYOLU (F.25-C, B2): $countA ve $countB birlikte verilir ve
+     * SAYIM KISAYOLU: $countA ve $countB birlikte verilir ve
      * degerleri esit ciksa paralel yuruyus HIC baslamaz; esit degilse sonuc
      * false'dur. Motor sayimi KENDISI uretmez (sayilabilirlik kavramini
      * bilmez) — fabrikalari cagiran taraf devreder; biri null ise kisayol
@@ -84,7 +84,7 @@ final class SequenceHelper
      * Karsilastirici-secimli sekans esitligi — motorun POLITIKA kapisi.
      *
      * $eq null ise `===` olcutu. compareKeys = true ise pozisyon bazinda
-     * ANAHTAR ayagi da ayni olcuyle kosula girer (madde 2.17, F.25-C A
+     * ANAHTAR ayagi da ayni olcuyle kosula girer (A
      * karari: anahtar olcusu degerle AYNI). Sayim fabrikalari walk'a
      * aynen devredilir (kisayol sozlesmesi: sinif docblock'u).
      *
@@ -103,7 +103,7 @@ final class SequenceHelper
         ?\Closure $countA = null,
         ?\Closure $countB = null
     ): bool {
-        // F.27-G6a (K5, callable'in ctor'da otomatik sarmalanmasi REVİZYONU): $eq callable kabul eder;
+        // (K5, callable'in ctor'da otomatik sarmalanmasi REVİZYONU): $eq callable kabul eder;
         // callable ise `($a, $b): bool` (lineer tarama; hash tasimaz).
         if ($eq === null) {
             $eqItem = static fn(

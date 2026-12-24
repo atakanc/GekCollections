@@ -95,7 +95,7 @@ final class MergeIterator implements EnumerableChainInterface
     #[\Override]
     public function findCount(): ?int
     {
-        // K-O (F.27-G6c-3b-3): sayim KAPALI (null). buildMap() tam-buffering
+        // K-O: sayim KAPALI (null). buildMap() tam-buffering
         // oldugu icin sayimi "kesin" bilse de bu sayim KURULUMDA (ctor
         // resolveCount kapi 1 -> findCount) O(n) tam gezinti + cakisma Throw'un
         // erken atmasi demekti (LAZY ihlali; probe g6c3b3_lazy_probe). Kopru

@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Akisin basina veya sonuna ANAHTARSIZ tek deger ekleyen motor (streaming).
  *
- * append / prepend karsiligidir (F.27-G2b).
+ * append / prepend karsiligidir.
  *
  * KAE (anahtar) KURALI — anahtarli kardesinden ayiran nokta: anahtarlar
  * DUSER, akis 0,1,2... yeniden indekslenir. Tek degerin kendi anahtariyla

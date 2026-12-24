@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Akisin basina veya sonuna TEK anahtarli eleman ekleyen motor (streaming).
  *
- * appendKeyed / prependKeyed karsiligidir (F.27-G2b).
+ * appendKeyed / prependKeyed karsiligidir.
  *
  * CAKISMA POLITIKASI YOKTUR: eklenen anahtar mevcut anahtarlardan biriyle
  * cakissa bile akis IKI kaydi da tasir. Anahtar tekilligi bir TERMINAL

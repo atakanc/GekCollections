@@ -9,7 +9,7 @@ use Gek\Collections\Utils\HashEngine;
 
 /**
  * REFERENCE esitlik karsilastirici — kutuphanenin varsayilan esitliginin
- * (madde 2.16: EqualityComparer::reference()) duzeltilmis hali; eski
+ * (EqualityComparer::reference()) duzeltilmis hali; eski
  * DefaultEqualityComparer'in (Q-4=B1) yerini alir.
  *
  * Sozlesme:

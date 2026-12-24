@@ -10,13 +10,13 @@ use Traversable;
 /**
  * Her ogeyi bir alt akisa yansitir ve alt akislari tek akista duzlestirir.
  *
- * F.27-G6c-3b-2 goc (G6c-3 KARARLARI): ESKI `OuterIterator`
+ * goc (G6c-3 KARARLARI): ESKI `OuterIterator`
  * tabanli surum (Iterator ctor + `rewind()` icinde `createTempIterator()`
  * kurulumu + `getInnerIterator()`) KALKTI; zincir sozlemesine gecildi
  * (`EnumerableChainInterface` + generator govde). Kazanimlar:
  *  - yeniden-tuketilebilirlik yapisal: govde her tuketimde `childIterable`
  *    uzerinden taze gezinir (ESKI nesne tek kullanimlik durum tasiyordu);
- *  - `getInnerIterator()` sahte sozlemesi kalkti (madde 2.21 — src'de sifir
+ *  `getInnerIterator()` sahte sozlemesi kalkti (src'de sifir
  *    tuketici kanitiyla);
  *  - `findCount()`/`reversed()` kisayol sorgularina katilim.
  *

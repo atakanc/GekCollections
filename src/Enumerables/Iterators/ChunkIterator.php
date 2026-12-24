@@ -13,14 +13,14 @@ use Traversable;
 /**
  * Ogeleri $size boyutunda parcalara ayiran sarici (Enumerable::chunk motoru).
  *
- * F.27-G2: ESKI OuterIterator + rewind-icinde-generator kurulumu yerine
+ * ESKI OuterIterator + rewind-icinde-generator kurulumu yerine
  * zincir sozlesmesi + IteratorAggregate. Her parca bir `Enumerable`
  * nesnesidir; deger tipi runtime'da belirlenir, bu yuzden deger tarafi
  * `mixed` olarak bildirilir.
  *
  * KEY STRATEJISI (ESKI parite — chunk key URETIR):
  *  - keySelector verilse  -> parcanin key'i keySelector($chunk, $index)
- *    (F.27-G2b genislemesi; DECISIONS 2.28 madde 1: keySelector dogal
+ *    (genislemesi; keySelector dogal
  *    imzasinda ($chunk, $index) alir).
  *  - verilmezse           -> parca indeksi (0,1,2,...) — ESKI parite.
  *  - parca ICINDEKI anahtarlar DUSER (ESKI davranis kilidi: probe ile

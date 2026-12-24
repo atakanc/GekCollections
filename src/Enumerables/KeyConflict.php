@@ -11,9 +11,9 @@ namespace Gek\Collections\Enumerables;
  * Kullanım alanları: toArray, toDictionary, merge, appendKeyed,
  * prependKeyed, flip ve key üreten diğer terminal/birleştirme metodları.
  *
- * F.27-G1 notu: enum YENİ motorla birlikte gelir; terminal metodlarının
+ * enum YENİ motorla birlikte gelir; terminal metodlarının
  * (toArray vb.) bu politikayı parametre olarak alması G6'daki sözleşme
- * göçünde yapılır (DECISIONS 2.28 madde 3).
+ * göçünde yapılır.
  */
 enum KeyConflict
 {

@@ -9,7 +9,7 @@ use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Traversable;
 
 /**
- * `groupBy` motoru: kaynagi grup anahtarina gore gruplar. (F.27-G5a goc.)
+ * `groupBy` motoru: kaynagi grup anahtarina gore gruplar. (goc.)
  *
  * TAM-BUFFERING OPERATOR: grup sayisini (ve her grubun uyelerini) bilmek
  * icin kaynagin tamamini gormek gerekir. Bu yuzden getIterator() her
@@ -17,13 +17,13 @@ use Traversable;
  * SAKLANMAZ. Alan olarak saklansaydi motor durum tasirdi: ayni ornek iki
  * kez gezildiginde ikinci gezinti bos doner, ic ice iki gezinti birbirini
  * bozardi. (ESKI motor bu hatayi tasiyordu: rewind'da tempIterator kurulumu
- * + OuterIterator sahte-uygulamasi — F.26-F1 yan kaydi burada kapandi.)
+ * + OuterIterator sahte-uygulamasi yan kaydi burada kapandi.)
  *
  * KAE YERLESI: akisin ANAHTARI grup anahtari, DEGERI `Grouping` nesnesi
  * (resultSelector verilirse onun ciktilari). Gruplar ilk-gorunme
  * (insertion) sirasiyla verilir.
  *
- * resultSelector sozlesmesi (F.27-G5a, KE karari): ($key, $grouping) alir;
+ * resultSelector sozlesmesi (KE karari): ($key, $grouping) alir;
  * akis ANAHTARI her durumda GRUP ANAHTARIDIR — ESKI motor resultSelector
  * yolunda applyResultSelector kullaniyor, anahtarsiz yield yuzunden PHP
  * sayac anahtari uretiyor ve `toArray(true)` grup anahtarini KAYBEDIYORDU.
@@ -43,7 +43,7 @@ use Traversable;
  * @template TKey
  * @template TValue
  * @template TElement = TValue elementSelector'in urettigi tip (null ise
- *         oge'nin kendisi → TValue). F.27-G6c-3b-4: govde gocunden once
+ *         oge'nin kendisi → TValue). govde gocunden once
  *         motor ctor'u `Iterator` cocuguyla kuruluyor, template'ler mixed'e
  *         cozuluyordu; hedef modelde `$this->iterable` somut `TValue` tasidigi
  *         icin resultSelector'un `Grouping<TKey, TElement>` sozlesmesi artik
@@ -125,7 +125,7 @@ final class GroupedIterator implements EnumerableChainInterface
      * applyResultSelector ANAHTARSIZ yield eder, dolayisiyla PHP sayac
      * anahtari uretir. O yol kullanilsaydi countBy/aggregateBy sonucunda
      * akis anahtari 0,1,2... olur ve `toArray(true)` grup anahtarini
-     * KAYBEDERDI (F.27-G5a KE karari: ESKI kusur birakildi).
+     * KAYBEDERDI (KE karari: ESKI kusur birakildi).
      *
      * resultSelector grup anahtarini da Grouping'i de alir; anahtari buradan
      * gecirmek, selector'un `$grouping->getKey()` cagirmasina gerek

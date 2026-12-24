@@ -11,7 +11,7 @@ use Gek\Collections\Utils\Str;
  * Tip-ifadesi string'ini (orn. "int|float", "?int", "Countable&object")
  * bool donduran bir kontrol closure'ina derleyen paylasimli parser.
  *
- * F.27-G6b: kopyadan goc. SINKRON ofType/cast ayni grameri kullansin diye
+ * kopyadan goc. SINKRON ofType/cast ayni grameri kullansin diye
  * OfTypeIterator'dan buraya tasindi; tek kaynak burada. eval KULLANILMAZ;
  * recursive-descent parser ile closure agaci kurulur.
  *

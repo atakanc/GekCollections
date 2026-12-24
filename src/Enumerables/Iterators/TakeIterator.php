@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Bastan N oge alan tembel sarici (Enumerable::take motoru).
  *
- * F.27-G2: ESKI OuterIterator tabanli hali yerine zincir sozlesmesi
+ * ESKI OuterIterator tabanli hali yerine zincir sozlesmesi
  * (EnumerableChainInterface) + IteratorAggregate. Ctor `iterable` kabul
  * eder; zincir dugumleri (WhereIterator gibi IteratorAggregate'ler) child
  * olabilir. `$index` sayaci artik alan degil generator yereli: iki ayri

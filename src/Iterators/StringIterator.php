@@ -12,7 +12,7 @@ use Iterator;
 /**
  * Iterates over a string one character (code point) at a time.
  *
- * F.8 rebuild: the string is split ONCE in the constructor via
+ * rebuild: the string is split ONCE in the constructor via
  * Str::chars() (single C-level mb_str_split call, O(n)). The old
  * implementation called mb_substr($str, $pos, 1) on every current() —
  * O(n^2) total for an n-character string.

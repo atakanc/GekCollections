@@ -9,7 +9,7 @@ use Traversable;
 /**
  * Anahtar ve degeri yer degistiren motor (streaming, key URETIR).
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi).
+ * goc (kopya kalibi, fabrika modeline uyarlandi).
  *
  * CAKISMA POLITIKASI YOKTUR (bilincli): ayni degerden birden cok varsa akis
  * cakisan anahtarlari OLDUGU GIBI tasir; `foreach` hepsini gorur. Tekillik

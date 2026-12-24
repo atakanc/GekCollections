@@ -9,12 +9,12 @@ use Gek\Collections\Contracts\EqualityComparerInterface;
 use Gek\Collections\Utils\SequenceHelper;
 
 /**
- * Niceleyici (quantifier) operatorleri (F.27-G6c-3d-3 trait bolunmesi).
+ * Niceleyici (quantifier) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT govdelerin birebir
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
  *
- * containsItem/sequenceEqual callable KABUL EDER (K5, DECISIONS 2.11
+ * containsItem/sequenceEqual callable KABUL EDER (K5,
  * revizyonu: sade esitlikte callable kullanici kolayligi; imza
  * `EqualityComparerInterface|callable|null`). sequenceEqual sayim kisayolu
  * tuketmeden false uretebilir (farkli uzunluk). tryGetNonEnumeratedCount

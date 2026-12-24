@@ -11,7 +11,7 @@ use Traversable;
  * Bos akisa tek bir varsayilan deger enjekte eden sarici
  * (Enumerable::defaultIfEmpty motoru).
  *
- * F.27-G2: ESKI OuterIterator + `defIndex` durum makinesi yerine zincir
+ * ESKI OuterIterator + `defIndex` durum makinesi yerine zincir
  * sozlesmesi + IteratorAggregate. Generator modeli, bosluk kontrolunu akis
  * sirasinda `$isEmpty` yereliyle yapar; ayri durum alanina gerek kalmaz.
  *

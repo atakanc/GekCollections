@@ -10,9 +10,9 @@ use Traversable;
 /**
  * Kosul false olana kadar oge alan tembel sarici (Enumerable::takeWhile motoru).
  *
- * F.27-G2: ESKI OuterIterator tabanli hali yerine zincir sozlesmesi +
+ * ESKI OuterIterator tabanli hali yerine zincir sozlesmesi +
  * IteratorAggregate. ESKI `valid()` govdesi predicate'i `($current, $key,
- * $iterator)` ile cagirmisti; yeni sozlesme (DECISIONS 2.28 madde 1)
+ * $iterator)` ile cagirmisti; yeni sozlesme 
  * `($value, $key)` iki parametredir.
  *
  * ILK OGE KOSULU: predicate ilk elemanda false verirse akis HIC baslamaz

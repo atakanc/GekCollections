@@ -10,14 +10,14 @@ use Traversable;
 
 /**
  * groupJoin motoru: her dis oge icin BIR KEZ calisir; resultSelector'a
- * eslesen ic ogelerin grubunu verir. (F.27-G5b goc: ESKI OuterIterator +
+ * eslesen ic ogelerin grubunu verir. (goc: ESKI OuterIterator +
  * SecondIteratorInterface + rewind-durum modeli birakildi; artik zincir
  * dugumu, durum tasimaz.)
  *
  * KARDINALITE: join'dan farki — cardinal carpim URETMEZ; dis akisla birebir
  * ayni uzunlukta sonuc verir. Eslesme yoksa resultSelector'a BOS grup
  * gecer (Lookup offsetGet eslesmeyende paylasilan bos akis dondurur —
- * F.27-G5a KC karari; sayim/gezinti guvenlidir).
+ * KC karari; sayim/gezinti guvenlidir).
  *
  * KAE: key DUSER. resultSelector'un ikinci parametresi bir AKISTIR (Grouping
  * veya bos akis), tek deger degil.

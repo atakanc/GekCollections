@@ -18,7 +18,7 @@ use Traversable;
  *
  * findCount NULL: uzunluk ancak tuketimde bilinir; ctor'a verilmis sabit
  * sayi veya CANLI sayim closure'i varsa (uretimin/kaynagin sayiyi bilmesi)
- * o devredilir (F.27-G6c-3b-5: koleksiyon turetilmis gorunumleri sayimini
+ * o devredilir (koleksiyon turetilmis gorunumleri sayimini
  * closure ile tasir — mutable koleksiyonda sabit int YANLISTIR, closure her
  * sorguda guncel sayiyi verir).
  *

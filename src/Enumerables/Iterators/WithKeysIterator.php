@@ -9,7 +9,7 @@ use Traversable;
 /**
  * Anahtarlari keyFn ile yeniden ureten motor (streaming, key URETIR).
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi).
+ * goc (kopya kalibi, fabrika modeline uyarlandi).
  *
  * KEY FN IMZASI: ($value, $index) — yani SIRALAMA INDEKSI, eski anahtar
  * degil. Eski anahtar motor tarafindan bilincli olarak okunmaz; foreach

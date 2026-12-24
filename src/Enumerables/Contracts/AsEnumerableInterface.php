@@ -31,7 +31,7 @@ interface AsEnumerableInterface
      * Bu koleksiyonu bir LINQ Enumerable sarayicisina cevirir (lazy; icerigi
      * kopyalamaz, kaynagi referans gecer).
      *
-     * MADDE 2.3 (Enumerable STATELESS): uretici karsilastirici TASIMAZ.
+     * Uretici karsilastirici TASIMAZ.
      * Zincirin esitlik/siralama semantigi varsayilandir; ozel bir karsilastirma
      * gereken operasyon bunu per-call parametre ile alir. Koleksiyonun kendi
      * karsilastiricisini zincire tasiamak istersen acikca gecir:

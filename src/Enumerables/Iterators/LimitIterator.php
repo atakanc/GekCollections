@@ -10,7 +10,7 @@ use Traversable;
 /**
  * skip + take bilesiminin TEK GECISLI hali (SQL OFFSET/LIMIT karsiligi).
  *
- * F.27-G2: ESKI hali PHP SPL `LimitIterator`'a devrediyordu. NEDEN AYRI
+ * ESKI hali PHP SPL `LimitIterator`'a devrediyordu. NEDEN AYRI
  * MOTOR:
  *  - `skip($s)->take($t)` iki ayri zincir halkasi ve iki sayac uretir;
  *    `findCount` zincirin tepesindeki `take` child'inin sayisini bilemedigi

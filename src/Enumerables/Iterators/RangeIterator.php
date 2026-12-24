@@ -26,10 +26,10 @@ use Traversable;
  *    devralinacak bir child akis yoktur. Bunun yerine ReversedCopyInterface
  *    uygulanir: ters akis O(1) ve tamponsuz uretilir.
  *
- * MODEL (F.27-G6c-2b, karar M2): Iterator DEGIL, EnumerableChainInterface
+ * MODEL (karar M2): Iterator DEGIL, EnumerableChainInterface
  * (IteratorAggregate). ESKI Iterator modeli gezinme durumunu ($index) kendi
  * alaninda tasidi; ayni nesneyi iki yer sardiginda durum paylasimli oluyor ve
- * ic ice / paralel tuketim SESSIZCE bozuluyordu (madde 4.12 self-Iterator RED
+ * ic ice / paralel tuketim SESSIZCE bozuluyordu (self-Iterator RED
  * gerekcesinin ayni kategorisi). getIterator() her cagrida taze generator
  * uretir; durum tasimaz, yeniden-tuketilebilir.
  *

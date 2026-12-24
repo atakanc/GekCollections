@@ -13,7 +13,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 /**
  * Coklu-kritere (thenBy/thenByDescending) destekli siralanabilir akis.
  *
- * F.27-G6c-3 KOPYA MODELI (G6c-3 KARARLARI K1 + K2):
+ * KOPYA MODELI (G6c-3 KARARLARI K1 + K2):
  * siralama durumu `_sortSpecs` listesinde degil, `iterable` alanindaki
  * `OrderedIterator` ornegindedir. `thenBy` kapisi artik `$iterable
  * instanceof OrderedIterator` kontroludur; `_sortSpecs`, `_baseFactory` ve
@@ -84,7 +84,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
     public function thenBy(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         if ($this->iterable instanceof OrderedIterator) {
-            // F.27-G6c-3b-5: sayim fabrikasi argumani KALKTI (ctor tek
+            // sayim fabrikasi argumani KALKTI (ctor tek
             // parametre). Sayim kisayolu OrderedIterator'in findCount() ->
             // inheritCount() zincirinden resolveCount() kapi 1 ile canli okunur.
             return new static(
@@ -111,7 +111,7 @@ class OrderedEnumerable extends Enumerable implements OrderedEnumerableInterface
     public function thenByDescending(callable $selectorFn, callable|ComparerInterface|null $comparer = null): OrderedEnumerableInterface
     {
         if ($this->iterable instanceof OrderedIterator) {
-            // F.27-G6c-3b-5: sayim fabrikasi argumani KALKTI (bkz. thenBy).
+            // sayim fabrikasi argumani KALKTI (bkz. thenBy).
             return new static(
                 $this->iterable->createOrderedIterator($selectorFn, $comparer, true)
             );

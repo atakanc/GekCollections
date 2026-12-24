@@ -10,7 +10,7 @@ use Traversable;
 
 /**
  * Inner join motoru: eslesen anahtarlara gore iki akisi iliskilendirir.
- * (F.27-G5b goc: ESKI OuterIterator + SecondIteratorInterface + rewind-durum
+ * (goc: ESKI OuterIterator + SecondIteratorInterface + rewind-durum
  * modeli birakildi; artik zincir dugumu, durum tasimaz.)
  *
  * MIMARI: build/probe hash-join. Inner kaynak hash kovalarina yuklenir

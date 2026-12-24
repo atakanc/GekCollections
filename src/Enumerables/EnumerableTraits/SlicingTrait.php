@@ -16,9 +16,9 @@ use Gek\Collections\Enumerables\Iterators\TakeLastIterator;
 use Gek\Collections\Enumerables\Iterators\TakeWhileIterator;
 
 /**
- * Dilimleme (slicing) operatorleri (F.27-G6c-3d-1 trait bolunmesi).
+ * Dilimleme (slicing) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT govdelerin birebir
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
  *
  * SAYIM KANALI: motor findCount() sozlesmesi calisir (take/takeLast =
@@ -38,7 +38,7 @@ trait SlicingTrait
     #[\Override]
     public function take(int $count): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: sayim devri deriveCount [take,n] ->
+        // sayim devri deriveCount [take,n] ->
         // TakeIterator::findCount() = min(child, n). Motor negatif n icin 0
         // bilir (ESKI deriveCount muhafazakar null donerdi) — K1 kilidi:
         // testTakeNegativeCountIsZeroAndKnown.
@@ -54,7 +54,7 @@ trait SlicingTrait
     #[\Override]
     public function takeLast(int $count): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: TakeLastIterator::findCount() = min(child, n),
+        // TakeLastIterator::findCount() = min(child, n),
 
         // negatif n -> 0 (K-B). B4 seekable hizli yolu + yeni dizi dilimi
         // motorun icinde; dizi artik sarmalanmadan motora ulasiyor.
@@ -70,7 +70,7 @@ trait SlicingTrait
     #[\Override]
     public function takeWhile(callable $whereFn): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: kosullu kesme — sayim notr (motor findCount
+        // kosullu kesme — sayim notr (motor findCount
         // override ETMEZ), ESKI COUNT_NONE ile parite.
         return $this->newEnumerable(new TakeWhileIterator($this->iterable, $whereFn));
     }
@@ -78,7 +78,7 @@ trait SlicingTrait
     /**
      * Kosul DOGRU OLANA KADAR alir (takeWhile'in negasyonu).
      *
-     * F.27-G2b yeni yuzeyi: `takeUntil(fn) == takeWhile(not fn)`. Ayni
+     * `takeUntil(fn) == takeWhile(not fn)`. Ayni
      * TakeWhileIterator motoru negasyon sarmalayicisiyla kullanilir; ayri
      * motor gereksiz. Ilk-oge-esik semantigi takeWhile ile birebirdir.
      * Callable 2-parametre sozlesmesi: ($value, $key) (m1).
@@ -89,7 +89,7 @@ trait SlicingTrait
     #[\Override]
     public function takeUntil(callable $whereFn): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: ayni motor, negasyon sarmalayicisi.
+        // ayni motor, negasyon sarmalayicisi.
         return $this->newEnumerable(new TakeWhileIterator(
             $this->iterable,
             static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
@@ -105,7 +105,7 @@ trait SlicingTrait
     #[\Override]
     public function skip(int $count): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: sayim devri deriveCount [skip,n] ->
+        // sayim devri deriveCount [skip,n] ->
         // SkipIterator::findCount() = max(child - n, 0). Motor negatif n icin
         // tam sayim bilir (skip(-1) == skip(0)); ESKI deriveCount null donerdi.
         return $this->newEnumerable(new SkipIterator($this->iterable, $count));
@@ -120,7 +120,7 @@ trait SlicingTrait
     #[\Override]
     public function skipLast(int $count): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: SkipLastIterator::findCount() = max(child - n, 0);
+        // SkipLastIterator::findCount() = max(child - n, 0);
         // negatif n -> child sayimi (K-B).
         return $this->newEnumerable(new SkipLastIterator($this->iterable, $count));
     }
@@ -134,7 +134,7 @@ trait SlicingTrait
     #[\Override]
     public function skipWhile(callable $whereFn): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: kosullu atlama — sayim notr (parite).
+        // kosullu atlama — sayim notr (parite).
         return $this->newEnumerable(new SkipWhileIterator($this->iterable, $whereFn));
     }
 
@@ -142,7 +142,7 @@ trait SlicingTrait
      * Kosul DOGRU OLANA KADAR atlar; gectikten sonra bir daha atmaz
      * (skipWhile'in negasyonu).
      *
-     * F.27-G2b yeni yuzeyi: `skipUntil(fn) == skipWhile(not fn)`. Ayni
+     * `skipUntil(fn) == skipWhile(not fn)`. Ayni
      * SkipWhileIterator motoru negasyon sarmalayicisiyla kullanilir.
      * Callable 2-parametre sozlesmesi: ($value, $key) (m1).
      *
@@ -152,7 +152,7 @@ trait SlicingTrait
     #[\Override]
     public function skipUntil(callable $whereFn): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu: ayni motor, negasyon sarmalayicisi.
+        // ayni motor, negasyon sarmalayicisi.
         return $this->newEnumerable(new SkipWhileIterator(
             $this->iterable,
             static fn(mixed $v, mixed $k): bool => !$whereFn($v, $k)
@@ -167,7 +167,7 @@ trait SlicingTrait
     #[\Override]
     public function limit(int $skip, int $take = -1): EnumerableInterface
     {
-        // F.27-G6c-3b govde gocu + KAZANIM: ESKI derive'da limit icin kural
+        // + KAZANIM: ESKI derive'da limit icin kural
         // yoktu (COUNT_NONE) → sayim kisayolu KAPALIDI. Motor araligin gercek
         // uzunlugunu bilir: LimitIterator::findCount().
         return $this->newEnumerable(new LimitIterator($this->iterable, $skip, $take));
@@ -176,8 +176,8 @@ trait SlicingTrait
     /**
      * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
      *
-     * F.27-G2b imza genislemesi: parca anahtari ureteci ($keySelector)
-     * eklendi (DECISIONS 2.28 madde 1: keySelector dogal imzasinda
+     * imza genislemesi: parca anahtari ureteci ($keySelector)
+     * eklendi (keySelector dogal imzasinda
      * ($chunk, $index) alir). Parca ici anahtarlar DUSER (her parca
      * 0,1,... reindex; ESKI davranis kilidi).
      *
@@ -192,7 +192,7 @@ trait SlicingTrait
         // Eager dogrulama paritesi: ChunkIterator ctor'u $size < 1 i
         // FIRLATIR. Fabrika tembel oldugundan kural, zincir kurulumunda
         // ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
-        // F.27-G6c-3b govde gocu: eager dogrulama ayri satir GEREKTIRMEZ —
+        // eager dogrulama ayri satir GEREKTIRMEZ —
         // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor, ctor
         // $size < 1 i ayni anda ve ayni kaynaktan FIRLATIR (mesaj/zamanlama
         // paritesi). KAZANIM: ChunkIterator::findCount() = ceil(child/size)

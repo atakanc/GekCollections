@@ -13,7 +13,7 @@ use Traversable;
 /**
  * Akisi tamponlayip yeniden-tuketilebilir hale getiren motor (cache::cache()).
  *
- * F.27-G6c-3b-6: kopya model (G6c-3b-6). ESKI model bir
+ * kopya model (G6c-3b-6). ESKI model bir
  * `OuterIterator` sarmalayicisiydi ve Enumerable tarafinda closure + `$shared`
  * memoize numarasiyla kuruluyordu. Yeni model bir ZINCIR DUGUMUDUR
  * (EnumerableChainInterface): child'i dogrudan tasir, `getIterator()` her
@@ -39,7 +39,7 @@ use Traversable;
  *     verebilirim" demek olurdu, oysa cevap cache durumuna baglidir.
  *     Bunun yerine reversed() cache'e bakip gerekirse null doner.
  *
- * F.23 D-b PARITESI (madde 62): ESKI model `foreach` yerine acik rewind +
+ * D-b PARITESI: ESKI model `foreach` yerine acik rewind +
  * while kullaniyordu; tuketilmis generator kaynakta hata latent kalmasin
  * diye. Yeni model child `iterable` oldugu icin (dizi/IteratorAggregate/
  * Iterator) `foreach` dogal tek kapidir ve ayni vakada AYNEN Throwable

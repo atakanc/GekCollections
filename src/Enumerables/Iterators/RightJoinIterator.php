@@ -9,7 +9,7 @@ use Gek\Collections\Enumerables\Contracts\EnumerableChainInterface;
 use Traversable;
 
 /**
- * Sag join: leftJoin'in ROL TAKASLI hali. (F.27-G5b yeni yuzey.)
+ * Sag join: leftJoin'in ROL TAKASLI hali. 
  *
  * Sozlesme (.NET RightJoin ile birebir):
  *  - Roller degisir: OUTER lookup'a yuklenir, INNER gezilir.

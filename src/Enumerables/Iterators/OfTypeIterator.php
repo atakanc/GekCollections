@@ -12,7 +12,7 @@ use Traversable;
 /**
  * Yalnizca verilen tipe uyan ogeleri gecirir (key korunur).
  *
- * F.27-G6b goc (kopya kalibi, fabrika modeline uyarlandi). ESKI
+ * goc (kopya kalibi, fabrika modeline uyarlandi). ESKI
  * OuterIterator tabanli sürumun icine gomulu recursive-descent parseri
  * TypeExpressionParser'a tasindi — ayni grameri cast (strict mod) da
  * kullanir; tek kaynak.

@@ -9,7 +9,7 @@ use Traversable;
 
 /**
  * Cok kaynakli zincirleme iterator — SPL `AppendIterator` yerine geicer
- * (F.21-6b, madde 60: PHP bug #60961).
+ * (PHP bug #60961).
  *
  * SPL AppendIterator, append ettigi BOŞ generator'i rewind aninda tuketip
  * kapatir ve sonrasinda "Cannot traverse an already closed generator" ile
@@ -55,7 +55,7 @@ final class ConcatIterator implements EnumerableChainInterface
 
     public function findCount(): ?int
     {
-        // K-N (F.27-G6c-3b-3): sourceCount — child zincir dugumu ise
+        // K-N: sourceCount — child zincir dugumu ise
         // findCount() ile sayim devralinir (is_countable yetmezdi).
         $count = 0;
         foreach ($this->iterators as $iterator) {

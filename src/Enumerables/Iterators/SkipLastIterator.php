@@ -10,7 +10,7 @@ use Traversable;
 /**
  * Sondan N oge atlayan sarici (Enumerable::skipLast motoru).
  *
- * F.27-G2: ESKI hali `OuterIterator` idi ve `rewind()` icinde Countable
+ * ESKI hali `OuterIterator` idi ve `rewind()` icinde Countable
  * olmayan kaynagin TAMAMINI `KvpArrayIterator`'e tamponluyordu. Yeni model
  * N-oge GECIKMELI kuyruk kullanir: bellek O(N), sonsuz akista calisir.
  *

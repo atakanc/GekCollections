@@ -9,7 +9,7 @@ use Gek\Collections\LinkedList;
 /**
  * Cift baglantili dugum listesinin dugumu.
  *
- * Madde 7.1 (F.21-2, 24.10): magic `__get`/`__set`/`__call` +
+ * Magic `__get`/`__set`/`__call` +
  * `debug_backtrace()` beyaz-listesi KALDIRILDI; PHP 8.4 asimetrik
  * gorunurluk (`public private(set)`) kullanilir. Okumalar gercek property
  * erisimidir (magic yok, backtrace yok); baglanti yazmalari yalnizca
@@ -90,7 +90,7 @@ final class LinkedListNode
      * Dugumu listeden ayirir: yalniz `list` temizlenir. `value`, `next` ve
      * `prev` KORUNUR:
      * - `next`/`prev`: canli iterasyon (revizyonu) silinen
-     *   dugumun uzerinden yoluna devam edebilsin diye (F.21-2 S5 tamiri:
+     *   dugumun uzerinden yoluna devam edebilsin diye (S5 tamiri:
      *   eski `invalidate()` zinciri kirdigi icin tur sessizce kirpiyordi).
      * - `value`: .NET paritesi (`Remove` sonrasi `Value` durur) ve dugumun
      *   yeniden kullanılabilir kalması için (`addXxxNode`). Baglanti

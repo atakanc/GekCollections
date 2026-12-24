@@ -9,7 +9,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 /**
  * FIFO kuyruk sozlesmesi.
  *
- * F.19-2: `QueueInterface` artik `CollectionInterface`'ten
+ * `QueueInterface` artik `CollectionInterface`'ten
  * turer. Eskiden bilincli olarak DARDI (yalnizca `enqueue`/`dequeue`/`peek`
  * + `asEnumerable`) cunku `Queue extends SplQueue` mirasinda
  * `SplDoublyLinkedList::add(int $index, mixed $value)` ile
@@ -56,7 +56,7 @@ interface QueueInterface extends CollectionInterface
     /**
      * Öndeki öğeyi çıkarmadan döndürür.
      *
-     * F.21-11b (D4, madde 38 REVIZYONU): bos kuyrukta `InvalidOperationException`
+     * bos kuyrukta `InvalidOperationException`
      * atar — `dequeue` ile ayni sozlesme (.NET `Queue<T>.Peek` paritesi +
      * `Stack::peek` hizasi). Sessiz akis: `tryPeek`.
      *
@@ -68,7 +68,7 @@ interface QueueInterface extends CollectionInterface
     /**
      * Ondeki ogeyi cikarmadan `&$result` uzerinden dondurur.
      *
-     * F.21-11b (D4, .NET `Queue<T>.TryPeek` paritesi): bos kuyruk durum
+     * (D4, .NET `Queue<T>.TryPeek` paritesi): bos kuyruk durum
      * hatasi DEGIL — `false` dondurur, `&$result` null'lanir.
      *
      * @param TValue|null $result
@@ -79,7 +79,7 @@ interface QueueInterface extends CollectionInterface
     /**
      * Ondeki ogeyi kuyruktan cikarip `&$result` uzerinden dondurur.
      *
-     * F.21-11b (D4, .NET `Queue<T>.TryDequeue` paritesi): bos kuyruk durum
+     * (D4, .NET `Queue<T>.TryDequeue` paritesi): bos kuyruk durum
      * hatasi DEGIL — `false` dondurur, `&$result` null'lanir.
      *
      * @param TValue|null $result

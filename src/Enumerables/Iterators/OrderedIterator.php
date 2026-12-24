@@ -11,7 +11,7 @@ use SplFixedArray;
 use Traversable;
 
 /**
- * Cok kriterli siralama motoru (F.27-G3: IteratorAggregate + generator).
+ * Cok kriterli siralama motoru (IteratorAggregate + generator).
  *
  * COK-KRITER ZINCIRI: `thenBy` yeni bir OrderedIterator uretir ve `parent`
  * olarak kendine baglar. `orderedLayers()` zinciri kokten (ilk orderBy) bu
@@ -19,7 +19,7 @@ use Traversable;
  * ikincil) degerlendirilir.
  *
  * SIRALAMA YERLESIK `usort`'a devredilir (C'de TimSort). Ayri bir siralama
- * sinifi/iterator'u YOKTUR (F.27-G3: ESKI IterableSorter + quickSort +
+ * sinifi/iterator'u YOKTUR (ESKI IterableSorter + quickSort +
  * SplFixedArray + KeyValuePair modeli KALKTI): katmanlar dizi olarak
  * toplanir, anahtarlar bir kez onceden hesaplanir, tek bir karsilastirma
  * closure'i `usort`'a verilir.
@@ -206,8 +206,8 @@ final class OrderedIterator implements EnumerableChainInterface
         // (SplFixedArray key+deger) 10 MB. Kazanan SPL: sabit boyutlu
         // contiguous slot dizisi, hash-bucket yuku YOK (16 B/slot). Kalici
         // ders: "native array hafiftir" varsayimi PHP'de DOGRU DEGIL -
-        // sabit boyutlu tamponlarda SplFixedArray once secenektir (F.13
-        // K-1 Aday A/B emsali). Buyume: 2x kapasite (setSize korur),
+        // sabit boyutlu tamponlarda SplFixedArray once secenektir (Aday A/B
+        // olcumu). Buyume: 2x kapasite (setSize korur),
         // sonlama gercek sayiya sabitlenir. map NATIF kalir: usort yalniz
         // native array siralar (probe SPL 90 ms / map native).
         $capacity = 8;

@@ -7,7 +7,7 @@ namespace Gek\Collections\Enumerables\Iterators;
 use Closure;
 
 /**
- * partition() icin paylasilan tek-gecis tamponu (F.27-G6c-2c, @internal).
+ * partition() icin paylasilan tek-gecis tamponu (@internal).
  *
  * PartitionIterator'in iki tarafi (eslesenler / eslesmeyenler) ayni tamponu
  * paylasir. Kaynak TAM OLARAK BIR KEZ gezilir: hangi taraf once erisirse
@@ -17,7 +17,7 @@ use Closure;
  *
  * KAE: anahtarlar KORUNUR — her kayit [anahtar, deger] cifti olarak
  * tutulur; duplicate ve object/float anahtarlar kayipsiz tasinir (native
- * dizi anahtarina yazilmaz, madde 79: dizi litarali null/float anahtar
+ * dizi anahtarina yazilmaz dizi litarali null/float anahtar
  * koersiyonlar).
  *
  * LAZY: kurulumda HICBIR SEY gezilmez; ilk okuma (matched/unmatched)

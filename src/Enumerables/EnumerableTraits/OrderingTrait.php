@@ -13,9 +13,9 @@ use Gek\Collections\Enumerables\Iterators\ReverseIterator;
 use Gek\Collections\Enumerables\Iterators\ShuffleIterator;
 
 /**
- * Siralama (ordering) operatorleri (F.27-G6c-3d-2 trait bolunmesi).
+ * Siralama (ordering) operatorleri (trait bolunmesi).
  *
- * KOPYA NOTU (madde 68): govdeler ana repodaki MEVCUT govdelerin birebir
+ * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
  *
  * sort* ailesi order* ALIAS'i (G3 karari; ESKI SortIterator silindi).
@@ -55,7 +55,7 @@ trait OrderingTrait
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini artan düzende sıralar.
      *
-     * F.27-G3 (m1): seçici YALNIZCA ($value, $key) alır.
+     * (m1): seçici YALNIZCA ($value, $key) alır.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
@@ -70,7 +70,7 @@ trait OrderingTrait
     /**
      * Belirli bir karşılaştırıcıyı kullanarak bir dizinin öğelerini azalan düzende sıralar.
      *
-     * F.27-G3 (m1): seçici YALNIZCA ($value, $key) alır.
+     * (m1): seçici YALNIZCA ($value, $key) alır.
      *
      * @param (callable(TValue, mixed): mixed) $selectorFn
      * @param ComparerInterface|(callable(mixed, mixed): int)|null $comparer
@@ -109,7 +109,7 @@ trait OrderingTrait
     /**
      * Bir dizideki öğelerin sırasını tersine çevirir.
      *
-     * F.27-G1: motor YENI zincir dugumu (chain ReverseIterator); sayim
+     * motor YENI zincir dugumu (chain ReverseIterator); sayim
      * devri COUNT_INHERIT olarak ESKI ile ayni.
      *
      * @return EnumerableInterface<TValue> Öğeleri giriş dizisininkilere ters sırada karşılık gelen bir dizi.
@@ -117,7 +117,7 @@ trait OrderingTrait
     #[\Override]
     public function reverse(): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // sayim devri COUNT_INHERIT ->
         // ReverseIterator::findCount() = inheritCount.
         return $this->newEnumerable(new ReverseIterator($this->iterable));
     }
@@ -125,7 +125,7 @@ trait OrderingTrait
     /**
      * Ogeleri rastgele sirada yayar (key korunur). Siralama zincirini DUSER.
      *
-     * F.27-G3 yeni yuzeyi. Motor ShuffleIterator (tamponlar, karistirir);
+     * Motor ShuffleIterator (tamponlar, karistirir);
      * sayim kisa yolu korunur, reversed override YOK (yon-bagli). PHP'nin
      * varsayilan PRNG'si; kriptografik degil.
      *
@@ -134,7 +134,7 @@ trait OrderingTrait
     #[\Override]
     public function shuffle(): EnumerableInterface
     {
-        // F.27-G6c-3b-2 govde gocu: sayim devri COUNT_INHERIT ->
+        // sayim devri COUNT_INHERIT ->
         // ShuffleIterator::findCount() = inheritCount.
         return $this->newEnumerable(new ShuffleIterator($this->iterable));
     }
@@ -146,9 +146,9 @@ trait OrderingTrait
     #[\Override]
     public function sort(?callable $compareFn = null): EnumerableInterface
     {
-        // F.27-G3: ESKI SortIterator (asort + array_reverse) KALKTI; sort*
+        // ESKI SortIterator (asort + array_reverse) KALKTI; sort*
         // ailesi order* ALIAS'ina devreder (tek siralama motoru, key korur,
-        // stabil). DECISIONS 2.28 sozlesmesi.
+        // stabil). .
         return $this->order($compareFn);
     }
 
@@ -159,7 +159,7 @@ trait OrderingTrait
     #[\Override]
     public function sortDesc(?callable $compareFn = null): EnumerableInterface
     {
-        // F.27-G3: orderDescending alias'i (bkz. sort). ESKI array_reverse
+        // orderDescending alias'i (bkz. sort). ESKI array_reverse
         // tie-bozma davranisi KALKTI; artik stabil (tie yon uygulamaz).
         return $this->orderDescending($compareFn);
     }
@@ -171,7 +171,7 @@ trait OrderingTrait
     #[\Override]
     public function sortKey(?callable $compareFn = null): EnumerableInterface
     {
-        // F.27-G3: orderByKey alias'i (bkz. sort).
+        // orderByKey alias'i (bkz. sort).
         return $this->orderByKey($compareFn);
     }
 
@@ -182,7 +182,7 @@ trait OrderingTrait
     #[\Override]
     public function sortKeyDesc(?callable $compareFn = null): EnumerableInterface
     {
-        // F.27-G3: orderByKeyDescending alias'i (bkz. sort).
+        // orderByKeyDescending alias'i (bkz. sort).
         return $this->orderByKeyDescending($compareFn);
     }
 }

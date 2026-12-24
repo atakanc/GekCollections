@@ -24,7 +24,7 @@ use Traversable;
  * Anahtar/deger esli koleksiyon. PHP array'inin (`array<TKey, TValue>`)
  * esitlik-karsilastirici destekli karsiligi.
  *
- * MOTOR (F.11-pre.3, 2026-10-07): "native array backing + ikili katman".
+ * MOTOR: "native array backing + ikili katman".
  * PHP native array'in KENDISI asil hashtable (C tarafinda, modifiye
  * hashtable). Iki tablo:
  *   data[$hash]   = [K, V]            → TEKIL oge (cakismasiz hizli yol)
@@ -43,12 +43,12 @@ use Traversable;
  * insert 1.5-1.6x, str8 lookup 1.4x, bellek 495.7→278.9 byte/oge
  * (workspace/algo_bench.php, 2026-10-07).
  *
- * Semantik (F.7/D2/D3 kararlari, degisiklik YOK):
+ * Semantik (D2/D3 kararlari, degisiklik YOK):
  *   - addKeyValue: null key ATAR (D3, argumentName 'key');
  *     duplicate ATAR (D2, argumentName 'key').
  *   - tryAddKeyValue: null key -> false; mevcut key -> false (try/catch YOK).
  *   - offsetSet: OVERWRITE (.NET Dictionary indexer sadagati).
- *   - offsetGet: YOKSA `null` (PHP native array ruhu; F.11-pre kullanici
+ *   offsetGet: YOKSA `null` (PHP native array ruhu; kullanici
  *     karari — .NET KeyNotFoundException sapmasi bilincli). Null offset
  *     -> `null` (asla atmaz). Null VALUE serbest; varlik ayrimi
  *     containsKey/offsetExists/tryGetValue ile.
@@ -58,7 +58,7 @@ use Traversable;
  * `Dictionary<string, int>` olarak cozulur; `getValues()` =>
  * `EnumerableInterface<int>`, `getKeys()` => `EnumerableInterface<string>`.
  *
- * GEZINTI (madde 4.10 + 4.12 Faz C, F.22 E-1): `getIterator()` govdesi
+ * GEZINTI: `getIterator()` govdesi
  * koleksiyonda; her tuketim taze generator (govde basinda COW takma
  * adlari — tur ici mutasyon gezintiye gorunmez). Eski `DictionaryIterator`
  * sinifi (Normal/OnlyKeys/OnlyValues 3 mod) SILINDI; OnlyKeys/OnlyValues
@@ -147,19 +147,19 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     /**
      * Sozlukteki anahtarlari tembel (lazy) bir akis olarak dondurur.
      *
-     * F.22 E-1 (M6 Faz C): closure uretici govde + `countFn`
+     * (M6 Faz C): closure uretici govde + `countFn`
      * sayim kanali (OrderedDictionary `93888c9` kalibi; eski
      * DictionaryIterator OnlyKeys modu paritesi: current = GERCEK anahtar,
      * key = ureticinin kendi 0..n-1 sayaci). CACHE YOK (K-6 hiza): her
      * cagri taze Enumerable — eskiden `_keys` cache'i `__clone`'i zorunlu
-     * kiliyordu (F.21-3 P17); cache kalkinca `__clone` de kalkti (madde 11).
+     * kiliyordu; cache kalkinca `__clone` de kalkti.
      *
      * @return EnumerableInterface<TKey>
      */
     #[\Override]
     public function getKeys(): EnumerableInterface
     {
-        // F.27-G6c-3b-5: ctor countFn parametresi kalkti; sayim kanali
+        // ctor countFn parametresi kalkti; sayim kanali
         // GeneratorIterator'in CANLI sayim closure'ine tasindi (kapi 1:
         // findCount her sorguda $this->count'u yeniden okur).
         return new Enumerable(new GeneratorIterator(
@@ -183,7 +183,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     /**
      * Sozlukteki degerleri tembel (lazy) bir akis olarak dondurur.
      *
-     * F.22 E-1 — `getKeys()` ile ayni kalip (eski OnlyValues modu
+     * `getKeys()` ile ayni kalip (eski OnlyValues modu
      * paritesi: current = deger, key = 0..n-1).
      *
      * @return EnumerableInterface<TValue>
@@ -191,7 +191,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function getValues(): EnumerableInterface
     {
-        // F.27-G6c-3b-5: bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
+        // bkz. getKeys — GeneratorIterator CANLI sayim closure'i.
         return new Enumerable(new GeneratorIterator(
             function (): \Generator {
                 $data = $this->data;
@@ -219,12 +219,12 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
         //
-        // F.22 E-1 (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
+        // KOLEKSIYONUN KENDISI verilir, getIterator()
         // SONUCU DEGIL. Fabrika IteratorAggregate dalinda getIterator()
         // cAGRISini saklar → her terminal tuketimi taze generator ceker
         // (count()+toArray() kalibi yapisal dogru; SONUC sabitleme "already
@@ -240,7 +240,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
      * Girdi tipi sozlesmesi (A1): yalnizca `KeyValuePair` kabul
      * edilir; ham `[k, v]` dizisi veya tekil deger REDDEDILIR. Neden: ham
      * dizi, value'su dizi olan bir girdiden TIP seviyesinde ayirt edilemez
-     * (madde 2.5 belirsizlik ornegi). Runtime'da `mixed` kalir (LSP —
+     * (belirsizlik ornegi). Runtime'da `mixed` kalir (LSP —
      * `CollectionInterface::add(mixed)` daraltilamaz); tip bildirimi yalnizca
      * PHPStan icin bu docblock'tadir.
      *
@@ -381,7 +381,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
             return false;
         }
         if ($slot !== null) {
-            // YERINDE silme (F.11-pre.5): zincir REFERANS uzerinden mutasyon;
+            // YERINDE silme: zincir REFERANS uzerinden mutasyon;
             // eski `$chain = $this->chains[$hash]` deger kopyasi + sonrasindaki
             // yeniden atama = her silmede COW zincir kopyasi idi (benchmark:
             // %100 cakisma zincirinde remove 12.2→7.0 ms — V2 taslaginin
@@ -404,7 +404,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
     /**
      * Ekleme (bucket) sirasiyla `[$gercekAnahtar => $deger]` üreten taze
-     * generator (F.22 E-1, madde 4.12 Faz C: uretici govde koleksiyonda;
+     * generator (uretici govde koleksiyonda;
      * eski `DictionaryIterator` sinifi SILINDI).
      *
      * IKI-TABLO COW (OrderedDictionary 7b kalibi): her iki tablonun takma
@@ -451,7 +451,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * "YOKSA NULL" sozlesmesi (PHP native array ruhu — F.11-pre, 2026-10-07
+     * "YOKSA NULL" sozlesmesi (PHP native array ruhu , 2026-10-07
      * kullanici karari): `$dict['yok']` istisna ATMAZ, `null` doner (native
      * array'in `$arr['yok']` davranisi; tek fark: sessiz, uyarissiz).
      * Varlik ayrimi icin `isset` / `containsKey` / `tryGetValue` mevcut.
@@ -526,7 +526,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     /**
      * try/catch YOK (K2): null key -> false; mevcut key -> false.
      *
-     * F.27-G6c (B2): ESKI `containsKey()` + `insert()` ikilisi ayni anahtar
+     * ESKI `containsKey()` + `insert()` ikilisi ayni anahtar
      * icin hash'i IKI kez hesapliyordu; artik tek probe — FirstWins
      * politikasi cakisma yolunun ta kendisidir, ayri sorgu yoktur.
      *
@@ -544,7 +544,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Anahtar-deger ciftini cakisma politikasiyla ekler (F.27-G6c, B2).
+     * Anahtar-deger ciftini cakisma politikasiyla ekler.
      *
      * TEK-PROBE sozlesmesi: hash bir kez hesaplanir; cakisma politikasi
      * (KeyConflict) o tek probe'un dallanmasidir — "dene, olmazsa politikaya
@@ -641,7 +641,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
             }
             return false;
         }
-        // YERINDE silme (F.11-pre.5) — bkz. removeByKeyAndOutValue yorumu.
+        // YERINDE silme — bkz. removeByKeyAndOutValue yorumu.
         $chain = &$this->chains[$hash];
         foreach ($chain as $i => $kvp) {
             if ($comparer->equalsObjects($kvp[0], $key)) {
@@ -698,7 +698,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toList(): ListInterface
     {
-        // F.22 E-1: tek ic ice gecis — getIterator/toArray ile
+        // tek ic ice gecis — getIterator/toArray ile
         // birebir ayni sira (eski iki ayri dongu karisik yerlesimde zincir
         // ogelerini EN SONA tasiyarak foreach'tan ayrisiyordu — kesif P2c).
         $list = new ArrayList();
@@ -715,9 +715,9 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     }
 
     /**
-     * Koleksiyonu PHP native array'e cevirir (F.1 sozlesmesi).
+     * Koleksiyonu PHP native array'e cevirir.
      *
-     * SOZLESME KARARI (F.20d-2a): PHP array anahtari yalnizca `int|string`
+     * SOZLESME KARARI: PHP array anahtari yalnizca `int|string`
      * tasir; `Dictionary` ise object/float/resource dahil her turde anahtar
      * tutabilir. Bu yuzden anahtarlar KORUNAMAZ; her girdi `[$key, $value]`
      * ikilisi olarak sirali (0,1,2,...) int anahtarli diziye donusturulur.
@@ -731,11 +731,11 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
     #[\Override]
     public function toArray(): array
     {
-        // F.22 E-1 (ucuncu kural): getIterator ile BIREBIR ayni
+        // (ucuncu kural): getIterator ile BIREBIR ayni
         // tek ic ice gecis — karisik yerlesimde (tekil + sentinel bucket)
         // eski iki ayri dongu zincir ogelerini EN SONA tasir ve foreach
         // sirasindan ayrisiyordu (kesif P2c: foreach a,b,c,d vs toArray
-        // a,d,b,c). HashSet F.21-4 T-1 dersinin Dictionary karsiligi.
+        // a,d,b,c). HashSet T-1 dersinin Dictionary karsiligi.
         $result = [];
         foreach ($this->data as $hash => $slot) {
             if ($slot instanceof ChainSentinel) {
@@ -765,7 +765,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
      * @throws InvalidArgumentException null key (D3) / (overwrite=false) duplicate (D2)
      */
     /**
-     * Ekleme/guncellemenin TEK motoru (F.27-G6c: B2 tek-probe göcü).
+     * Ekleme/guncellemenin TEK motoru (B2 tek-probe göcü).
      *
      * B2 KOK NEDENI ve TEDAVISI: ESKI cagiri deseti `tryAddKeyValue` icinde
      * `containsKey()` + `insert()` seklindeydi — ayni anahtar icin hash ve
@@ -890,7 +890,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
      *
 
-     * Madde 3.4: hash'ler SERILESTIRILMEZ. Payload yalnizca `[$key, $value]`
+     * Hash'ler SERILESTIRILMEZ. Payload yalnizca `[$key, $value]`
 
      * pair listesini tasir; hash uzayi `__unserialize`'da secilen comparer ile
 
@@ -898,23 +898,23 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
      * anahtarlarini payload'a gomuyordu — comparer degisirse erisim kiriliyordu;
 
-     * F.21-3 P15 kaniti.)
+     * kanit: eski PHP varsayilani bu hatayi uretiyordu.)
 
      *
 
-     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     * Format versiyon etiketi (`v`) ZORUNLU.
 
      *
 
-     * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz); ozel
+     * Default comparer serilestirilmez (alan hic yazilmaz); ozel
 
-     * comparer nesnenin KENDISI olarak gomulur (ayri serialize YASAK — madde 3.8
+     * comparer nesnenin KENDISI olarak gomulur (ayri serialize YASAK —
 
      * allowed_classes filtresi boylece comparera da uygulanir).
 
      *
 
-     * Madde 3.3: koleksiyon-referansi tasiyan tembel cache YOK (F.22 E-1:
+     * Koleksiyon-referansi tasiyan tembel cache YOK:
 
      * `_keys`/`_values` kaldirildi — akis veri degil tarifdir, her cagri
 
@@ -960,7 +960,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
      *
 
-     * Madde 3.8: payload dogrulamasi ZORUNLU. Ham yapiya guvenmek `Undefined
+     * Payload dogrulamasi ZORUNLU. Ham yapiya guvenmek `Undefined
 
      * array key` + sarmalanmamis `TypeError` uretiyordu; simdi beklenmeyen
 
@@ -968,7 +968,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
      *
 
-     * Madde 3.4: her pair `addKeyValue` ile yeniden eklenir — hash'ler o anki
+     * Her pair `addKeyValue` ile yeniden eklenir — hash'ler o anki
 
      * comparer ile yeniden uretilir (duplicate/null key payload'i da boylece
 
@@ -1022,7 +1022,7 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
         }
 
-        // Madde 3.9: 'c' alan yoksa/null ise default; nesne geldiyse aynen kullanilir.
+        // 'c' alan yoksa/null ise default; nesne geldiyse aynen kullanilir.
 
         if (array_key_exists('c', $data)
 
@@ -1082,9 +1082,9 @@ class Dictionary implements DictionaryInterface, IteratorAggregate, JsonSerializ
 
      * JSON cikisi: `toArray()` ile birebir ayni 4.11 pair semasi
 
-     * (`[["a",1],["b",2]]`). Madde 4.2 uctuncu kural: json ile toArray arasinda
+     * (`[["a",1],["b",2]]`). uctuncu kural: json ile toArray arasinda
 
-     * sira/fark OLAMAZ. Madde 9.8 (Dictionary JSON semantigi) burada kapanir:
+     * Sira/fark OLAMAZ. burada kapanir:
 
      * KeyValuePair dizisi DEGIL, duz `[$key, $value]` ikilileri.
 

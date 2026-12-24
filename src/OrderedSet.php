@@ -21,7 +21,7 @@ use Traversable;
 /**
  * Ekleme sirasini koruyan, benzersiz ogeler kumesi.
  *
- * PORT NOTU (F.13): .NET karsiligi YOKTUR — bu sinif bir port degil,
+ * PORT NOTU:.NET karsiligi YOKTUR — bu sinif bir port degil,
  * komsu dillerin "ekleme sirasi koruyan set"lerinin (Java `LinkedHashSet`,
  * Python 3.7+ `dict`/`set`, JS `Set`) kütüphane muadilidir. API yuzeyi
  * `HashSet` ile birebir aynidir (`SetInterface` tam); TEK fark GEZINTI
@@ -32,7 +32,7 @@ use Traversable;
  * ailesi, kullanici tarafinda dogrudan kullanimi olmayan ic tip) ile
  * ILGISI YOKTUR. Buradaki "Ordered" = EKLEME sirasi, siralama degil.
  *
- * MOTOR (F.13 K-1, "hash index + slot native array"): uc tablo, hepsi PHP
+ * MOTOR ("hash index + slot native array"): uc tablo, hepsi PHP
  * native array (buyume C tarafinda, spike'siz):
  *   slots[$slotKey]  = TValue              → SIRA KAYNAGI: PHP native
  *     array'in KENDI insertion-order garantisi (`unset` kalanlarin sirasini
@@ -44,7 +44,7 @@ use Traversable;
  *
  * Cakisma OLMAYAN yol (pratikte tum is yuku) SIFIR ek katman; zincir TEK
  * SLOTKEY'e duserse `index`'e geri dusurulur (`settleChain`). Rehash/
- * expand/load-factor/tombstone YOK (F.11 deseni).
+ * expand/load-factor/tombstone YOK.
  *
  * ESITLIK (K-2): `EqualityComparerInterface` (hash ailesi) — `ComparerInterface`
  * (siralama) bu sinifta YERI YOK. Default: `EqualityComparer::Default()`
@@ -76,7 +76,7 @@ use Traversable;
 class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
 {
     /**
-     * F.21-6: serilestirme formati surumu. Payload'da `v`
+     * serilestirme formati surumu. Payload'da `v`
      * etiketi ZORUNLU; taninmayan surum okunmaz (sessiz bozuk okuma
      * yerine exception).
      */
@@ -85,7 +85,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     /**
      * `findSlot` cikti icin "bulunamadi" isareti.
      *
-     * F.20d-1b guvenlik notu: hashKey()/HASH_KEY_MASK kalktikca bu
+     * guvenlik notu: hashKey()/HASH_KEY_MASK kalktikca bu
      * sentinel GUVENLIGINI KORUR — `findSlot` HASH degil SLOTKEY dondurur
      * ve slotKey'ler monoton sayactan gelir (daima >= 0); -1 hicbir zaman
      * gecerli bir slotKey olamaz. (HashSet'in eski `findItemIndex`'inde
@@ -129,7 +129,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     /**
      * Monoton slot sayaci. HICBIR ZAMAN RESET EDILMEZ (clear dahil) —
      * bosalan numaralar geri alinmaz; cezasi olculup kabul edildi
-     * (F.13 K-1: 100k dolu uyede sayac 100k → 10M iken bellek +17%'de
+     * (100k dolu uyede sayac 100k → 10M iken bellek +17%'de
      * sabitleniyor, iteration hizi degismiyor → compaction GEREKSIZ).
      *
      * @var int
@@ -146,7 +146,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     /**
 
     /**
-     * Esitlik karsilastirici. Madde 2.12: null = default (tek kaynak;
+     * Esitlik karsilastirici. null = default (tek kaynak;
      * okuma noktalarinda `?? EqualityComparer::Default()` ile cozulur).
      * Default ctor'da SAKLANMAZ — HashSet `c0eb345` emsali.
      *
@@ -186,7 +186,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     /**
      * Uyenin index anahtari (null uye → 0; HashSet ile ayni kural, K-5).
      *
-     * F.20d-1b: hash TAM aralik — hashKey()/HASH_KEY_MASK kalkti. Negatif
+     * hash TAM aralik — hashKey()/HASH_KEY_MASK kalkti. Negatif
      * int native array anahtari GECERLIDIR ([-1] ve [PHP_INT_MIN] ayri
      * slot — probe f20d_negkey_out.txt).
      *
@@ -273,7 +273,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     /**
      * Silme sonrasi zincir durumlandirmasi: bos zincir → ikisinden de
      * unset; TEK SLOTKEY → `index`'e geri dus (hizli yol yeniden);
-     * 2+ → ayni kalsin (F.11 deseni).
+     * 2+ → ayni kalsin.
      *
      * @param int        $hash
      * @param list<int> $chain array_values'li (gap'siz)
@@ -351,7 +351,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function constructFrom(self $other): void
     {
-        // PHP array COW: atama derin kopya gerektirmez (F.13 K-1).
+        // PHP array COW: atama derin kopya gerektirmez.
         $this->slots = $other->slots;
         $this->index = $other->index;
         $this->chains = $other->chains;
@@ -465,7 +465,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * DUP TUZAGI (bilincli koruma): `other` ayni degerden IKI kez icerirse
      * ikinci gorunum "zaten mevcut" olur — bu "ortak uye" DEGIL, bu islemde
      * eklenen bir uye demektir ve SİLINMEMELIDIR. Bu yuzen `other` bir
-     * benzersizlik koruyucusundan gecirilir (HashSet'in F.11 yolundaki
+     * benzersizlik koruyucusundan gecirilir (HashSet'in yolundaki
      * latent davranis farki burada tekrarlanmaz; test ile kilitli).
      *
      * @param iterable<TValue> $other
@@ -603,7 +603,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
             $this->count--;
             return true;
         }
-        // YERINDE silme (F.11 deseni): zincir REFERANS uzerinden mutasyon.
+        // YERINDE silme: zincir REFERANS uzerinden mutasyon.
         $chain = &$this->chains[$hash];
         foreach ($chain as $i => $slotKey) {
             if ($comparer->equalsObjects($this->slots[$slotKey], $item)) {
@@ -654,17 +654,17 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Madde 2.3 (Enumerable STATELESS): zincir karsilastirici TASIMAZ.
+        // Zincir karsilastirici TASIMAZ.
         // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
         // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
         //   $set->asEnumerable()->distinct($set->getComparer())
         //
-        // F.21-6b (madde 4.12 M6): KOLEKSIYONUN KENDISI verilir, getIterator()
+        // KOLEKSIYONUN KENDISI verilir, getIterator()
         // SONUCU DEGIL. Enumerable fabrikasi IteratorAggregate dalinda
         // getIterator() cAGRISini saklar → her terminal tuketimi taze generator
         // ceker (count()+toArray() kalibi yapisal dogru). Eski halde
         // getIterator() SONUCU sabitleniyordu; generator govdeyle ikinci
-        // tuketim "already closed generator" olurdu (F.21-6 probe A kaniti).
+        // tuketim "already closed generator" olurdu (probe A kaniti).
         // Sayim O(1) kanali korunur: resolveCount uc-kapi Countable kapisi
         // koleksiyonun kendi count()'sunu okur (OrderedSetIterator'in
         // Countable'si tuketici degildi).
@@ -914,7 +914,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * gezer; yapisal degisiklik iterasyona yansimaz. Sira = EKLEME SIRASI;
      * `key()` = 0..n-1 (K-4).
      *
-     * F.21-6b (madde 4.12 Faz C): uretici govde KOLEKSIYONDA (4.12 kurali).
+     * uretici govde KOLEKSIYONDA (4.12 kurali).
      * Her tuketim (foreach, Enumerable zinciri, iterator_to_array) TAZE
      * generator alir. Snapshot semantigi: govde-ici `foreach` by-value oldugu
      * icin PHP COW goruntu uretir — tur ici add/remove/clear iterasyona
@@ -942,19 +942,19 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region Serialization
 
     /**
-     * Nesnenin serilestirilecek durumunu dondurur (F.21-6, HashSet
+     * Nesnenin serilestirilecek durumunu dondurur (HashSet
      * `c0eb345` kalibi).
      *
-     * Madde 3.4: hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
+     * Hash haritalari (`index`/`chains`) SERILESTIRILMEZ —
      * payload yalnizca ekleme sirali oge listesini tasir; hash'ler
      * `__unserialize`'da o anki comparer ile yeniden uretilir. `nextSlot`
      * ve `count` da yazilmaz: `__unserialize` liste sifirdan kurulurken
      * ikisini dogru kurar (eski varsayilan payload ikisini gomup bayat
      * degerleri geri yukluyordu).
      *
-     * Madde 3.6: format versiyon etiketi (`v`) ZORUNLU.
+     * Format versiyon etiketi (`v`) ZORUNLU.
      *
-     * Madde 3.9: default comparer serilestirilmez (alan hic yazilmaz —
+     * Default comparer serilestirilmez (alan hic yazilmaz —
      * 2.12 null-temsil sayesinde `_comparer === null` dogrudan okunur);
      * ozel comparer NESNENIN KENDISI olarak gomulur (ayri serialize
      * YASAK; `allowed_classes` filtresi boylece comparera da uygulanir).
@@ -978,11 +978,11 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     /**
      * Verilen veri dizisinden nesne durumunu geri yukler.
      *
-     * Madde 3.8: payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
+     * Payload dogrulamasi ZORUNLU. Eski varsayilan yukleme
      * dogrulamasiydi: `count=-1` kabul ediliyor, `count=9` + 3 slot
-     * cabanlari sessiz cabuskiyordu (F.21-6 P-V1/P-V3 kaniti).
+     * cabanlari sessiz cabuskiyordu (P-V1/P-V3 kaniti).
      *
-     * Madde 3.4: her oge `addIfNotPresent` ile yeniden eklenir — hash
+     * Her oge `addIfNotPresent` ile yeniden eklenir — hash
      * haritalari ve slot numaralari o anki comparer ile bastan uretilir;
      * ekleme sirasi payload sirasiyla birebir korunur (K-6).
      *
@@ -1008,7 +1008,7 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
                 )
             );
         }
-        // Madde 3.9: 'c' alani varsa EqualityComparerInterface olmali.
+        // 'c' alani varsa EqualityComparerInterface olmali.
         if (array_key_exists('c', $data)
             && $data['c'] !== null
             && !$data['c'] instanceof EqualityComparerInterface
@@ -1030,10 +1030,10 @@ class OrderedSet implements SetInterface, IteratorAggregate, JsonSerializable
     #region JsonSerializable
 
     /**
-     * JSON'a gidecek veriyi dondurur (F.21-6).
+     * JSON'a gidecek veriyi dondurur.
      *
      * Eski hali: `jsonSerialize` YOKTU → `json_encode` ic yapiyi sizdiriyordu
-     * ({"_slots":[...],"_index":{...},"_nextSlot":3,...} — F.21-6 P-K7 kaniti).
+     * ({"_slots":[...],"_index":{...},"_nextSlot":3,...} P-K7 kaniti).
      * Set semantigi geregi liste semasi (anahtarsiz); sira = ekleme sirasi
      * (`toArray` ile ayni kapi — 4.2 ucuncu kural birebir).
      *

@@ -98,7 +98,7 @@ final class ZipIterator implements EnumerableChainInterface
 
         $sizes = [];
         foreach ($sources as $source) {
-            // K-N (F.27-G6c-3b-3): sourceCount — zincir dugumu sayimini de alir.
+            // K-N: sourceCount — zincir dugumu sayimini de alir.
             $c = self::sourceCount($source);
             if ($c === null) {
                 return null;
