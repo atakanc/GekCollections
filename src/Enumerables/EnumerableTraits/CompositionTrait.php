@@ -73,7 +73,6 @@ trait CompositionTrait
      *
      * @param mixed $item The value to prepend to the source sequence
      * @return EnumerableInterface<TValue> A new sequence starting with item
-     * @return EnumerableInterface<TValue> item ile başlayan yeni bir dizi
      */
     #[\Override]
     public function prepend(mixed $item): EnumerableInterface

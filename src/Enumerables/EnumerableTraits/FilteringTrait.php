@@ -31,11 +31,10 @@ trait FilteringTrait
     /**
      * Filters a sequence of values based on a predicate.
      *
-     * Gelistirici anlatti (Türkçe):
-     * yargini YALNIZCA ($value, $key) alir; ESKI
-     * 3. arguman (akis) kaldirildi (kullanim olcumu 0). Motor YENI zincir
-     * dugumu (chain WhereIterator); sayim COUNT_NONE (eleme sayiyi kaybeder)
-     * olarak ESKI ile ayni.
+     * The predicate takes ($value, $key) only; the old 3rd argument (the
+     * stream) was removed (usage measurement 0). The engine is a new chain
+     * node (WhereIterator); counting is COUNT_NONE (filtering loses the
+     * count), same as before.
      *
      * @param (callable(TValue, mixed): bool) $fn
      * @return EnumerableInterface<TValue>
@@ -69,17 +68,18 @@ trait FilteringTrait
      * Filters the elements of a \Gek\Collections\Enumerables\Enumerable
      * according to a specified type.
      *
-     * Gelistirici anlatti (Türkçe):
-     * `string` dalinda type-expression kabul edilir: skaler anahtar kelimeler
-     * (mixed, string, int/integer, float/double, bool/boolean, object, array,
-     * iterable, callable, resource, null, true, false) + class/interface/enum
-     * adlari; `"|"` birlesim, `"&"` kesim ("&" oncelikli), `"( )"` gruplama,
-     * `"?"` nullable sozdusumu ("?int" = "null|int"). Gecersiz ifadeler
-     * `InvalidArgumentException` atar (orn. "int||float").
+     * The `string` branch accepts a type-expression: scalar key words
+     * (mixed, string, int/integer, float/double, bool/boolean, object,
+     * array, iterable, callable, resource, null, true, false) +
+     * class/interface/enum names; `"|"` union, `"&"` intersection ("&"
+     * binds tighter), `"( )"` grouping, `"?"` nullable syntax ("?int" =
+     * "null|int"). Invalid expressions throw `InvalidArgumentException`
+     * (e.g. "int||float").
      *
-     * Not: Tip ifadesi runtime'da cozuldugunden sonuc turu statik olarak
-     * bilinemez; donus `EnumerableInterface<mixed>` dir (class-string iletilse
-     * dahi daraltma tuketici tarafindan yapilir).
+     * NOTE: because the type expression is resolved at runtime, the result
+     * type cannot be known statically; the return is
+     * `EnumerableInterface<mixed>` (even when a class-string is given,
+     * narrowing is done by the consumer).
      *
      * @param string|callable(mixed): bool $typeName
      * @return EnumerableInterface<mixed>

@@ -694,8 +694,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
 
     /**
      * Produces (key, value) in sort order (the OrderedDictionary pattern).
-     * Siralama sirasiyla (anahtar, deger) üretir (OrderedDictionary kalibi).
      *
+     * Gelistirici anlatti (Türkçe):
      * IKI-TABLO COW: deger tablosunun takma adi govdenin ILK REWIND'inda
      * alinir — anahtarlar foreach COW'u ile donar. Mutasyon yoksa sifir
      * kopya; mutasyon aninda tek ayrisma (native foreach semantiginin
