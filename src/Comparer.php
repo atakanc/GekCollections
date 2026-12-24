@@ -89,15 +89,33 @@ class Comparer implements ComparerInterface
      * Ordinal comparer: `<=>` for scalars, byte (strcmp) comparison for
      * strings. No locale, no case folding — the fastest mode.
      *
+     * SINGLETON (F.35): like invariant(), the cached instance is load-bearing
+     * identity. Ordinal is the library's DEFAULT ordering, and both the
+     * set-operation fast path (`comparersAreEqual`: `===`) and Value equality
+     * compare comparers by identity — a fresh instance per call would make two
+     * default-constructed Sorted* collections unequal and silently disable the
+     * fast path. Ordinal carries no Collator and no setters, so the shared
+     * instance has no mutation surface.
+     *
+     * WHY ORDINAL IS THE DEFAULT (F.35, user decision 23.12.2026): the library
+     * mirrors .NET naming, but PHP has no always-present, always-identical
+     * culture layer the way .NET does — ICU is an optional extension and even
+     * its root ('und') collation varies with the linked ICU version. Byte
+     * ordering is the only comparison that behaves the same on every runtime
+     * the package installs on, so it is the honest default. Culture-aware
+     * ordering remains fully available via culture()/invariant().
+     *
      * @return self
      * @api
      */
     public static function ordinal(): self
     {
-        $c = new self(null);
-        $c->mode = self::MODE_ORDINAL;
-        $c->collator = null;
-        return $c;
+        static $ordinal = null;
+        if ($ordinal === null) {
+            $ordinal = new self(null);
+            $ordinal->mode = self::MODE_ORDINAL;
+        }
+        return $ordinal;
     }
 
 
@@ -140,14 +158,22 @@ class Comparer implements ComparerInterface
      * Invariant (root 'und') culture comparer: stable ordering that does
      * not depend on the platform's default locale.
      *
-     * SINGLETON (F.20d-2b): the cached instance is load-bearing identity.
-     * SortedSet/SortedDictionary default to this comparer, and both the
-     * set-operation fast path (`comparersAreEqual`: `===`) and Value
-     * equality (DECISIONS 2.16 REVIZYON, madde 2: CMP tarafi `===`)
-     * compare comparers by identity — a fresh instance per call made two
-     * DEFAULT-constructed Sorted* collections unequal and silently
-     * disabled the fast path. Collator is protected with no setters, so
-     * the shared instance carries no mutation surface.
+     * SINGLETON (F.20d-2b): the cached instance is load-bearing identity —
+     * the set-operation fast path (`comparersAreEqual`: `===`) and Value
+     * equality (DECISIONS 2.16 REVIZYON, madde 2: CMP tarafi `===`) compare
+     * comparers by identity, so a fresh instance per call would make two
+     * identically-configured Sorted* collections unequal. Collator is
+     * protected with no setters, so the shared instance carries no mutation
+     * surface.
+     *
+     * F.35 (kullanici karari 23.12.2026): bu metod bir zamanlar
+     * SortedSet/SortedDictionary/PriorityQueue'nun VARSAYILANIYDI; varsayilan
+     * artik ordinal(). invariant() hâlâ ICU 'und' kolasyonunu ister, yani
+     * ext-intl gerektirir — 'und' etiketi bir ICU soz vermesidir.
+     *
+     * NOT: 'und' sabit gorunse de siralama ICU surumuyle degisebilir. Tam
+     * platform-bagimsiz determinizm isteyen ordinal() kullanir; alfabetik
+     * (case-insensitive) sira isteyen invariant()/culture() verir.
      *
      * @return self
      * @api
@@ -357,25 +383,19 @@ class Comparer implements ComparerInterface
     #endregion Serialization
 
     /**
-     * Platform default culture comparer (singleton).
+     * Kütüphanenin VARAYILAN sıralayıcısı: ordinal (bayt sırası).
      *
-     * F.30: Default() delegates to `culture()` (null tag = platform default
-     * locale), and `culture()` carries the eager guard — so Default() DOES
-     * require intl. That is correct: Default() is a culture-aware comparer.
-     * Its only src callers are the @internal sorted-collection helpers
-     * (CollectionHelper), reached exclusively from SortedSet/SortedDictionary/
-     * PriorityQueue, whose `invariant()` default already requires intl. No
-     * intl-free public path routes through Default().
+     * F.35 (kullanıcı kararı 23.12.2026): bu metod eskiden `culture()`'e
+     * devrediyordu (platform varsayılan locale, ICU). Varsayılan sıralama
+     * ordinal'a alındı — gerekçe Comparer::ordinal() docblock'unda.
      *
-     * @return self
-     * @throws \Gek\Collections\Exceptions\NotSupportedException when intl is
-     *         not loaded (via culture()).
+     * Sonuç: `Default()` intl GEREKTIRMEZ. Culture-aware varsayılan isteyen
+     * açıkça `culture()` veya `invariant()` verir.
+     *
+     * @return self ordinal singleton'ı (assertSame ile ayni kimlik)
+     * @api
      */
     public static function Default():self{
-        static $def = null;
-        if($def === null){
-            $def = self::culture();
-        }
-        return $def;
+        return self::ordinal();
     }
 }

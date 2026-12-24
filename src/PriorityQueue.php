@@ -138,13 +138,13 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
      *
      * @param iterable<array{0: TValue, 1: TPriority}>|null $pairs
      * @param ComparerInterface|callable|null              $comparer null =
-     *        varsayilan (`Comparer::invariant()`). Callable otomatik
+     *        varsayilan (`Comparer::ordinal()`, F.35). Callable otomatik
      *        `CallableComparer`'a sarilir (madde 2.11; callable ile kurulan
      *        kuyruk serilestirilemez).
      */
     public function __construct(?iterable $pairs = null, ComparerInterface|callable|null $comparer = null)
     {
-        $this->comparer = Comparer::normalize($comparer, Comparer::invariant());
+        $this->comparer = Comparer::normalize($comparer, Comparer::ordinal());
 
         if ($pairs === null) {
             return;
@@ -642,7 +642,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
             'd' => $this->toArray(),
         ];
 
-        if ($this->comparer !== Comparer::invariant()) {
+        if ($this->comparer !== Comparer::ordinal()) {
             $payload['c'] = $this->comparer;
         }
 
@@ -683,7 +683,7 @@ class PriorityQueue implements PriorityQueueInterface, IteratorAggregate, JsonSe
 
         $this->comparer = (isset($data['c']) && $data['c'] instanceof ComparerInterface)
             ? $data['c']
-            : Comparer::invariant();
+            : Comparer::ordinal();
 
         // Payload dis girdi: yapi yeniden kurulur (heap dizilimi guvenilmez
         // sayilir) + ikili yapisi dogrulanir.

@@ -847,20 +847,31 @@ final class SortedDictionaryTest extends TestCase
 
     #region F.21-9a: 2.12 null-temsil + serialize (3.2/3.6/3.8/3.9) + JSON (3.3) + madde 2.4
 
-    /** @requires extension intl */
     public function testComparerNullRepresentationAndReduction(): void
     {
         // 2.12 null-temsil (8a kalibi): protected + varsayilan null; acik
-        // invariant() da null'a indirgenir; getComparer() daima non-null.
+        // verilse de varsayilanla ayni kimlik null'a indirgenir; getComparer()
+        // daima non-null. F.35 (kullanici karari 23.12.2026): varsayilan
+        // ordinal — indirgeme vakasi da ordinal'e tasiydi, intl GEREKTIRMEZ.
         $rp = new \ReflectionProperty(SortedDictionary::class, '_comparer');
         $this->assertTrue($rp->isProtected(), 'protected (S-2 hiza)');
         $d = new SortedDictionary();
         $this->assertNull($rp->getValue($d), 'varsayilan = null-temsil');
-        $this->assertInstanceOf(Comparer::class, $d->getComparer(), 'getter daima non-null');
-        $d2 = new SortedDictionary(null, Comparer::invariant());
-        $this->assertNull($rp->getValue($d2), 'acik invariant() da null-a indirgenir');
-        $d3 = new SortedDictionary(null, Comparer::ordinal());
+        $this->assertSame(Comparer::ordinal(), $d->getComparer(), 'getter daima non-null');
+        $d2 = new SortedDictionary(null, Comparer::ordinal());
+        $this->assertNull($rp->getValue($d2), 'acik ordinal() da null-a indirgenir (varsayilan)');
+        $d3 = new SortedDictionary(null, Comparer::ordinalIgnoreCase());
         $this->assertNotNull($rp->getValue($d3), 'varsayilan-disi saklanir');
+    }
+
+    /** @requires extension intl */
+    public function testInvariantComparerIsStoredNotReduced(): void
+    {
+        // F.35: invariant() artik varsayilan degil — ayni kimlikle saklanir.
+        $rp = new \ReflectionProperty(SortedDictionary::class, '_comparer');
+        $d = new SortedDictionary(null, Comparer::invariant());
+        $this->assertSame(Comparer::invariant(), $rp->getValue($d));
+        $this->assertSame(Comparer::invariant(), $d->getComparer());
     }
 
     /** @requires extension intl */
@@ -915,15 +926,24 @@ final class SortedDictionaryTest extends TestCase
         $this->assertSame(0, $back->getComparer()->compare('a', 'a'));
     }
 
-    /** @requires extension intl */
-    public function testUnserializeInvariantObjectPayloadReducedToNull(): void
+    public function testUnserializeDefaultComparerPayloadReducedToNull(): void
     {
-        // Ctor indirgemesiyle ayni kural (8a): acik invariant() payload'i
-        // 2.12 null-temsil'e doner.
+        // Ctor indirgemesiyle ayni kural (8a): varsayilanla ayni kimlikteki
+        // payload 2.12 null-temsil'e doner. F.35: bu vakayi ordinal devraldi.
+        $d = new SortedDictionary();
+        $d->__unserialize(['v' => 1, 'd' => [['a', 1]], 'c' => Comparer::ordinal()]);
+        $rp = new \ReflectionProperty(SortedDictionary::class, '_comparer');
+        $this->assertNull($rp->getValue($d));
+    }
+
+    /** @requires extension intl */
+    public function testUnserializeInvariantObjectPayloadIsPreserved(): void
+    {
+        // F.35: invariant() varsayilan olmadigi icin payload'da saklanir.
         $d = new SortedDictionary();
         $d->__unserialize(['v' => 1, 'd' => [['a', 1]], 'c' => Comparer::invariant()]);
         $rp = new \ReflectionProperty(SortedDictionary::class, '_comparer');
-        $this->assertNull($rp->getValue($d));
+        $this->assertSame(Comparer::invariant(), $rp->getValue($d));
     }
 
     /** @requires extension intl */

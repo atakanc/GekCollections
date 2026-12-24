@@ -27,7 +27,8 @@ use Traversable;
  *
  * SIRALAMA VE ESITLIK (D-B): `ComparerInterface`. Esitlik =
  * `compare() === 0` (tek kademeli; HashSet'in hash+equals iki kademeli
- * modeli burada YOK). Default comparer: `Comparer::invariant()` (ICU
+ * modeli burada YOK). Default comparer: `Comparer::ordinal()` (bayt
+ * sirasi; F.35 karari 23.12.2026 — ICU 'und' yerine platform-bagimsiz sira)
  * root 'und' — deterministik, platform/lokal bagimsiz). Null tum
  * non-null degerlerden ONCE siralanir (Comparer::compare kurali) ve
  * null uye olarak izindir (mixed tasarim).
@@ -73,8 +74,8 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
 
     /**
      * Siralama karsilastiricisi — 2.12 NULL-TEMSIL (F.21-8a): `null` =
-     * varsayilan (`Comparer::invariant()`). Deger ctor'da degil HER OKUMA
-     * NOKTASINDA `?? Comparer::invariant()` ile cozulur; boylece "null =
+     * varsayilan (`Comparer::ordinal()`, F.35). Deger ctor'da degil HER OKUMA
+     * NOKTASINDA `?? Comparer::ordinal()` ile cozulur; boylece "null =
      * default" tek kaynak olur ve madde 3.9'un serilestirme kurali dogal
      * cikar (default payload'a hic yazilmaz). Uc kardesiyle (Dictionary/
      * HashSet/OrderedSet) hizali: protected + varsayilan null.
@@ -93,9 +94,9 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     /**
      * @param iterable<TValue>|null $items
      * @param ComparerInterface|callable|null $comparer null = varsayilan
-     *                                         (`Comparer::invariant()`;
+     *                                         (`Comparer::ordinal()`;
      *                                         2.12 null-temsil — acik
-     *                                         invariant() da null'a
+     *                                         ordinal() da null'a
      *                                         indirgenir). Callable
      *                                         verilirse otomatik
      *                                         CallableComparer'a sarilir
@@ -106,11 +107,14 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
     public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
         // 2.12 null-temsil (F.21-8a): varsayilan (null) VE acikca verilen
-        // `Comparer::invariant()` (singleton ayni kimlik — F.20d-2b) null'a
-        // indirgenir; "null = default" tek kaynak. Callable sarmalama
+        // `Comparer::ordinal()` (singleton ayni kimlik — F.20d-2b + F.35)
+        // null'a indirgenir; "null = default" tek kaynak. F.35'te once
+        // invariant() olan varsayilan ordinal'a gectigi icin indirgenecek
+        // kimlik de ordinal'dir; invariant() artik varsayilan-disi bir
+        // karsilastirici olarak oldugu gibi saklanir. Callable sarmalama
         // onceligi korunur (madde 2.11: once instanceof, sonra is_callable).
-        $normalized = Comparer::normalize($comparer, Comparer::invariant());
-        $this->_comparer = $normalized === Comparer::invariant() ? null : $normalized;
+        $normalized = Comparer::normalize($comparer, Comparer::ordinal());
+        $this->_comparer = $normalized === Comparer::ordinal() ? null : $normalized;
         if ($items === null) {
             return;
         }
@@ -131,7 +135,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function findSlot(mixed $item): int
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         $items = $this->items;
         $n = count($items);
         $lo = 0;
@@ -199,7 +203,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function collectSortedUnique(iterable $items): array
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         /** @var list<mixed> $collected */
         $collected = [];
         foreach ($items as $item) {
@@ -253,7 +257,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function mergeTwoSortedUnique(array $a, array $b): array
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         $merged = [];
         $i = 0;
         $j = 0;
@@ -294,7 +298,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function intersectTwoSortedUnique(array $a, array $b): array
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         $kept = [];
         $i = 0;
         $j = 0;
@@ -326,7 +330,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function symmetricDifferenceTwoSortedUnique(array $a, array $b): array
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         $result = [];
         $i = 0;
         $j = 0;
@@ -366,7 +370,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     protected function exceptTwoSortedUnique(array $a, array $b): array
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         $kept = [];
         $i = 0;
         $j = 0;
@@ -464,7 +468,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             }
             return [0, $otherNonEmpty ? 1 : 0];
         }
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         $uniqueInBoth = 0;
         $onlyInOther = 0;
         /** @var list<mixed> $seen */
@@ -502,7 +506,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      */
     public function getComparer(): ComparerInterface
     {
-        return $this->_comparer ?? Comparer::invariant();
+        return $this->_comparer ?? Comparer::ordinal();
     }
 
     /**
@@ -1101,7 +1105,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
      * sirasinda olsa da, disaridan gelmis (bozuk/carpilmis) payload'a
      * guvenilmez — sort-once + dedup motor degismezlerini (liste,
      * benzersizlik, siralama) mutlak kurar. Ayni kapidan `Comparer::
-     * invariant()` acik payload'i 2.12 null-temsil'e kendiliginden
+     * ordinal()` acik payload'i 2.12 null-temsil'e kendiliginden
      * donusur (ctor indirgemesiyle ayni kural).
      *
      * @param array<string, mixed> $data
@@ -1136,7 +1140,7 @@ class SortedSet implements SetInterface, IteratorAggregate, JsonSerializable
             );
         }
         if (isset($data['c'])) {
-            $this->_comparer = $data['c'] === Comparer::invariant()
+            $this->_comparer = $data['c'] === Comparer::ordinal()
                 ? null
                 : $data['c'];
         }

@@ -245,8 +245,10 @@ final class ValueCollectionRegressionTest extends TestCase
     /** @requires extension intl */
     public function testSortedSetDifferentComparerIsUnequal(): void
     {
+        // F.35: varsayilan ordinal oldugu icin "farkli comparer" vakasi artik
+        // invariant() ile kuruluyor (ordinal ile varsayilan ayni kimlik).
         $s1 = new SortedSet([1, 2, 3]);
-        $s2 = new SortedSet([1, 2, 3], Comparer::ordinal());
+        $s2 = new SortedSet([1, 2, 3], Comparer::invariant());
         $this->assertFalse(
             $this->val->equalsObjects($s1, $s2),
             'Farkli comparer instance → false (madde 2.2 "comparer kimliktir").'
@@ -264,9 +266,11 @@ final class ValueCollectionRegressionTest extends TestCase
     /** @requires extension intl */
     public function testComparerSingletonInvariant(): void
     {
-        // Comparer::invariant() cached — Sorted* varsayilani. Kimlik kilidi:
-        // set-op hizli yolu (comparersAreEqual ===) + Value madde 2 + hash
-        // cmp etiketi hepsi bu singleton'a bagli (F.20d-2b).
+        // Kimlik kilidi: set-op hizli yolu (comparersAreEqual ===) + Value
+        // madde 2 + hash cmp etiketi varsayilan karsilastiricinin singleton
+        // olmasina bagli (F.20d-2b). F.35: varsayilan ordinal — iki singleton
+        // de dogrulanir (ordinal yeni singleton, invariant eski haliyle).
+        $this->assertSame(Comparer::ordinal(), Comparer::ordinal());
         $this->assertSame(Comparer::invariant(), Comparer::invariant());
     }
 

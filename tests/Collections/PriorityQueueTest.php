@@ -529,10 +529,28 @@ final class PriorityQueueTest extends TestCase
 
     #region 6) comparer (PQ-K5: yon comparer'dan gelir)
 
-    /** @requires extension intl */
-    public function testGetComparerDefaultsToInvariant(): void
+    public function testGetComparerDefaultsToOrdinal(): void
     {
-        self::assertSame(Comparer::invariant(), (new PriorityQueue())->getComparer());
+        // F.35 (kullanici karari 23.12.2026): varsayilan siralayici ordinal.
+        // Eski kilit invariant() idi; yon degisti, kilit tersine cevrildi.
+        // Ordinal artik singleton — assertSame kimligi anlamlı.
+        self::assertSame(Comparer::ordinal(), (new PriorityQueue())->getComparer());
+    }
+
+    public function testDefaultComparerDoesNotRequireIntl(): void
+    {
+        // Varsayilan kuyruk intl istememeli. Karsilastirilan sey ELEMENT
+        // degil ONEMLILIK (priority); ordinal bayt sirasi '1' < '2' verir.
+        $q = new PriorityQueue([['x', '2'], ['y', '1']]);
+        self::assertSame([['y', '1'], ['x', '2']], self::pairs($q));
+    }
+
+    public function testDefaultComparerOrdersStringsByByte(): void
+    {
+        // AYIRICI VAKA: 'B' (0x42) < 'a' (0x61) bayt sirasinda; ICU
+        // kolasyonunda 'a' once gelir. Varsayilanin ordinal oldugunun kilidi.
+        $q = new PriorityQueue([['x', 'a'], ['y', 'B']]);
+        self::assertSame([['y', 'B'], ['x', 'a']], self::pairs($q));
     }
 
     /** @requires extension intl */
@@ -793,7 +811,7 @@ final class PriorityQueueTest extends TestCase
     public function testDefaultComparerIsNotSerialized(): void
     {
         // Madde 3.9: varsayilan karsilastirici payload'a girmez (Queue/SortedSet
-        // ile ayni sozlesme).
+        // ile ayni sozlesme). F.35: varsayilan artik ordinal.
         $payload = (new PriorityQueue([['a', 1]]))->__serialize();
         self::assertArrayNotHasKey('c', $payload);
     }
@@ -801,17 +819,21 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testCustomComparerSurvivesRoundTrip(): void
     {
-        $q = new PriorityQueue([['a', 1], ['b', 2]], Comparer::ordinal());
+        // F.35: ordinal ARTIK varsayilan oldugu icin payload'a girmez; bu
+        // test ozel karsilastiricinin payload'a girdigini kanitlamak icin
+        // gercekten ozel bir comparer istiyor: invariant().
+        $q = new PriorityQueue([['a', 1], ['b', 2]], Comparer::invariant());
         $payload = $q->__serialize();
         self::assertArrayHasKey('c', $payload);
         self::assertInstanceOf(ComparerInterface::class, $payload['c']);
 
         $restored = unserialize(serialize($q));
-        // `Comparer::ordinal()` singleton DEGIL (probe: her cagri yeni ornek;
-        // __unserialize de yeni nesne uretir) — kimlik degil DAVRANIS kilidi:
-        // ordinal'da 'a'(97) > 'B'(66) → 1; invariant/culture'da -1 olurdu.
+        // Comparer::__unserialize taze nesne uretir — singleton kimligi
+        // round-trip'te KORUNMAZ (bilincli kirilma, madde 3.9 belge notu).
+        // Bu yuzden kimlik degil DAVRANIS dogrulanir: invariant'da 'a'(97)
+        // ile 'B'(66) siralamasi ICU kolasyonuna gore -1; ordinal'da 1.
         self::assertInstanceOf(ComparerInterface::class, $restored->getComparer());
-        self::assertSame(1, $restored->getComparer()->compare('a', 'B'));
+        self::assertSame(-1, $restored->getComparer()->compare('a', 'B'));
         self::assertSame(self::pairs($q), self::pairs($restored));
     }
 

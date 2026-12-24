@@ -32,17 +32,16 @@ modern PHP.
 - `ext-mbstring` — **required** (multibyte string handling; the comparer
   family and `Enumerable::wrap("...")` depend on it)
 - `ext-intl` — **optional**, but required for the culture-aware surface:
-  `Comparer::culture()`/`invariant()`, `StringEqualityComparer::cultureAware()`,
-  the sorted collections (`SortedSet`, `SortedDictionary`, `PriorityQueue` —
-  they default to the ICU invariant comparer), and language-aware case
-  conversion in `Str`. Without intl the ordinal comparers, the hash-based
-  collections and the rest of the library work normally; an ICU-backed call
+  `Comparer::culture()`/`invariant()`, `StringEqualityComparer::cultureAware()`
+  and language-aware case conversion in `Str`. Everything else — including the
+  **default ordering of `SortedSet`, `SortedDictionary` and `PriorityQueue`**,
+  which is `Comparer::ordinal()` — works without intl. An ICU-backed call
   raises `NotSupportedException` instead of a fatal. There is deliberately no
-  non-ICU fallback for culture ordering — silently sorting differently per
-  installed extension would break cross-platform ordering determinism.
-- Optional: `cuni2006/languagedetector` — automatic language detection for
-  unknown-provenance text (not part of the core; see
-  [Encoding and locale](#encoding-and-locale))
+  non-ICU fallback *inside* a culture-aware comparer: silently sorting
+  differently per installed extension would be worse than a clear exception.
+  The default is ordinal precisely because it is the only ordering that is
+  identical on every runtime (byte order), whereas ICU's root collation itself
+  varies with the linked ICU version.
 
 ## Installation
 
@@ -903,16 +902,31 @@ $utf8 = Str::toUtf8($legacyBytes, 'ISO-8859-9'); // explicit: validated, then co
 
 ### Sorting: `Comparer` factories
 
-| Factory | Behavior | .NET equivalent |
-|---|---|---|
-| `Comparer::culture('tr')` | ICU Collator — Turkish ç/ğ/ı/i/ö/ş/ü order | `Comparer<string>.Default` |
-| `Comparer::invariant()` | ICU Collator on the root locale; stable across platforms | `Comparer<string>.InvariantCulture` |
-| `Comparer::ordinalIgnoreCase()` | `mb_strtolower` fold (language-neutral) | `StringComparer.OrdinalIgnoreCase` |
-| `Comparer::ordinal()` | fastest: byte / `<=>` comparison, no locale | `Comparer<T>.Ordinal` |
+| Factory | Behavior | .NET equivalent | `ext-intl` |
+|---|---|---|---|
+| `Comparer::ordinal()` | **the library default** — fastest: byte / `<=>` comparison, no locale | `Comparer<T>.Ordinal` | not needed |
+| `Comparer::ordinalIgnoreCase()` | `mb_strtolower` fold (language-neutral) | `StringComparer.OrdinalIgnoreCase` | not needed |
+| `Comparer::invariant()` | ICU Collator on the root locale | `Comparer<string>.InvariantCulture` | required |
+| `Comparer::culture('tr')` | ICU Collator — Turkish ç/ğ/ı/i/ö/ş/ü order | `Comparer<string>.Default` | required |
+
+**Why ordinal is the default.** The library mirrors .NET naming, but PHP has
+no culture layer that is always present and always behaves identically the way
+.NET's does: `ext-intl` is an optional extension, and even ICU's root ('und')
+collation changes with the linked ICU version. Byte ordering is the only
+comparison that gives the same result on every runtime the package installs
+on, so it is the honest default. Note the practical consequence: ordinal sorts
+`'B'` before `'a'` (0x42 < 0x61), which is *not* alphabetical. For
+alphabetical order in your language, pass a culture comparer explicitly:
+
+```php
+$sorted = new SortedSet($names);                          // byte order, no intl
+$sorted = new SortedSet($names, Comparer::invariant());   // root collation
+$sorted = new SortedSet($names, Comparer::culture('tr')); // Turkish order
+```
 
 `culture` is the mode that makes alphabetical sorting correct in your
-language — and the reason `ext-intl` is needed (it is optional overall; see
-[Requirements](#requirements): without intl these factories throw
+language — and the reason `ext-intl` is needed (it stays optional overall; see
+[Requirements](#requirements): without intl these two factories throw
 `NotSupportedException`, while `ordinal()`/`ordinalIgnoreCase()` work as-is).
 
 ```php
@@ -952,16 +966,15 @@ Str::caseInsensitiveEquals('isik', 'ıSık', 'tr'); // true  (I→ı, ı→ı, �
 
 Without a language the platform-neutral Unicode rules apply (`'I'` → `'i'`).
 
-### Language detection (optional)
+### Language detection (not provided)
 
 The core deliberately does **not** auto-detect the *language* of a text —
 detection is heuristic and would make core behavior non-deterministic
-(.NET's `System.Globalization` does not auto-detect either). If you need
-it, require the optional package and integrate it yourself:
-
-```bash
-composer require cuni2006/languagedetector
-```
+(.NET's `System.Globalization` does not auto-detect either). Pass the locale
+explicitly (`Comparer::culture('tr')`, `Str::toLowerCase($s, null, 'tr')`).
+No companion detection package is recommended: the one previously named here
+could not be resolved on Packagist, and pointing users at an unavailable
+package is worse than pointing at nothing.
 
 ## Writing your own type-safe collection
 

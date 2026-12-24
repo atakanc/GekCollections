@@ -42,10 +42,13 @@ use Traversable;
  * bellek kaniti: array 41.9 B/oge vs object-node 83.9 B/oge).
  *
  * SIRALAMA VE ESITLIK (K-2 / D-B): `ComparerInterface`. Esitlik =
- * `compare() === 0` (tek kademeli). Default comparer: `Comparer::invariant()`
- * (ICU root 'und' — deterministik, platform/lokal bagimsiz). Pratik sonucu:
- * `1` int / `1.0` float / `"1"` string AYNI anahtar (invariant <=> sayisal
- * esitligi) — ctor dedup YALNIZCA comparer ile yapilir.
+ * `compare() === 0` (tek kademeli). Default comparer: `Comparer::ordinal()`
+ * (bayt sirasi — platform/lokal/ICU surumu bagimsiz; F.35 karari 23.12.2026,
+ * eskiden ICU 'und'). Pratik sonucu:
+ * `1` int / `1.0` float / `"1"` string AYNI anahtar (<=> sayisal esitligi,
+ * her iki modda da ayni) — ctor dedup YALNIZCA comparer ile yapilir.
+ * DIKKAT: buyuk/kucuk harf ordinal'de SIRALAMAYI degistirir ('B' < 'a');
+ * alfabetik sira isteyen `Comparer::invariant()` veya `culture()` verir.
  *
  * SERILESTIRME (F.21-9a, madde 3.2/3.6/3.8/3.9): payload
  * `['v' => 1, 'd' => sirali pair listesi]` + opsiyonel `'c'` comparer
@@ -123,8 +126,8 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
 
     /**
      * Siralama karsilastiricisi — 2.12 NULL-TEMSIL (F.21-9a): `null` =
-     * varsayilan (`Comparer::invariant()`). Deger ctor'da degil HER OKUMA
-     * NOKTASINDA `?? Comparer::invariant()` ile cozulur; boylece "null =
+     * varsayilan (`Comparer::ordinal()`, F.35). Deger ctor'da degil HER OKUMA
+     * NOKTASINDA `?? Comparer::ordinal()` ile cozulur; boylece "null =
      * default" tek kaynak olur ve madde 3.9'un serilestirme kurali dogal
      * cikar (default payload'a hic yazilmaz). Uc kardesiyle (Dictionary/
      * HashSet/OrderedSet) + SortedSet 8a ile hizali: protected + varsayilan
@@ -143,7 +146,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
 
     /**
      * @param iterable<TKey, TValue>|null $items    sort-once kurulur (K-8).
-     * @param ComparerInterface|callable|null $comparer `Comparer::invariant()`
+     * @param ComparerInterface|callable|null $comparer `Comparer::ordinal()`
      *                                              varsayilan (K-2). Callable
      *                                              verilirse otomatik
      *                                              CallableComparer'a sarilir
@@ -155,12 +158,14 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     public function __construct(?iterable $items = null, ComparerInterface|callable|null $comparer = null)
     {
         // 2.12 null-temsil (F.21-9a, SortedSet `eab191d` kalibi): varsayilan
-        // (null) VE acikca verilen `Comparer::invariant()` (singleton ayni
-        // kimlik — F.20d-2b) null'a indirgenir; "null = default" tek kaynak.
+        // (null) VE acikca verilen `Comparer::ordinal()` (singleton ayni
+        // kimlik — F.20d-2b + F.35) null'a indirgenir; "null = default" tek
+        // kaynak. F.35'te varsayilan invariant()'dan ordinal'a gectigi icin
+        // indirgenecek kimlik de ordinal'dir.
         // Callable sarmalama onceligi korunur (madde 2.11: once instanceof,
         // sonra is_callable).
-        $normalized = Comparer::normalize($comparer, Comparer::invariant());
-        $this->_comparer = $normalized === Comparer::invariant() ? null : $normalized;
+        $normalized = Comparer::normalize($comparer, Comparer::ordinal());
+        $this->_comparer = $normalized === Comparer::ordinal() ? null : $normalized;
         if ($items === null) {
             return;
         }
@@ -181,7 +186,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      */
     protected function findSlot(mixed $key): int
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         $keys = $this->keys;
         $n = count($keys);
         $lo = 0;
@@ -245,7 +250,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      */
     protected function buildFromIterable(iterable $items): void
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         /** @var list<array{0: TKey, 1: TValue}> $pairs */
         $pairs = [];
         foreach ($items as $key => $value) {
@@ -329,7 +334,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      */
     public function getComparer(): ComparerInterface
     {
-        return $this->_comparer ?? Comparer::invariant();
+        return $this->_comparer ?? Comparer::ordinal();
     }
 
     /**
@@ -536,7 +541,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
     #[\Override]
     public function addRange(iterable $items): void
     {
-        $comparer = $this->_comparer ?? Comparer::invariant();
+        $comparer = $this->_comparer ?? Comparer::ordinal();
         /** @var list<array{0: TKey, 1: TValue}> $pairs */
         $pairs = [];
         foreach ($items as $key => $value) {
@@ -923,7 +928,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
      * Null anahtar pair dogrulama dongusunde reddedilir — generator'a
      * inilmez (PHP generator'da null anahtar "" olur; K-7/D3 kilidi onemli).
      * Sirasi bozuk payload ONARILIR (F.21-9 probe E: eski varsayilan
-     * yukleme binary search'i SESSIZ kiriyordu). `Comparer::invariant()`
+     * yukleme binary search'i SESSIZ kiriyordu). `Comparer::ordinal()`
      * acik payload'i kendiliginden 2.12 null-temsil'e doner (ctor
      * indirgemesiyle ayni kural — 8a).
      *
@@ -973,7 +978,7 @@ class SortedDictionary implements DictionaryInterface, IteratorAggregate, JsonSe
             }
         }
         if (isset($data['c'])) {
-            $this->_comparer = $data['c'] === Comparer::invariant()
+            $this->_comparer = $data['c'] === Comparer::ordinal()
                 ? null
                 : $data['c'];
         }

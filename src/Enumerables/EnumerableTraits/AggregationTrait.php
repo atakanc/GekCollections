@@ -18,7 +18,7 @@ use Gek\Collections\Exceptions\InvalidOperationException;
  * max/min/average bos akista THROW (K3, *OrDefault default yolu); maxBy/
  * minBy selector ZORUNLU (K6); max/min SELECTOR KAYBETTI — uc ayri ad uc
  * net islev: max=OGE, maxBy=kriterle OGE, maxSelectedValue=kriterin DEGERI
- * (K7). scanExtremum TEK motor (protected; Comparer::invariant varsayilan).
+ * (K7). scanExtremum TEK motor (protected; Comparer::ordinal varsayilan, F.35).
  *
  * @template TValue Akista dolasan ogelerin turu (kullanan sinif bildirir).
  */
@@ -262,7 +262,7 @@ trait AggregationTrait
      */
     protected function scanExtremum(?callable $selector, ComparerInterface|callable|null $comparer, bool $isMax): ?array
     {
-        $cmp = Comparer::normalize($comparer, Comparer::invariant());
+        $cmp = Comparer::normalize($comparer, Comparer::ordinal());
         $it = $this->toIterator();
         $it->rewind();
         if (!$it->valid()) {

@@ -3,6 +3,7 @@
 namespace Gek\Collections\Tests\Enumerables;
 
 use ArrayIterator;
+use Gek\Collections\Comparer;
 use Gek\Collections\Enumerables\Iterators\CachedIterator;
 use Gek\Collections\Enumerables\Iterators\ChunkIterator;
 use Gek\Collections\Enumerables\Iterators\DistinctIterator;
@@ -193,15 +194,28 @@ class IteratorUnitTest extends TestCase
         $this->assertNull($it->reversed());
     }
 
-    /** @requires extension intl */
-    public function testOrderedIteratorDefaultComparerIsInvariant(): void
+    public function testOrderedIteratorDefaultComparerIsOrdinal(): void
     {
-        // KARAR (kullanici onayi 13.11): varsayilan fallback Comparer::Default()
-        // (culture-aware, platform-bagimli) yerine Comparer::invariant().
-        // Turkce kolasyon ornegi tr_TR'de ayisiyordu (probe 1): invariant
-        // sirasi 0x69 ('i') ile baslar; culture sirasi 'ı' (U+0131) ile.
-        $it = new OrderedIterator(['i', 'ı'], null, null, false);
-        $this->assertSame(['i', 'ı'], iterator_to_array($it, false));
+        // KARAR (kullanici karari 23.12.2026, F.35): varsayilan fallback
+        // Comparer::ordinal(). Eski kilit invariant() idi (13.11 karari:
+        // platform-bagimli culture yerine ICU 'und').
+        //
+        // AYIRICI VAKA: 'B' (0x42) ile 'a' (0x61). Ordinal bayt sirasinda
+        // 'B' once gelir; ICU kolasyonunda 'a' once gelir. Eski kilit ('i'
+        // vs 'ı') iki modda ayni sonucu verdigi icin varsayilan degisikligini
+        // YAKALAMIYORDU — 10 test kirmiziya dustugu halde bu test yesil kaldi.
+        $it = new OrderedIterator(['a', 'B'], null, null, false);
+        $this->assertSame(['B', 'a'], iterator_to_array($it, false));
+    }
+
+    /** @requires extension intl */
+    public function testOrderedIteratorInvariantComparerSortsAlphabetically(): void
+    {
+        // Ayni girdi, invariant() ile: ICU kolasyonu 'a' < 'B'. Ordinal
+        // varsayilanindan FARKLI — yukaridaki kilidin gercekten ayirici
+        // oldugunu kanitlayan karsit vaka.
+        $it = new OrderedIterator(['a', 'B'], null, Comparer::invariant(), false);
+        $this->assertSame(['a', 'B'], iterator_to_array($it, false));
     }
 
     // ---- ChunkIterator ---------------------------------------------------

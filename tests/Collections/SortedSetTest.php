@@ -888,28 +888,49 @@ final class SortedSetTest extends TestCase
     }
 
     /** @requires extension intl */
-    public function testExplicitInvariantComparerReducesToNull(): void
+    public function testExplicitInvariantComparerIsStoredNotReduced(): void
     {
-        // Kullanici karari (F.21-8a): acikca verilen Comparer::invariant()
-        // (singleton ayni kimlik) null'a indirgenir — "null = default".
+        // F.35 (kullanici karari 23.12.2026): varsayilan siralayici ordinal.
+        // invariant() artik varsayilan DEGIL, dolayisiyla null'a indirgenmez —
+        // saklanir ve getter ayni singleton'i dondurur. Eski kilit "acik
+        // invariant() null'a indirgenir"di; yon degisti, kilit tersine cevrildi.
         $p = new ReflectionProperty(SortedSet::class, '_comparer');
         $s = new SortedSet(null, Comparer::invariant());
-        $this->assertNull($p->getValue($s));
-        // getter semantigi (2.12): donus daima non-null, ayni singleton.
+        $this->assertSame(Comparer::invariant(), $p->getValue($s));
         $this->assertSame(Comparer::invariant(), $s->getComparer());
+    }
+
+    public function testDefaultComparerReducesToNull(): void
+    {
+        // 2.12 null-temsil: varsayilan karsilastirici ic alanda null durur;
+        // getter ordinal singleton'ini dondurur. intl GEREKTIRMEZ.
+        $p = new ReflectionProperty(SortedSet::class, '_comparer');
+        $s = new SortedSet();
+        $this->assertNull($p->getValue($s));
+        $this->assertSame(Comparer::ordinal(), $s->getComparer());
+    }
+
+    public function testExplicitOrdinalComparerReducesToNull(): void
+    {
+        // Ordinal artik varsayilan VE singleton: acikca verilse de null'a
+        // indirgenir — "null = default" tek kaynak kurali bozulmadi.
+        $p = new ReflectionProperty(SortedSet::class, '_comparer');
+        $s = new SortedSet(null, Comparer::ordinal());
+        $this->assertNull($p->getValue($s));
+        $this->assertSame(Comparer::ordinal(), $s->getComparer());
     }
 
     /** @requires extension intl */
     public function testCustomComparerStoredAndExposed(): void
     {
-        // NOT: Comparer::ordinal() singleton DEGIL (her cagiri taze ornek;
-        // yalniz invariant() singleton — F.20d-2b), bu yuzden ayni ornek
-        // degiskeni uzerinden assertSame yapilir.
+        // Varsayilan olmayan karsilastirici ayni kimlikle saklanir. F.35
+        // sonrasi ordinal varsayilan oldugu icin vaka invariant() uzerinden
+        // kuruluyor (ordinal ile varsayilan ayni kimlige indirgeniyor).
         $p = new ReflectionProperty(SortedSet::class, '_comparer');
-        $ord = Comparer::ordinal();
-        $s = new SortedSet(null, $ord);
-        $this->assertSame($ord, $p->getValue($s));
-        $this->assertSame($ord, $s->getComparer());
+        $inv = Comparer::invariant();
+        $s = new SortedSet(null, $inv);
+        $this->assertSame($inv, $p->getValue($s));
+        $this->assertSame($inv, $s->getComparer());
     }
 
     #endregion F.21-8a: 2.12 null-temsil (comparer)
@@ -928,16 +949,17 @@ final class SortedSetTest extends TestCase
         $this->assertArrayNotHasKey('c', $payload);
     }
 
-    /** @requires extension intl */
     public function testSerializeRoundTripDefault(): void
     {
-        // F.21-8 oncesi KIRIK davranisin karsiti: varsayilan (Collator'lu)
-        // set de simdi serilestirilebilir — default payload'a hic girmiyor.
+        // F.21-8 oncesi KIRIK davranisin karsiti: varsayilan karsilastirici
+        // payload'a hic girmiyor. F.35: varsayilan ordinal — intl GEREKTIRMEZ,
+        // bu yuzden @requires kalkti (varsayilan seti intl'siz makinede de
+        // serilestirip okuyabilmeliyiz).
         $s = new SortedSet([3, 1, 2, null]);
         $rt = unserialize(serialize($s));
         $this->assertInstanceOf(SortedSet::class, $rt);
         $this->assertSame([null, 1, 2, 3], $rt->toArray());
-        $this->assertSame(Comparer::invariant(), $rt->getComparer());
+        $this->assertSame(Comparer::ordinal(), $rt->getComparer());
     }
 
     /** @requires extension intl */
@@ -1016,14 +1038,26 @@ final class SortedSetTest extends TestCase
     }
 
     /** @requires extension intl */
-    public function testUnserializeInvariantComparerPayloadReducesToNull(): void
+    public function testUnserializeInvariantComparerPayloadIsPreserved(): void
     {
-        // 3.9 + 2.12: acik invariant() payload'i null-temsil'e donusur.
+        // F.35: invariant() artik varsayilan degil — payload'da geldigi gibi
+        // saklanir, null-temsil'e indirgenmez.
         $p = new ReflectionProperty(SortedSet::class, '_comparer');
         $s = new SortedSet();
         $s->__unserialize(['v' => 1, 'd' => [1], 'c' => Comparer::invariant()]);
-        $this->assertNull($p->getValue($s));
+        $this->assertSame(Comparer::invariant(), $p->getValue($s));
         $this->assertSame(Comparer::invariant(), $s->getComparer());
+    }
+
+    public function testUnserializeOrdinalComparerPayloadReducesToNull(): void
+    {
+        // 3.9 + 2.12: varsayilanla ayni kimlikteki payload null-temsil'e
+        // donusur. F.35'te bu vakayi ordinal devraldi (eskiden invariant()).
+        $p = new ReflectionProperty(SortedSet::class, '_comparer');
+        $s = new SortedSet();
+        $s->__unserialize(['v' => 1, 'd' => [1], 'c' => Comparer::ordinal()]);
+        $this->assertNull($p->getValue($s));
+        $this->assertSame(Comparer::ordinal(), $s->getComparer());
     }
 
     #endregion F.21-8a: serialize sozlesmesi
@@ -1193,12 +1227,15 @@ final class SortedSetTest extends TestCase
         $b = $set->getEqualityComparer();
         $this->assertNotSame($a, $b, 'adapter her istekte taze uretilir');
         $this->assertTrue($a->equals($b), 'ayni koleksiyonun adapterlari esit');
-        $other = (new SortedSet([1], Comparer::ordinal()))->getEqualityComparer();
+        // F.35: varsayilan ordinal oldugu icin "farkli comparer" vakasi
+        // artik invariant() ile kuruluyor (ordinal ile varsayilan ayni kimlik,
+        // ordinal ile kurulan set ayri kimlik uretmezdi).
+        $other = (new SortedSet([1], Comparer::invariant()))->getEqualityComparer();
         $this->assertFalse($a->equals($other), 'farkli comparer -> farkli semantik');
         // getHashCode: equals'in === olcusuyle tutarli (spl_object_id).
         $this->assertSame($a->getHashCode(), $b->getHashCode());
         // Sarilan comparer erisimi.
-        $this->assertSame(Comparer::invariant(), $a->getComparer());
+        $this->assertSame(Comparer::ordinal(), $a->getComparer());
     }
 
     /** @requires extension intl */

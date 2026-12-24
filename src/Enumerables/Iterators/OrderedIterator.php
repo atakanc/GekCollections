@@ -100,7 +100,7 @@ final class OrderedIterator implements EnumerableChainInterface
         // insa aninda. (2) Cagri tutarliligi - karsilastirma `$comparer($a,
         // $b)` der; ComparerInterface __invoke tasir. ComparerInterface
         // zaten geliyorsa normalize onu AYNEN gecirir.
-        $this->comparer = Comparer::normalize($comparer, Comparer::invariant());
+        $this->comparer = Comparer::normalize($comparer, Comparer::ordinal());
         $this->descending = $descending;
     }
 
