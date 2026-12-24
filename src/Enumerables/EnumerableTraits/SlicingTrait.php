@@ -16,7 +16,13 @@ use Gek\Collections\Enumerables\Iterators\TakeLastIterator;
 use Gek\Collections\Enumerables\Iterators\TakeWhileIterator;
 
 /**
- * Dilimleme (slicing) operatorleri (trait bolunmesi).
+ * Slicing operators (trait split).
+ *
+ * @template TValue The type of the elements flowing through the stream
+ *                  (declared by the using class).
+ */
+/*
+ * Gelistirici anlatti — SlicingTrait (Türkçe).
  *
  * KOPYA NOTU: govdeler ana repodaki MEVCUT govdelerin birebir
  * tasimasidir; kopya yalniz trait siniri referansi.
@@ -24,32 +30,36 @@ use Gek\Collections\Enumerables\Iterators\TakeWhileIterator;
  * SAYIM KANALI: motor findCount() sozlesmesi calisir (take/takeLast =
  * min(child,n), skip/skipLast = max(child-n,0), limit/chunk = gercek uzunluk;
  * kosullu olanlar (takeWhile/skipWhile/takeUntil/skipUntil) notr).
- *
- * @template TValue Akista dolasan ogelerin turu (kullanan sinif bildirir).
  */
 trait SlicingTrait
 {
     /**
-     * Bir dizinin başlangıcından itibaren belirtilen sayıda bitişik öğeyi döndürür.
+     * Returns the specified number of contiguous elements from the start of
+     * the sequence.
      *
-     * @param int $count Döndürülecek öğelerin sayısı.
-     * @return EnumerableInterface<TValue> Giriş dizisinin başlangıcından itibaren belirtilen sayıda öğeyi içeren bir \Gek\Collections\Enumerables\Enumerable
+     * @param int $count The number of elements to return.
+     * @return EnumerableInterface<TValue> An enumerable containing the
+     *         specified number of elements from the start of the source.
      */
     #[\Override]
     public function take(int $count): EnumerableInterface
     {
-        // sayim devri deriveCount [take,n] ->
-        // TakeIterator::findCount() = min(child, n). Motor negatif n icin 0
-        // bilir (ESKI deriveCount muhafazakar null donerdi) — K1 kilidi:
-        // testTakeNegativeCountIsZeroAndKnown.
+        /*
+         * sayim devri deriveCount [take,n] ->
+         * TakeIterator::findCount() = min(child, n). Motor negatif n icin 0
+         * bilir (ESKI deriveCount muhafazakar null donerdi) — K1 kilidi:
+         * testTakeNegativeCountIsZeroAndKnown.
+         */
         return $this->newEnumerable(new TakeIterator($this->iterable, $count));
     }
 
     /**
-     * Kaynağın sonundan belirtilen sayıda öğeleri içeren yeni bir \Gek\Collections\Enumerables\Enumerable döndürür.
+     * Returns a new enumerable containing the specified number of elements
+     * from the end of the source.
      *
-     * @param int $count Koleksiyonun sonundan alınacak öğe sayısı.
-     * @return EnumerableInterface<TValue> Kaynak dizinin sonundan belirtilen sayıda  öğelerini içeren yeni bir \Gek\Collections\Enumerables\Enumerable.
+     * @param int $count The number of elements to take from the end.
+     * @return EnumerableInterface<TValue> An enumerable containing the
+     *         specified number of elements from the end of the source.
      */
     #[\Override]
     public function takeLast(int $count): EnumerableInterface
@@ -62,7 +72,8 @@ trait SlicingTrait
     }
 
     /**
-     * Belirtilen koşul doğru olduğu sürece bir diziden öğeler döndürür.
+     * Returns elements from the sequence as long as the specified condition
+     * holds.
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
@@ -76,12 +87,13 @@ trait SlicingTrait
     }
 
     /**
-     * Kosul DOGRU OLANA KADAR alir (takeWhile'in negasyonu).
+     * Takes elements until the specified condition holds (the negation of
+     * takeWhile).
      *
-     * `takeUntil(fn) == takeWhile(not fn)`. Ayni
-     * TakeWhileIterator motoru negasyon sarmalayicisiyla kullanilir; ayri
-     * motor gereksiz. Ilk-oge-esik semantigi takeWhile ile birebirdir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (m1).
+     * `takeUntil(fn) == takeWhile(not fn)`. The same TakeWhileIterator
+     * engine is used with a negation wrapper; a separate engine would be
+     * unnecessary. The first-element-edge semantics are identical to
+     * takeWhile. Callable two-parameter contract: ($value, $key).
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
@@ -97,10 +109,13 @@ trait SlicingTrait
     }
 
     /**
-     * Bir dizideki belirli sayıda öğeyi atlar ve ardından kalan öğeleri döndürür.
+     * Bypasses the specified number of elements and then returns the
+     * remaining elements.
      *
-     * @param int $count Kalan öğeler döndürülmeden önce atlanacak öğe sayısı.
-     * @return EnumerableInterface<TValue> Girdi dizisinde belirtilen "count"tan sonra oluşan öğeleri içeren bir \Gek\Collections\Enumerables\Enumerable.
+     * @param int $count The number of elements to skip before returning
+     *        the remaining ones.
+     * @return EnumerableInterface<TValue> An enumerable containing the
+     *         elements that follow the specified count in the source.
      */
     #[\Override]
     public function skip(int $count): EnumerableInterface
@@ -112,9 +127,10 @@ trait SlicingTrait
     }
 
     /**
-     * Kaynak koleksiyonun sonundan belirtilen sayı kadar öğeleri atlanmış olarak kaynaktan öğeleri içeren yeni bir dizi döndürür.
+     * Returns elements from the source with the specified number of elements
+     * from the end bypassed.
      *
-     * @param int $count Koleksiyonun sonundan çıkarılacak öğelerin sayısı.
+     * @param int $count The number of elements to remove from the end.
      * @return EnumerableInterface<TValue>
      */
     #[\Override]
@@ -126,7 +142,8 @@ trait SlicingTrait
     }
 
     /**
-     * Belirtilen koşul doğru olduğu sürece bir dizideki öğeleri atlar ve ardından kalan öğeleri döndürür.
+     * Bypasses elements from the sequence as long as the specified condition
+     * holds, then returns the remaining elements.
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
@@ -139,12 +156,12 @@ trait SlicingTrait
     }
 
     /**
-     * Kosul DOGRU OLANA KADAR atlar; gectikten sonra bir daha atmaz
-     * (skipWhile'in negasyonu).
+     * Bypasses elements until the specified condition holds; after that it
+     * no longer skips (the negation of skipWhile).
      *
-     * `skipUntil(fn) == skipWhile(not fn)`. Ayni
-     * SkipWhileIterator motoru negasyon sarmalayicisiyla kullanilir.
-     * Callable 2-parametre sozlesmesi: ($value, $key) (m1).
+     * `skipUntil(fn) == skipWhile(not fn)`. The same SkipWhileIterator
+     * engine is used with a negation wrapper. Callable two-parameter
+     * contract: ($value, $key).
      *
      * @param (callable(TValue, mixed): bool) $whereFn
      * @return EnumerableInterface<TValue>
@@ -174,29 +191,27 @@ trait SlicingTrait
     }
 
     /**
-     * Bir dizinin öğelerini en fazla verilen boyutta ( $size ) olacak şekilde parçalara ayırır
+     * Splits the elements of a sequence into chunks of the specified size
+     * (at most `$size`).
      *
-     * imza genislemesi: parca anahtari ureteci ($keySelector)
-     * eklendi (keySelector dogal imzasinda
-     * ($chunk, $index) alir). Parca ici anahtarlar DUSER (her parca
-     * 0,1,... reindex; ESKI davranis kilidi).
-     *
-     * @param int                                                      $size        Her parçanın maksimum boyutu.
-     * @param (callable(EnumerableInterface<TValue>, int): mixed)|null $keySelector Parca anahtari ureteci; null -> parca indeksi (0,1,...).
-     * @return EnumerableInterface<TValue> Giriş dizisinin boyut parçalarına bölünmüş öğelerini içeren bir iterable.
-     * @throws ArgumentOutOfRangeException $size değeri 1^in altında olduğunda
+     * @param int                                                      $size        The maximum chunk size.
+     * @param (callable(EnumerableInterface<TValue>, int): mixed)|null $keySelector Chunk key factory; null -> chunk index (0,1,...).
+     * @return EnumerableInterface<TValue> An enumerable of the source split into chunks of the given size.
+     * @throws ArgumentOutOfRangeException when $size is less than 1
      */
     #[\Override]
     public function chunk(int $size, ?callable $keySelector = null): EnumerableInterface
     {
-        // Eager dogrulama paritesi: ChunkIterator ctor'u $size < 1 i
-        // FIRLATIR. Fabrika tembel oldugundan kural, zincir kurulumunda
-        // ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
-        // eager dogrulama ayri satir GEREKTIRMEZ —
-        // motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor, ctor
-        // $size < 1 i ayni anda ve ayni kaynaktan FIRLATIR (mesaj/zamanlama
-        // paritesi). KAZANIM: ChunkIterator::findCount() = ceil(child/size)
-        // (ESKI derive'da kural yoktu → sayim kisayolu kapaliydi).
+        /*
+         * Eager dogrulama paritesi: ChunkIterator ctor'u $size < 1 i
+         * FIRLATIR. Fabrika tembel oldugundan kural, zincir kurulumunda
+         * ayni kaynaktan (ctor) azalir — mesaj/bir kaynak, zamanlama eski.
+         * eager dogrulama ayri satir GEREKTIRMEZ —
+         * motor artik dogrudan (tembel fabrika ICEINDE DEGIL) kuruluyor, ctor
+         * $size < 1 i ayni anda ve ayni kaynaktan FIRLATIR (mesaj/zamanlama
+         * paritesi). KAZANIM: ChunkIterator::findCount() = ceil(child/size)
+         * (ESKI derive'da kural yoktu → sayim kisayolu kapaliydi).
+         */
         return $this->newEnumerable(new ChunkIterator($this->iterable, $size, false, $keySelector));
     }
 }
