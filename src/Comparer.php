@@ -277,7 +277,10 @@ class Comparer implements ComparerInterface
             }
         } elseif ($this->mode === self::MODE_CULTURE) {
             if (is_string($a) && is_string($b)) {
-                return $this->collator()->compare($a, $b);
+                // IntlSupport siniri: Collator::compare'in bildirim tipi yok
+                // (int|false gorunuyor); false sizarsa cagri noktalarinda
+                // sessiz "esit degil" yerine net hata alinir.
+                return IntlSupport::collatorCompare($this->collator(), $a, $b);
             }
         }
 

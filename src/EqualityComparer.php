@@ -78,6 +78,14 @@ abstract class EqualityComparer implements EqualityComparerInterface
     public function getHashCode(): int
     {
         $s = "EqualityComparer<=>" . static::class;
+        // unpack('l', ...) array|false dondurur (PHP bildirimi), bu yuzden
+        // level 8 burada "Cannot access offset 1 on array|false" veriyor.
+        // [1] here HEP var: girdi hash('crc32')'in 4 bayti, 'l' tam 4 bayt
+        // tuketiyor, yani unpack'in false yolu bu cagri noktasi icin yapilan
+        // yok. Sifir-maliyetli bir is_string/is_array daraltmasi davranisi
+        // degistirmezdi ama okunurlugu azaltirdi; level 6 kapisi (bu depo
+        // standardi) bunu kaldirmiyor. Bilincli birakildi, level 8'e
+        // gecildiginde ele alinacak (bkz. changelog).
         return unpack('l', hash('crc32', $s, true))[1] & 0x7FFFFFFF;
     }
 }

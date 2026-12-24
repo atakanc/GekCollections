@@ -140,7 +140,7 @@ class StringEqualityComparer extends EqualityComparer
         return match ($this->mode) {
             self::MODE_ORDINAL      => $x === $y,
             self::MODE_ORDINAL_IC   => mb_strtolower($x) === mb_strtolower($y),
-            self::MODE_CULTURE      => $this->collator()->compare($x, $y) === 0,
+            self::MODE_CULTURE      => IntlSupport::collatorCompare($this->collator(), $x, $y) === 0,
             default                 => throw new \LogicException('Unknown StringEqualityComparer mode.'),
         };
     }
@@ -179,7 +179,7 @@ class StringEqualityComparer extends EqualityComparer
             // Hash of the Collator sort key: Collator-equal strings produce
             // byte-identical sort keys, hence identical hashes.
             self::MODE_CULTURE =>
-                HashEngine::hashString($this->collator()->getSortKey($obj)),
+                HashEngine::hashString(IntlSupport::collatorSortKey($this->collator(), $obj)),
             default =>
                 throw new \LogicException('Unknown StringEqualityComparer mode.'),
         };

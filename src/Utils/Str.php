@@ -6,6 +6,7 @@ namespace Gek\Collections\Utils;
 
 use DateTime;
 use Gek\Collections\Exceptions\InvalidArgumentException;
+use Gek\Collections\Exceptions\InvalidOperationException;
 use Transliterator;
 
 /**
@@ -268,7 +269,7 @@ class Str
         $firstChar = self::toUpperCase($firstChar, $encoding, $language);
         $otherChars = mb_substr($str, 1);
         if ($encoding !== null) {
-            $otherChars = mb_convert_encoding($otherChars, $encoding);
+            $otherChars = self::convertEncoding($otherChars, $encoding);
         }
         return $firstChar . $otherChars;
     }
@@ -294,7 +295,7 @@ class Str
         $firstChar = self::toLowerCase($firstChar, $encoding, $language);
         $otherChars = mb_substr($str, 1);
         if ($encoding !== null) {
-            $otherChars = mb_convert_encoding($otherChars, $encoding);
+            $otherChars = self::convertEncoding($otherChars, $encoding);
         }
         return $firstChar . $otherChars;
     }
@@ -623,6 +624,45 @@ class Str
     #region encoding
 
     /**
+     * `mb_convert_encoding()` icin tip-guvenli sinir (string girdi yuizesi).
+     *
+     * NEDEN VAR: fonksiyonun PHP 8.5'teki bildirim tipi `array|string|false`
+     * (olculdu — ReflectionFunction). Dizi de kabul ettigi icin boyle; string
+     * verildiginde `false` dondurdugunu hicbir kosulda uretemedim (olculdu:
+     * bos string, gecersiz hedef/kaynak kodlamasi, null kaynak — gecersiz
+     * kodlama ValueError firlatiyor, false degil). Yani bu dal pratikte olu.
+     *
+     * Ama cagri noktalarinda `: string` donus tipine `string|false` sizdigi
+     * icin statik analiz (level 8) her `toUtf8` return satirinda hata
+     * veriyordu. Seccenekler: (a) bastirma/`is_string` ile oldugu yerde
+     * daraltmak — uc kopya, her yeni cagri noktasinda unutulur; (b) tek
+     * noktada sarmalamak — secilen bu. `false` gercekten sizarsa sessiz
+     * bos string yerine kaynagi belli bir exception alinir.
+     *
+     * @throws InvalidOperationException mb_convert_encoding beklenmedik tipte
+     *                                    deger dondururse (pratikte olu dal)
+     */
+    private static function convertEncoding(string $str, string $toEncoding, ?string $fromEncoding = null): string
+    {
+        $result = $fromEncoding === null
+            ? mb_convert_encoding($str, $toEncoding)
+            : mb_convert_encoding($str, $toEncoding, $fromEncoding);
+
+        if (!is_string($result)) {
+            throw new InvalidOperationException(
+                sprintf(
+                    'mb_convert_encoding() returned %s instead of string (to=%s, from=%s).',
+                    get_debug_type($result),
+                    $toEncoding,
+                    var_export($fromEncoding, true)
+                )
+            );
+        }
+
+        return $result;
+    }
+
+    /**
      * Converts $str to UTF-8.
      *
      * - With $fromEncoding: the input is VALIDATED against that encoding
@@ -648,7 +688,9 @@ class Str
                     argumentName: 'str'
                 );
             }
-            return $fromEncoding === 'UTF-8' ? $str : mb_convert_encoding($str, 'UTF-8', $fromEncoding);
+            return $fromEncoding === 'UTF-8'
+                ? $str
+                : self::convertEncoding($str, 'UTF-8', $fromEncoding);
         }
 
         // Unknown provenance: BOM first (a BOM'd stream is NOT "valid
@@ -656,12 +698,16 @@ class Str
         foreach (self::BOM_SIGNATURES as $bom => $bomEncoding) {
             if (strncmp($str, $bom, strlen($bom)) === 0) {
                 $stripped = substr($str, strlen($bom));
-                return $bomEncoding === 'UTF-8' ? $stripped : mb_convert_encoding($stripped, 'UTF-8', $bomEncoding);
+                return $bomEncoding === 'UTF-8'
+                    ? $stripped
+                    : self::convertEncoding($stripped, 'UTF-8', $bomEncoding);
             }
         }
 
         $detected = self::detectEncoding($str);
-        return $detected === 'UTF-8' ? $str : mb_convert_encoding($str, 'UTF-8', $detected);
+        return $detected === 'UTF-8'
+            ? $str
+            : self::convertEncoding($str, 'UTF-8', $detected);
     }
 
     /**
@@ -741,11 +787,14 @@ class Str
             if ($transliterator !== null) {
                 $work = ($encoding === null || $encoding === 'UTF-8')
                     ? $str
-                    : mb_convert_encoding($str, 'UTF-8', $encoding);
+                    : self::convertEncoding($str, 'UTF-8', $encoding);
+                // transliterate()'in bildirim tipi yok (string|false gorunur);
+                // false = donusum kurali uygulanamadi, mevcut kod zaten
+                // mb_convert_case fallback'ine duser. Bu dal bilincli.
                 $result = $transliterator->transliterate($work);
-                if ($result !== false) {
+                if (is_string($result)) {
                     if ($encoding !== null && $encoding !== 'UTF-8') {
-                        $result = mb_convert_encoding($result, $encoding, 'UTF-8');
+                        $result = self::convertEncoding($result, $encoding, 'UTF-8');
                     }
                     return $result;
                 }

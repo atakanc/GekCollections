@@ -4,6 +4,7 @@ namespace Gek\Collections\Tests\Utils;
 
 use Collator;
 use Gek\Collections\Comparer;
+use Gek\Collections\Exceptions\InvalidOperationException;
 use Gek\Collections\Exceptions\NotSupportedException;
 use Gek\Collections\StringEqualityComparer;
 use Gek\Collections\Utils\IntlSupport;
@@ -185,4 +186,66 @@ class IntlSupportTest extends TestCase
     }
 
     #endregion (4) Str fallback
+
+    #region (5) ICU cagri siniri: Collator false dondururse net hata
+
+    /**
+     * `Collator::compare()` PHP sozlesmesinde `int|false` donebilir (ic stub
+     * boyle bildirir; olculdu — imzayi bozan bir subclass Deprecated uyarisi
+     * veriyor). Gercek ICU'nun false donecegini hicbir kosulda
+     * uretemedigimiz icin bu dalı sahte bir Collator ile dogruluyoruz.
+     *
+     * Neden onemli: `false` sizarsa `compare(...) === 0` degerlendirmesi
+     * sessizce "esit degil" olur ve hash/esitlik sozlesmesi exception
+     * olmadan kirilir. Sinir bunu InvalidOperationException'a cevirir.
+     *
+     * @requires extension intl
+     */
+    public function testCollatorCompareRejectsFalse(): void
+    {
+        $fake = new FalseReturningCollator();
+
+        $this->expectException(InvalidOperationException::class);
+        $this->expectExceptionMessage('Collator::compare() returned bool');
+        IntlSupport::collatorCompare($fake, 'a', 'b');
+    }
+
+    /** @requires extension intl */
+    public function testCollatorSortKeyRejectsFalse(): void
+    {
+        $fake = new FalseReturningCollator();
+
+        $this->expectException(InvalidOperationException::class);
+        $this->expectExceptionMessage('Collator::getSortKey() returned bool');
+        IntlSupport::collatorSortKey($fake, 'a');
+    }
+
+    /**
+     * Sinirin KIMLIK-NOTR oldugunun kilidi: gercek Collator'a gidip gelen
+     * degeri degistirmez. Sinirin sorumlulugu yalnizca tip kontrolu —
+     * strength/kolasyon davranisi StringEqualityComparer'in isidir ve orada
+     * kilitlidir (testStringEqSortKeyFollowsEquality).
+     *
+     * @requires extension intl
+     */
+    public function testCollatorHelpersPassThroughRealValues(): void
+    {
+        $real = new Collator('tr');
+        $real->setStrength(Collator::SECONDARY);
+
+        $this->assertSame(0, IntlSupport::collatorCompare($real, 'a', 'a'));
+        $this->assertLessThan(0, IntlSupport::collatorCompare($real, 'a', 'b'));
+        $this->assertSame(
+            $real->getSortKey('istanbul'),
+            IntlSupport::collatorSortKey($real, 'istanbul'),
+            'sinir sort key degerini degistirmemeli'
+        );
+        $this->assertSame(
+            $real->compare('isik', 'ISIK'),
+            IntlSupport::collatorCompare($real, 'isik', 'ISIK'),
+            'sinir compare sonucunu degistirmemeli'
+        );
+    }
+
+    #endregion (5) ICU cagri siniri
 }
