@@ -6,6 +6,7 @@ namespace Gek\Collections;
 
 use Collator;
 use Gek\Collections\Contracts\EqualityComparerInterface;
+use Gek\Collections\Exceptions\InvalidArgumentException;
 use Gek\Collections\Utils\HashEngine;
 use Gek\Collections\Utils\IntlSupport;
 use Locale;
@@ -61,12 +62,12 @@ class StringEqualityComparer extends EqualityComparer
             // private and the only MODE_CULTURE entry point is cultureAware(),
             // so an eager guard here is enough — ordinal()/ordinalIgnoreCase()
             // never touch intl.
+            //
+            // Guard eager, Collator LAZY (ayni bolus: Comparer::__construct +
+            // Comparer::collator). Eager guard "culture etiketi ICU var diye
+            // bir soz vermedir" sozlesmesini korur; lazy kurulum ise
+            // __unserialize'in intl'siz makinede de calismasini saglar.
             IntlSupport::requireIntl('Culture-aware string equality');
-            $this->collator = new Collator($locale ?? Locale::getDefault());
-            // SECONDARY: case-insensitive, diacritic-sensitive.
-            // This is the strength that .NET's "culture-aware ignore-case"
-            // equality uses.
-            $this->collator->setStrength(Collator::SECONDARY);
         }
     }
 
@@ -139,7 +140,7 @@ class StringEqualityComparer extends EqualityComparer
         return match ($this->mode) {
             self::MODE_ORDINAL      => $x === $y,
             self::MODE_ORDINAL_IC   => mb_strtolower($x) === mb_strtolower($y),
-            self::MODE_CULTURE      => $this->collator->compare($x, $y) === 0,
+            self::MODE_CULTURE      => $this->collator()->compare($x, $y) === 0,
             default                 => throw new \LogicException('Unknown StringEqualityComparer mode.'),
         };
     }
@@ -178,7 +179,7 @@ class StringEqualityComparer extends EqualityComparer
             // Hash of the Collator sort key: Collator-equal strings produce
             // byte-identical sort keys, hence identical hashes.
             self::MODE_CULTURE =>
-                HashEngine::hashString($this->collator->getSortKey($obj)),
+                HashEngine::hashString($this->collator()->getSortKey($obj)),
             default =>
                 throw new \LogicException('Unknown StringEqualityComparer mode.'),
         };
@@ -221,6 +222,87 @@ class StringEqualityComparer extends EqualityComparer
         }
         return true;
     }
+
+    #region Serialization
+
+    /**
+     * Collator serileştirilemez bir nesnedir, bu yüzden payload yalnızca
+     * mode + (yalnizca MODE_CULTURE icin) COZUMLENMIS locale etiketi tasir;
+     * Collator uyanista tembel kurulur (ayni kalip:
+     * Comparer::__serialize/__unserialize).
+     *
+     * Locale'nin COZUMLENMIS hali yazilir, null degil: null "kurulum
+     * anindaki platform varsayilani" demektir. Ham null yazilsaydi, bir
+     * makinede 'tr' varsayilaniyla yazilmis payload baska bir makinede 'de'
+     * varsayilaniyla uyanirdi ve sort-key hash'leri sessizce farkli olurdu —
+     * hash/equality sozlesmesi makine degisince kiriliradi.
+     *
+     * Locale yalnizca MODE_CULTURE'da yazilir: Locale::getDefault() bir ICU
+     * fonksiyonudur, ordinal modlarda cagrilmamali — aksi halde intl'siz bir
+     * makinede siradan bir ordinal karsilastiriciyi serilestirmek fatal verir
+     * (olculdu: F.35 test kosusu).
+     *
+     * @return array{m: int, c: string|null}
+     * @link https://wiki.php.net/rfc/custom_object_serialization
+     */
+    public function __serialize(): array
+    {
+        return [
+            'm' => $this->mode,
+            'c' => $this->mode === self::MODE_CULTURE
+                ? ($this->locale ?? Locale::getDefault())
+                : null,
+        ];
+    }
+
+    /**
+     * Payload dogrulamasi: mode 0/1/2 + locale null|string; MODE_CULTURE'da
+     * locale null OLAMAZ (yukaridaki COZUMLEME garantisi). Disinda
+     * InvalidArgumentException. MODE_CULTURE'da Collator burada DEGIL, ilk
+     * kullanimda kurulur — boylece intl'li makinede yazilmis payload intl'siz
+     * makinede okunabilir; NotSupportedException siralama/esitlik cagrisinda
+     * ortaya cikar, unserialize'de degil.
+     *
+     * @param array<string, mixed> $data
+     * @return void
+     */
+    public function __unserialize(array $data): void
+    {
+        if (
+            !isset($data['m'])
+            || !is_int($data['m'])
+            || ($data['m'] !== self::MODE_ORDINAL
+                && $data['m'] !== self::MODE_ORDINAL_IC
+                && $data['m'] !== self::MODE_CULTURE)
+            || !array_key_exists('c', $data)
+            || ($data['c'] !== null && !is_string($data['c']))
+            || ($data['m'] === self::MODE_CULTURE && $data['c'] === null)
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid serialized StringEqualityComparer payload: expected ["m" => int 0..2, "c" => string|null (string when mode is culture)].'
+            );
+        }
+        $this->mode   = $data['m'];
+        $this->locale = $data['c'];
+        $this->collator = null;
+    }
+
+    /**
+     * MODE_CULTURE için tembel kurulan ICU Collator'ı. Ordinal modlar bu
+     * metoda hiç ulaşmaz; ordinal yolların intl'den bağımsız olmasının
+     * sebebi budur.
+     */
+    private function collator(): Collator
+    {
+        if ($this->collator === null) {
+            IntlSupport::requireIntl('Culture-aware string equality');
+            $this->collator = new Collator($this->locale ?? Locale::getDefault());
+            $this->collator->setStrength(Collator::SECONDARY);
+        }
+        return $this->collator;
+    }
+
+    #endregion Serialization
 
     /**
      * @return int

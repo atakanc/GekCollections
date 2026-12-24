@@ -594,6 +594,118 @@ class ComparerTest extends TestCase
         $this->assertFalse($set->contains('işık'));
     }
 
+    // ---- StringEqualityComparer: serilestirme sozlesmesi -------------------
+    // Collator serilestirilemez bir nesnedir. Payload yalnizca mode + cozumlenmis
+    // locale etiketi tasir; Collator uyanista tembel kurulur. Kalip emsali:
+    // Comparer::__serialize/__unserialize.
+
+    /** @requires extension intl */
+    public function testStringEqCultureAwareRoundTrip(): void
+    {
+        $ec = StringEqualityComparer::cultureAware('tr');
+        $rt = unserialize(serialize($ec));
+
+        $this->assertInstanceOf(StringEqualityComparer::class, $rt);
+        // Esitlik ve hash davranisi round-trip'ten etkilenmemeli.
+        $this->assertTrue($rt->equalsObjects('SIK', 'sık'));
+        $this->assertSame(
+            $ec->getHashCodeObject('İstanbul'),
+            $rt->getHashCodeObject('İstanbul')
+        );
+        // Kimlik sozlesmesi: ayni mode + ayni locale -> esit.
+        $this->assertTrue($rt->equals($ec));
+    }
+
+    /** @requires extension intl */
+    public function testStringEqCultureAwareLocaleSurvivesRoundTrip(): void
+    {
+        // Payload COZUMLENMIS locale tasimali: 'tr' ile yazilan payload 'de'
+        // olmamali. Aksi halde hash/equality sozlesmesi makine degisince kirilir.
+        $tr = unserialize(serialize(StringEqualityComparer::cultureAware('tr')));
+        $de = unserialize(serialize(StringEqualityComparer::cultureAware('de')));
+
+        $this->assertFalse($tr->equals($de));
+        $this->assertTrue($tr->equals(StringEqualityComparer::cultureAware('tr')));
+    }
+
+    public function testStringEqOrdinalModesRoundTrip(): void
+    {
+        // Ordinal modlar Collator tasimaz; yine de round-trip calismali.
+        foreach (['ordinal', 'ordinalIgnoreCase'] as $factory) {
+            $ec = StringEqualityComparer::$factory();
+            $rt = unserialize(serialize($ec));
+            $this->assertTrue($rt->equals($ec), "{$factory}: round-trip kimligi korumadi.");
+        }
+    }
+
+    /** @requires extension intl */
+    public function testStringEqInsideHashSetRoundTrip(): void
+    {
+        // Asil kullanim senaryosu: karsilastirici koleksiyonun ICINDE.
+        $set = new HashSet(['isik', 'ISIK'], StringEqualityComparer::cultureAware('tr'));
+        $rt = unserialize(serialize($set));
+
+        $this->assertSame($set->count(), $rt->count());
+        $this->assertTrue($rt->contains('İSİK'));
+    }
+
+    /**
+     * Madde 3.8 karsiligi: bozuk payload reddedilmeli.
+     *
+     * Payload stringini serialize/str_replace ile BOZMAK yerine __unserialize
+     * dogrudan cagrilir: kalip emsali SerializationContractTest::
+     * testCorruptPayloadIsRejected. Ustunlukleri: deterministik, makineye ozgu
+     * locale uzunluguna bagli degil ve intl ISTEMEZ (ordinal() ornek nesne
+     * olarak yeterli, bozuk alan payload'da veriliyor).
+     *
+     * @dataProvider corruptStringEqPayloadProvider
+     * @param array<string, mixed> $payload
+     */
+    public function testStringEqCorruptPayloadRejected(array $payload): void
+    {
+        $ec = StringEqualityComparer::ordinal();
+        $this->expectException(\Gek\Collections\Exceptions\InvalidArgumentException::class);
+        $ec->__unserialize($payload);
+    }
+
+    /**
+     * @return iterable<string, array{0: array<string, mixed>}>
+     */
+    public static function corruptStringEqPayloadProvider(): iterable
+    {
+        yield 'mode yok'          => [[]];
+        yield 'mode string'      => [['m' => '2', 'c' => 'tr']];
+        yield 'mode 99'          => [['m' => 99, 'c' => 'tr']];
+        yield 'locale yok'       => [['m' => 2]];
+        yield 'locale null'      => [['m' => 2, 'c' => null]];
+        yield 'locale int'       => [['m' => 2, 'c' => 5]];
+    }
+
+    /**
+     * Collator TEMBEL kurulmali: intl'li makinede yazilmis payload intl'siz
+     * makinede unserialize OLABILMELI; NotSupportedException ilk karsilastirma
+     * cagrisinda ortaya cikmali, unserialize'de degil. Emsal: Comparer F.30.
+     *
+     * Bu test @requires TASIMAZ: payload sabit string olarak veriliyor, yani
+     * cultureAware() hic cagrilmadan (intl olmadan da) okunabiliyor olmali.
+     */
+    public function testStringEqPayloadReadableWithoutIntl(): void
+    {
+        // intl'li bir makinede uretilmis sabit payload.
+        $payload = 'O:38:"Gek\Collections\StringEqualityComparer":2:'
+                 . '{s:1:"m";i:2;s:1:"c";s:2:"tr";}';
+        $ec = unserialize($payload);
+        $this->assertInstanceOf(StringEqualityComparer::class, $ec);
+
+        if (extension_loaded('intl')) {
+            $this->assertTrue($ec->equalsObjects('SIK', 'sık'));
+            return;
+        }
+        // intl yok: nesne kuruldu, hata ilk kullanimda gelmeli.
+        $this->expectException(\Gek\Collections\Exceptions\NotSupportedException::class);
+        $ec->equalsObjects('SIK', 'sık');
+    }
+
     // ---- StringEqualityComparer: F.8 ek — Cince + Arapca (RTL) -----------
 
     /** @requires extension intl */
