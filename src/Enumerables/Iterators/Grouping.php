@@ -18,12 +18,9 @@ use IteratorAggregate;
 use Traversable;
 
 /**
- * `groupBy` sonucunda tek bir grup. (goc: final + ArrayAccess
- * tip sikilastirmasi; zengin API — count(fn)/any/first/last/OrNull ailesi/
- * tryGetNonEnumeratedCount — KORUNDU, kopyanin dar modeline inilmedi.)
- *
- * Kurulumdan sonra salt-okunurdur (Lookup yalnizca kurulus sirasinda add
- * eder); bu yuzden snapshot/canli-iterasyon tartismasi burada anlamsizdir.
+ * A single group produced by `groupBy`. Read-only after construction (the
+ * Lookup only adds during construction); the snapshot/live-iteration
+ * discussion is therefore meaningless here.
  *
  * @template TKey
  * @template TValue
@@ -86,10 +83,12 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
-        // koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
-        //   $set->asEnumerable()->distinct($set->getComparer())
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir;
+         * koleksiyonun kendi karsilastiricisi gerekiyorsa acikca gecirilir:
+         *   $set->asEnumerable()->distinct($set->getComparer())
+         */
         return new Enumerable($this);
     }
 
@@ -98,12 +97,12 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     #region IteratorAggregate
 
     /**
-     * Grubun ogelerini erisim sirasiyla, ANAHTARSIZ uretir (PHP 0,1,2...).
+     * Yields the group's elements in access order, UNKEYED (PHP 0,1,2...).
      *
-     * Generator govde koleksiyonun icinde yasir; her tuketim
-     * taze uretec (Iterator yerine IteratorAggregate). Grup
-     * anahtari akista TASINMAZ; lazimsa getKey(). Bu, Lookup'un
-     * getIterator kalibiyla bilincli olarak aynidir.
+     * The generator body lives inside the collection; every consumption
+     * produces a fresh producer (IteratorAggregate instead of Iterator). The
+     * group key does NOT travel in the stream; use getKey() when needed.
+     * This is deliberately the same as Lookup's getIterator pattern.
      *
      * @return Traversable<int, TValue>
      */
@@ -118,10 +117,10 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     #region overrides
 
     /**
-     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
+     * Counts the number of elements in the sequence that satisfy a condition.
      *
-     * @param callable|null $fn Her öğeyi bir koşul için test etme işlevi.
-     * @return int Testi geçen öğe sayısı
+     * @param callable|null $fn A function to test each element for a condition.
+     * @return int The number of elements that pass the test
      */
     #[\Override]
     public function count(?callable $fn = null): int
@@ -133,10 +132,11 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     }
 
     /**
-     * Bir dizinin herhangi bir öğesinin bir koşulu karşılayıp karşılamadığını belirler.
+     * Determines whether any element of a sequence satisfies a condition.
      *
-     * @param callable|null $fn Her öğeyi bir koşul için test etme işlevi.
-     * @return bool true kaynak dizi boş değilse ve öğelerinden en az biri belirtilen yüklemde testi geçerse; Aksi takdirde, false.
+     * @param callable|null $fn A function to test each element for a condition.
+     * @return bool true if the source sequence is not empty and at least one
+     *         element passes the test; otherwise, false.
      */
     public function any(?callable $fn = null): bool
     {
@@ -190,10 +190,14 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
 
 
     /**
-     * Numaralandırmayı zorlamadan bir dizideki öğelerin sayısını belirlemeye çalışır.
+     * Tries to determine the number of elements in a sequence without forcing
+     * an enumeration.
      *
-     * @param int $count Bu yöntem geri döndüğünde, kaynaktaki öğelerin sayısını veya numaralandırma olmadan sayı belirlenemezse 0'ı içerir.
-     * @return bool true kaynak sayısı numaralandırma olmadan belirlenebiliyorsa; Aksi takdirde, false.
+     * @param int $count When this method returns, contains the number of
+     *        elements in the source, or 0 if the count cannot be determined
+     *        without enumeration.
+     * @return bool true if the source count can be determined without
+     *         enumeration; otherwise, false.
      */
     public function tryGetNonEnumeratedCount(int &$count): bool
     {
@@ -209,12 +213,12 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
 
 
     /**
-     * Verilen indis grupta var mi?
+     * Does the given index exist in the group?
      *
-     * tip sikilastirmasi (kopya kalibi): yalnizca INT ve
-     * [0, count) gecerlidir. Tip kontrolu ZORUNLU: PHP'de `null < 2` true
-     * oldugundan, guard olmadan isset($g[null]) YANLISH true donerdi
-     * (ESKI probe E5/E6/E7: null/'0'/0.5 offsetleri true uretiyordu).
+     * Type tightening (copy pattern): only INT and [0, count) are valid. The
+     * type check is MANDATORY: because `null < 2` is true in PHP, without
+     * the guard isset($g[null]) would wrongly return true (old probes E5/E6/E7:
+     * null/'0'/0.5 offsets used to produce true).
      */
     #[\Override]
     public function offsetExists(mixed $offset): bool
@@ -223,18 +227,17 @@ final class Grouping implements GroupingInterface, AsEnumerableInterface, Counta
     }
 
     /**
-     * Indisten deger okur.
+     * Gets the value at the given index.
      *
-     * tip sikilastirmasi: int olmayan her offset de aralik
-     * disidir (ESKI'de '0' loose karsilastirmadan gecip elements['0']a
-     * ulasiyordu; artik AttributeError yerine tutarli sekilde
-     * ArgumentOutOfRangeException).
+     * Type tightening: any non-int offset is out of range (previously '0'
+     * passed the loose comparison and reached elements['0']; now it throws
+     * a consistent ArgumentOutOfRangeException instead).
      *
-     * @param mixed $offset int indis
+     * @param mixed $offset int index
      * @return mixed
      *
-     * @throws ArgumentOutOfRangeException int olmayan ya da [0, count)
-     *         araligi disindaki her offset icin.
+     * @throws ArgumentOutOfRangeException for any offset that is not an int
+     *         or is outside the [0, count) range.
      */
     #[\Override]
     public function offsetGet(mixed $offset): mixed
