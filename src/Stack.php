@@ -125,23 +125,24 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     /**
      * Koleksiyonu PHP native array'e cevirir.
      *
-     * SIRA = `pop()` SIRASI (TEPE ONCE). `foreach` / `asEnumerable` ile
-     * BIREBIR ayni siradir.
+     * ORDER = the `pop()` order (TOP FIRST). Identical order to `foreach` /
+     * `asEnumerable`.
      *
-     * ILKE (18.10.2026 kullanici karari): bir koleksiyonda
-     * `toArray()` ile `foreach` HICBIR ZAMAN farkli sira uretmez. Stack'te
-     * erisim sirasi LIFO oldugu ici cikis kapisi da LIFO'dur.
-     * .NET paritesi: `Stack<T>.ToArray()` kaynak yorumu — "Copies the Stack to
-     * an array, in the same order Pop would return the items".
+     * PRINCIPLE: in a collection, `toArray()` and `foreach` NEVER produce
+     * different orders. In Stack the access order is LIFO, so the internal
+     * exit gate is LIFO too. .NET parity: the `Stack<T>.ToArray()` source
+     * comment — "Copies the Stack to an array, in the same order Pop would
+     * return the items".
      *
-     * ESKI DAVRANIS: depolama/push sirasi (dip once) — iterator ile
-     * celisiyordu; 1.0.0 oncesi BC serbestisiyle degistirildi.
+     * OLD BEHAVIOUR: storage/push order (bottom first) — it clashed with
+     * the iterator; changed under the pre-1.0.0 BC freedom.
      *
-     * KALDIRILAN PARAMETRE: eski `bool $preserveKeys` — tek anlami "depolama
-     * sirasini anahtarlariyla koru"ydu; bu ilke ile tasiyici degisken olarak
-     * Oldu. Stack'in disa suren indeks kavrami yoktur (ListInterface degil).
+     * REMOVED PARAMETER: the old `bool $preserveKeys` — its only meaning
+     * was "keep storage order with keys"; it became a carrier variable with
+     * this principle. Stack has no externally exposed index concept (it is
+     * not a ListInterface).
      *
-     * @return list<TValue> tepe-önce (pop sirasi); bos yiginda []
+     * @return list<TValue> top-first (pop order); [] on an empty stack
      */
     #[\Override]
     public function toArray(): array
@@ -154,9 +155,9 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     #region CollectionInterface
 
     /**
-     * Belirtilen dizideki kaç öğenin bir koşulu karşıladığını gösteren bir sayı döndürür.
+     * Counts the number of elements in the sequence that satisfy a condition.
      *
-     * @return int Testi geçen öğe sayısı
+     * @return int The number of elements that pass the test
      */
     #[\Override]
     public function count(): int
@@ -207,13 +208,15 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function asEnumerable(): EnumerableInterface
     {
-        // Zincir karsilastirici TASIMAZ.
-        // Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir.
-        //
-        // sarma DOGRUDAN koleksiyondur — `getIterator()`
-        // SONUCUNU sarmak uretecin tek kullanimlik olmasi yuzunden ikinci
-        // tuketimi kirardi (M6 kusuru). Sayim O(1) kanali koleksiyonun kendi
-        // Countable kapisindan gecer (tryGetNonEnumeratedCount kilidi testli).
+        /*
+         * Zincir karsilastirici TASIMAZ.
+         * Ozel esitlik/siralama gereken operasyon bunu per-call parametre ile alir.
+         *
+         * sarma DOGRUDAN koleksiyondur — `getIterator()`
+         * SONUCUNU sarmak uretecin tek kullanimlik olmasi yuzunden ikinci
+         * tuketimi kirardi (M6 kusuru). Sayim O(1) kanali koleksiyonun kendi
+         * Countable kapisindan gecer (tryGetNonEnumeratedCount kilidi testli).
+         */
         return new Enumerable($this);
     }
 
@@ -234,12 +237,14 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
     #[\Override]
     public function addRange(iterable $items): void
     {
-        // spread kalibi string anahtarli girdide
-        // `array_push() does not accept unknown named parameters` ile
-        // cokuyordu (probe P12); kuyruk eklemesi degerleri anahtarsiz alir
-        // (ArrayList B-1 kalibi, ArrayList/Queue davranis hizasi).
-        // Traversable girdide snapshot KORUNUR: kendi-ureten girdi sonsuz
-        // dongu uretemez (ArrayList B-1 test kilidi semantigi).
+        /*
+         * spread kalibi string anahtarli girdide
+         * `array_push() does not accept unknown named parameters` ile
+         * cokuyordu (probe P12); kuyruk eklemesi degerleri anahtarsiz alir
+         * (ArrayList B-1 kalibi, ArrayList/Queue davranis hizasi).
+         * Traversable girdide snapshot KORUNUR: kendi-ureten girdi sonsuz
+         * dongu uretemez (ArrayList B-1 test kilidi semantigi).
+         */
         if (is_array($items)) {
             foreach ($items as $item) {
                 $this->_array[] = $item;
@@ -322,15 +327,15 @@ class Stack implements CollectionInterface, IteratorAggregate, JsonSerializable
      * Format versiyon etiketi (`v`) ZORUNLU.
      *
      * PHP `Serializable` arayuzu ve `serialize()`/
-     * `unserialize()` metotlari KALDIRILDI (8.1'den beri deprecated;
-     * filtresiz `unserialize()` tasiyiciligi gadget yuzeyiydi — probe P13b:
-     * payloada gomulu nesnenin `__wakeup`'u tetikleniyordu). Tek giris/
-     * cikis kapisi `__serialize`/`__unserialize`.
+     * The `unserialize()` methods were REMOVED (deprecated since 8.1;
+     * unfiltered `unserialize()` as a carrier was a gadget surface — probe
+     * P13b: the payload-embedded object's `__wakeup` was triggered). The
+     * single entry/exit gate is `__serialize`/`__unserialize`.
      *
-     * Stack'te yapisal karsilastirici YOKTUR— payload sade:
-     * surum etiketi + depolama listesi (dip-once IC temsil; `toArray`/
-     * foreach'in tepe-once sirasi DEĞIL — kurulum dogrudan ayni semayla
-     * okur, round-trip sirasi birebir korunur).
+     * Stack has NO structural comparer — the payload is plain:
+     * version tag + storage list (bottom-first internal representation;
+     * NOT the top-first order of `toArray`/foreach — construction reads the
+     * same schema directly, the round-trip order is preserved exactly).
      *
      * @return array{v: int, d: list<TValue>}
      * @since 7.4
