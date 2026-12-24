@@ -21,7 +21,7 @@ use ReflectionClass;
  *  1) HEAP DOGRULUGU (invariant + brute-force altın model) — algoritma kilidi.
  *  2) YUZEY SOZLESMESI (bos kuyruk, try* ailesi, dequeue/enqueueDequeue,
  *     atomisite, comparer) — arayüz kilidi.
- *  3) KUTUPHANE KURALLARI (madde 4.2 tek sıra, 4.10 COW tur içi mutasyon,
+ *  3) KUTUPHANE KURALLARI (tek sıra, 4.10 COW tur içi mutasyon,
  *     3.6/3.8/3.9 serileştirme, 4.12 taze tüketim) — proje kilidi.
  *
  * Eşit oncelikli ogeler arasindaki sıra TANIMLI DEGILDIR (heap siralamasi
@@ -376,7 +376,7 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testTopKMatchesSortedSet(): void
     {
-        // Madde 1.9'un asil gerekcesi: bir akistan en buyuk K (O(n log K)).
+        // asil gerekcesi: bir akistan en buyuk K (O(n log K)).
         $data = range(1, 5000);
         shuffle($data);
         $k = 10;
@@ -606,7 +606,7 @@ final class PriorityQueueTest extends TestCase
 
     #endregion 6) comparer
 
-    #region 7) madde 4.2 — tek disa aktarim sirasi (PQ-K3)
+    #region 7) tek disa aktarim sirasi (PQ-K3)
 
     /** @requires extension intl */
     public function testToArrayIsDequeueOrder(): void
@@ -699,7 +699,7 @@ final class PriorityQueueTest extends TestCase
         self::assertSame(0, $q->count());
     }
 
-    #endregion 7) madde 4.2
+    #endregion 7)
 
     #region 8) asEnumerable sozlesmesi
 
@@ -726,7 +726,7 @@ final class PriorityQueueTest extends TestCase
     public function testAsEnumerableCountIsNonEnumerated(): void
     {
         // Sayim O(1) kanali: koleksiyonun kendi Countable kapisindan gecmeli
-        // (madde 86d — sayim sorgusu akis gezmesin).
+        // (d — sayim sorgusu akis gezmesin).
         $q = new PriorityQueue([['a', 1], ['b', 2], ['c', 3]]);
         $e = $q->asEnumerable();
 
@@ -772,7 +772,7 @@ final class PriorityQueueTest extends TestCase
 
     #endregion 8) asEnumerable sozlesmesi
 
-    #region 9) serilestirme (madde 3.6 / 3.8 / 3.9)
+    #region 9) serilestirme 
 
     /** @requires extension intl */
     public function testSerializationRoundTrip(): void
@@ -789,7 +789,7 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testSerializationPayloadShape(): void
     {
-        // Madde 3.4: ic temsil (heap dizilimi, size) payload'a GIRMEZ;
+        // ic temsil (heap dizilimi, size) payload'a GIRMEZ;
         // yalniz v + d (ve gerekiyorsa c).
         $payload = (new PriorityQueue([['a', 3], ['b', 1]]))->__serialize();
         self::assertSame(['v', 'd'], array_keys($payload));
@@ -810,7 +810,7 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testDefaultComparerIsNotSerialized(): void
     {
-        // Madde 3.9: varsayilan karsilastirici payload'a girmez (Queue/SortedSet
+        // varsayilan karsilastirici payload'a girmez (Queue/SortedSet
         // ile ayni sozlesme). F.35: varsayilan artik ordinal.
         $payload = (new PriorityQueue([['a', 1]]))->__serialize();
         self::assertArrayNotHasKey('c', $payload);
@@ -870,7 +870,7 @@ final class PriorityQueueTest extends TestCase
      */
     public function testCorruptPayloadThrows(array $payload): void
     {
-        // Madde 3.8: ham TypeError sizintisi yerine tanimli istisna.
+        // ham TypeError sizintisi yerine tanimli istisna.
         $this->expectException(InvalidArgumentException::class);
         (new PriorityQueue())->__unserialize($payload);
     }
@@ -889,8 +889,8 @@ final class PriorityQueueTest extends TestCase
     /** @requires extension intl */
     public function testCorruptPairInPayloadThrows(): void
     {
-        // Payload dis girdi: "d" ikili yapisi da dogrulanmali (madde 3.8 —
-        // sessiz bozuk yapi yerine exception).
+        // Payload dis girdi: "d" ikili yapisi da dogrulanmali — sessiz
+        // bozuk yapi yerine exception.
         $this->expectException(InvalidArgumentException::class);
         (new PriorityQueue())->__unserialize([
             'v' => 1,

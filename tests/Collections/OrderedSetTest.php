@@ -541,7 +541,7 @@ final class OrderedSetTest extends TestCase
     }
 
     /**
-     * Madde 11 kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
+     * kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
      * verir — bu tipte __clone bildirimi OLMAMALI. (LinkedList istisnasi
      * dongusel halka grafigi yuzundedir; burada array motoru COW ile bagimsiz.)
      */
@@ -549,7 +549,7 @@ final class OrderedSetTest extends TestCase
     {
         $this->assertFalse(
             (new \ReflectionClass(OrderedSet::class))->hasMethod('__clone'),
-            'OrderedSet: COW ile zaten bagimsiz; __clone gereksiz (madde 11).'
+            'OrderedSet: COW ile zaten bagimsiz; __clone gereksiz.'
         );
     }
 
@@ -594,7 +594,7 @@ final class OrderedSetTest extends TestCase
 
     public function testIteratorLiveAddInvisibleToIteration(): void
     {
-        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
         // sirasindaki add iterasyona YANSIMAZ (PHP native array semantigi).
         $s = new OrderedSet([1, 2, 3, 4, 5]);
         $seen = [];
@@ -684,7 +684,7 @@ final class OrderedSetTest extends TestCase
 
     public function testGetIteratorFreshGeneratorAndEnumerableCountChannel(): void
     {
-        // F.21-6b (madde 4.12 Faz C): getIterator() her tuketimde TAZE
+        // F.21-6b: getIterator() her tuketimde TAZE
         // generator uretir (OrderedSetIterator sinifi kalkti). Ard arda iki
         // tam tur ayni sonucu vermeli — sabitlenmis generator tuzağı kilitli.
         $s = new OrderedSet([1, 2]);
@@ -810,11 +810,11 @@ final class OrderedSetTest extends TestCase
 
     #endregion buyuk olcek duman
 
-    #region F.21-6: madde 2.12 null-temsil + object uye (madde 56 dersi)
+    #region F.21-6: null-temsil + object uye (dersi)
 
     public function testComparerNullRepresentationInternally(): void
     {
-        // Madde 2.12 (HashSet c0eb345 emsali): default ctor karsilastiriciyi
+        // (HashSet c0eb345 emsali): default ctor karsilastiriciyi
         // SAKLAMAZ — null = default tek kaynak; getComparer() okuma
         // noktasinda cozer (daima non-null).
         $s = new OrderedSet();
@@ -829,7 +829,7 @@ final class OrderedSetTest extends TestCase
 
     public function testObjectMembersFullChannel(): void
     {
-        // Madde 56 dersi (HashSet F.17.5): hash motorlarina object + null
+        // dersi (HashSet F.17.5): hash motorlarina object + null
         // uye testi ZORUNLU. OrderedSet motorunda _index degeri yapisal
         // olarak int|ChainSentinel (uye asla yazilmaz) → sentinel tespiti
         // instanceof ile savunma derinliginde; bu test davranisi kilitler.
@@ -903,7 +903,7 @@ final class OrderedSetTest extends TestCase
 
     public function testSerializeCustomComparerEmbeddedAsObject(): void
     {
-        // Madde 3.9: ozel comparer NESNE olarak gomulur (sinif adi string
+        // ozel comparer NESNE olarak gomulur (sinif adi string
         // DEGIL — HashSet Z-4 guvenlik dersi); round-trip semantigi korur.
         $s = new OrderedSet(['I', 'j'], StringEqualityComparer::ordinalIgnoreCase());
         $payload = (new \ReflectionClass(OrderedSet::class))
@@ -926,7 +926,7 @@ final class OrderedSetTest extends TestCase
     }
 
     /**
-     * Madde 3.8: 5 bozuk-payload vakasi — sessiz bozuk okuma yerine
+     * 5 bozuk-payload vakasi — sessiz bozuk okuma yerine
      * InvalidArgumentException (ArrayList/Dictionary/HashSet kalibi).
      */
     public function testUnserializeRejectsCorruptPayloads(): void

@@ -21,7 +21,7 @@ use function json_encode;
  * uretiyordu (DECISIONS satir 951-962: "test olsaydi hic biriktirilmezdi").
  * Bu dosya ayni sinif hatanin tekrarini 10 tip uzerinde tek noktadan engeller:
  *   1) JsonSerializable arayuzu + jsonSerialize() sinifin kendi bildirimi (4.1).
- *   2) jsonSerialize() === toArray() (madde 4.2 ucuncu kural: JSON ile toArray
+ *   2) jsonSerialize() === toArray() (ucuncu kural: JSON ile toArray
  *      arasinda sira/sekil farki OLAMAZ).
  *   3) json_encode(ciktilarinda ic yapi sizintisi yok (9.12 kirmizi kosullari).
  *   4) Bos koleksiyon `[]` uretir — sesiz `{}` DEGIL (4.1 gerekcesi).
@@ -38,7 +38,7 @@ final class JsonSerializableContractTest extends TestCase
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION;
 
     /**
-     * Madde 4.1: her somut koleksiyon JsonSerializable uygular ve
+     * her somut koleksiyon JsonSerializable uygular ve
      * jsonSerialize() sinifin KENDI bildirimidir (mirasla devralma yok).
       * @requires extension intl
      */
@@ -63,7 +63,7 @@ final class JsonSerializableContractTest extends TestCase
     }
 
     /**
-     * Madde 4.2 ucuncu kural: jsonSerialize() ciktisi toArray() ile SIMAYNI.
+     * ucuncu kural: jsonSerialize() ciktisi toArray() ile SIMAYNI.
      * (Semsinin en guclu iddiasidir; sozluklerdeki sekil istisnasi 4.11
      * geregi zaten toArray semasidir — o yuzden iki kapi ayni diziyi dondurur.)
       * @requires extension intl
@@ -123,7 +123,7 @@ final class JsonSerializableContractTest extends TestCase
     }
 
     /**
-     * Madde 4.1: JSON ciktilari dizi (list) olarak baslar — nesne `{` DEGIL.
+     * JSON ciktilari dizi (list) olarak baslar — nesne `{` DEGIL.
      * Tum tiplerde (sozlukler dahil, 4.11 pair semasi) ust yapi listedir.
       * @requires extension intl
      */
@@ -142,7 +142,7 @@ final class JsonSerializableContractTest extends TestCase
     }
 
     /**
-     * Madde 4.1: bos koleksiyon `[]` uretir; sesiz `{}` veya `null` DEGIL.
+     * bos koleksiyon `[]` uretir; sesiz `{}` veya `null` DEGIL.
       * @requires extension intl
      */
     public function testEmptyCollectionsEncodeToEmptyArray(): void
@@ -157,10 +157,10 @@ final class JsonSerializableContractTest extends TestCase
     }
 
     /**
-     * Madde 3.3: Enumerable jsonlasamaz — sesiz `{}` yerine fail-fast.
+     * Enumerable jsonlasamaz — sesiz `{}` yerine fail-fast.
      *
      * Kesif K5: tamir oncesinde `json_encode(Enumerable)` sesiz `{}` donduruyordu
-     * (DECISIONS 3.3'un acik ihlali). Artim `jsonSerialize()` →
+     * (acik ihlali). Artim `jsonSerialize()` →
      * NotSupportedException; exception json_encode'a yayilir (probe Q1).
      */
     public function testEnumerableJsonEncodingThrowsNotSupportedException(): void
@@ -176,7 +176,7 @@ final class JsonSerializableContractTest extends TestCase
     }
 
     /**
-     * Madde 3.3: dogrudan jsonSerialize() cagrisi da ayni sekilde reddedilir.
+     * dogrudan jsonSerialize() cagrisi da ayni sekilde reddedilir.
      */
     public function testEnumerableJsonSerializeMethodThrowsNotSupportedException(): void
     {

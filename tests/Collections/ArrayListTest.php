@@ -355,7 +355,7 @@ class ArrayListTest extends TestCase
 
     public function testIteratorLiveAddInvisibleToIteration(): void
     {
-        // Madde 4.10: SNAPSHOT — ArrayList'in canli iterasyon sapmasi
+        // SNAPSHOT — ArrayList'in canli iterasyon sapmasi
         // kaldirildi. Iterasyon basladigi andaki görüntüyü gezer; sirasindaki
         // add iterasyona YANSIMAZ (PHP native array semantigi).
         $list = new ArrayList([1, 2, 3]);
@@ -422,11 +422,11 @@ class ArrayListTest extends TestCase
 
     #endregion F.21-1: removeRange
 
-    #region F.21-1: serilestirme sozlesmesi (madde 3.1 / 3.6 / 3.8)
+    #region F.21-1: serilestirme sozlesmesi 
 
     public function testNoLongerImplementsSerializable(): void
     {
-        // Madde 3.1: PHP Serializable arayuzu KALKTI (deprecated + gadget
+        // PHP Serializable arayuzu KALKTI (deprecated + gadget
         // tasiyiciligi). Tek kapisi __serialize/__unserialize.
         $this->assertFalse(
             is_subclass_of(ArrayList::class, \Serializable::class),
@@ -444,7 +444,7 @@ class ArrayListTest extends TestCase
 
     public function testSerializePayloadCarriesVersionTag(): void
     {
-        // Madde 3.6: format versiyon etiketi payload'da bulunmali.
+        // format versiyon etiketi payload'da bulunmali.
         $list = new ArrayList([1, 2, 3]);
         $payload = $list->__serialize();
         $this->assertArrayHasKey('v', $payload);
@@ -465,7 +465,7 @@ class ArrayListTest extends TestCase
 
     public function testUnserializeRejectsMissingVersion(): void
     {
-        // Madde 3.8: eksik yapi = kutuphane istisnasi, ham TypeError/Warning degil.
+        // eksik yapi = kutuphane istisnasi, ham TypeError/Warning degil.
         $list = new ArrayList();
         $this->expectException(InvalidArgumentException::class);
         $list->__unserialize(['d' => [1, 2]]);
@@ -487,7 +487,7 @@ class ArrayListTest extends TestCase
 
     public function testUnserializeRejectsUnknownVersion(): void
     {
-        // Madde 3.6: taninmayan surum sessiz okunmaz.
+        // taninmayan surum sessiz okunmaz.
         $list = new ArrayList();
         $this->expectException(InvalidArgumentException::class);
         $list->__unserialize(['v' => 99, 'd' => [1, 2]]);
@@ -894,7 +894,7 @@ class ArrayListTest extends TestCase
 
     public function testIteratorSnapshotAddDuringLoopInvisible(): void
     {
-        // Madde 4.10: COW takma adi govdenin ilk calismasinda alinir; tur ici
+        // COW takma adi govdenin ilk calismasinda alinir; tur ici
         // add iterasyona YANSIMAZ, ama ikinci TUR (taze uretim) eklenenleri gorur.
         // Eski `testIteratorValidTracksSnapshotLengthAcrossRewinds` gocu:
         // rewind-tazeleme yerine taze-uretim-tazeleme semantigi (4.12).
@@ -948,7 +948,7 @@ class ArrayListTest extends TestCase
     {
         // 4.12 sozlesmesi (Stack `testGeneratorSingleConsumption` emsali):
         // ayni uretici ikinci turda KAPALI — taze getIterator()/asEnumerable()
-        // sart. expectException SONDA (GUIDELINES madde 61).
+        // sart. expectException SONDA.
         $list = new ArrayList([1, 2, 3]);
         $it = $list->getIterator();
         $this->assertSame([1, 2, 3], iterator_to_array($it));
@@ -990,7 +990,7 @@ class ArrayListTest extends TestCase
 
     public function testEmptyListIteratorChainSafe(): void
     {
-        // Madde 60: bos koleksiyon zincir guvenligi.
+        // bos koleksiyon zincir guvenligi.
         $empty = new ArrayList();
         $this->assertSame([], iterator_to_array($empty));
         $this->assertSame(0, $empty->asEnumerable()->count());

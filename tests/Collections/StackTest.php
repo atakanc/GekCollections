@@ -214,7 +214,7 @@ class StackTest extends TestCase
 
     public function testSerializableSurfaceRemoved(): void
     {
-        // Madde 3.1 (F.21-10a): Serializable + serialize()/unserialize()
+        // (F.21-10a): Serializable + serialize()/unserialize()
         // SILINDI — filtresiz unserialize() tasiyiciligi gadget yuzeyiydi
         // (probe P13b: gomulu nesnenin __wakeup'u tetikleniyordu).
         $this->assertFalse(is_subclass_of(Stack::class, \Serializable::class));
@@ -224,7 +224,7 @@ class StackTest extends TestCase
 
     public function testSerializePayloadSchema(): void
     {
-        // Madde 3.6: v etiketi ZORUNLU; d = depolama listesi (dip-once).
+        // v etiketi ZORUNLU; d = depolama listesi (dip-once).
         $s = new Stack([1, 2, 3]);
         $this->assertSame(
             ['v' => 1, 'd' => [1, 2, 3]],
@@ -270,7 +270,7 @@ class StackTest extends TestCase
      */
     public function testUnserializeRejectsInvalidPayload(array $payload): void
     {
-        // Madde 3.8: dogrulama ZORUNLU — onceki hali ham TypeError/Warning
+        // dogrulama ZORUNLU — onceki hali ham TypeError/Warning
         // sizdiriyordu (probe P2 A/B/C vakalari).
         $this->expectException(InvalidArgumentException::class);
         (new Stack())->__unserialize($payload);
@@ -351,7 +351,7 @@ class StackTest extends TestCase
 
     #endregion F.21-10a addRange/remove
 
-    #region F.21-10a: clone (madde 11 + 2.23 kontrolu)
+    #region F.21-10a: clone (kontrolu)
 
     public function testCloneIndependence(): void
     {
@@ -484,7 +484,7 @@ class StackTest extends TestCase
 
     public function testEmptyStackInConcatChain(): void
     {
-        // Madde 60 (PHP bug #60961): bos koleksiyon = bos generator;
+        // (PHP bug #60961): bos koleksiyon = bos generator;
         // ConcatIterator zinciri bos kaynakla KIRILMAZ.
         $empty = new Stack();
         $full  = new Stack([1, 2, 3]);

@@ -117,7 +117,7 @@ final class SortedDictionaryTest extends TestCase
     /** @requires extension intl */
     public function testConstructWithCallableComparerWraps(): void
     {
-        // Madde 2.11: siralama tarafinda ctor callable kabul eder ve onu
+        // siralama tarafinda ctor callable kabul eder ve onu
         // otomatik CallableComparer'a sarar; saklanan alan yine
         // ComparerInterface kalir.
         $desc = static fn(string $a, string $b): int => strcmp($b, $a);
@@ -153,7 +153,7 @@ final class SortedDictionaryTest extends TestCase
     /** @requires extension intl */
     public function testCallableComparerDictionaryNotSerializable(): void
     {
-        // Madde 3.9'un tip-seviyesi kilidi: callable ile kurulan sozluk
+        // tip-seviyesi kilidi: callable ile kurulan sozluk
         // serilestirilemez — serialize() fail-fast NotSupportedException.
         $d = new SortedDictionary(['a' => 1], static fn(string $a, string $b): int => strcmp($a, $b));
         $this->expectException(NotSupportedException::class);
@@ -297,7 +297,7 @@ final class SortedDictionaryTest extends TestCase
     }
 
     /**
-     * Madde 2.5 (X semantigi — Dictionary paritesi): contains/remove
+     * (X semantigi — Dictionary paritesi): contains/remove
      * yalnizca KeyValuePair kabul eder ve TAM CIFt (anahtar + deger)
      * uzerinden calisir. Anahtar sorgusu containsKey/removeByKey'in isi.
       * @requires extension intl
@@ -581,7 +581,7 @@ final class SortedDictionaryTest extends TestCase
     /** @requires extension intl */
     public function testIteratorLiveAddInvisibleToIteration(): void
     {
-        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
         // sirasindaki addKeyValue iterasyona YANSIMAZ (PHP native array semantigi).
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
         $seen = [];
@@ -626,7 +626,7 @@ final class SortedDictionaryTest extends TestCase
     /** @requires extension intl */
     public function testIteratorOverwriteDuringWalk(): void
     {
-        // Madde 4.10: snapshot deger degisiminden etkilenmez — $v hep rewind
+        // snapshot deger degisiminden etkilenmez — $v hep rewind
         // anindaki eski deger; yazim canli koleksiyona gider.
         $d = new SortedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
         $seen = [];
@@ -742,7 +742,7 @@ final class SortedDictionaryTest extends TestCase
     }
 
     /**
-     * Madde 11 kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
+     * kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
      * verir — bu tipte __clone bildirimi OLMAMALI. (LinkedList istisnasi
      * dongusel halka grafigi yuzundedir; burada array motoru COW ile bagimsiz.)
      */
@@ -750,7 +750,7 @@ final class SortedDictionaryTest extends TestCase
     {
         $this->assertFalse(
             (new \ReflectionClass(SortedDictionary::class))->hasMethod('__clone'),
-            'SortedDictionary: COW ile zaten bagimsiz; __clone gereksiz (madde 11).'
+            'SortedDictionary: COW ile zaten bagimsiz; __clone gereksiz.'
         );
     }
 
@@ -845,7 +845,7 @@ final class SortedDictionaryTest extends TestCase
 
     #endregion arayuz sozlesmesi
 
-    #region F.21-9a: 2.12 null-temsil + serialize (3.2/3.6/3.8/3.9) + JSON (3.3) + madde 2.4
+    #region F.21-9a: 2.12 null-temsil + serialize (3.2/3.6/3.8/3.9) + JSON (3.3) +
 
     public function testComparerNullRepresentationAndReduction(): void
     {
@@ -1049,7 +1049,7 @@ final class SortedDictionaryTest extends TestCase
     /** @requires extension intl */
     public function testGetEqualityComparerSemantics(): void
     {
-        // Madde 2.4 IKINCI UYGULAYICI (SortedSet `eab191d` kalibi).
+        // UYGULAYICI (SortedSet `eab191d` kalibi).
         $d = new SortedDictionary(['a' => 1], Comparer::ordinalIgnoreCase());
         $eq = $d->getEqualityComparer();
         $this->assertInstanceOf(ComparisonEqualityComparer::class, $eq);

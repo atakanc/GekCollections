@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  * LinkedList: CollectionInterface + IteratorAggregate + JsonSerializable.
  *
  * F.21-2 (24.10): node 7.1 yuzeyi (public property + link/detach), canli
- * iterasyon (madde 4.10 revizyonu), __clone (madde 11), serialize sozlesmesi
+ * iterasyon, __clone, serialize sozlesmesi
  *, yuzey daraltmasi (firstOrNull/lastOrNull/sortKey/
  * sortKeyDesc/reverse kalkti; reverse → reversed).
  */
@@ -271,8 +271,8 @@ class LinkedListTest extends TestCase
 
     public function testDirectConversionParity(): void
     {
-        // F.25-B gocu: LinkedList::toArrayList kalkti (madde 2.17 revizyon —
-        // terminal yuzey Enumerable'da toplanir). Madde 1.4'un kanit RUHU
+        // F.25-B gocu: LinkedList::toArrayList kalkti — terminal yuzey
+        // Enumerable'da toplanir). kanit RUHU
         // yasatilir: dogrudan donusumun kullanim yolu ctor'dur (zincir
         // maliyeti yok); parite kilidi: ctor girdisi foreach sirasiyla birebir.
         $ll = new LinkedList([1, 2, 3]);
@@ -373,7 +373,7 @@ class LinkedListTest extends TestCase
 
     #endregion
 
-    #region F.21-2 — clone (madde 11)
+    #region F.21-2 — clone 
 
     public function testCloneIndependence(): void
     {
@@ -411,7 +411,7 @@ class LinkedListTest extends TestCase
 
     public function testCloneSharesElementObjects(): void
     {
-        // Madde 11: derin kopya yok — eleman nesneleri referans tasinir.
+        // derin kopya yok — eleman nesneleri referans tasinir.
         $elem = new \stdClass();
         $orig = new LinkedList([$elem]);
         $clone = clone $orig;
@@ -597,7 +597,7 @@ class LinkedListTest extends TestCase
     {
         // 4.12 sozlesmesi (Stack `testGeneratorSingleConsumption` emsali):
         // ayni uretici ikinci turda KAPALI — taze gorus taze getIterator() ile.
-        // expectException SONDA (GUIDELINES madde 61).
+        // expectException SONDA.
         $ll = new LinkedList([1, 2, 3]);
         $it = $ll->getIterator();
         $this->assertSame([1, 2, 3], iterator_to_array($it));
@@ -634,7 +634,7 @@ class LinkedListTest extends TestCase
 
     public function testReversedEmptyAndSingleChainSafe(): void
     {
-        // Madde 60: bos/tek halka zincir guvenligi.
+        // bos/tek halka zincir guvenligi.
         $empty = new LinkedList();
         $this->assertSame([], $empty->reversed()->toArray());
         $this->assertSame(0, $empty->reversed()->count());

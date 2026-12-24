@@ -61,7 +61,7 @@ class QueueTest extends TestCase
 
     public function testPeekEmptyThrows(): void
     {
-        // F.21-11b (D4, madde 38 REVIZYONU): bos kuyrukta null DEGIL
+        // F.21-11b (D4 U): bos kuyrukta null DEGIL
         // InvalidOperationException — .NET Queue<T>.Peek() paritesi ve
         // Stack::peek() hizasi. ESKI DAVRANIS: sessiz null (SPL guard mirasi).
         $q = new Queue();
@@ -290,7 +290,7 @@ class QueueTest extends TestCase
 
     public function testSerializePayloadSchemaIsFifoLiveList(): void
     {
-        // Madde 3.2/3.4: payload = surum etiketi + CANLI listenin FIFO
+        // payload = surum etiketi + CANLI listenin FIFO
         // kopyasi. head sayaci ve olu slotlar payload'a GIRMEZ.
         $q = new Queue([1, 2, 3]);
         $this->assertSame(['v' => 1, 'd' => [1, 2, 3]], $q->__serialize());
@@ -365,7 +365,7 @@ class QueueTest extends TestCase
      */
     public function testUnserializeRejectsBrokenPayload(array $payload): void
     {
-        // Madde 3.8: dogrulama ZORUNLU.
+        // dogrulama ZORUNLU.
         $this->expectException(InvalidArgumentException::class);
         (new Queue())->__unserialize($payload);
     }
@@ -437,7 +437,7 @@ class QueueTest extends TestCase
 
     #endregion F.21-11a ctor/esitlik
 
-    #region F.21-11a: clone (madde 11 + 2.23 kontrolu)
+    #region F.21-11a: clone (kontrolu)
 
     public function testCloneIndependence(): void
     {

@@ -415,7 +415,7 @@ class ComparerTest extends TestCase
     }
 
     /**
-     * Madde 2.6 — KeyValuePair degistirilemez: `withKey`/`withValue` YENI
+     * KeyValuePair degistirilemez: `withKey`/`withValue` YENI
      * ornek uretir, orijinali degismez (.NET struct kopya-semantigi).
      * Eski `setKey`/`setValue` mutasyon metotlari KALDIRILDI ve yokluklari
      * reflection ile kilitli.
@@ -445,7 +445,7 @@ class ComparerTest extends TestCase
     }
 
     /**
-     * Madde 2.6 kilidi: mutasyon metotlari geri gelmemeli.
+     * kilidi: mutasyon metotlari geri gelmemeli.
      */
     public function testKeyValuePairExposesNoMutators(): void
     {
@@ -458,7 +458,7 @@ class ComparerTest extends TestCase
     }
 
     /**
-     * Madde 2.6 kazanci: hash'lenmis degerin disaridan degismesi imkânsiz —
+     * kazanci: hash'lenmis degerin disaridan degismesi imkânsiz —
      * `withValue` sonrasi orijinalin hash'i sabit kalir.
      */
     public function testKeyValuePairHashCodeStableAcrossWithCalls(): void
@@ -650,7 +650,7 @@ class ComparerTest extends TestCase
     }
 
     /**
-     * Madde 3.8 karsiligi: bozuk payload reddedilmeli.
+     * karsiligi: bozuk payload reddedilmeli.
      *
      * Payload stringini serialize/str_replace ile BOZMAK yerine __unserialize
      * dogrudan cagrilir: kalip emsali SerializationContractTest::

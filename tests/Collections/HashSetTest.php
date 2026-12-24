@@ -20,7 +20,7 @@ class HashSetTest extends TestCase
         $this->assertEquals(0,$hs->count());
         // F.21-4: varsayilan ctor'da SAKLANMAZ — ic temsil null
         // kalir, varsayilan okuma noktasinda cozulur ("null = default" tek
-        // kaynak; madde 3.9 serilestirme kurali buradan cikar).
+        // kaynak; serilestirme kurali buradan cikar).
         $ref = new ReflectionClass($hs);
         $ecProp = $ref->getProperty("_comparer");
         $this->assertNull($ecProp->getValue($hs), 'F.21-4: varsayilan comparer ctor\'da SAKLANMAMALI (null = default)');
@@ -687,7 +687,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 3.6 + 3.9): payload `v` + `d` tasir; default comparer
+     * Kriter 6: payload `v` + `d` tasir; default comparer
      * payload'a HIC yazilmaz; `_count`/hash gibi ic alanlar GIRMEZ.
      */
     public function testSerializePayloadShape(): void
@@ -830,7 +830,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Kriter 6 (madde 11 + 2.23 kontrolu): clone bagimsiz — _data/_chains COW
+     * Kriter 6 (kontrolu): clone bagimsiz — _data/_chains COW
      * ile zaten ayri; koleksiyon-referansi tasiyan tembel cache yok, bu yuzden
      * __clone GEREKMIYOR (kilit: davranis + metodun yoklugu).
      */
@@ -841,11 +841,11 @@ class HashSetTest extends TestCase
         $clone->add(99);
         $this->assertFalse($hs->contains(99), 'klon mutasyonu orijinali etkilememeli');
         $this->assertSame(3, $hs->count());
-        $this->assertFalse(method_exists(HashSet::class, '__clone'), 'HashSet __clone TASIMIYOR (madde 11)');
+        $this->assertFalse(method_exists(HashSet::class, '__clone'), 'HashSet __clone TASIMIYOR ');
     }
 
     /**
-     * Yuzey kilitleri (madde 3.1 + 2.20 RED + 2.21 + F.22 E-1): Serializable,
+     * Yuzey kilitleri (RED + 2.21 + F.22 E-1): Serializable,
      * serialize()/unserialize(), ensureCapacity, HashSetIterator ve
      * createIterator() YOK; capacity ctor parametresi YOK (F.25-K1); getIterator()
      * uretici govde (Countable DEGIL — sayim O(1) kanali Enumerable countFn).
@@ -888,7 +888,7 @@ class HashSetTest extends TestCase
     }
 
     /**
-     * Madde 2.12 kilidi: ozel comparer ctor'da saklanir, default saklanmaz;
+     * kilidi: ozel comparer ctor'da saklanir, default saklanmaz;
      * iki default-set equalityComparersAreEqual'da esit sayilmali (copy-ctor
      * yolu null-null karsilastirmasinda kirilmasin — F.21-4 regresyonu).
      */
@@ -907,7 +907,7 @@ class HashSetTest extends TestCase
 
     public function testSnapshotDuringRemove(): void
     {
-        // Madde 4.10: tur ici remove gezintiye gorunmez (Stack I-2 emsali).
+        // tur ici remove gezintiye gorunmez (Stack I-2 emsali).
         $hs = new HashSet([1, 2, 3, 4]);
         $seen = [];
         foreach ($hs as $v) {

@@ -315,7 +315,7 @@ final class OrderedDictionaryTest extends TestCase
     }
 
     /**
-     * Madde 2.5 (X semantigi — Dictionary paritesi): contains/remove
+     * (X semantigi — Dictionary paritesi): contains/remove
      * yalnizca KeyValuePair kabul eder ve TAM CIFt (anahtar + deger)
      * uzerinden calisir. Anahtar sorgusu containsKey/removeByKey'in isi.
      */
@@ -502,7 +502,7 @@ final class OrderedDictionaryTest extends TestCase
 
     public function testIteratorLiveAddInvisibleToIteration(): void
     {
-        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
         // sirasindaki addKeyValue iterasyona YANSIMAZ (PHP native array semantigi).
         $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
         $seen = [];
@@ -544,7 +544,7 @@ final class OrderedDictionaryTest extends TestCase
 
     public function testIteratorOverwriteDuringWalk(): void
     {
-        // Madde 4.10: snapshot zaten deger degisiminden etkilenmez — $v hep
+        // snapshot zaten deger degisiminden etkilenmez — $v hep
         // rewind anindaki eski deger; yazim canli koleksiyona gider.
         $d = new OrderedDictionary(['a' => 1, 'b' => 2, 'c' => 3]);
         $seen = [];
@@ -590,7 +590,7 @@ final class OrderedDictionaryTest extends TestCase
 
     public function testGetIteratorFreshGeneratorAndEnumerableCountChannel(): void
     {
-        // F.21-7b (madde 4.12 Faz C): getIterator() her cagrida taze generator;
+        // F.21-7b: getIterator() her cagrida taze generator;
         // ard arda iki tam tur ayni sirayi verir (eski sinif-iterator rewind
         // edilebilirdi, generator taze uretilir — davranis paritesi).
         $d = new OrderedDictionary(['a' => 1, 'b' => 2]);
@@ -609,7 +609,7 @@ final class OrderedDictionaryTest extends TestCase
 
     public function testAsEnumerableDoubleConsumption(): void
     {
-        // F.21-7b (madde 4.12 kalbi): ayni Enumerable ile count()+toArray()
+        // F.21-7b (kalbi): ayni Enumerable ile count()+toArray()
         // ve ard arda iki terminal tuketim — fabrika her terminalde taze zincir
         // ceker (eski halde getIterator() SONUCU sabitlenirdi; generator govdeyle
         // 2. tuketim 'already closed generator' olurdu).
@@ -690,7 +690,7 @@ final class OrderedDictionaryTest extends TestCase
     }
 
     /**
-     * Madde 11 kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
+     * kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
      * verir — bu tipte __clone bildirimi OLMAMALI. (LinkedList istisnasi
      * dongusel halka grafigi yuzundedir; burada array motoru COW ile bagimsiz.)
      */
@@ -698,7 +698,7 @@ final class OrderedDictionaryTest extends TestCase
     {
         $this->assertFalse(
             (new \ReflectionClass(OrderedDictionary::class))->hasMethod('__clone'),
-            'OrderedDictionary: COW ile zaten bagimsiz; __clone gereksiz (madde 11).'
+            'OrderedDictionary: COW ile zaten bagimsiz; __clone gereksiz.'
         );
     }
 
@@ -831,11 +831,11 @@ final class OrderedDictionaryTest extends TestCase
 
     #endregion arayuz sozlesmesi
 
-    #region F.21-7a: madde 2.12 null-temsil + object anahtar (madde 56 dersi)
+    #region F.21-7a: null-temsil + object anahtar (dersi)
 
     public function testComparerNullRepresentationInternally(): void
     {
-        // Madde 2.12 (HashSet c0eb345 / OrderedSet 15ed1a8 emsali): default
+        // (HashSet c0eb345 / OrderedSet 15ed1a8 emsali): default
         // ctor karsilastiriciyi SAKLAMAZ — null = default tek kaynak;
         // getComparer() okuma noktasinda cozer (daima non-null).
         $d = new OrderedDictionary();
@@ -851,7 +851,7 @@ final class OrderedDictionaryTest extends TestCase
 
     public function testObjectKeysFullChannelWeakHash(): void
     {
-        // Madde 56 dersi (hash motorlarina object anahtar tam kanali ZORUNLU):
+        // dersi (hash motorlarina object anahtar tam kanali ZORUNLU):
         // sentinel tespiti `instanceof ChainSentinel` savunma derinligi —
         // zayif hash ile ZINCIR yolunda object anahtarlar.
         $k1 = new \stdClass();
@@ -931,7 +931,7 @@ final class OrderedDictionaryTest extends TestCase
 
     public function testSerializeCustomComparerEmbeddedAsObject(): void
     {
-        // Madde 3.9: ozel comparer NESNE olarak gomulur (sinif adi string
+        // ozel comparer NESNE olarak gomulur (sinif adi string
         // DEGIL — HashSet Z-4 guvenlik dersi); round-trip semantigi korur.
         $d = new OrderedDictionary(['I' => 1, 'j' => 2], StringEqualityComparer::ordinalIgnoreCase());
         $payload = (new \ReflectionClass(OrderedDictionary::class))
@@ -955,7 +955,7 @@ final class OrderedDictionaryTest extends TestCase
     }
 
     /**
-     * Madde 3.8: bozuk-payload vakalari — sessiz bozuk okuma yerine
+     * bozuk-payload vakalari — sessiz bozuk okuma yerine
      * InvalidArgumentException (ArrayList/Dictionary/HashSet/OrderedSet kalibi).
      */
     public function testUnserializeRejectsMissingVersion(): void
@@ -1056,7 +1056,7 @@ final class OrderedDictionaryTest extends TestCase
 
     #endregion F.21-7a: serialize sozlesmesi
 
-    #region F.21-7a: JsonSerializable (madde 3.3, 4.11 pair semasi)
+    #region F.21-7a: JsonSerializable (4.11 pair semasi)
 
     public function testJsonSerializePairListMatchesToArray(): void
     {

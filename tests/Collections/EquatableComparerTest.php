@@ -34,13 +34,13 @@ use Throwable;
  *  - Q-4 = B2: `ReferenceEqualityComparer` `EquatableInterface`'e
  *    saygilidir (`equalsObjects` + `getHashCodeObject` BIRLIKTE delege eder,
  *    SIMETRIK); olmayan nesnelerde kimlik/hizli yollar AYNEN kalir.
- *  - Madde 2.3 (STATELESS): koleksiyonun ctor comparer'i `asEnumerable()`
+ *  koleksiyonun ctor comparer'i `asEnumerable()`
  *    zincirine KENDILIGINDEN miraslanmaz; tasimam istersen acikca gecir
- *  - Madde 2 [yapisal/operasyonel karsilastirma ayrimi ile DEGISTI]: ArrayList/LinkedList/
+ *  [yapisal/operasyonel karsilastirma ayrimi ile DEGISTI]: ArrayList/LinkedList/
  *    Stack/Queue ctor'unda karsilastirici YOK. Yuzeyin YOKLUGU kilitli (asagida).
- *  - Madde 3/4/5: `ArrayList::indexOf`, `LinkedList::find/findLast` varsayilan
+ *  `ArrayList::indexOf`, `LinkedList::find/findLast` varsayilan
  *    comparer'i kullanir. (F.20: FixedArrayList'in indexOf testi tip ile kalkti.)
- *  - Madde 6 [F.20 ILE GECERSIZ]: ObjectStorageSet kaldirildi; object-identity
+ *  [F.20 ILE GECERSIZ]: ObjectStorageSet kaldirildi; object-identity
  *    kumesi ihtiyaci HashSet<object> ile karsilanir (varsayilan EC object'te
  *    spl_object_id + ===; Equatable nesnelerde DEGER esitligi gecerlidir —
  *    kimlik-istisnasi kavrami kalkti, HashSetTest'in object testleri ayni
@@ -211,7 +211,7 @@ final class EquatableComparerTest extends TestCase
 
         $this->assertFalse($dec->equalsObjects($p1, $p2), 'plain object: deger-esitlik degil kimlik');
         $this->assertTrue($dec->equalsObjects($p1, $p1), 'plain object: ayni kimlik');
-        $this->assertFalse($dec->equalsObjects(1, 1.0), '=== semantigi degismedi (madde 53)');
+        $this->assertFalse($dec->equalsObjects(1, 1.0), '=== semantigi degismedi ');
         $this->assertSame(42, $dec->getHashCodeObject(42), 'int hashi kendisidir (F.11-pre hizli yol)');
         $this->assertSame(
             spl_object_id($p1),
@@ -228,7 +228,7 @@ final class EquatableComparerTest extends TestCase
      */
     public function testTwoDefaultEqualityComparerInstancesAreNowValueEqual(): void
     {
-        // Madde 2.16: karsilastiricinin KENDISI EquatableInterface hiyerarsisi
+        // karsilastiricinin KENDISI EquatableInterface hiyerarsisi
         // icinde (EqualityComparerInterface extends EquatableInterface) — B2
         // devri iki ayri ornekte base EqualityComparer::equals()'i tetikler:
         // sinif-esitligi → true. Eski F.18 yan etkisi KAZANIM OLARAK surer.
@@ -369,11 +369,11 @@ final class EquatableComparerTest extends TestCase
 
     #endregion Koleksiyonlarda Equatable davranisi (ana sikayet)
 
-    #region Madde 3/4/5 — indexOf / find
+    #region indexOf / find
 
     public function testArrayListIndexOfUsesDefaultEquatable(): void
     {
-        // Madde 2.10: ArrayList ctor'u karsilastirici ALMAZ; indexOf varsayilan
+        // ArrayList ctor'u karsilastirici ALMAZ; indexOf varsayilan
         // comparer'i kullanir ve o comparer EquatableInterface'e saygilidir.
         $list = new ArrayList([self::money(500), self::money(700)]);
         $this->assertSame(0, $list->indexOf(self::money(500)));
@@ -395,13 +395,13 @@ final class EquatableComparerTest extends TestCase
         $this->assertFalse($withNull->contains(null));
     }
 
-    #endregion Madde 3/4/5 — indexOf / find
+    #endregion indexOf / find
 
-    #region Madde 2.10/2.12 — yapisal karsilastirici yuzeyi (10 tip -> 6 tip)
+    #region yapisal karsilastirici yuzeyi (10 tip -> 6 tip)
 
     public function testStackPerCallComparerWinsOverDefault(): void
     {
-        // Madde 2.10: Stack'in yapisal comparer'i YOK. contains varsayilan
+        // Stack'in yapisal comparer'i YOK. contains varsayilan
         // esitligi kullanir; ozel esitlik OPERASYONELDIR ve per-call verilir.
         $a = self::money(500);
         $stack = new Stack([$a, self::money(700)]);
@@ -419,7 +419,7 @@ final class EquatableComparerTest extends TestCase
      * (Dictionary, HashSet, OrderedSet, OrderedDictionary, SortedSet,
      * SortedDictionary). Dort tip (ArrayList, LinkedList, Stack, Queue) ctor'da
      * karsilastirici ALMAZ ve getComparer() TASIMAZ — cunku esitlik semantikleri
-     * yapisal degildir (madde 2.2 dagilimi). Ayni ilke 2.12'de arayuzler icin
+     * yapisal degildir (dagilimi). Ayni ilke 2.12'de arayuzler icin
      * verildi (Liskov: varsayilan-only tiplerde comparer secenegi yok, arayuze
      * konamaz). [F.20: FixedArrayList tipi ile kalkti; ObjectStorageSet
      * kaldirildi — 12 → 10 koleksiyon tipi.]
@@ -437,7 +437,7 @@ final class EquatableComparerTest extends TestCase
 
             $this->assertFalse(
                 $ref->hasMethod('getComparer'),
-                "{$class}: getComparer() OLMAMALI (madde 2.12 — yapisal comparer yok)"
+                "{$class}: getComparer() OLMAMALI (yapisal comparer yok)"
             );
             $this->assertFalse(
                 $ref->hasProperty('_comparer'),
@@ -458,7 +458,7 @@ final class EquatableComparerTest extends TestCase
 
     /**
      * Karsit yon: yapisal karsilastiriciyi GERCEKTEN tasiyan alti tip bunu
-     * getter ile disa verir (madde 2.12 — donus daima non-null; verilmezse
+     * getter ile disa verir (donus daima non-null; verilmezse
      * default doner, cunku "null = default" tek kaynak).
      */
     public function testStructuralTypesStillExposeTheirComparer(): void
@@ -474,12 +474,12 @@ final class EquatableComparerTest extends TestCase
         $this->assertInstanceOf(EqualityComparerInterface::class, (new Dictionary())->getComparer());
     }
 
-    #endregion Madde 2.10/2.12 — yapisal karsilastirici yuzeyi
+    #endregion yapisal karsilastirici yuzeyi
 
-    #region Madde 2.3 — asEnumerable karsilastirici TASIMAZ; per-call tek yol
+    #region asEnumerable karsilastirici TASIMAZ; per-call tek yol
 
     /**
-     * MADDE 2.3 (STATELESS): uretici karsilastirici tasimaz. Koleksiyonun kendi
+     * uretici karsilastirici tasimaz. Koleksiyonun kendi
      * karsilastiricisini zincire tasimak icin ACIKCA gecir:
      *   $set->asEnumerable()->distinct($set->getComparer())
      * Ayirt edici kanit: zincire koleksiyonda OLMAYAN yeni ogeler eklenir
@@ -620,7 +620,7 @@ final class EquatableComparerTest extends TestCase
         );
     }
 
-    #endregion Madde 2.3 — asEnumerable karsilastirici TASIMAZ; per-call tek yol
+    #endregion asEnumerable karsilastirici TASIMAZ; per-call tek yol
 
     #region CMP parite
 

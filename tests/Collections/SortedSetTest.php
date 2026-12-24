@@ -97,7 +97,7 @@ final class SortedSetTest extends TestCase
     /** @requires extension intl */
     public function testConstructWithCallableComparerWraps(): void
     {
-        // Madde 2.11: siralama tarafinda ctor callable kabul eder ve onu
+        // siralama tarafinda ctor callable kabul eder ve onu
         // otomatik CallableComparer'a sarar; saklanan alan yine
         // ComparerInterface kalir.
         $byLength = static fn(string $a, string $b): int => strlen($a) <=> strlen($b);
@@ -143,7 +143,7 @@ final class SortedSetTest extends TestCase
     /** @requires extension intl */
     public function testCallableComparerCollectionNotSerializable(): void
     {
-        // Madde 3.9'un tip-seviyesi kilidi: callable ile kurulan koleksiyon
+        // tip-seviyesi kilidi: callable ile kurulan koleksiyon
         // serilestirilemez — serialize() fail-fast NotSupportedException.
         $s = new SortedSet([1, 2, 3], static fn(int $a, int $b): int => $a <=> $b);
         $this->expectException(NotSupportedException::class);
@@ -697,7 +697,7 @@ final class SortedSetTest extends TestCase
     }
 
     /**
-     * Madde 11 kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
+     * kilidi (F.24): PHP varsayilani dogru klon semantigini bedavaya
      * verir — bu tipte __clone bildirimi OLMAMALI. (LinkedList istisnasi
      * dongusel halka grafigi yuzundedir; burada array motoru COW ile bagimsiz.)
      */
@@ -705,7 +705,7 @@ final class SortedSetTest extends TestCase
     {
         $this->assertFalse(
             (new \ReflectionClass(SortedSet::class))->hasMethod('__clone'),
-            'SortedSet: COW ile zaten bagimsiz; __clone gereksiz (madde 11).'
+            'SortedSet: COW ile zaten bagimsiz; __clone gereksiz.'
         );
     }
 
@@ -729,7 +729,7 @@ final class SortedSetTest extends TestCase
     /** @requires extension intl */
     public function testIteratorLiveAddInvisibleToIteration(): void
     {
-        // Madde 4.10: SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
+        // SNAPSHOT — iterasyon basladigi andaki görüntüyü gezer;
         // sirasindaki add iterasyona YANSIMAZ (PHP native array semantigi).
         $s = new SortedSet([1, 2, 3, 4, 5]);
         $seen = [];
@@ -1211,7 +1211,7 @@ final class SortedSetTest extends TestCase
     /** @requires extension intl */
     public function testGetHashCodeObjectThrows(): void
     {
-        // Madde 2.4 KESIN: tutarli hash uretilemez — hash tabanli kullanim
+        // KESIN: tutarli hash uretilemez — hash tabanli kullanim
         // fail-fast (toHashSet sessiz veri kaybi tuzaiginin kilidi).
         $eq = (new SortedSet([1]))->getEqualityComparer();
         $this->expectException(NotSupportedException::class);
@@ -1298,8 +1298,8 @@ final class SortedSetTest extends TestCase
     /** @requires extension intl */
     public function testReverseEmptyAndChainSafety(): void
     {
-        // Bos koleksiyon -> bos akis; zincirde (concat) guvenli (madde 60
-        // — bos generator zincirleri ConcatIterator ile probe'lu).
+        // Bos koleksiyon -> bos akis; zincirde (concat) guvenli — bos
+        // generator zincirleri ConcatIterator ile probe'lu.
         $empty = new SortedSet();
         $this->assertSame([], $empty->reverse()->toArray());
         $this->assertSame(0, $empty->reverse()->count());

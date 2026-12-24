@@ -94,7 +94,7 @@ class DictionaryTest extends TestCase
     }
 
     /**
-     * Madde 2.5 (X semantigi): contains yalnizca KeyValuePair kabul eder ve
+     * (X semantigi): contains yalnizca KeyValuePair kabul eder ve
      * TAM CIFt (anahtar + deger) arar. Anahtar sorgusu containsKey'in isi.
      */
     public function testContainsRequiresKeyValuePairAndMatchesFullPair(): void
@@ -114,7 +114,7 @@ class DictionaryTest extends TestCase
     }
 
     /**
-     * Madde 2.5 (X semantigi): remove yalnizca KeyValuePair kabul eder;
+     * (X semantigi): remove yalnizca KeyValuePair kabul eder;
      * anahtar + deger birlikte eslesirse siler.
      */
     public function testRemoveRequiresKeyValuePairAndMatchesFullPair(): void
@@ -353,11 +353,11 @@ class DictionaryTest extends TestCase
 
         $this->assertSame([['a', 1], ['b', 2]], $payload['d']);
 
-        // Madde 3.9: default comparer serilestirilmez.
+        // default comparer serilestirilmez.
 
         $this->assertArrayNotHasKey('c', $payload);
 
-        // Madde 3.4: payload'da ham hash anahtari YOK (yalnizca 'v' ve 'd').
+        // payload'da ham hash anahtari YOK (yalnizca 'v' ve 'd').
 
         $this->assertSame(['v', 'd'], array_keys($payload));
 
@@ -391,7 +391,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 3.3: payload yalnizca veridir. F.21-3 P18'de cache payload'i
+        // payload yalnizca veridir. F.21-3 P18'de cache payload'i
 
         // 4,4x sisiriyordu; F.22 E-1 ile cache KALKTI — kilit payload
 
@@ -423,7 +423,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 3.4: hash'ler deserialize'da yeniden uretilir.
+        // hash'ler deserialize'da yeniden uretilir.
 
         $d = new Dictionary();
 
@@ -459,7 +459,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 3.9: ozel comparer nesne olarak tasinir; hash'ler onunla
+        // ozel comparer nesne olarak tasinir; hash'ler onunla
 
         // yeniden uretilir (ile tutarllik bedavaya gelir).
 
@@ -541,7 +541,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 3.6/3.8: `v` etiketi olmayan payload BILINCLI olarak okunmaz.
+        // `v` etiketi olmayan payload BILINCLI olarak okunmaz.
 
         $this->expectException(InvalidArgumentException::class);
 
@@ -747,7 +747,7 @@ class DictionaryTest extends TestCase
 
 
 
-    #region F.21-3: JsonSerializable (madde 3.3 / 4.11 / 9.8)
+    #region F.21-3: JsonSerializable 
 
 
 
@@ -755,7 +755,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 9.8: Dictionary JSON semantigi = 4.11 pair listesi
+        // Dictionary JSON semantigi = 4.11 pair listesi
 
         // (KeyValuePair dizisi DEGIL, icsel yapi DEGIL).
 
@@ -771,7 +771,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 4.2 uctuncu kural: json ile toArray ayni sira/sekil.
+        // uctuncu kural: json ile toArray ayni sira/sekil.
 
         $d = new Dictionary();
 
@@ -857,7 +857,7 @@ class DictionaryTest extends TestCase
 
 
 
-    #region F.21-3/F.22 E-1: clone bagimsizligi (madde 11)
+    #region F.21-3/F.22 E-1: clone bagimsizligi 
 
 
 
@@ -865,7 +865,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // F.22 E-1 (madde 11): _keys/_values cache'i + __clone KALKTI — COW
+        // F.22 E-1: _keys/_values cache'i + __clone KALKTI — COW
 
         // bagimsizligi tek basina yeter (HashSet `c0eb345` emsali). F.21-3 P17
 
@@ -875,7 +875,7 @@ class DictionaryTest extends TestCase
 
         $this->assertFalse(
             method_exists(Dictionary::class, '__clone'),
-            'Dictionary __clone TASIMIYOR (tembel cache yok — madde 11)'
+            'Dictionary __clone TASIMIYOR (tembel cache yok )'
         );
 
         $d = new Dictionary(['a' => 1]);
@@ -952,7 +952,7 @@ class DictionaryTest extends TestCase
 
         // F.22 E-1 yuzey kilidi: DictionaryIterator sinifi KALKTI;
 
-        // getIterator() taze generator (madde 4.12 Faz C).
+        // getIterator() taze generator.
 
         $this->assertFalse(
             class_exists('Gek\Collections\Iterators\DictionaryIterator'),
@@ -1009,7 +1009,7 @@ class DictionaryTest extends TestCase
 
     {
 
-        // Madde 4.10 (kesif P2): tur ici removeByKey gezintiye gorunmez.
+        // (kesif P2): tur ici removeByKey gezintiye gorunmez.
 
         $d = new Dictionary(['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4]);
 

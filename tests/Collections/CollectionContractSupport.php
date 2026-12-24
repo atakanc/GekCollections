@@ -33,7 +33,7 @@ use function strlen;
  * AYNI 10 tip uzerinden ayni semsiye mantigini yurur. Tip listesi burada
  * tanimlidir; `discoverConcreteCollectionTypes()` src/ agacini tarayarak
  * listede OLMAYAN yeni bir koleksiyon sinifini KIRMIZIYA dusurur (DECISIONS
- * madde 9.12'nin asil derdi: "test olsaydi hic biriktirilmezdi" — DECISIONS
+ * 'nin asil derdi: "test olsaydi hic biriktirilmezdi" — DECISIONS
  * satir 961).
  */
 final class CollectionContractSupport
@@ -193,7 +193,7 @@ final class CollectionContractSupport
     }
 
     /**
-     * Madde 3.6 + 3.8 ihlali olan payload'lar (surum/veri alani bozuk).
+     * ihlali olan payload'lar (surum/veri alani bozuk).
      *
      * @return array<string, array<string, mixed>>
      */

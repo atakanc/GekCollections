@@ -84,7 +84,7 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.2: her sinif __serialize / __unserialize uygular (kendi sinifinda).
+     * her sinif __serialize / __unserialize uygular (kendi sinifinda).
       * @requires extension intl
      */
     public function testMagicSerializationMethodsAreOwnDeclarations(): void
@@ -111,7 +111,7 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.1: eski `Serializable` arayuzu hicbir tipte geri gelmemeli.
+     * eski `Serializable` arayuzu hicbir tipte geri gelmemeli.
       * @requires extension intl
      */
     public function testLegacySerializableInterfaceIsAbsent(): void
@@ -128,7 +128,7 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.6 + 3.9: payload yalnizca v / d anahtarlarindan olusur (ozel
+     * payload yalnizca v / d anahtarlarindan olusur (ozel
      * karsilastirici yoksa 'c' HIC olmamali).
       * @requires extension intl
      */
@@ -151,7 +151,7 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.4 +: payload AGACINDA ic property adi (`_...`) veya
+     * +: payload AGACINDA ic property adi (`_...`) veya
      * 15+ haneli sayisal anahtar (hash) bulunamaz.
       * @requires extension intl
      */
@@ -194,7 +194,7 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.9: varsayilan karsilastirici payload'a HIC yazilmaz ('c' yok).
+     * varsayilan karsilastirici payload'a HIC yazilmaz ('c' yok).
       * @requires extension intl
      */
     public function testDefaultComparerIsNotSerialized(): void
@@ -245,10 +245,10 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.8 + 3.6: bozuk payload'larda __unserialize InvalidArgumentException
+     * bozuk payload'larda __unserialize InvalidArgumentException
      * atar. Her tip TEK TEK dogrulanir — expectException yerine acik catch,
      * cunku expectException ilk firlatmada testi bitirir ve 10 tipin yalnizca
-     * ilki kosardi (madde 61'in semsiye-test karsiligi).
+     * ilki kosardi (semsiye-test karsiligi).
      *
      * @dataProvider corruptPayloadProvider
       * @requires extension intl
@@ -290,7 +290,7 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.3: Enumerable serilestirilemez — kaza eseri degil, fail-fast.
+     * Enumerable serilestirilemez — kaza eseri degil, fail-fast.
      *
      * Kesif K5: tamir oncesinde __serialize YOKTU; hata PHP'nin kendi
      * "Serialization of 'Closure' is not allowed" mesajindan geliyordu —
@@ -309,7 +309,7 @@ final class SerializationContractTest extends TestCase
     }
 
     /**
-     * Madde 3.3: zincirli Enumerable de ayni sekilde reddedilir (closure
+     * zincirli Enumerable de ayni sekilde reddedilir (closure
      * zincirinin varligi mesaji degistirmez).
      */
     public function testChainedEnumerableSerializationThrowsNotSupportedException(): void

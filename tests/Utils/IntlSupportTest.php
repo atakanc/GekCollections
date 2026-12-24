@@ -163,7 +163,7 @@ class IntlSupportTest extends TestCase
     public function testStrLanguagePathNeverCrashes(): void
     {
         // intl yoksa getTransliterator() null donerur ve convertCase()
-        // mb_convert_case fallback'ine duser (DECISIONS 8'in istegi); intl
+        // mb_convert_case fallback'ine duser (istegi); intl
         // varsa Transliterator yolu kullanilir. IKI durumda da crash YOK,
         // sonuc bos olmayan string.
         $lower = Str::toLowerCase('ISTANBUL', null, 'tr');

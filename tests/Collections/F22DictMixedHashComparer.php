@@ -11,7 +11,7 @@ use Gek\Collections\EqualityComparer;
  * 'b' ve 'c' aynı hash'i (7) paylaşır → zincir; 'a' ve 'd' kendi tekil
  * bucket'larındadır. Eklenme sırası a, b, c, d iken _data bucket sırası
  * a, [b,c], d verir — ESKİ iki-ayrı-döngü toArray/toList bunu
- * a, d, b, c üretirerek foreach'tan ayırırıyordu (madde 4.2 ihlali,
+ * a, d, b, c üretirerek foreach'tan ayırırıyordu (ihlali,
  * keşif P2c). Bu fixture ile parite kilitleri o karışık yerleşimde koşar.
  */
 final class F22DictMixedHashComparer extends EqualityComparer
