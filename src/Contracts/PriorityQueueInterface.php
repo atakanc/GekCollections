@@ -9,15 +9,15 @@ use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 use Gek\Collections\Exceptions\InvalidOperationException;
 
 /**
- * Öncelik kuyrugu sozlesmesi (min-heap).
+ * Priority queue contract (min-heap).
  *
- * (REVİZYON): kutuphanenin resmi PriorityQueue
- * sozlesmesi. Motor, .NET `PriorityQueue<TElement,TPriority>` kaynaginin
- * (System.Collections.PriorityQueue.cs) birebir portudur: dizi-tabanli
- * quaternary (Arity=4) min-heap; SPL miras ALINMAZ (temiz kalir —
- * .NET de kendi heap'ini yazar, SplHeap kullanimaz).
+ * (REVISION): the library's official PriorityQueue contract. The engine is
+ * an exact port of .NET `PriorityQueue<TElement,TPriority>`
+ * (System.Collections.PriorityQueue.cs): array-backed quaternary
+ * (Arity=4) min-heap; SPL is NOT inherited (stays clean — .NET writes its
+ * own heap too, does not use SplHeap).
  *
- * NEDEN `CollectionInterface` DEGIL (PQ-K2, kullanici karari 11.12.2026):
+ * WHY NOT `CollectionInterface`:
  *  - `CollectionInterface::add(mixed $item)` TEK arguman alir; PriorityQueue'da
  *    bir ogenin eklenmesi AYRICA bir oncelik gerektirir → `add(mixed)` semantik
  *    olarak tanimsiz (LSP catismasi; emsal: hata defteri 35 — Queue/Spl hikayesi).

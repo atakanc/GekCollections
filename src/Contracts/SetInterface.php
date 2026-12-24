@@ -15,7 +15,8 @@ interface SetInterface extends CollectionInterface
 {
 
     /**
-     * Kümeye öğe ekler; gerçekten eklendiyse (yeni benzersizse) true.
+     * Adds an element to the set; true when it was actually added (a new
+     * unique one).
      *
      * @param TValue $item
      * @return bool

@@ -8,23 +8,24 @@ use Countable;
 use Gek\Collections\Enumerables\Contracts\AsEnumerableInterface;
 
 /**
- * Tum koleksiyonlarin cekirdek sozlesmesi.
+ * The core contract of all collections.
  *
- * SINIFLANDIRMA ILKESI (Onemli): Bu arayuzde yalnizca **sorgu/mutasyon**
- * metotlari bulunur (sayma, icerik kontrolu, ekleme/cikarma, temizleme).
- * **Zincirleme** LINQ operatörleri (where/select/orderBy/sum...) burada DEGIL;
- * onlar yalnizca `Enumerable` terminal tipinde yasir ve koleksiyonlara
- * `$coll->asEnumerable()->where(...)` ile erisilir.
+ * CLASSIFICATION PRINCIPLE (important): this interface holds ONLY
+ * **query/mutation** methods (counting, content check, add/remove,
+ * clearing). Chained LINQ operators (where/select/orderBy/sum...) are NOT
+ * here; they live only in the `Enumerable` terminal type and are reached
+ * on collections via `$coll->asEnumerable()->where(...)`.
  *
- * ESKI TASARIM: Ayrica `BaseCollectionInterface` vardi; sayim/icerik/metotlari
- * onda, add/contains/remove çocukta tanimliydi. Icice iki arayuzun (Base +
- * Collection) ayni sozlesmeyi tasimasi tip yanılsamasindan baska sey degildi;
- * Base kaldirildi, cekirdek sozlesme burada birlesti.
+ * OLD DESIGN: there was also a `BaseCollectionInterface`; the
+ * count/content/methods were on it, add/contains/remove on the child. Two
+ * nested interfaces (Base + Collection) carrying the same contract was
+ * nothing but a type illusion; Base was removed and the core contract was
+ * unified here.
  *
- * NOT: IteratorAggregate extends ETMEZ; foreach icin uygulayici siniflar
- * Iterator veya IteratorAggregate'inden birini explicit implement eder.
+ * NOTE: IteratorAggregate is NOT extended; for foreach the implementing
+ * classes explicitly implement either Iterator or IteratorAggregate.
  *
- * @template TValue Koleksiyonun tasidigi ogelerin turu.
+ * @template TValue The type of the elements the collection carries.
  *
  * @extends AsEnumerableInterface<TValue>
  */

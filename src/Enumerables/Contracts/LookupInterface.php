@@ -8,10 +8,10 @@ use ArrayAccess;
 use Countable;
 
 /**
- * `toLookup` sonucu: bir anahtara karsilık bir deger akisi tutan sozluk.
+ * The result of `toLookup`: a dictionary holding one value stream per key.
  *
- * @template TKey Anahtar turu.
- * @template TValue Her anahtarin karsiligindaki ogelerin turu.
+ * @template TKey The type of the keys.
+ * @template TValue The type of the elements in each key's stream.
  *
  * @extends ArrayAccess<TKey, TValue>
  */

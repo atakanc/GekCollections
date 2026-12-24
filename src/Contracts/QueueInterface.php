@@ -40,28 +40,28 @@ use Gek\Collections\Exceptions\InvalidOperationException;
 interface QueueInterface extends CollectionInterface
 {
     /**
-     * Kuyrugun sonuna öğe ekler.
+     * Adds an element to the end of the queue.
      *
      * @param TValue $item
      */
     public function enqueue(mixed $item): void;
 
     /**
-     * Öndeki öğeyi kuyruktan çıkarır ve döndürür.
+     * Removes and returns the element at the front of the queue.
      *
      * @return TValue
      */
     public function dequeue(): mixed;
 
     /**
-     * Öndeki öğeyi çıkarmadan döndürür.
+     * Returns the element at the front of the queue without removing it.
      *
-     * bos kuyrukta `InvalidOperationException`
-     * atar — `dequeue` ile ayni sozlesme (.NET `Queue<T>.Peek` paritesi +
-     * `Stack::peek` hizasi). Sessiz akis: `tryPeek`.
+     * Throws `InvalidOperationException` on an empty queue — same contract
+     * as `dequeue` (.NET `Queue<T>.Peek` parity + `Stack::peek` alignment).
+     * Silent path: `tryPeek`.
      *
      * @return TValue
-     * @throws InvalidOperationException kuyruk bos
+     * @throws InvalidOperationException when the queue is empty
      */
     public function peek(): mixed;
 
