@@ -390,7 +390,7 @@ size of the other collection.
 | | `addAfter` / `addBefore` / `removeNode` | O(1) | node-based (`.NET LinkedList<T>` parity) |
 | | `find` / `findLast` / `contains` / `remove` | O(n) | linear walk (value-based `find` — `.NET` parity; distinct from `ArrayList::find` which takes a predicate) |
 | | `reversed` | O(n) | lazy reverse walk (`asEnumerable()->reverse()` equivalent) |
-| | `iteration` | O(n) | **live** ring walk (DECISIONS 4.10 revision): mid-loop `add` is seen; mid-loop `remove` keeps the removed node's `next`/`prev` so the loop still completes; no exception, infinite-loop risk is the caller's |
+| | `iteration` | O(n) | **live** ring walk (iteration-during-mutation policy): mid-loop `add` is seen; mid-loop `remove` keeps the removed node's `next`/`prev` so the loop still completes; no exception, infinite-loop risk is the caller's |
 | | `clone` | O(n) | fresh ring of values (nodes are not shared; element objects are references — no deep copy) |
 | **Stack** | `push` / `pop` / `peek` | O(1) | `array_pop` — tail, no shift |
 | | `contains` / `remove` | O(n) | |
@@ -414,13 +414,13 @@ size of the other collection.
 | | `firstBy` / `lastBy` (range queries) | O(log n) | lower / upper bound |
 | | `unionWith` / `exceptWith` / `intersectWith` | O(n+m) | two-pointer merge on sorted arrays |
 | | `removeWhere` / `countWhere` | O(n) | single pass |
-| | iteration | O(n) | snapshot iterator (rewind-time view, COW) — mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
+| | iteration | O(n) | snapshot iterator (rewind-time view, COW) — mutation during iteration is invisible to the running loop (iteration-during-mutation policy) |
 | | `clone` | O(1) | native array COW |
 | **OrderedSet** | `add` / `contains` / `remove` | O(1) amortized | hash index + slot array; `add` of an existing member is a no-op (order preserved) |
 | | `unionWith` / `exceptWith` / `intersectWith` / `symmetricExceptWith` | O(m) | hash probes; result order = **first-seen** (existing members keep their positions) |
 | | `isSubsetOf` / `isSupersetOf` / `overlaps` / `setEquals` | O(n) | early exit |
 | | `removeWhere` | O(n) | single pass |
-| | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = 0-based index; mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
+| | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = 0-based index; mutation during iteration is invisible to the running loop (iteration-during-mutation policy) |
 | | `clone` | O(1) | native array COW |
 | **SortedDictionary** | `addKeyValue` / `offsetSet` (new key) | **O(n)** | binary search + `array_splice` memmove on two parallel arrays (keys + values); the ctor is sort-once `O(n log n)` |
 | | `addRange(m)` | O(n + m) | sort-once merge: input sorted once, two-way merge into fresh arrays, single assignment; atomic — a duplicate/null key leaves the collection untouched |
@@ -428,13 +428,13 @@ size of the other collection.
 | | `removeByKey` / `offsetUnset` | O(n) | binary search + shift (two parallel splices) |
 | | `offsetSet` (existing key) | O(log n) | binary search + in-place value write (no shift) |
 | | `containsValue` | **O(n)** | value scan (comparer-supported) |
-| | iteration | O(n) | snapshot iterator in **sorted key order** — mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
+| | iteration | O(n) | snapshot iterator in **sorted key order** — mutation during iteration is invisible to the running loop (iteration-during-mutation policy) |
 | | `clone` | O(1) | native array COW |
 | **OrderedDictionary** | `addKeyValue` / `offsetSet` / `containsKey` / `removeByKey` | O(1) amortized | hash index + slot SoA (two parallel sparse arrays: keys + values); `addKeyValue` of an existing key throws (D2), `offsetSet` overwrites in place |
 | | `offsetSet` (existing key) | O(1) | in-place value write — **position preserved** (K-4) |
 | | `containsValue` | **O(n)** | value scan (comparer-supported) |
 | | `removeWhere` | O(n) | single pass (key + value predicate) |
-| | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = real key (Dictionary parity); mutation during iteration is invisible to the running loop (DECISIONS 4.10) |
+| | iteration | O(n) | snapshot iterator in **insertion order**; `key()` = real key (Dictionary parity); mutation during iteration is invisible to the running loop (iteration-during-mutation policy) |
 | | `clone` | O(1) | native array COW |
 | **Enumerable (LINQ)** | lazy ops | O(k) | k = elements produced; chains compose |
 | | `first`/`last`/`single`/`any`/`all` | O(k) | early exit |
@@ -750,10 +750,10 @@ Scope notes:
 - **Objects that do not implement `EquatableInterface` are unaffected** —
   identity (`===`, `spl_object_id`) is still the fast path, at zero cost.
   For an identity-only object set, use `HashSet` with its default comparer
-  (the former `ObjectStorageSet` was removed in F.20 — see DECISIONS 2.19).
+  (the former `ObjectStorageSet` was removed in F.20 — see the type-removal decision).
 - **Sorting is unaffected**: `Comparer::compare()` already delegates to
   `ComparableInterface::compareTo()`; F.18 changed the equality side only.
-- **`asEnumerable()` carries no comparer (DECISIONS 2.3 — stateless).** The
+- **`asEnumerable()` carries no comparer (stateless — the comparable is passed per call, never stored).** The
   LINQ chain defaults to `EqualityComparer::Default()`; it does *not* inherit
   the collection's structural comparer. To keep a `HashSet`'s custom comparer
   after crossing into the chain, pass it explicitly per call:
@@ -800,7 +800,7 @@ equal to each other):
 1. same class (there is no cross-type equality: `HashSet` ≠ `OrderedSet`);
 2. same structural comparer, when the type has one (equality comparer: same
    class; ordering comparer: `===` — a `SortedSet` built with a different
-   comparer instance is a *different* collection, see DECISIONS 2.2);
+   comparer instance is a *different* collection, see the single-comparer-in-ctor rule);
 3. same element count (an O(1) short-circuit when the type is `Countable`;
    otherwise the walk in step 4 detects the length difference);
 4. element-by-element in `foreach` order — for dictionaries both feet of the
@@ -874,7 +874,7 @@ two-legged (`equals` *and* `getHashCode`) and a closure carries no hash — so t
 structural key comparers (`Dictionary`/`HashSet`/`OrderedSet`/`OrderedDictionary`)
 take `EqualityComparerInterface` only. But a *linear* equality scan needs just
 one leg: `containsItem` and `sequenceEqual` accept `EqualityComparerInterface|
-callable|null` (F.27-G6a, DECISIONS 2.11 revision) — a `($a, $b): bool` closure
+callable|null` (F.27-G6a) — a `($a, $b): bool` closure
 is a convenience there, never in a hash table. **Ordering** always accepts a
 callable: `ComparerInterface` has one method and maps one-to-one onto a callable,
 so `SortedSet`/`SortedDictionary` constructors accept `ComparerInterface|callable`
@@ -1159,7 +1159,7 @@ elements — the workload this type exists for.
 
 History: this capability left the library when the `Gek\Collections\Spl\*`
 wrapper family was removed — `Spl\MaxHeap`, `Spl\MinHeap` and `Spl\PriorityQueue`
-went and nothing replaced them. That was recorded as a known gap (DECISIONS 1.9),
+went and nothing replaced them. That was recorded as a known gap (known gap at the time),
 deferred once, then closed in F.28.
 
 ## Development
