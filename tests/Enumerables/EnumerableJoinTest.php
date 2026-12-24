@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Enumerables;
+namespace Gek\Collections\Tests\Enumerables;
 
 use ArgumentCountError;
 use Gek\Collections\Contracts\EqualityComparerInterface;
