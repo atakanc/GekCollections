@@ -21,8 +21,7 @@
         "phpstan/phpstan": "^2.2"
     },
     "suggest": {
-        "ext-intl": "Culture-aware comparison and sorting (Collator) ve culture-aware case conversion (Transliterator) icin zorunlu. Ordinal karsilastirma, hash tabanli koleksiyonlar ve Enumerable zincirleri intl olmadan da calisir; SortedSet/SortedDictionary/PriorityQueue varsayilan comparer olarak ICU invariant kullandigi icin intl ister.",
-        "cuni2006/languagedetector": "Otomatik dil tespiti (kaynagi bilinmeyen metinler icin, opsiyonel; cekirdegin bir paritasi degil)"
+        "ext-intl": "Culture-aware (ICU) karsilastirma ve siralama icin: Comparer::culture()/invariant(), StringEqualityComparer::cultureAware() ve Str Transliterator yollari. Ordinal karsilastirma, hash tabanli koleksiyonlar, sirali koleksiyonlarin varsayilan siralamasi ve Enumerable zincirleri intl olmadan da calisir."
     },
     "autoload": {
         "psr-4": {
