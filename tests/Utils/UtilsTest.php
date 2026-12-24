@@ -5,16 +5,21 @@ namespace Gek\Collections\Tests\Utils;
 use Gek\Collections\ArrayList;
 use Gek\Collections\Exceptions\ArgumentOutOfRangeException;
 use Gek\Collections\Exceptions\InvalidArgumentException;
-use Gek\Collections\Utils\BitHelper;
 use Gek\Collections\Utils\CollectionHelper;
 use Gek\Collections\Utils\Str;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Utils: CollectionHelper, BitHelper, Str.
+ * Utils: CollectionHelper, Str.
  *
  * F.15 (2026-10-13): HashHelpers testleri silinen sınıfla birlikte kalktı
  * (F.11'de silinen HashTable'ın prime-kova artığıydı).
+ *
+ * F.35 (23.12.2026): BitHelper testleri silinen sınıfla birlikte kalktı —
+ * src'de hiçbir tüketici bırakmamıştı (@internal olduğu halde ölü), ve
+ * negatif-indeks savunması yalnız assert() ileydi: zend.assertions=-1 olan
+ * üretim kurulumunda sessiz iç durum bozulması üretiyordu (ölçüldü).
+ * İleride gerçek bir BoolArray olarak eklenirse testleri de with gelir.
  *
  * F.20 (2026-10-21): floatLeft/floatRight testleri FixedArrayList ile kalktı
  * (tek tüketicileri oydu); binarySearch testleri SplFixedArray yerine
@@ -50,42 +55,6 @@ class UtilsTest extends TestCase
 
         $this->expectException(ArgumentOutOfRangeException::class);
         CollectionHelper::binarySearch($arr, -1, 3, 2);
-    }
-
-    // ---- BitHelper -------------------------------------------------------
-
-    public function testBitHelperMarkUnmark(): void
-    {
-        $arr = [0, 0];
-        $bh = new BitHelper($arr, true);
-
-        $bh->markBit(0);
-        $this->assertTrue($bh->isMarked(0));
-        $this->assertFalse($bh->isMarked(1));
-
-        $bh->markBit(1);
-        $this->assertTrue($bh->isMarked(0));
-        $this->assertTrue($bh->isMarked(1));
-
-        $bh->unmarkBit(0);
-        $this->assertFalse($bh->isMarked(0));
-        $this->assertTrue($bh->isMarked(1));
-    }
-
-    public function testBitHelperClear(): void
-    {
-        $arr = [5, 10];
-        $bh = new BitHelper($arr, true);
-        $this->assertSame([0, 0], $arr);
-    }
-
-    public function testToIntArrayLength(): void
-    {
-        $intSize = PHP_INT_SIZE * 8;
-        $this->assertSame(0, BitHelper::ToIntArrayLength(0));
-        $this->assertSame(1, BitHelper::ToIntArrayLength(1));
-        $this->assertSame(1, BitHelper::ToIntArrayLength($intSize));
-        $this->assertSame(2, BitHelper::ToIntArrayLength($intSize + 1));
     }
 
     // ---- Str: format -----------------------------------------------------
