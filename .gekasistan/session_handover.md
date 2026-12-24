@@ -39,10 +39,15 @@ ekli/gecis kullanimi). CONVENTIONS'a olcum notu dusuldu. tests/'teki
 F.4/F.6/F.19/F.35/F.5a/F.5c kodlarinin arsivde dosyasi yok (F.1-4
 birlesik dosya) — bilincl borc, dokunulmadi.
 
+CI matrisi KURULDU (24.12, `.github/workflows/ci.yml`, F.31): intl
+[false,true] matrisi; dogrulamasi repo remote'una bagli — GitHub'a baglanip
+push edilince Actions'in iki bacagini da yesile cekmek asil dogrulamadir.
+
 Kalan acik islar:
-1. **F.31 CI matrisi** (dorduncu kapi = intl'siz kosu, CONVENTIONS
-   "dorduncu kapi" notunda acik is olarak kayitli).
-3. **DECISIONS 1.9 [ACILIS] etiketi**: heap/PQ karari acilis etiketi
+1. **CI dogrulama**: `git remote -v` BOS — repo henuz GitHub'a bagli degil.
+   Baglaninca ilk push iki bacagi da yesile cekmeli; intl=false bacakta
+   "Verify intl state" adiminin intl yuklu arenmadigini gostermesi beklenir.
+2. **DECISIONS 1.9 [ACILIS] etiketi**: heap/PQ karari acilis etiketi
    tasirdigindan README'ye "known gap at the time" olarak cevrildi;
    karar defteri arste, acik is listesi yalniz handover'da — tutarli.
 

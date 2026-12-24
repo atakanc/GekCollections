@@ -1,0 +1,67 @@
+# Dort kapi — CONVENTIONS.md "Dort kapi" bolumu.
+#
+# Kural: dort kapi HER COSUDA kosulur. Dorduncu kapi (intl'siz kosu) daha
+# once "elle hatirlanir"di; F.33'te altı commit boyunca atlanabildigi
+# olculdu — bu dosya o acik isi kapatir (F.31).
+#
+# Yontem: iki job, ayni PHP surumu (8.5), tek fark ext-intl.
+#   - intl=false: setup-php intl YUKLEMEZ. Dorduncu kapi (intl'siz) —
+#     Windows'taki `php -c <nointl php.ini>` yonteminin esdegeri.
+#   - intl=true:  ayni setup-php + extensions: intl. Ucuncu kapi.
+# Platform farki yok: iki job da ubuntu-latest + ayni PHP major/minor.
+#
+# Beklenen test sayisi YAZILMAZ (CONVENTIONS: "Test SAYISI takip edilmez").
+# Kirmizi = patlama; yesil = dort kapi kapandi.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        intl: [false, true]
+    name: gates (intl=${{ matrix.intl }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring
+          coverage: none
+          tools: composer:v2
+
+      - name: Install ext-intl (yalnizca intl=true bacakli)
+        if: matrix.intl
+        run: sudo docker-php-ext-install intl
+
+      - name: Verify intl state matches the matrix leg
+        env:
+          WANT_INTL: ${{ matrix.intl }}
+        run: |
+          php -r '
+            $loaded = extension_loaded("intl");
+            $want = getenv("WANT_INTL") === "true";
+            if ($loaded !== $want) {
+              fwrite(STDERR, "intl beklenmedik: yuklu=" . var_export($loaded, true) . " beklenen=" . var_export($want, true) . PHP_EOL);
+              exit(1);
+            }
+            echo "intl: ", $loaded ? "yes" : "no", " (beklenen: $want)", PHP_EOL;
+          '
+
+      - name: Gate 1 — PHPStan (composer analyse)
+        run: composer analyse --no-interaction
+
+      - name: Gate 2 — flow check (composer flow:check)
+        run: composer flow:check --no-interaction
+
+      - name: Gate 3/4 — PHPUnit (intl=${{ matrix.intl }})
+        run: vendor/bin/phpunit --no-coverage

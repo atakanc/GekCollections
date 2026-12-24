@@ -54,8 +54,12 @@ ucuz görünür çünkü sessizdir.
 
 Kapı 4 zorunludur çünkü ext-intl **opsiyonel** bir yetenektir ve intl'siz
 koşumda atlanan test sayısı intl'liden çok farklıdır; "yeşil" iki farklı
-anlama gelir. Dördüncü kapı `composer check`'te tanımlı değil (elle hatırlanır)
-— F.31'de CI matrisine bağlanacak açık iş.
+anlama gelir. Dördüncü kapı `composer check`'te tanımlı DEĞİLDİR; yerelde
+elle hatırlanır. **CI matrisi kuruldu (24.12, `.github/workflows/ci.yml`,
+F.31):** `intl: [false, true]` matrisi iki bacak — intl'siz bacak dördüncü
+kapıyı, intl'li bacak üçüncü kapıyı taşır; aynı PHP 8.5, tek fark ext-intl.
+CI yeşil olmadan main'e push anlamsızdır; yerel dört kapı commit öncesinde
+koşulmaya devam eder.
 
 Kapıların zaten yaptığı kontrolü ayrıca kural olarak yazma (ör. "her dosya
 değişikliğinden sonra `php -l` koş"). Parse edilemeyen bir dosyayla PHPStan
