@@ -1,7 +1,8 @@
 # OTURUM DEVRİ — GekCollections
 
-> Son güncelleme: 25.12.2026 (**MkDocs Pages CANLI + test faz borcu KAPANDI**;
-> sıradaki iş: examples/ genişletme, docs derinleştirme).
+> Son güncelleme: 25.12.2026 (**MkDocs Pages CANLI + test faz borcu KAPANDI
+> + examples 06-10 ile EnumerableInterface %100 örtüldü**; sıradaki iş: docs
+> derinleştirme, istenirse examples 11+).
 >
 > Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
 > `git log --oneline -3`.
@@ -60,7 +61,12 @@ Kalan acik islar (25.12.2026):
    phases dosyalari acildi (2cda494); F.4/F.5a/F.5c zaten
    F.1-4-foundations/F.5-release-prep icindeydi. tests/'teki 31 F
    kodunun tami icinde gecen arsiv dosyasina bagli.
-4. **examples/ genisletme** — siradaki is.
+4. ~~examples/ genisletme~~ KAPANDI (25.12): 06-10 eklendi (1e5e9fd);
+   EnumerableInterface 124/124 metod orneklenmis durumda (calisma noktasi
+   taramasi ile olculdu). Her operator iki kez: minimal kavram + gercek
+   veri seti (kullanici verdigi .NET Learn semasi).
+5. **docs derinleştirme** — siradaki is (ornek sayfalarindaki 06-10
+   icerigi docs'a tasiyma karari verilmeli).
 4. **DECISIONS 1.9 [ACILIS] etiketi**: karar defteri arsivde, acik is
    listesi yalniz handover'da — tutarli.
 ## Kalıcı kararlar (bu oturumda alındı)
