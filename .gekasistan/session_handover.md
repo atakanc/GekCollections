@@ -1,14 +1,7 @@
 # OTURUM DEVRİ — GekCollections
 
-> Son güncelleme: 24.12.2026 oturumu 2 (**doküman yapısı geçişi TAMAM**).
->
-> Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
-> `git log --oneline -3`.
-
-# OTURUM DEVRİ — GekCollections
-
-> Son güncelleme: 23.12.2026 gecesi (**DOKÜMAN YAPISI GEÇİŞİ YARIM — aşağıda
-> "YARIM İŞ" bölümü, oradan devam edilecek**).
+> Son güncelleme: 25.12.2026 (**MkDocs Pages CANLI + handover onarıldı**;
+> sıradaki iş: examples/ genişletme, tests/ faz kodu borcu, docs derinleştirme).
 >
 > Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
 > `git log --oneline -3`.
@@ -55,14 +48,18 @@ CI matrisi KURULDU (24.12, `.github/workflows/ci.yml`, F.31): intl
 [false,true] matrisi; dogrulamasi repo remote'una bagli — GitHub'a baglanip
 push edilince Actions'in iki bacagini da yesile cekmek asil dogrulamadir.
 
-Kalan acik islar:
-1. **CI dogrulama**: `git remote -v` BOS — repo henuz GitHub'a bagli degil.
-   Baglaninca ilk push iki bacagi da yesile cekmeli; intl=false bacakta
-   "Verify intl state" adiminin intl yuklu arenmadigini gostermesi beklenir.
-2. **DECISIONS 1.9 [ACILIS] etiketi**: heap/PQ karari acilis etiketi
-   tasirdigindan README'ye "known gap at the time" olarak cevrildi;
-   karar defteri arste, acik is listesi yalniz handover'da — tutarli.
-
+Kalan acik islar (25.12.2026):
+1. ~~CI dogrulama~~ KAPANDI: remote bagli, main==origin, CI Run 11 yesil
+   (commit 9d9bdfe). docs workflow Run 1 yesil.
+2. **MkDocs Pages CANLI** (25.12): https://atakanc.github.io/GekCollections/
+   — Pages ayari "Deploy from a branch -> gh-pages" browser otomasyonuyla
+   kuruldu. mkdocs.yml + docs/ export-ignore (Packagist dagitimina girmez).
+   docs/ icerigi kok README'den turetiLDI; README elle kaynak olarak kalir,
+   docs guncellemesi README degisikligini takip etmeli (ayni oturumda).
+3. **examples/ genisletme** ve **tests/ faz kodu borcu** (F.4/F.6/F.19/
+   F.35/F.5a/F.5c arsivde dosyasi yok) — siradaki isler.
+4. **DECISIONS 1.9 [ACILIS] etiketi**: karar defteri arsivde, acik is
+   listesi yalniz handover'da — tutarli.
 ## Kalıcı kararlar (bu oturumda alındı)
 
 - **İki temel kural** CONVENTIONS'ın başında: (1) "kullanıcı onayı" yazmak
