@@ -41,7 +41,15 @@ jobs:
 
       - name: Install ext-intl (yalnizca intl=true bacakli)
         if: matrix.intl
-        run: sudo docker-php-ext-install intl
+        run: |
+          # shivammathur/setup-php official imajini KULLANMAZ (ubuntu-latest
+          # runner'da docker-php-ext-install YOKTUR — o komut resmi PHP imajlarina
+          # aittir). setup-php intl'i `extensions: intl` ile PEYESINDEN kurar;
+          # matrix.intl=false bacakta intl YUKLENMEZ, bu yuzden ayri bir ad
+          # gerekmez. Bu ad yalnizca dogrulama amacli: intl yuklu mu?
+          if [ "${{ matrix.intl }}" = "true" ]; then
+            php -r 'if (!extension_loaded("intl")) { fwrite(STDERR, "intl yuklu DEGIL\n"); exit(1);} echo "intl: yes", PHP_EOL;'
+          fi
 
       - name: Verify intl state matches the matrix leg
         env:
