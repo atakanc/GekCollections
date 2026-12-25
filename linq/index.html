@@ -660,6 +660,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#operator-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operator families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Operator families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#linq-operator-table" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -667,6 +679,11 @@
       
     </span>
   </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -694,6 +711,146 @@
     
   
     Ordering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="aggregation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Aggregation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="grouping-join/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Grouping & joins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="set-ops-keyed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set ops & keyed
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="slicing-flattening/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing & flattening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="quantifiers-control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quantifiers & control
   
 
     
@@ -876,6 +1033,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#operator-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operator families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Operator families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#linq-operator-table" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -883,6 +1052,11 @@
       
     </span>
   </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -923,6 +1097,15 @@ objects can be brought in with <code>Enumerable::wrap()</code>.</p>
 friends are typed at PHPStan level 6, verified by a dedicated type-flow
 probe suite. <code>toArray()</code> is the single structural exit gate; every other
 conversion goes through the terminal chain.</p>
+<h2 id="operator-families">Operator families<a class="headerlink" href="#operator-families" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="aggregation/">Aggregation</a> — sum/average/min/max, aggregate, countBy</li>
+<li><a href="grouping-join/">Grouping &amp; joins</a> — groupBy, toLookup, the five joins</li>
+<li><a href="set-ops-keyed/">Set operations &amp; the keyed surface</a> — distinct/except/intersect/union, keys</li>
+<li><a href="slicing-flattening/">Slicing &amp; flattening</a> — take/skip, chunk, ofType/cast</li>
+<li><a href="quantifiers-control/">Quantifiers &amp; control</a> — all/any, cache/when/pipe, conversion terminals</li>
+<li><a href="ordering/">Ordering</a> — the order/sort families</li>
+</ul>
 <h3 id="linq-operator-table">LINQ operator table<a class="headerlink" href="#linq-operator-table" title="Permanent link">&para;</a></h3>
 <p>Lazy operators return a new <code>EnumerableInterface</code>; terminals consume the chain.</p>
 <table>

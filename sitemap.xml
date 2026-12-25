@@ -57,7 +57,27 @@
          <lastmod>2026-12-25</lastmod>
     </url>
     <url>
+         <loc>https://atakanc.github.io/GekCollections/linq/aggregation/</loc>
+         <lastmod>2026-12-25</lastmod>
+    </url>
+    <url>
+         <loc>https://atakanc.github.io/GekCollections/linq/grouping-join/</loc>
+         <lastmod>2026-12-25</lastmod>
+    </url>
+    <url>
          <loc>https://atakanc.github.io/GekCollections/linq/ordering/</loc>
+         <lastmod>2026-12-25</lastmod>
+    </url>
+    <url>
+         <loc>https://atakanc.github.io/GekCollections/linq/quantifiers-control/</loc>
+         <lastmod>2026-12-25</lastmod>
+    </url>
+    <url>
+         <loc>https://atakanc.github.io/GekCollections/linq/set-ops-keyed/</loc>
+         <lastmod>2026-12-25</lastmod>
+    </url>
+    <url>
+         <loc>https://atakanc.github.io/GekCollections/linq/slicing-flattening/</loc>
          <lastmod>2026-12-25</lastmod>
     </url>
 </urlset>
