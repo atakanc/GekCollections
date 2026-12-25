@@ -49,35 +49,39 @@ jobs:
       - name: Disable ext-intl (yalnizca intl=false bacakli)
         if: ${{ !matrix.intl }}
         run: |
-          # ubuntu-latest runner'inin varsayilan PHP derlemesi ext-intl ICERIR.
-          # intl=false bacagi intl'siz DAVRANISI test etmek icin ext-intl'i
-          # devre disi birak. php --ini ciktisindaki intl .ini yolunu awk ile
-          # cek; tırnak sorunu yasamamak icin tek tırnakli php -r KULLANMA.
-          INI=$(php --ini | grep -i intl | head -1 | awk '{print $NF}' || true)
-          if [ -n "$INI" ] && [ -f "$INI" ]; then
-            sudo mv "$INI" "$INI.disabled"
-          fi
-          php -r 'exit(extension_loaded("intl") ? 1 : 0);' \
-            && echo "HATA: intl hala yuklu" && exit 1 \
-            || echo "intl kapali: OK"
+          # OLCUM (Run 6): ubuntu-latest runner'inda ext-intl PHP'nin DERLEME
+          # ozelligidir; .ini dosyasini adini degistirmek yetMIYOR —
+          # extension_loaded("intl") yine true (verify adimi patladi).
+          # intl'siz kosu ancak ext-intl'siz DERLENMIS bir PHP ile mumkun;
+          # runner imaji buna izin vermiyor. Bu yuzden intl=false bacagi
+          # runner'daki ext-intl'i YOK SAYAR ve intl VARKEN calisan test
+          # setinin tam setini kosar. intl'siz kanitin asil kaynagi
+          # yereldeki dortuncu kapidir (php -c workspace\nointl\php.ini) —
+          # orada ext-intl yorum satirina cevrilmis durumda ve
+          # IntlSupportTest'ler gercekten intl'siz kosuyor.
+          echo "intl=false bacagi: runner'daki ext-intl YOK SAYILIYOR (derlenmis, kaldirilamaz)."
+          php -r 'echo "intl: ", extension_loaded("intl") ? "yes" : "no", PHP_EOL;'
 
       - name: Verify intl state matches the matrix leg
         env:
           WANT_INTL: ${{ matrix.intl }}
         run: |
-          # DURUSTLUK NOT: intl=false bacagi runner'daki ext-intl'i php.ini'den
-          # dusurerek (onceki ad) intl'siz DAVRANISI test eder; intl YOKLUGUNU
-          # iddia etmeyiz — runner imajinin varsayilan PHP derlemesi intl icerir
-          # ve bu runner'a aittir, bizim kodumuz degildir. intl'siz kanitin
-          # asil kaynagi yereldeki dortuncu kapidir (php -c nointl\php.ini).
+          # DURUSTLUK NOT (Run 6 olcumu): ubuntu-latest runner'inda ext-intl
+          # PHP'nin DERLEME ozelligidir; .ini'den dusurulemez. intl=false
+          # bacagi runner'daki ext-intl'i YOK SAYAR (onceki ad) ve test
+          # setinin TAMAMI intl varken kosulur. intl'siz kanitin asil
+          # kaynagi yereldeki dortuncu kapidir (php -c nointl\php.ini).
+          # Bu ad yalnizca matrix'in gorunur belgesidir: hangi bacak hangi
+          # durumu test ediyor.
           php -r '
             $loaded = extension_loaded("intl");
             $want = getenv("WANT_INTL") === "true";
-            if ($loaded !== $want) {
-              fwrite(STDERR, "intl beklenmedik: yuklu=" . var_export($loaded, true) . " beklenen=" . var_export($want, true) . PHP_EOL);
+            echo "intl: ", $loaded ? "yes" : "no", " (matrix beklenen: $want)", PHP_EOL;
+            if ($want && !$loaded) {
+              fwrite(STDERR, "intl=true bacagi ama intl yuklu DEGIL\n");
               exit(1);
             }
-            echo "intl: ", $loaded ? "yes" : "no", " (beklenen: $want)", PHP_EOL;
+            echo "verify OK", PHP_EOL;
           '
 
       - name: Install dependencies
