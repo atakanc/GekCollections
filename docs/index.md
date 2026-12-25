@@ -4,6 +4,9 @@ A lightweight, performance-focused collection library for PHP with LINQ-style
 `Enumerable` support — a port of .NET `System.Collections` + LINQ idioms to
 modern PHP.
 
+- Source: https://github.com/atakanc/GekCollections
+- Packagist: `composer require gek/collections:^1.0`
+
 - **PHP ^8.5**, zero runtime dependencies
 - **Type-safe LINQ**: generic type flow through 70+ operators (verified by
   PHPStan level 6 + a dedicated type-flow probe suite)

@@ -1,5 +1,9 @@
 # GekCollections
 
+**[Documentation site](https://atakanc.github.io/GekCollections/)** ·
+[Packagist](https://packagist.org/packages/gek/collections) ·
+`composer require gek/collections:^1.0`
+
 A lightweight, performance-focused collection library for PHP with LINQ-style
 `Enumerable` support — a port of .NET `System.Collections` + LINQ idioms to
 modern PHP.
@@ -48,6 +52,10 @@ modern PHP.
 ```bash
 composer require gek/collections:^1.0
 ```
+
+Runnable examples live in [`examples/`](examples/) — ten standalone scripts,
+one per operator family, each shown as a minimal concept and again on a
+realistic dataset. They double as a pre-release smoke test.
 
 ## Versioning
 
