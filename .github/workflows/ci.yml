@@ -51,13 +51,15 @@ jobs:
         run: |
           # ubuntu-latest runner'inin varsayilan PHP derlemesi ext-intl ICERIR.
           # intl=false bacagi intl'siz DAVRANISI test etmek icin ext-intl'i
-          # devre disi birak: setup-php'in kuracagi ext-intl .ini'sini bul ve
-          # adini degistir. Boylece extension_loaded("intl") false olur.
-          INI=$(php -r 'echo trim(shell_exec("php --ini | grep -i intl | head -1 | awk \"{print \\$NF}\"") 2>/dev/null) || true;')
+          # devre disi birak. php --ini ciktisindaki intl .ini yolunu awk ile
+          # cek; tırnak sorunu yasamamak icin tek tırnakli php -r KULLANMA.
+          INI=$(php --ini | grep -i intl | head -1 | awk '{print $NF}' || true)
           if [ -n "$INI" ] && [ -f "$INI" ]; then
             sudo mv "$INI" "$INI.disabled"
           fi
-          php -r 'if (extension_loaded("intl")) { fwrite(STDERR, "intl hala yuklu\n"); exit(1);} echo "intl kapali: OK", PHP_EOL;'
+          php -r 'exit(extension_loaded("intl") ? 1 : 0);' \
+            && echo "HATA: intl hala yuklu" && exit 1 \
+            || echo "intl kapali: OK"
 
       - name: Verify intl state matches the matrix leg
         env:
