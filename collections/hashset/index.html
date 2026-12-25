@@ -489,10 +489,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#iteration-order-caveat" class="md-nav__link">
+  <a href="#the-mutation-family" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Iteration order caveat
+        The mutation family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-iteration-key-caveat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The iteration-key caveat
       
     </span>
   </a>
@@ -504,6 +515,17 @@
     <span class="md-ellipsis">
       
         Comparers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
       
     </span>
   </a>
@@ -590,6 +612,34 @@
     
   
     Sorted collections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lookup-grouping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lookup, Grouping, KeyValuePair
   
 
     
@@ -1027,10 +1077,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#iteration-order-caveat" class="md-nav__link">
+  <a href="#the-mutation-family" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Iteration order caveat
+        The mutation family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-iteration-key-caveat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The iteration-key caveat
       
     </span>
   </a>
@@ -1042,6 +1103,17 @@
     <span class="md-ellipsis">
       
         Comparers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
       
     </span>
   </a>
@@ -1069,18 +1141,98 @@
 
 
 <h1 id="hashset">HashSet<a class="headerlink" href="#hashset" title="Permanent link">&para;</a></h1>
-<p><code>HashSet</code> — set semantics with O(1) add / contains / remove, custom
-comparers supported.</p>
-<h2 id="iteration-order-caveat">Iteration order caveat<a class="headerlink" href="#iteration-order-caveat" title="Permanent link">&para;</a></h2>
+<p>Set semantics with O(1) add / contains / remove and custom comparers.
+The set operations follow the .NET <code>HashSet&lt;T&gt;</code> shape: they MUTATE the
+set in place and return <code>void</code> — they are not fluent chain operators.</p>
+<h2 id="the-mutation-family">The mutation family<a class="headerlink" href="#the-mutation-family" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">use Gek\Collections\HashSet;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">$a = new HashSet([1, 2, 3]);</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">$b = new HashSet([3, 4, 5]);</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">$a-&gt;unionWith($b);            // $a becomes {1,2,3,4,5}  (void)</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">$a-&gt;intersectWith($b);        // $a becomes {3}</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">$a-&gt;exceptWith($b);           // removes $b's members from $a</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">$a-&gt;symmetricExceptWith($b);  // toggles membership of $b's members</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>add(v)</code> / <code>addSet(v)</code></td>
+<td>add if not present</td>
+</tr>
+<tr>
+<td><code>remove(v)</code></td>
+<td>bool — was it present</td>
+</tr>
+<tr>
+<td><code>removeWhere(predicate)</code></td>
+<td>remove every match</td>
+</tr>
+<tr>
+<td><code>contains(v)</code></td>
+<td>bool</td>
+</tr>
+<tr>
+<td><code>tryGetValue(equal, &amp;$out)</code></td>
+<td>the .NET <code>TryGetValue</code> shape</td>
+</tr>
+<tr>
+<td><code>unionWith</code> / <code>intersectWith</code> / <code>exceptWith</code> / <code>symmetricExceptWith</code></td>
+<td>MUTATE in place, return void</td>
+</tr>
+<tr>
+<td><code>overlaps(other)</code></td>
+<td>any shared member</td>
+</tr>
+<tr>
+<td><code>isSubsetOf</code> / <code>isProperSubsetOf</code></td>
+<td>subset tests</td>
+</tr>
+<tr>
+<td><code>isSupersetOf</code> / <code>isProperSupersetOf</code></td>
+<td>superset tests</td>
+</tr>
+<tr>
+<td><code>setEquals(other)</code></td>
+<td>same members (order irrelevant)</td>
+</tr>
+<tr>
+<td><code>addSet</code></td>
+<td>alias of <code>add</code> kept for the .NET name</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>...With</code> family takes an <code>iterable</code> — another <code>HashSet</code>, any
+collection, or a plain array. Comparison goes through the set's equality
+comparer, so a custom comparer changes what "duplicate" means.</p>
+<h2 id="the-iteration-key-caveat">The iteration-key caveat<a class="headerlink" href="#the-iteration-key-caveat" title="Permanent link">&para;</a></h2>
 <p><code>HashSet</code> yields its <strong>hash code</strong> as the iteration key
 (<code>foreach ($set as $hash =&gt; $value)</code>). Those keys are an implementation
 detail: the internal string hash algorithm may change in a minor release.
-Do not persist or branch on them. If you need a stable iteration order,
-use <code>OrderedSet</code> (insertion order) or <code>SortedSet</code> (comparer order) — see
-<a href="../sorted/">Sorted and ordered collections</a>.</p>
+Do not persist or branch on them. When you need a stable iteration order:</p>
+<ul>
+<li><code>OrderedSet</code> — insertion order (Java <code>LinkedHashSet</code> shape)</li>
+<li><code>SortedSet</code> — comparer order (see <a href="../sorted/">Sorted collections</a>)</li>
+</ul>
 <h2 id="comparers">Comparers<a class="headerlink" href="#comparers" title="Permanent link">&para;</a></h2>
-<p>The comparer constructor accepts an <code>EqualityComparerInterface</code> or a
-callable; see <a href="../../comparers/">Comparers</a>.</p>
+<p>The constructor accepts an <code>EqualityComparerInterface</code> or a callable;
+string keys are compared according to the configured string comparer
+(see <a href="../../comparers/">Comparers</a>). Two HashSets with different
+comparers are not interchangeable even when their members look equal —
+<code>setEquals</code> short-circuits on comparer identity.</p>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../sorted/">HashSet vs OrderedSet vs SortedSet</a> — which set keeps which order</li>
+<li><a href="../dictionary/">Dictionary</a> — the key/value sibling</li>
+<li><a href="../../examples/">Examples</a> — <code>examples/01-first-look.php</code> covers the core operations</li>
+</ul>
 
 
 

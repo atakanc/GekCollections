@@ -494,6 +494,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LinkedList
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -510,6 +528,80 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-node-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The node API
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#walking-and-querying" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Walking and querying
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#order-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Order rule
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serialization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serialization
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -531,6 +623,34 @@
     
   
     Sorted collections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lookup-grouping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lookup, Grouping, KeyValuePair
   
 
     
@@ -961,6 +1081,69 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-node-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The node API
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#walking-and-querying" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Walking and querying
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#order-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Order rule
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serialization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serialization
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -980,11 +1163,56 @@
 
 
 <h1 id="linkedlist">LinkedList<a class="headerlink" href="#linkedlist" title="Permanent link">&para;</a></h1>
-<p><code>LinkedList</code> — doubly linked list with fast head/tail insert and remove.</p>
-<p>Choose it over <code>ArrayList</code> when your access pattern is dominated by
-push/pop at both ends. Random access by index is O(n) on <code>LinkedList</code>
-and amortized O(1) on <code>ArrayList</code>.</p>
-<p><code>toArray()</code> emits index order, same as <code>foreach</code>.</p>
+<p>Doubly linked list with fast head/tail insert and remove. Choose it over
+<code>ArrayList</code> when your access pattern is dominated by push/pop at both
+ends; random access by index is O(n) here and amortized O(1) on
+<code>ArrayList</code>.</p>
+<h2 id="the-node-api">The node API<a class="headerlink" href="#the-node-api" title="Permanent link">&para;</a></h2>
+<p><code>LinkedList</code> exposes its nodes — insertion points are first-class:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">use Gek\Collections\LinkedList;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">$l = new LinkedList([1, 2, 3]);</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">$first = $l-&gt;getFirst();      // ?LinkedListNode (-&gt;value)</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">$last  = $l-&gt;getLast();       // ?LinkedListNode</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">$node = $l-&gt;find(2);          // ?LinkedListNode — finds by VALUE (default equality),</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">                               //   not by a predicate; Equatable members are honoured</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">$l-&gt;findLast(3);              // same, from the tail</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">$l-&gt;addAfter($node, 99);      // insert after a node — O(1)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x">$l-&gt;addBefore($node, 0);</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x">$l-&gt;addFirst(0);              // head push</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">$l-&gt;addLast(4);               // tail push</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="x">$l-&gt;removeNode($node);        // detach a specific node</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="x">$l-&gt;removeFirst();            // head pop</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="x">$l-&gt;removeLast();             // tail pop</span>
+</code></pre></div>
+<p>The <code>...Node</code> variants (<code>addAfterNode</code>, <code>addFirstNode</code>, ...) accept a
+node you already hold; the value variants construct the node for you.</p>
+<h2 id="walking-and-querying">Walking and querying<a class="headerlink" href="#walking-and-querying" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$l-&gt;forEach(function (mixed $v): void { ... });  // walk</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$l-&gt;any(fn(mixed $v): bool =&gt; $v &gt; 2);           // quantifier</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">$l-&gt;count();</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">$l-&gt;reversed();        // Enumerable — reversed VIEW (lazy)</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">$l-&gt;toArray();          // index order, same as foreach</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$l-&gt;asEnumerable();     // the LINQ entry</span>
+</code></pre></div>
+<p><code>reversed()</code> returns an <code>Enumerable</code>, not an array — iterate it or call
+<code>toArray()</code> on it.</p>
+<h2 id="order-rule">Order rule<a class="headerlink" href="#order-rule" title="Permanent link">&para;</a></h2>
+<p><code>toArray()</code> emits index order, same as <code>foreach</code>, same as
+<code>asEnumerable()</code>. The list keeps its own access order; there is no
+hidden sort.</p>
+<h2 id="serialization">Serialization<a class="headerlink" href="#serialization" title="Permanent link">&para;</a></h2>
+<p>The payload carries a version tag; <code>__clone</code> deep-copies the node chain.
+Malformed or foreign-version payloads are rejected at wake time (see
+<a href="../../serialization/">Serialization</a>).</p>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../arraylist/">ArrayList</a> — the array-backed sibling; when NOT to use LinkedList</li>
+<li><a href="../queue-stack/">Queue &amp; Stack</a> — the restricted-access shapes built on similar engines</li>
+</ul>
 
 
 

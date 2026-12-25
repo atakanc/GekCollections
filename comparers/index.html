@@ -532,6 +532,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../collections/lookup-grouping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lookup, Grouping, KeyValuePair
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -900,6 +928,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#under-the-hood-hashengine-and-the-intl-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Under the hood: HashEngine and the intl gate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-comparers-plug-in" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1092,6 +1131,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#under-the-hood-hashengine-and-the-intl-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Under the hood: HashEngine and the intl gate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-comparers-plug-in" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1161,6 +1211,18 @@ sorted container.</p>
 <li><code>EqualityComparer::value()</code> — content equality without implementing an
   interface on your type.</li>
 <li><code>ReferenceEqualityComparer</code> — identity semantics, always.</li>
+</ul>
+<h2 id="under-the-hood-hashengine-and-the-intl-gate">Under the hood: HashEngine and the intl gate<a class="headerlink" href="#under-the-hood-hashengine-and-the-intl-gate" title="Permanent link">&para;</a></h2>
+<p>Two internal support types you will never instantiate but will meet in
+stack traces and error messages:</p>
+<ul>
+<li><code>HashEngine</code> — the hash production engine behind the reference/value
+  equality comparers. Full-range int hashes (no masking), equality implies
+  hash equality one-way, collisions resolved by <code>equals</code> in the chain.</li>
+<li><code>IntlSupport</code> — the ext-intl feature gate. Every ICU-backed entry point
+  routes through it and raises <code>NotSupportedException</code> naming the missing
+  capability when intl is absent, instead of a bare
+  <code>Error: Class "Collator" not found</code>.</li>
 </ul>
 <h2 id="where-comparers-plug-in">Where comparers plug in<a class="headerlink" href="#where-comparers-plug-in" title="Permanent link">&para;</a></h2>
 <p>Constructor arguments accept an interface instance or a callable;
