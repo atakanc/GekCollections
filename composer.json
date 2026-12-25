@@ -1,6 +1,6 @@
 {
     "name": "gek/collections",
-    "description": "Hafif, performans odaklı PHP koleksiyon kütüphanesi - LINQ benzeri Enumerable desteği",
+    "description": "Lightweight, performance-focused PHP collections library with a lazy LINQ-like Enumerable engine. Turkish culture-aware sorting, structural equality, zero runtime dependencies.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -10,7 +10,11 @@
         "hashset",
         "dictionary",
         "linkedlist",
-        "php"
+        "php",
+        "culture-aware",
+        "priority-queue",
+        "php-8.5",
+        "performance"
     ],
     "require": {
         "php": "^8.5",
