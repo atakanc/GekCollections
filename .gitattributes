@@ -10,6 +10,8 @@
 
 /.gekasistan/        export-ignore
 /.github/            export-ignore
+/docs/               export-ignore
+/mkdocs.yml          export-ignore
 /.gitattributes      export-ignore
 /.gitignore          export-ignore
 /.dockerignore       export-ignore
@@ -37,6 +39,7 @@
 # PHP/markdown yapılandırma dosyaları her zaman LF ile normalize edilsin.
 *.php          text eol=lf
 *.md           text eol=lf
+*.yml          text eol=lf
 *.json         text eol=lf
 *.neon         text eol=lf
 *.xml          text eol=lf

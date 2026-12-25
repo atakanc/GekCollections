@@ -1,0 +1,39 @@
+# MkDocs Material documentation -> GitHub Pages.
+#
+# Trigger: push to main that touches docs, mkdocs.yml, examples or this file.
+# The deploy uses the built-in GITHUB_TOKEN; no extra secrets are needed
+# as long as the repository setting "GitHub Pages -> Source" is set to
+# "Deploy from a branch" with branch "gh-pages" (the workflow creates it).
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "README.md"
+      - "examples/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mkdocs-material
+        run: pip install mkdocs-material
+
+      - name: Build and deploy
+        run: mkdocs gh-deploy --strict --force
