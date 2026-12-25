@@ -34,8 +34,10 @@ Oturum 24.12 (3. geç): doccomment EN / anlatı TR /* */ kuralı kuruldu
 Son tarama: src/ docblock TR = 0, // >3 = 0. Kalan TR karakterler yalnız
 false-positive örnekler (Str/Comparer/StringEqualityComparer 'ı'/'İ').
 
-Sıradaki büyük iş: GitHub yayını hazırlığı (kullanıcı kararı bekliyor)
-ve tests/ faz kodu örneklemesi (handover'daki açık iş listesi).
+Sıradaki büyük iş: Packagist yayını (tag v0.1.0 + Submit) ve
+tests/ faz kodu örneklemesi. CI DOĞRULANDI: Run 7 yeşil (commit 05868d0,
+24.12.2026) — iki bacak da dört kapıyı geçiyor; runner ortam varsayımları
+(derlenmiş ext-intl, vendor yok) ölçülüp workflow'a işlendi.
 
 Oturum 24.12: 3c kapatildi (tests/ 0 numerli atif, commit d530058),
 adim 4 archive tasima (20c2caa), adim 6 kok README atif temizligi
