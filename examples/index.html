@@ -940,6 +940,31 @@ as a smoke test before a release.</p>
 <td><code>05-priority-queue.php</code></td>
 <td>Priority order contract, custom comparer, empty-queue behaviour</td>
 </tr>
+<tr>
+<td>06</td>
+<td><code>06-aggregation.php</code></td>
+<td>sum/average/min/max families, aggregate, countBy/aggregateBy — with a shop order book</td>
+</tr>
+<tr>
+<td>07</td>
+<td><code>07-grouping-join.php</code></td>
+<td>groupBy, toLookup, toGroupedArray, join/groupJoin/left/right/fullJoin — with a library catalogue</td>
+</tr>
+<tr>
+<td>08</td>
+<td><code>08-set-ops-keyed.php</code></td>
+<td>distinct/except/intersect/union (+By), sequenceEqual, keyed surface (toDictionary, flip, withKeys, mapWithKeys, combine) — with a shipping manifest</td>
+</tr>
+<tr>
+<td>09</td>
+<td><code>09-limiting-flattening.php</code></td>
+<td>take/skip families, elementAt/single, chunk/flatten/selectMany, concat/append/prepend, ofType/cast — with a build log</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>10-misc.php</code></td>
+<td>Quantifiers, side effects, cache/when/pipe/partition, ordering families, entry variants, conversion terminals, merge — with a support ticket queue</td>
+</tr>
 </tbody>
 </table>
 <h2 id="running-all-examples">Running all examples<a class="headerlink" href="#running-all-examples" title="Permanent link">&para;</a></h2>
@@ -947,6 +972,10 @@ as a smoke test before a release.</p>
 </code></pre></div>
 <p>Every example ends with <code>Done.</code> — a missing <code>Done.</code> means an exception
 was thrown, which is exactly what you want to see before a release.</p>
+<p>Examples 06-10 cover the remaining <code>EnumerableInterface</code> surface; each
+operator appears twice — a minimal concept block first, then the same
+operator on a realistic dataset (the layout the .NET Learn reference
+pages use). Together, examples 01-10 call every method of the interface.</p>
 
 
 
