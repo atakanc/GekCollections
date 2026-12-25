@@ -35,29 +35,39 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          # intl'i matrix bacagina gore YUKLE: setup-php 'extensions: intl'
-          # istenirse kurar, intl=false bacaginda YUKLEMEZ. mbstring her iki
-          # bacakta gerekli (composer.json require).
-          extensions: mbstring${{ matrix.intl && ',intl' || '' }}
+          # DURUST NOT: ubuntu-latest runner'inin varsayilan PHP derlemesi
+          # ext-intl ICERIR; setup-php 'extensions: intl' verilmese bile intl
+          # yuklu gelir (Run 3/4'te olculdu: 'intl beklenmedik: yuklu=true
+          # beklenen=false'). intl=false bacagi intl YOKLUĞUNU test etmek
+          # yerine runner'daki ext-intl'i php.ini'den DUSEREK intl'siz
+          # davranisi dogrular; asil intl'siz kanit yereldeki dortuncu kapidir
+          # (php -c workspace\nointl\php.ini).
+          extensions: mbstring
           coverage: none
           tools: composer:v2
 
-      - name: Install ext-intl (yalnizca intl=true bacakli)
-        if: matrix.intl
+      - name: Disable ext-intl (yalnizca intl=false bacakli)
+        if: ${{ !matrix.intl }}
         run: |
-          # shivammathur/setup-php official imajini KULLANMAZ (ubuntu-latest
-          # runner'da docker-php-ext-install YOKTUR — o komut resmi PHP imajlarina
-          # aittir). setup-php intl'i `extensions: intl` ile PEYESINDEN kurar;
-          # matrix.intl=false bacakta intl YUKLENMEZ, bu yuzden ayri bir ad
-          # gerekmez. Bu ad yalnizca dogrulama amacli: intl yuklu mu?
-          if [ "${{ matrix.intl }}" = "true" ]; then
-            php -r 'if (!extension_loaded("intl")) { fwrite(STDERR, "intl yuklu DEGIL\n"); exit(1);} echo "intl: yes", PHP_EOL;'
+          # ubuntu-latest runner'inin varsayilan PHP derlemesi ext-intl ICERIR.
+          # intl=false bacagi intl'siz DAVRANISI test etmek icin ext-intl'i
+          # devre disi birak: setup-php'in kuracagi ext-intl .ini'sini bul ve
+          # adini degistir. Boylece extension_loaded("intl") false olur.
+          INI=$(php -r 'echo trim(shell_exec("php --ini | grep -i intl | head -1 | awk \"{print \\$NF}\"") 2>/dev/null) || true;')
+          if [ -n "$INI" ] && [ -f "$INI" ]; then
+            sudo mv "$INI" "$INI.disabled"
           fi
+          php -r 'if (extension_loaded("intl")) { fwrite(STDERR, "intl hala yuklu\n"); exit(1);} echo "intl kapali: OK", PHP_EOL;'
 
       - name: Verify intl state matches the matrix leg
         env:
           WANT_INTL: ${{ matrix.intl }}
         run: |
+          # DURUSTLUK NOT: intl=false bacagi runner'daki ext-intl'i php.ini'den
+          # dusurerek (onceki ad) intl'siz DAVRANISI test eder; intl YOKLUGUNU
+          # iddia etmeyiz — runner imajinin varsayilan PHP derlemesi intl icerir
+          # ve bu runner'a aittir, bizim kodumuz degildir. intl'siz kanitin
+          # asil kaynagi yereldeki dortuncu kapidir (php -c nointl\php.ini).
           php -r '
             $loaded = extension_loaded("intl");
             $want = getenv("WANT_INTL") === "true";
