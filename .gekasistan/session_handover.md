@@ -1,7 +1,7 @@
 # OTURUM DEVRİ — GekCollections
 
-> Son güncelleme: 25.12.2026 (**MkDocs Pages CANLI + handover onarıldı**;
-> sıradaki iş: examples/ genişletme, tests/ faz kodu borcu, docs derinleştirme).
+> Son güncelleme: 25.12.2026 (**MkDocs Pages CANLI + test faz borcu KAPANDI**;
+> sıradaki iş: examples/ genişletme, docs derinleştirme).
 >
 > Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
 > `git log --oneline -3`.
@@ -56,8 +56,11 @@ Kalan acik islar (25.12.2026):
    kuruldu. mkdocs.yml + docs/ export-ignore (Packagist dagitimina girmez).
    docs/ icerigi kok README'den turetiLDI; README elle kaynak olarak kalir,
    docs guncellemesi README degisikligini takip etmeli (ayni oturumda).
-3. **examples/ genisletme** ve **tests/ faz kodu borcu** (F.4/F.6/F.19/
-   F.35/F.5a/F.5c arsivde dosyasi yok) — siradaki isler.
+3. ~~tests/ faz kodu borcu~~ KAPANDI (25.12): F.6/F.19/F.35 icin
+   phases dosyalari acildi (2cda494); F.4/F.5a/F.5c zaten
+   F.1-4-foundations/F.5-release-prep icindeydi. tests/'teki 31 F
+   kodunun tami icinde gecen arsiv dosyasina bagli.
+4. **examples/ genisletme** — siradaki is.
 4. **DECISIONS 1.9 [ACILIS] etiketi**: karar defteri arsivde, acik is
    listesi yalniz handover'da — tutarli.
 ## Kalıcı kararlar (bu oturumda alındı)
