@@ -67,6 +67,11 @@ nav:
   - LINQ:
       - Overview: linq/index.md
       - Ordering: linq/ordering.md
+      - Aggregation: linq/aggregation.md
+      - Grouping & joins: linq/grouping-join.md
+      - Set ops & keyed: linq/set-ops-keyed.md
+      - Slicing & flattening: linq/slicing-flattening.md
+      - Quantifiers & control: linq/quantifiers-control.md
   - Comparers: comparers.md
   - Serialization: serialization.md
   - Exceptions: exceptions.md

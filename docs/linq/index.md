@@ -20,6 +20,15 @@ friends are typed at PHPStan level 6, verified by a dedicated type-flow
 probe suite. `toArray()` is the single structural exit gate; every other
 conversion goes through the terminal chain.
 
+## Operator families
+
+- [Aggregation](aggregation.md) — sum/average/min/max, aggregate, countBy
+- [Grouping & joins](grouping-join.md) — groupBy, toLookup, the five joins
+- [Set operations & the keyed surface](set-ops-keyed.md) — distinct/except/intersect/union, keys
+- [Slicing & flattening](slicing-flattening.md) — take/skip, chunk, ofType/cast
+- [Quantifiers & control](quantifiers-control.md) — all/any, cache/when/pipe, conversion terminals
+- [Ordering](ordering.md) — the order/sort families
+
 ### LINQ operator table
 
 Lazy operators return a new `EnumerableInterface`; terminals consume the chain.
