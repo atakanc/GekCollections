@@ -1,8 +1,8 @@
 # OTURUM DEVRİ — GekCollections
 
 > Son güncelleme: 25.12.2026 (**MkDocs Pages CANLI + test faz borcu KAPANDI
-> + examples 06-10 ile EnumerableInterface %100 örtüldü**; sıradaki iş: docs
-> derinleştirme, istenirse examples 11+).
+> + examples 06-10 %100 örtü + docs derinleştirme: 5 LINQ topic sayfası**;
+> sıradaki iş: docs/ Collections sayfaları derinleştirme, istenirse examples 11+).
 >
 > Bu dosya SABİT commit hash'i TAŞIMAZ. Güncel HEAD için tek kaynak
 > `git log --oneline -3`.
@@ -65,8 +65,11 @@ Kalan acik islar (25.12.2026):
    EnumerableInterface 124/124 metod orneklenmis durumda (calisma noktasi
    taramasi ile olculdu). Her operator iki kez: minimal kavram + gercek
    veri seti (kullanici verdigi .NET Learn semasi).
-5. **docs derinleştirme** — siradaki is (ornek sayfalarindaki 06-10
-   icerigi docs'a tasiyma karari verilmeli).
+5. ~~docs derinleştirme (LINQ)~~ KISMEN KAPANDI (25.12, 59a10f6):
+   docs/linq/ altına 5 topic sayfasi (aggregation, grouping-join,
+   set-ops-keyed, slicing-flattening, quantifiers-control) + nav.
+   KALAN: docs/collections/ stub sayfalarini (dictionary, hashset,
+   linkedlist) derinlestirmek — sorted.md ve queue-stack.md zaten dolu.
 4. **DECISIONS 1.9 [ACILIS] etiketi**: karar defteri arsivde, acik is
    listesi yalniz handover'da — tutarli.
 ## Kalıcı kararlar (bu oturumda alındı)
