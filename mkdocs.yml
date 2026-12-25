@@ -64,6 +64,7 @@ nav:
       - Queue & Stack: collections/queue-stack.md
       - LinkedList: collections/linkedlist.md
       - Sorted collections: collections/sorted.md
+      - Lookup, Grouping, KeyValuePair: collections/lookup-grouping.md
   - LINQ:
       - Overview: linq/index.md
       - Ordering: linq/ordering.md

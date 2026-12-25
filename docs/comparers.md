@@ -45,6 +45,19 @@ sorted container.
   interface on your type.
 - `ReferenceEqualityComparer` — identity semantics, always.
 
+## Under the hood: HashEngine and the intl gate
+
+Two internal support types you will never instantiate but will meet in
+stack traces and error messages:
+
+- `HashEngine` — the hash production engine behind the reference/value
+  equality comparers. Full-range int hashes (no masking), equality implies
+  hash equality one-way, collisions resolved by `equals` in the chain.
+- `IntlSupport` — the ext-intl feature gate. Every ICU-backed entry point
+  routes through it and raises `NotSupportedException` naming the missing
+  capability when intl is absent, instead of a bare
+  `Error: Class "Collator" not found`.
+
 ## Where comparers plug in
 
 Constructor arguments accept an interface instance or a callable;
